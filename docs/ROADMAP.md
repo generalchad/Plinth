@@ -1813,6 +1813,30 @@ A native, lightweight, offline Windows desktop organizer that:
   to distinguish visibility from folding. Keep the fresh look in
   `Config::fresh_install` so older settings and shared themes stay stable.
 
+- **D57. Desktop lock (2026-12-20, maintainer)** (F-106, M3).
+  One switch keeps the whole desktop as it is. It is off by default and
+  toggled by a shortcut (`Win+Alt+L` unless changed) or the tray.
+  - *Arrangement and contents.* While it is on, nothing the user does moves,
+    resizes, fits, sorts, groups, tabs, creates, or deletes a space or lens,
+    or adds, removes, renames, cuts, or reorders their items. Undo and redo
+    wait too, because they do the same. Opening, selecting, copying,
+    scrolling, folding, filtering, and choosing a view or a look still work.
+    Loose icons on the desktop layer lock with the spaces.
+  - *Only the user is stopped.* A lens still follows its folder, a file that
+    is gone still leaves its space, and a display change still re-flows.
+  - *Refuse before a file is touched.* The app refuses a blocked action
+    before its file operation. Core refuses only commands that are pure
+    arrangement, so a file operation already under way always finishes. A
+    drop is refused in the drop target: a source told its files moved may
+    delete the originals.
+  - *Separate from Lock position (F-05).* That fixes one space in place and
+    is part of the layout. The desktop lock is kept with the layout so it
+    survives a restart, but it is no undo step, settings Cancel does not
+    touch it, and backups leave it out.
+  - *Show it only when it matters.* A blocked attempt shows the lock at the
+    right of that space's title for a moment. Turning the lock on shows it
+    on every title. Menus grey what is blocked.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -2499,6 +2523,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61a–C61f). Depends on matching (C29b) and snapshots (C27c). |
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
 | F-105 | Refresh stored items after outside changes | M2 | Planned (D3, C60a–C60c). Startup refresh exists. |
+| F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | In progress (D57). |
 
 
 ## 8. Open questions
