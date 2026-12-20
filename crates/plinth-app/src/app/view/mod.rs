@@ -1,6 +1,7 @@
 //! `App` view: space windows, scenes, layout, and the desktop layer.
 
 mod cache;
+mod change;
 mod layer;
 mod look;
 mod system_look;
@@ -15,8 +16,7 @@ use plinth_core::animation::Kind;
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::grouping::Grouping;
 use plinth_core::{
-    Command, Extensions, Item, ItemId, ItemKind, Paginate, Space, SpaceId, SpaceView, Thumbnails,
-    ViewMode,
+    Command, Extensions, Item, ItemId, ItemKind, Paginate, Space, SpaceId, Thumbnails, ViewMode,
 };
 use plinth_platform::{
     CheckBoxMode, ITEM_ICON_SIZE, Play, SpaceScene, TitleEdit, Ui, Way, local_today, space_dpi,
@@ -24,7 +24,6 @@ use plinth_platform::{
 };
 
 use crate::scene::{SurfaceLook, ViewState, space_scene_with_details, view_cells};
-use crate::settings::view_for_digit;
 
 use super::animation::Arrival;
 use super::rename::EditTarget;
@@ -32,6 +31,7 @@ use super::{App, IconUser, Surface};
 use cache::{CachedGrouping, GroupingKey};
 
 pub(crate) use cache::ViewCache;
+pub(super) use change::CHANGE_VIEW;
 pub(crate) use layer::LayerState;
 pub(crate) use system_look::SystemLook;
 
@@ -126,6 +126,8 @@ impl App {
             ui.destroy_space(*stale, delete);
         }
         self.refresh_tray(ui);
+        // The settings window lists every space.
+        self.refresh_settings(ui);
     }
 
     pub(super) fn view_for(&self, surface: Surface) -> ViewState {
@@ -607,70 +609,6 @@ impl App {
         }
     }
 
-    /// Applies a view choice to space `id` as one undo entry named `label`,
-    /// reflows that space alone, and keeps an open settings window's
-    /// snapshot. Shared by the View menu, the Ctrl+Shift keys, and the status
-    /// bar's buttons. A locked desktop refuses a choice that rearranges
-    /// (`view_change_arranges`).
-    pub(super) fn set_space_view_labelled(
-        &mut self,
-        ui: &mut Ui,
-        id: SpaceId,
-        view: SpaceView,
-        at: Point,
-        label: &str,
-    ) -> bool {
-        if self.lock_refuses_view(ui, id, &view) {
-            return false;
-        }
-        let (applied, effects) = self.change_view(id, view, at, label);
-        self.run(ui, effects);
-        if applied {
-            self.view_cache.set_scroll_x(id, 0);
-            self.reflow_space(ui, id);
-            self.resnapshot_settings(ui, id);
-        }
-        applied
-    }
-
-    /// `set_space_view_labelled` under the name the menus show.
-    pub(super) fn set_space_view(&mut self, ui: &mut Ui, id: SpaceId, view: SpaceView, at: Point) {
-        self.set_space_view_labelled(ui, id, view, at, "Change view");
-    }
-
-    /// The undo-recording half of a view change, without a `Ui`, so tests can
-    /// check what an entry captures.
-    pub(super) fn change_view(
-        &mut self,
-        id: SpaceId,
-        view: SpaceView,
-        at: Point,
-        label: &str,
-    ) -> (bool, Vec<super::effect::Effect>) {
-        self.record_outcome(label, Command::SetSpaceView { id, view }, at, Vec::new())
-    }
-
-    /// Ctrl+Shift+1 through 8: switches the current space to the view
-    /// its `VIEW_MODES` digit names. A digit with no view yet, or no space
-    /// current, does nothing.
-    pub(super) fn set_view_by_digit(&mut self, ui: &mut Ui, digit: u8) {
-        let Some((id, view)) = self.view_by_digit(digit) else {
-            return;
-        };
-        let at = self.space_center(id);
-        self.set_space_view(ui, id, view, at);
-    }
-
-    /// The current space and the view Ctrl+Shift+`digit` gives it, without a
-    /// `Ui`, so tests can check it.
-    fn view_by_digit(&self, digit: u8) -> Option<(SpaceId, SpaceView)> {
-        let Some(Surface::Space(id)) = self.selection.surface else {
-            return None;
-        };
-        let mode = view_for_digit(digit)?;
-        Some((id, self.config.desktop.space(id)?.view().with_mode(mode)))
-    }
-
     /// When `id`'s icon factor changed since its last re-flow (a zoom, a view
     /// change, the icon-size setting, a preset, or Explorer's own size; never
     /// a DPI move, which the factor leaves out), pins a space that sizes
@@ -1057,39 +995,6 @@ mod tests {
             );
             assert_eq!(app.shows_thumbnails(surface), shown, "{thumbnails:?}");
         }
-    }
-
-    #[test]
-    fn a_view_key_keeps_the_sort_rule() {
-        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
-        let mut app = App::new(Config::new(), store, false);
-        let id = create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 100, 100));
-        let sorted = SpaceView {
-            sort: plinth_core::SortRule {
-                key: plinth_core::SortKey::Modified,
-                descending: true,
-                folders_first: false,
-            },
-            keep_sorted: false,
-            status_bar: true,
-            ..SpaceView::default()
-        };
-        apply(
-            &mut app.config.desktop,
-            Command::SetSpaceView {
-                id,
-                view: sorted.clone(),
-            },
-        );
-        assert_eq!(app.view_by_digit(6), None, "no space is current");
-
-        app.selection.surface = Some(Surface::Space(id));
-        let (target, view) = app.view_by_digit(6).unwrap();
-        assert_eq!(target, id);
-        assert_eq!(view, sorted.with_mode(ViewMode::Details));
-        assert_eq!(view.sort, sorted.sort);
-        assert!(!view.keep_sorted);
-        assert!(view.status_bar);
     }
 
     #[test]

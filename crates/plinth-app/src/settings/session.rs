@@ -3,54 +3,25 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use plinth_core::source::FolderView;
 use plinth_core::typography::Typography;
-use plinth_core::{Glyph, Rect};
+use plinth_core::{Glyph, Rect, SpaceSettings};
 
 use super::backup::Restore;
 use super::tables::HOTKEY_BINDINGS;
 use super::*;
 
-/// A space's customization, its view, and a lens's folder view, snapshotted
-/// so Cancel can restore them.
+/// A space's committed settings, which Cancel restores.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceSnapshot {
     pub id: SpaceId,
-    pub title: String,
-    pub custom: bool,
-    pub look: Option<SpaceLook>,
-    /// The space's view settings.
-    pub view: SpaceView,
-    /// The space's tab strip chrome settings.
-    pub tabs: TabSettings,
-    /// The space's fold open mode and compact folded bar settings.
-    pub fold: Option<plinth_core::fold::FoldSettings>,
-    pub animations: Option<Animations>,
-    /// A lens's folder view; `None` for a normal space.
-    pub folder: Option<FolderView>,
-    /// The space's own Privacy mode (D34).
-    pub privacy: bool,
-    /// Whether the space is kept out of screen captures (D34).
-    pub exclude_capture: bool,
-    /// Whether Quick-hide leaves the space visible (D35).
-    pub never_hide: bool,
+    pub settings: SpaceSettings,
 }
 
 impl SpaceSnapshot {
     pub fn of(space: &Space) -> Self {
         Self {
             id: space.id,
-            title: space.title().to_owned(),
-            custom: space.custom(),
-            look: space.look().cloned(),
-            view: space.view().clone(),
-            tabs: space.tabs().clone(),
-            fold: space.fold(),
-            animations: space.animations(),
-            folder: space.folder_view().cloned(),
-            privacy: space.privacy(),
-            exclude_capture: space.exclude_capture(),
-            never_hide: space.never_hide(),
+            settings: space.settings(),
         }
     }
 
@@ -58,8 +29,8 @@ impl SpaceSnapshot {
     pub fn restore(&self) -> Command {
         Command::SetSpaceLook {
             id: self.id,
-            custom: self.custom,
-            look: self.look.clone(),
+            custom: self.settings.custom,
+            look: self.settings.look.clone(),
         }
     }
 
@@ -67,7 +38,7 @@ impl SpaceSnapshot {
     pub fn restore_view(&self) -> Command {
         Command::SetSpaceView {
             id: self.id,
-            view: self.view.clone(),
+            view: self.settings.view.clone(),
         }
     }
 
@@ -75,14 +46,14 @@ impl SpaceSnapshot {
     pub fn restore_tabs(&self) -> Command {
         Command::SetSpaceTabs {
             id: self.id,
-            tabs: self.tabs.clone(),
+            tabs: self.settings.tabs.clone(),
         }
     }
 
     pub fn restore_animations(&self) -> Command {
         Command::SetSpaceAnimations {
             id: self.id,
-            animations: self.animations,
+            animations: self.settings.animations,
         }
     }
 
@@ -90,7 +61,7 @@ impl SpaceSnapshot {
     pub fn restore_fold(&self) -> Command {
         Command::SetSpaceFold {
             id: self.id,
-            fold: self.fold,
+            fold: self.settings.fold,
         }
     }
 
@@ -100,11 +71,11 @@ impl SpaceSnapshot {
         [
             Command::SetSpacePrivacy {
                 id: self.id,
-                on: self.privacy,
+                on: self.settings.privacy,
             },
             Command::SetSpaceExcludeCapture {
                 id: self.id,
-                on: self.exclude_capture,
+                on: self.settings.exclude_capture,
             },
         ]
     }
@@ -113,24 +84,25 @@ impl SpaceSnapshot {
     pub fn restore_never_hide(&self) -> Command {
         Command::SetSpaceNeverHide {
             id: self.id,
-            on: self.never_hide,
+            on: self.settings.never_hide,
         }
     }
 
     /// The command that puts a lens's folder view back, if it had one.
     pub fn restore_folder(&self) -> Option<Command> {
-        self.folder
+        self.settings
+            .folder
             .clone()
             .map(|view| Command::SetLensView { id: self.id, view })
     }
 
     /// The command that puts a lens's title mode and text back.
     pub fn restore_title(&self) -> Option<Command> {
-        let view = self.folder.as_ref()?;
+        let view = self.settings.folder.as_ref()?;
         Some(Command::SetLensTitle {
             id: self.id,
             title: view.title,
-            text: self.title.clone(),
+            text: self.settings.title.clone(),
         })
     }
 }
@@ -177,8 +149,9 @@ pub struct Session {
     pub scope_kind: ScopeKind,
     /// The selected page.
     pub page: Page,
-    /// Every space's customization when the window opened or was last
-    /// applied, which Cancel restores.
+    /// Every space's committed settings, which Cancel restores and a save
+    /// during a preview writes: as the window opened or was last applied,
+    /// with the edits made outside it since.
     pub saved_spaces: Vec<SpaceSnapshot>,
     /// Spaces an icon-size preview pinned at the size they had (`TASKS.md`
     /// F15). Cancel lets those still at that size fit their items again.
@@ -265,28 +238,25 @@ impl Session {
         }
     }
 
-    /// Swaps the global settings between `config` (the live preview) and
-    /// `self` (the committed baseline) in place, without copying `Desktop`'s
-    /// spaces or items. Calling it twice restores both sides identically.
-    pub fn swap_global(&mut self, config: &mut Config) {
-        // A normal save may run during preview. Swap only these overrides,
-        // leaving live geometry, items and independently committed edits alone.
+    /// Swaps the global settings and each space's own between `config` (the
+    /// live preview) and `self` (the committed baseline) in place, without
+    /// copying `Desktop`'s items or moving anything. Calling it twice restores
+    /// both sides identically.
+    pub fn swap_committed(&mut self, config: &mut Config) {
         for saved in &mut self.saved_spaces {
             let Some(space) = config.desktop.space(saved.id) else {
                 continue;
             };
-            let fold = space.fold();
-            let animations = space.animations();
-            if fold != saved.fold {
-                config.desktop.apply(saved.restore_fold(), Rect::default());
-                saved.fold = fold;
+            let live = space.settings();
+            if live == saved.settings {
+                continue;
             }
-            if animations != saved.animations {
-                config
-                    .desktop
-                    .apply(saved.restore_animations(), Rect::default());
-                saved.animations = animations;
-            }
+            let settings = Box::new(std::mem::replace(&mut saved.settings, live));
+            let swap = Command::SetSpaceSettings {
+                id: saved.id,
+                settings,
+            };
+            config.desktop.apply(swap, Rect::default());
         }
         std::mem::swap(&mut self.saved_theme, &mut config.theme);
         std::mem::swap(&mut self.saved_window, &mut config.window);
@@ -297,48 +267,44 @@ impl Session {
         }
     }
 
-    /// Fit takes effect immediately. Cancel must still roll back unrelated
-    /// previews, including changes to which columns are shown.
-    pub(crate) fn keep_column_widths(&mut self, space: &Space) {
-        let Some(saved) = self
-            .saved_spaces
+    /// Space `id`'s committed settings. A space made since the window opened
+    /// has none until it is previewed: what it shows is committed.
+    pub fn saved(&self, id: SpaceId) -> Option<&SpaceSettings> {
+        self.saved_spaces
+            .iter()
+            .find(|saved| saved.id == id)
+            .map(|saved| &saved.settings)
+    }
+
+    fn saved_mut(&mut self, id: SpaceId) -> Option<&mut SpaceSettings> {
+        self.saved_spaces
             .iter_mut()
-            .find(|saved| saved.id == space.id)
-        else {
-            return;
-        };
-        saved.view.fitted_name_width = space.view().fitted_name_width;
-        for spec in &mut saved.view.columns {
-            if let Some(fitted) = space
-                .view()
-                .columns
-                .iter()
-                .find(|fitted| fitted.id == spec.id)
-            {
-                spec.width = fitted.width;
-            }
+            .find(|saved| saved.id == id)
+            .map(|saved| &mut saved.settings)
+    }
+
+    /// Keeps `settings` as space `id`'s committed ones unless it has some:
+    /// what a space made since the window opened held before its first
+    /// preview.
+    pub fn note_saved(&mut self, id: SpaceId, settings: SpaceSettings) {
+        if self.saved(id).is_none() {
+            self.saved_spaces.push(SpaceSnapshot { id, settings });
         }
     }
 
-    /// Takes a change made outside the window (the space's context menu,
-    /// which commits at once) into the space's Cancel snapshot, so Cancel
-    /// does not undo it.
-    pub fn resnapshot(&mut self, space: &Space) {
-        let snapshot = SpaceSnapshot::of(space);
-        match self
-            .saved_spaces
-            .iter_mut()
-            .find(|saved| saved.id == space.id)
-        {
-            Some(saved) => {
-                // Neither behavior is a menu edit. Keep both Cancel baselines.
-                *saved = SpaceSnapshot {
-                    fold: saved.fold,
-                    animations: saved.animations,
-                    ..snapshot
-                };
-            }
-            None => self.saved_spaces.push(snapshot),
+    /// Takes an edit made outside the window into space `id`'s committed
+    /// settings: the options that changed between `before` and `after`, and
+    /// no preview beside them (D47).
+    pub fn commit_changes(&mut self, id: SpaceId, before: &SpaceSettings, after: &SpaceSettings) {
+        if let Some(saved) = self.saved_mut(id) {
+            saved.take_changes(before, after);
+        }
+    }
+
+    /// Makes `settings` space `id`'s committed ones, if it has any.
+    pub fn replace_saved(&mut self, id: SpaceId, settings: SpaceSettings) {
+        if let Some(saved) = self.saved_mut(id) {
+            *saved = settings;
         }
     }
 
@@ -415,7 +381,6 @@ mod tests {
     use super::*;
     use crate::fixtures::{apply, create_lens, create_space};
     use plinth_core::Rect;
-    use std::path::Path;
 
     fn setup() -> (Config, Session) {
         let config = Config::new();
@@ -529,6 +494,7 @@ mod tests {
                 look: None
             }
         );
+        let before = config.desktop.space(id).unwrap().settings();
         apply(
             &mut config.desktop,
             Command::SetSpaceLook {
@@ -537,8 +503,8 @@ mod tests {
                 look: Some(SpaceLook::default()),
             },
         );
-        session.resnapshot(config.desktop.space(id).unwrap());
-        assert!(session.saved_spaces[0].custom);
+        session.commit_changes(id, &before, &config.desktop.space(id).unwrap().settings());
+        assert!(session.saved(id).unwrap().custom);
         assert_eq!(session.saved_spaces.len(), 1);
     }
 
@@ -547,7 +513,7 @@ mod tests {
         let (mut config, id) = config_with_space("Work");
         let session = Session::new(&config);
         let snapshot = session.saved_spaces[0].clone();
-        assert_eq!(snapshot.view, SpaceView::default());
+        assert_eq!(snapshot.settings.view, SpaceView::default());
         let view = SpaceView {
             mode: ViewMode::LargeIcons,
             status_bar: true,
@@ -584,9 +550,8 @@ mod tests {
             .find(|snapshot| snapshot.id == lens)
             .unwrap()
             .clone();
-        assert!(!snapshot.folder.as_ref().unwrap().show_hidden);
-
-        let mut view = snapshot.folder.clone().unwrap();
+        let mut view = snapshot.settings.folder.clone().unwrap();
+        assert!(!view.show_hidden);
         view.show_hidden = true;
         apply(&mut config.desktop, Command::SetLensView { id: lens, view });
         assert!(
@@ -627,7 +592,7 @@ mod tests {
             .find(|snapshot| snapshot.id == lens)
             .unwrap()
             .clone();
-        assert_eq!(snapshot.title, "Downloads");
+        assert_eq!(snapshot.settings.title, "Downloads");
 
         apply(
             &mut config.desktop,
@@ -643,48 +608,6 @@ mod tests {
         let space = config.desktop.space(lens).unwrap();
         assert_eq!(space.title(), "Downloads");
         assert_eq!(space.folder_view().unwrap().title, LensTitle::FolderName);
-    }
-
-    #[test]
-    fn a_menu_folder_change_is_kept_in_the_snapshot() {
-        let mut config = Config::new();
-        let lens = create_lens(
-            &mut config.desktop,
-            "Downloads",
-            Rect::new(0, 0, 200, 200),
-            "C:/Temp/lens-old",
-        );
-        let mut session = Session::new(&config);
-        let old = session
-            .saved_spaces
-            .iter()
-            .find(|snapshot| snapshot.id == lens)
-            .unwrap()
-            .clone();
-
-        apply(
-            &mut config.desktop,
-            Command::SetLensFolder {
-                id: lens,
-                path: "C:/Temp/lens-new".into(),
-                title: "Downloads".into(),
-            },
-        );
-        session.resnapshot(config.desktop.space(lens).unwrap());
-        let kept = session
-            .saved_spaces
-            .iter()
-            .find(|snapshot| snapshot.id == lens)
-            .unwrap();
-        assert_eq!(
-            kept.folder.as_ref().unwrap().path.as_path(),
-            Path::new("C:/Temp/lens-new")
-        );
-        assert_eq!(
-            old.folder.as_ref().unwrap().path.as_path(),
-            Path::new("C:/Temp/lens-old"),
-            "the snapshot taken at open had the old path"
-        );
     }
 
     #[test]
@@ -721,7 +644,7 @@ mod tests {
     }
 
     #[test]
-    fn swap_global_swaps_committed_fields_and_round_trips() {
+    fn swap_committed_swaps_committed_fields_and_round_trips() {
         use plinth_core::Backdrop;
         use plinth_core::typography::{Font, Role};
 
@@ -746,7 +669,7 @@ mod tests {
 
         // With `saved_recent_colors` unset (manual color pick), recent_colors
         // stays untouched on `config`.
-        session.swap_global(&mut config);
+        session.swap_committed(&mut config);
         assert_eq!(config.theme, original_config.theme);
         assert_eq!(config.window, original_config.window);
         assert_eq!(config.desktop.layout, original_config.desktop.layout);
@@ -758,7 +681,7 @@ mod tests {
         assert_eq!(session.saved_layout, preview_layout);
         assert_eq!(session.saved_typography, preview_typography);
 
-        session.swap_global(&mut config);
+        session.swap_committed(&mut config);
         assert_eq!(config.theme, preview_theme);
         assert_eq!(config.window, preview_window);
         assert_eq!(config.desktop.layout, preview_layout);
@@ -770,13 +693,13 @@ mod tests {
         // swaps too.
         session.saved_recent_colors = Some(vec![Color::rgb(1, 1, 1)]);
         config.recent_colors = vec![Color::rgb(9, 9, 9)];
-        session.swap_global(&mut config);
+        session.swap_committed(&mut config);
         assert_eq!(config.recent_colors, [Color::rgb(1, 1, 1)]);
         assert_eq!(
             session.saved_recent_colors.as_deref(),
             Some(&[Color::rgb(9, 9, 9)][..])
         );
-        session.swap_global(&mut config);
+        session.swap_committed(&mut config);
         assert_eq!(config.recent_colors, [Color::rgb(9, 9, 9)]);
         assert_eq!(config.desktop.space(space_id).unwrap().title(), "Work");
     }

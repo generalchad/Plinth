@@ -366,7 +366,7 @@ impl App {
                 }
             }
             Drag::Item { active: true, .. } => {
-                self.undo.finish(&self.config.desktop);
+                self.finish_undo();
                 self.end_drag_visual(ui);
                 self.schedule_save(ui);
             }
@@ -378,13 +378,13 @@ impl App {
             Drag::Space { id, .. } => {
                 ui.set_snap_guides(None);
                 self.drop_title(ui, id);
-                self.undo.finish(&self.config.desktop);
+                self.finish_undo();
                 self.schedule_save(ui);
             }
             Drag::Tab { active: false, .. } => {}
             Drag::Tab { active: true, .. } | Drag::Resize { .. } => {
                 ui.set_snap_guides(None);
-                self.undo.finish(&self.config.desktop);
+                self.finish_undo();
                 self.schedule_save(ui);
             }
             Drag::ColumnResize(resize) => self.finish_column_resize(ui, *resize),

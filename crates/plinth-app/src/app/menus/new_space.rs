@@ -137,7 +137,7 @@ impl App {
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
         let applied = self.dispatch(command, origin).is_applied();
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         applied.then_some(id)
     }
 
@@ -156,7 +156,7 @@ impl App {
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
         let applied = self.dispatch(command, origin).is_applied();
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         if !applied {
             return None;
         }

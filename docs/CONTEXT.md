@@ -88,6 +88,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   |--------|------|
   | `ids` | `Timer`, `MenuId`, `NewShortcut`, and the menu preset tables |
   | `persist` | `dispatch`, `commit`, `save` / `schedule_save` / `flush_save` |
+  | `committed` | `Change` and `Committed`: keeping the settings window's previews apart from what a command commits (D47) |
   | `effect` | `Effect` and `App::run`: a decision changes `App` and returns effects as data, and `run` carries them out against `Ui`, so tests assert what an event means (R17) |
   | `view` | resolving a space's look (`theme_for`, `grid_for`, `palette_for`, `layout_for`), `refresh_space`, `reflow_space`, what Windows reports (`SystemLook`), per-space scroll and icon factor (`ViewCache`), the desktop layer and takeover (`LayerState`) |
   | `hit` | surface lookups (`surface_item_at`, `surface_palette`, `item_index`) |
@@ -526,8 +527,7 @@ ones a variant's doc cannot show.
   A change of listing, view, size or font invalidates unfinished work.
   `FitLensColumns` applies the widths and rect in one undo step. The fitted
   Name width survives restart, even when the columns scroll sideways.
-  Dragging a divider releases it. The Settings snapshot keeps the widths
-  without committing other previews.
+  Dragging a divider releases it.
 - `KeepSize` pins the size without moving the rect. The app sends
   `KeepSize` before re-flowing a self-sizing space whose icon factor changed
   (`App::keep_size_on_zoom`: a zoom, the icon-size setting, a preset, or
@@ -569,7 +569,10 @@ ones a variant's doc cannot show.
 - `CustomizeSpace { id, on, seed }` turns a space's own look on or off,
   seeding it from `seed` (the global settings) only when it has none.
   `SetSpaceLook { id, custom, look }` sets both exactly (clamped): settings
-  edits pass `custom: true`, and Cancel uses it to restore a snapshot.
+  edits pass `custom: true`.
+- `SetSpaceSettings { id, settings }` puts back every option the settings
+  window edits on a space (`SpaceSettings`) exactly as recorded, without
+  sorting items or laying out.
 - `SetSpaceView { id, view: SpaceView }` sets a space's view (D17): its icon
   mode, sort rule, and keep-sorted choice, apart from the look. The app
   reflows that space and saves, and lists a lens's folder again when its rule
@@ -770,7 +773,7 @@ default in `Default`.
   `plinth.toml.<import|reset>-<millis>.bak` (`ConfigStore::backup`); if
   that copy fails, or if saving the updated configuration fails, it rolls
   hotkeys back and applies nothing. Ordinary saves and shutdown flushes swap
-  in the session's committed global settings (`Session::swap_global`) so
+  in the session's committed settings (`Session::swap_committed`) so
   staged previews never reach disk or taint the `.bak` copy while file drops
   and committed machine state still persist, and explicit export still writes
   the displayed draft. The `import-settings` verb runs the
@@ -1288,9 +1291,13 @@ in `ui.rs`. What spans them:
   Plinth's and All spaces' edits write `Config` directly; a space's edits
   become `SetSpaceLook` commands, the banner's button `CustomizeSpace`, and the theme
   page's reset becomes "Copy from All spaces". Cancel restores each space's
-  `SpaceSnapshot` (its look, its view, a lens's folder view, and its title); a space menu edit
-  made while the window is open goes into that snapshot, because the menu
-  commits at once. The theme page also saves the selected look to a theme file
+  `SpaceSnapshot`, its `SpaceSettings`. A command that commits while the
+  window is open (a menu, a rename, a drag, an undo) changes the snapshot for
+  the options it edits and no others, so the remaining previews stay pending
+  (`App::dispatch`, against `App::dispatch_preview` for the window's own
+  edits). A menu choice the window already previews counts as an edit too
+  (`App::choice`). Undo records the committed values, so a preview never
+  enters an entry or makes one stale until it is applied. The theme page also saves the selected look to a theme file
   and loads one from a file, both dialogs opening `pack_dir(PackKind::Theme)`
   (via `Ui::pick_save_path` and single-select `Ui::pick_file`), refreshing the
   open Theme dropdown right after a save; loading is a previewed edit that
@@ -1305,10 +1312,8 @@ in `ui.rs`. What spans them:
     name edits it in place (Enter or the focus leaving keeps it, Esc drops
     it; the edit takes both keys from the dialog manager), and a
     double-click on the icon or its + opens the icon picker. The rename goes
-    through `App::rename_space_to`, the desktop rename's own commit, and into
-    the snapshot so Cancel keeps it;
-  - the Folder page's "Change folder…", which writes the new path into the
-    snapshot so Cancel keeps it;
+    through `App::rename_space_to`, the desktop rename's own commit;
+  - the Folder page's "Change folder…";
   - the Items page's X deletes an item after a confirmation
     (`App::delete_space_item`: a stored file goes to the Recycle Bin, an item
     listed in place is only unlisted; ROADMAP D3), and its + offers the New
@@ -1444,9 +1449,9 @@ in `ui.rs`. What spans them:
    a global edit, one for a space edit). Pending `WindowSettings` preferences
    read `App::committed_window` so unconfirmed edits (such as takeover or
    update settings) wait for Apply, and ordinary saves and shutdown flushes
-   temporarily swap in the session's committed global baseline
-   (`Session::swap_global`) so previews never reach disk while committed file
-   moves and update bookkeeping still save. Apply/OK change the hotkeys as
+   temporarily swap in the session's committed settings, global and per space
+   (`Session::swap_committed`), so previews never reach disk while committed
+   file moves and update bookkeeping still save. Apply/OK change the hotkeys as
    one set (`Hotkeys::apply`: two can swap keys, and a refusal leaves every
    binding as it was), write the configuration (`write_config_to`), and only
    after the write succeeds advance the Cancel baseline and run external

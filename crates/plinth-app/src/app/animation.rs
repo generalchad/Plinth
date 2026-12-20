@@ -100,7 +100,7 @@ impl App {
         let own = match self
             .settings_ui
             .session()
-            .and_then(|s| s.saved_spaces.iter().find(|saved| saved.id == id))
+            .and_then(|session| session.saved(id))
         {
             Some(saved) => saved.animations,
             None => self

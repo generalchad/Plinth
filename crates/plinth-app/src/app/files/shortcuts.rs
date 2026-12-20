@@ -103,7 +103,7 @@ impl App {
         if count > 0 {
             self.undo.set_label(new_shortcuts_label(count));
         }
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         Some(count)
     }
 }

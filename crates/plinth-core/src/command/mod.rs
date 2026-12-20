@@ -26,6 +26,7 @@ use crate::layout::{GridSpec, arrange_space, clamp_to_bounds, position_items};
 use crate::sort::SortRule;
 use crate::source::{FolderView, LensTitle};
 use crate::space::{ResizeEdges, Space, SpaceLook};
+use crate::space_settings::SpaceSettings;
 use crate::tabs::TabSettings;
 use crate::view::{ColumnSpec, SpaceView};
 use crate::view_layout::ViewMetrics;
@@ -230,6 +231,13 @@ pub enum Command {
     RestoreSpaces {
         spaces: Vec<(SpaceId, Option<(usize, Space)>)>,
     },
+    /// Gives a space exactly these settings, sorting and laying out nothing:
+    /// how the settings window's previews are set aside for a save and put
+    /// back. An edit uses the command for its option instead.
+    SetSpaceSettings {
+        id: SpaceId,
+        settings: Box<SpaceSettings>,
+    },
     ToggleLock {
         id: SpaceId,
     },
@@ -405,6 +413,7 @@ impl Command {
             | Self::Reflow { .. }
             | Self::CustomizeSpace { .. }
             | Self::SetSpaceLook { .. }
+            | Self::SetSpaceSettings { .. }
             | Self::RestoreSpaces { .. }
             | Self::ToggleFold { .. }
             | Self::SetFolded { .. }
@@ -461,6 +470,7 @@ impl Command {
             | Self::Reflow { .. }
             | Self::CustomizeSpace { .. }
             | Self::SetSpaceLook { .. }
+            | Self::SetSpaceSettings { .. }
             | Self::ToggleLock { .. }
             | Self::ToggleFold { .. }
             | Self::SetFolded { .. }
@@ -600,6 +610,9 @@ impl Desktop {
             Command::CustomizeSpace { id, on, seed } => self.apply_customize_space(id, on, seed),
             Command::SetSpaceLook { id, custom, look } => {
                 self.apply_set_space_look(id, custom, look)
+            }
+            Command::SetSpaceSettings { id, settings } => {
+                self.apply_set_space_settings(id, *settings)
             }
             Command::RestoreSpaces { spaces } => self.apply_restore_spaces(spaces, layout),
             Command::ToggleLock { id } => self.apply_toggle_lock(id),

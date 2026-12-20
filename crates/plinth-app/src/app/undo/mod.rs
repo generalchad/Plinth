@@ -5,10 +5,10 @@ mod stack;
 
 use std::path::{Path, PathBuf};
 
-use plinth_core::geometry::Point;
-use plinth_core::{Command, Space, SpaceId};
+use plinth_core::SpaceId;
 use plinth_platform::{IconUser, Ui};
 
+use super::committed::{Committed, SpaceState};
 use super::desktop_lock::LockedAt;
 use super::effect::Effect;
 use super::{App, Surface};
@@ -167,7 +167,8 @@ impl App {
         let Some(mut entry) = self.undo.undo.pop() else {
             return StepOutcome::Empty;
         };
-        if !entry.can_undo(&self.config.desktop, Path::exists) {
+        let now = Committed::new(&self.config.desktop, self.settings_ui.session());
+        if !entry.can_undo(now, Path::exists) {
             return StepOutcome::Stale(entry.label);
         }
         match self.reverse_files(&mut ui, &mut entry.files, true) {
@@ -180,7 +181,7 @@ impl App {
                 };
             }
         }
-        let restore: Vec<(SpaceId, Option<(usize, Space)>)> = entry
+        let restore: Vec<(SpaceId, SpaceState)> = entry
             .spaces
             .iter()
             .map(|change| (change.id, change.before.clone()))
@@ -196,7 +197,8 @@ impl App {
         let Some(mut entry) = self.undo.redo.pop() else {
             return StepOutcome::Empty;
         };
-        if !entry.can_redo(&self.config.desktop, Path::exists) {
+        let now = Committed::new(&self.config.desktop, self.settings_ui.session());
+        if !entry.can_redo(now, Path::exists) {
             return StepOutcome::Stale(entry.label);
         }
         match self.reverse_files(&mut ui, &mut entry.files, false) {
@@ -209,7 +211,7 @@ impl App {
                 };
             }
         }
-        let restore: Vec<(SpaceId, Option<(usize, Space)>)> = entry
+        let restore: Vec<(SpaceId, SpaceState)> = entry
             .spaces
             .iter()
             .map(|change| (change.id, change.after.clone()))
@@ -224,7 +226,7 @@ impl App {
     fn apply_restore_step(
         &mut self,
         entry: &UndoEntry,
-        spaces: Vec<(SpaceId, Option<(usize, Space)>)>,
+        spaces: Vec<(SpaceId, SpaceState)>,
     ) -> Option<StepOutcome> {
         let windows_changed = entry
             .spaces
@@ -240,10 +242,7 @@ impl App {
             })
             .collect();
         let touched: Vec<SpaceId> = entry.spaces.iter().map(|change| change.id).collect();
-        if !self
-            .dispatch(Command::RestoreSpaces { spaces }, Point::default())
-            .is_applied()
-        {
+        if !self.restore_committed(spaces) {
             return None;
         }
         for &id in &touched {
@@ -256,9 +255,6 @@ impl App {
                     self.view_cache.forget(id);
                     self.filter.remove(id);
                     self.icons.forget_user(IconUser::Space(id.0));
-                    if let Some(session) = self.settings_ui.session_mut() {
-                        session.forget_space(id);
-                    }
                 }
                 Some(space) => {
                     if self.selection.surface == Some(Surface::Space(id)) {
@@ -269,12 +265,6 @@ impl App {
                                 .items
                                 .retain(|item| space.item(*item).is_some());
                         }
-                    }
-                    if let (Some(session), Some(space)) = (
-                        self.settings_ui.session_mut(),
-                        self.config.desktop.space(id),
-                    ) {
-                        session.resnapshot(space);
                     }
                 }
             }
@@ -295,8 +285,7 @@ impl App {
             return;
         }
         let touched = spaces.iter().map(|(id, _)| *id).collect();
-        let restore = Command::RestoreSpaces { spaces };
-        if self.dispatch(restore, Point::default()).is_applied() {
+        if self.restore_committed(spaces) {
             self.finish_restore(ui, touched, false, Vec::new(), false);
         }
     }
@@ -337,24 +326,32 @@ impl App {
 
     /// Arranges `id`'s items onto the grid, recording an undo entry.
     #[cfg(test)]
-    pub(super) fn arrange_space(&mut self, id: SpaceId, at: Point) -> Vec<Effect> {
-        self.record_effects("Arrange space", Command::AutoArrange { id }, at, Vec::new())
+    pub(super) fn arrange_space(&mut self, id: SpaceId, at: plinth_core::Point) -> Vec<Effect> {
+        self.record_effects(
+            "Arrange space",
+            plinth_core::Command::AutoArrange { id },
+            at,
+            Vec::new(),
+        )
     }
 
     /// Snaps every unlocked space to the grid, recording an undo entry.
     #[cfg(test)]
-    pub(super) fn snap_all_spaces(&mut self, at: Point) -> Vec<Effect> {
-        self.record_effects("Snap all", Command::SnapAll, at, Vec::new())
+    pub(super) fn snap_all_spaces(&mut self, at: plinth_core::Point) -> Vec<Effect> {
+        self.record_effects("Snap all", plinth_core::Command::SnapAll, at, Vec::new())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use plinth_config::{Config, ConfigStore};
-    use plinth_core::geometry::Size;
-    use plinth_core::{Command, Item, ItemId, Rect, ResizeEdges, SortKey, SpaceView, ViewMode};
+    use plinth_core::geometry::{Point, Size};
+    use plinth_core::{
+        Command, Item, ItemId, Rect, ResizeEdges, SortKey, Space, SpaceView, ViewMode,
+    };
     use plinth_platform::{DropAction, FieldValue};
 
+    use crate::app::committed::Change;
     use crate::fixtures::{add_item, apply, create_lens, create_space};
     use crate::settings::{Session, field};
 
@@ -497,6 +494,7 @@ mod tests {
                 folders_first: false,
             },
             Point::new(100, 100),
+            Change::Committed,
         );
         assert_eq!(app.undo.undo_label(), Some("Sort space"));
         assert_eq!(order(&app), vec![first, second]);

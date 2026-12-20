@@ -3,9 +3,10 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use plinth_core::{Desktop, Space, SpaceId};
+use plinth_core::SpaceId;
 
 use super::UNDO_DEPTH;
+use crate::app::committed::{Committed, SpaceState};
 
 /// A filesystem change made by a user action, recorded in the order it happened.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,12 +37,13 @@ impl FileChange {
 
 /// Before and after snapshots of a single space within an [`UndoEntry`].
 ///
-/// `None` means the space did not exist in [`Desktop`] at that point.
+/// `None` means the space did not exist at that point. Both states hold
+/// committed settings, never a settings window's preview.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct SpaceChange {
     pub id: SpaceId,
-    pub before: Option<(usize, Space)>,
-    pub after: Option<(usize, Space)>,
+    pub before: SpaceState,
+    pub after: SpaceState,
 }
 
 /// One undoable user action (`ROADMAP.md` D11).
@@ -55,19 +57,29 @@ pub(super) struct UndoEntry {
 impl UndoEntry {
     /// True while every listed space still equals its `after` state and every
     /// file change can be reversed.
-    pub(super) fn can_undo(&self, desktop: &Desktop, exists: impl Fn(&Path) -> bool) -> bool {
+    pub(super) fn can_undo<'a>(
+        &self,
+        now: impl Into<Committed<'a>>,
+        exists: impl Fn(&Path) -> bool,
+    ) -> bool {
+        let now = now.into();
         self.spaces
             .iter()
-            .all(|change| same_space_state(desktop, change.id, &change.after))
+            .all(|change| same_space_state(now, change.id, &change.after))
             && self.files.iter().all(|file| file.can_undo(&exists))
     }
 
     /// True while every listed space still equals its `before` state and every
     /// file change can be re-applied.
-    pub(super) fn can_redo(&self, desktop: &Desktop, exists: impl Fn(&Path) -> bool) -> bool {
+    pub(super) fn can_redo<'a>(
+        &self,
+        now: impl Into<Committed<'a>>,
+        exists: impl Fn(&Path) -> bool,
+    ) -> bool {
+        let now = now.into();
         self.spaces
             .iter()
-            .all(|change| same_space_state(desktop, change.id, &change.before))
+            .all(|change| same_space_state(now, change.id, &change.before))
             && self.files.iter().all(|file| file.can_redo(&exists))
     }
 }
@@ -75,7 +87,7 @@ impl UndoEntry {
 #[derive(Debug, Clone)]
 struct OpenEntry {
     label: String,
-    spaces: Vec<(SpaceId, Option<(usize, Space)>)>,
+    spaces: Vec<(SpaceId, SpaceState)>,
     files: Vec<FileChange>,
     depth: usize,
     cancelled: bool,
@@ -142,7 +154,7 @@ impl UndoStack {
     /// Closes the open entry (even if nested) without recording it, and
     /// returns the state each space it noted had before it opened, so the
     /// caller can put them back: a drag abandoned half way.
-    pub(in crate::app) fn abort(&mut self) -> Vec<(SpaceId, Option<(usize, Space)>)> {
+    pub(in crate::app) fn abort(&mut self) -> Vec<(SpaceId, SpaceState)> {
         self.open.take().map(|open| open.spaces).unwrap_or_default()
     }
 
@@ -169,15 +181,15 @@ impl UndoStack {
         self.redo.last().map(|entry| entry.label.as_str())
     }
 
-    /// Captures `id`'s current state in `desktop` the first time the open entry sees it.
-    pub(in crate::app) fn note_space(&mut self, desktop: &Desktop, id: SpaceId) {
+    /// Captures `id`'s committed state `now` the first time the open entry sees it.
+    pub(in crate::app) fn note_space<'a>(&mut self, now: impl Into<Committed<'a>>, id: SpaceId) {
         let Some(open) = &mut self.open else {
             return;
         };
         if open.spaces.iter().any(|(noted, _)| *noted == id) {
             return;
         }
-        open.spaces.push((id, space_state(desktop, id)));
+        open.spaces.push((id, now.into().space_state(id)));
     }
 
     /// Records a filesystem change in the open entry.
@@ -187,9 +199,9 @@ impl UndoStack {
         }
     }
 
-    /// Closes the open entry, reads each noted space's `after` state from `desktop`,
-    /// and pushes the entry if anything changed.
-    pub(in crate::app) fn finish(&mut self, desktop: &Desktop) {
+    /// Closes the open entry, reads each noted space's `after` state from `now`,
+    /// and pushes the entry if anything changed. Call `App::finish_undo`.
+    pub(in crate::app) fn finish<'a>(&mut self, now: impl Into<Committed<'a>>) {
         let Some(open) = &mut self.open else {
             return;
         };
@@ -203,11 +215,12 @@ impl UndoStack {
         if open.cancelled {
             return;
         }
+        let now = now.into();
         let spaces: Vec<SpaceChange> = open
             .spaces
             .into_iter()
             .filter_map(|(id, before)| {
-                let after = space_state(desktop, id);
+                let after = now.space_state(id);
                 (before != after).then_some(SpaceChange { id, before, after })
             })
             .collect();
@@ -227,7 +240,7 @@ impl UndoStack {
 
     /// Updates the top creation entry's `after` snapshot for `id` when an
     /// asynchronous follow-up refines the new space before further edits.
-    pub(in crate::app) fn amend_after(&mut self, desktop: &Desktop, id: SpaceId) {
+    pub(in crate::app) fn amend_after<'a>(&mut self, now: impl Into<Committed<'a>>, id: SpaceId) {
         let Some(entry) = self.undo.last_mut() else {
             return;
         };
@@ -238,23 +251,14 @@ impl UndoStack {
         else {
             return;
         };
-        change.after = space_state(desktop, id);
+        change.after = now.into().space_state(id);
     }
-}
-
-fn space_state(desktop: &Desktop, id: SpaceId) -> Option<(usize, Space)> {
-    desktop
-        .spaces()
-        .iter()
-        .enumerate()
-        .find(|(_, space)| space.id == id)
-        .map(|(index, space)| (index, space.undo_snapshot()))
 }
 
 /// Whether the space at `id` still matches `expected`, ignoring the item facts
 /// a refresh may have updated since the entry was recorded.
-fn same_space_state(desktop: &Desktop, id: SpaceId, expected: &Option<(usize, Space)>) -> bool {
-    match (space_state(desktop, id), expected) {
+fn same_space_state(now: Committed<'_>, id: SpaceId, expected: &SpaceState) -> bool {
+    match (now.space_state(id), expected) {
         (None, None) => true,
         (Some((index, space)), Some((expected_index, expected_space))) => {
             index == *expected_index && space.same_ignoring_facts(expected_space)
@@ -268,7 +272,7 @@ mod tests {
     use std::collections::HashSet;
     use std::time::UNIX_EPOCH;
 
-    use plinth_core::{Command, Rect};
+    use plinth_core::{Command, Desktop, Rect};
 
     use crate::fixtures::{apply, create_space};
 

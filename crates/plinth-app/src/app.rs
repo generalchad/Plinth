@@ -20,6 +20,7 @@ use files::delete_needs_confirmation;
 mod animation;
 mod clipboard;
 mod columns;
+mod committed;
 mod debug;
 mod desktop_lock;
 mod drag;

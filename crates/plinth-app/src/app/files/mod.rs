@@ -171,7 +171,7 @@ impl App {
             return;
         }
         if surface == Surface::Desktop {
-            self.undo.finish(&self.config.desktop);
+            self.finish_undo();
         }
     }
 
@@ -260,7 +260,7 @@ impl App {
         if let Some(label) = label {
             self.undo.set_label(label);
         }
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         touched
     }
 

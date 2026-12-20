@@ -18,6 +18,7 @@ use crate::layout::{
 use crate::sort::SortRule;
 use crate::source::{LensTitle, SpaceSource};
 use crate::space::{ResizeEdges, Space, SpaceLook};
+use crate::space_settings::SpaceSettings;
 use crate::tabs::TabSettings;
 use crate::view::SpaceView;
 use crate::view_layout::ViewMetrics;
@@ -376,6 +377,17 @@ impl Desktop {
         self.with_space(id, |space| {
             space.look = look.map(SpaceLook::clamped);
             space.custom = custom;
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_set_space_settings(
+        &mut self,
+        id: SpaceId,
+        settings: SpaceSettings,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            space.put_settings(settings);
             CommandOutcome::Applied
         })
     }

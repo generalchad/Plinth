@@ -349,15 +349,15 @@ impl App {
     }
 
     /// Commits `typed` as space `id`'s title at once, from the desktop's
-    /// rename or the settings window's header, as one undo entry. An open
-    /// settings window takes it into its Cancel snapshot, so Cancel keeps it.
+    /// rename or the settings window's header, as one undo entry. Cancel in an
+    /// open settings window keeps it.
     pub(super) fn rename_space_to(&mut self, ui: &mut Ui, id: SpaceId, typed: &str) {
         if let Some(command) = self.title_command(id, typed)
             && !self.lock_refuses(ui, LockedAt::Space(id))
         {
             let effects = self.commit_title(id, command);
             self.run(ui, effects);
-            self.resnapshot_settings(ui, id);
+            self.refresh_settings(ui);
         }
     }
 
@@ -479,7 +479,7 @@ impl App {
             },
             near,
         );
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         true
     }
 

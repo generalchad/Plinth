@@ -6,6 +6,8 @@ use plinth_core::geometry::Point;
 use plinth_core::{Command, Extensions, SpaceId, SpaceView, Thumbnails};
 use plinth_platform::{MenuEntry, Ui};
 
+use super::super::committed::Change;
+use super::super::view::CHANGE_VIEW;
 use super::super::{
     ADD_TO_GROUP_MENU, App, ICON_SIZE_PRESETS, MenuId, OPACITY_PRESETS, SpaceColor, Surface,
     TAB_PAGE_MENU, delete_needs_confirmation,
@@ -188,7 +190,7 @@ impl App {
                     self.run(ui, effects);
                     if applied {
                         self.reflow_space(ui, id);
-                        self.resnapshot_settings(ui, id);
+                        self.refresh_settings(ui);
                     }
                 }
             }
@@ -231,9 +233,18 @@ impl App {
                     let next = SpaceView { thumbnails, ..view };
                     self.set_space_view(ui, id, next, at);
                 } else if let Some(next) = group_after(&view, choice) {
-                    self.set_space_view(ui, id, next, at);
+                    self.choose_space_view(ui, id, at, CHANGE_VIEW, |view| {
+                        // A direction needs a grouping to turn around, so it
+                        // commits the one it was chosen on.
+                        group_after(view, choice).unwrap_or_else(|| SpaceView {
+                            group: next.group,
+                            ..view.clone()
+                        })
+                    });
                 } else if let Some(next) = view_after(&view, choice) {
-                    self.set_space_view(ui, id, next, at);
+                    self.choose_space_view(ui, id, at, CHANGE_VIEW, |view| {
+                        view.with_mode(next.mode)
+                    });
                 } else if let Some(view) = lens_view
                     .as_ref()
                     .and_then(|view| lens_view_after(view, choice))
@@ -241,7 +252,16 @@ impl App {
                     // A lens keeps its hidden-files choice in its folder view.
                     self.set_lens_view(ui, id, view, at);
                 } else if let Some(next) = sort_rule_after(rule, choice) {
-                    self.sort_space(ui, id, next, at);
+                    let change = if choice == MenuId::FoldersFirst {
+                        Change::Committed
+                    } else {
+                        self.choice(id, |saved| {
+                            if let Some(rule) = sort_rule_after(saved.view.sort, choice) {
+                                saved.view.sort = rule;
+                            }
+                        })
+                    };
+                    self.sort_space(ui, id, next, at, change);
                 } else if let Some(next) = keep_sorted_after(&view, choice, lens_view.is_some()) {
                     self.set_space_view(ui, id, next, at);
                 } else if let Some((_, _, percent)) = OPACITY_PRESETS

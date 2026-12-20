@@ -5,7 +5,7 @@ use plinth_core::theme::{ICON_SIZE_DEFAULT, ICON_SIZE_RANGE, Palette, Theme};
 use plinth_core::{Backdrop, Command, Rect, SPACE_ICON_SIZE_RANGE, SpaceId, SpaceView, ViewMode};
 use plinth_platform::{
     DESKTOP_ICON_RANGE, DESKTOP_ICON_STEP, ITEM_ICON_SIZE, Ui, ZoomAction, ZoomBar,
-    next_desktop_icon_size, space_dpi, work_area_at,
+    next_desktop_icon_size, space_dpi,
 };
 
 use super::effect::Effect;
@@ -383,8 +383,8 @@ impl App {
         self.space_zoom_effects(id, next)
     }
 
-    /// Applies a per-space zoom step directly through `Command::SetSpaceView`
-    /// without per-notch undo spam, reflowing only `id` and debouncing saves.
+    /// Applies a per-space zoom step with `Command::SetSpaceView`, outside any
+    /// undo entry, reflowing only `id` and debouncing saves.
     fn space_zoom_effects(&mut self, id: SpaceId, next: SpaceView) -> Vec<Effect> {
         self.zoom_target = Some(Surface::Space(id));
         let Some(space) = self.config.desktop.space(id) else {
@@ -393,28 +393,19 @@ impl App {
         let current = space.view().clone();
         let mut effects = Vec::new();
         if current != next {
-            let layout = self.layout_for(id);
-            let bounds = work_area_at(space.rect().center());
-            if self
-                .config
-                .desktop
-                .apply_with_layout(
-                    Command::SetSpaceView {
-                        id,
-                        view: next.clone(),
-                    },
-                    layout,
-                    bounds,
-                )
-                .is_applied()
-            {
+            let at = space.rect().center();
+            let command = Command::SetSpaceView {
+                id,
+                view: next.clone(),
+            };
+            if self.dispatch(command, at).is_applied() {
                 if current.mode != next.mode {
                     self.view_cache.set_scroll_x(id, 0);
                 }
                 effects.extend([
                     Effect::ReflowSpace(id),
                     Effect::ScheduleSave,
-                    Effect::ResnapshotSettings(id),
+                    Effect::RefreshSettings,
                 ]);
             }
         }
@@ -912,7 +903,7 @@ mod tests {
             then_show_bar(vec![
                 Effect::ReflowSpace(a),
                 Effect::ScheduleSave,
-                Effect::ResnapshotSettings(a),
+                Effect::RefreshSettings,
             ])
         );
         assert_eq!(app.zoom_target, Some(Surface::Space(a)));
@@ -932,7 +923,7 @@ mod tests {
             then_show_bar(vec![
                 Effect::ReflowSpace(a),
                 Effect::ScheduleSave,
-                Effect::ResnapshotSettings(a),
+                Effect::RefreshSettings,
             ])
         );
         assert_eq!(

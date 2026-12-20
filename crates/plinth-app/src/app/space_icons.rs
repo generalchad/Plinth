@@ -582,7 +582,7 @@ impl App {
             });
             self.commit(ui, Command::SetSpaceIcon { id, icon }, at);
         }
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         self.refresh_settings(ui);
     }
 

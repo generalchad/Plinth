@@ -77,6 +77,7 @@ impl Desktop {
             | Command::SortSpace { id, .. }
             | Command::CustomizeSpace { id, .. }
             | Command::SetSpaceLook { id, .. }
+            | Command::SetSpaceSettings { id, .. }
             | Command::ToggleLock { id }
             | Command::ToggleFold { id }
             | Command::SetFolded { id, .. }

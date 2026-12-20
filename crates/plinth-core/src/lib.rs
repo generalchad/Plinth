@@ -24,6 +24,7 @@ pub mod source;
 pub mod space;
 mod space_chrome;
 mod space_look;
+mod space_settings;
 pub mod tabs;
 pub mod text;
 pub mod theme;
@@ -61,6 +62,7 @@ pub use source::{
     lens_title,
 };
 pub use space::{ResizeEdges, Space, SpaceLook};
+pub use space_settings::SpaceSettings;
 pub use tabs::{
     DEFAULT_TAB_SIZE, Paginate, TAB_SIZE_RANGE, TabMembership, TabOrientation, TabSettings,
     clamp_page, group_page_count, group_page_items, group_page_labels, group_page_projection,

@@ -7,6 +7,7 @@ use plinth_core::geometry::Point;
 use plinth_core::{Command, CommandOutcome, Touched};
 use plinth_platform::{Ui, work_area_at};
 
+use super::committed::{Change, Committed};
 use super::effect::Effect;
 use super::{App, Timer};
 
@@ -14,12 +15,25 @@ use super::{App, Timer};
 const AUTOSAVE_DELAY_MS: u32 = 700;
 
 impl App {
+    /// Applies `command` as a committed edit. The settings window's own edits
+    /// go through `dispatch_preview`.
     pub(super) fn dispatch(&mut self, command: Command, near: Point) -> CommandOutcome {
+        self.dispatch_as(command, near, Change::Committed)
+    }
+
+    pub(super) fn dispatch_as(
+        &mut self,
+        command: Command,
+        near: Point,
+        change: Change,
+    ) -> CommandOutcome {
         let bounds = work_area_at(near);
         let touched = self.config.desktop.touched_by(&command);
+        let committed = Committed::new(&self.config.desktop, self.settings_ui.session());
         for id in &touched.spaces {
-            self.undo.note_space(&self.config.desktop, *id);
+            self.undo.note_space(committed, *id);
         }
+        let shown = self.shown_settings(&touched.spaces);
         // Lay the command out on the grid of the space it changes (for a move,
         // the destination), so the result matches that space's monitor scale
         // and icon size even when another space overlaps it at `near`. A
@@ -37,7 +51,9 @@ impl App {
             .config
             .desktop
             .apply_with_layout(command, layout, bounds);
-        if !outcome.is_applied() {
+        if outcome.is_applied() {
+            self.settle(shown, change);
+        } else {
             tracing::debug!(?outcome, "command not applied");
         }
         super::lens::free_off_thread(self.config.desktop.take_retired_items());
@@ -105,19 +121,22 @@ impl App {
         }
     }
 
-    /// Runs `write` with the committed global settings temporarily swapped into
+    /// Runs `write` with the committed settings temporarily swapped into
     /// `self.config`, keeping live Settings previews out of ordinary saves and
     /// shutdown flushes without cloning `Desktop`.
-    fn with_committed_config<R>(&mut self, write: impl FnOnce(&ConfigStore, &Config) -> R) -> R {
+    pub(super) fn with_committed_config<R>(
+        &mut self,
+        write: impl FnOnce(&ConfigStore, &Config) -> R,
+    ) -> R {
         let swapped = if let Some(session) = self.settings_ui.session_mut() {
-            session.swap_global(&mut self.config);
+            session.swap_committed(&mut self.config);
             true
         } else {
             false
         };
         let result = write(&self.store, &self.config);
         if swapped && let Some(session) = self.settings_ui.session_mut() {
-            session.swap_global(&mut self.config);
+            session.swap_committed(&mut self.config);
         }
         result
     }
@@ -217,10 +236,23 @@ impl App {
         at: Point,
         lead: Vec<Effect>,
     ) -> (bool, Vec<Effect>) {
+        self.record_change(label, command, at, lead, Change::Committed)
+    }
+
+    /// `record_outcome` for an edit that says what it means to an open
+    /// settings window (`App::choice`).
+    pub(super) fn record_change(
+        &mut self,
+        label: impl Into<String>,
+        command: Command,
+        at: Point,
+        lead: Vec<Effect>,
+        change: Change,
+    ) -> (bool, Vec<Effect>) {
         self.undo.begin(label);
         let touched = self.config.desktop.touched_by(&command);
-        let outcome = self.dispatch(command, at);
-        self.undo.finish(&self.config.desktop);
+        let outcome = self.dispatch_as(command, at, change);
+        self.finish_undo();
         let applied = outcome.is_applied();
         (applied, commit_effects(outcome, touched, lead))
     }

@@ -95,7 +95,7 @@ impl App {
         if created {
             self.dispatch(merge, at);
         }
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         created.then(|| (id, vec![Effect::Refresh(touched), Effect::ScheduleSave]))
     }
 }

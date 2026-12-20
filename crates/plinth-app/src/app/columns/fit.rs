@@ -270,10 +270,6 @@ impl App {
             self.view_cache.set_scroll_x(id, 0);
             if !columns {
                 self.view_cache.set_scroll(id, 0);
-            } else if let Some(session) = self.settings_ui.session_mut()
-                && let Some(space) = self.config.desktop.space(id)
-            {
-                session.keep_column_widths(space);
             }
         }
         effects
@@ -439,7 +435,7 @@ mod tests {
         let fit = LensFit::new(&app, space, widths);
         app.record_fit(id, fit.command(), |_| true);
         let space = app.config.desktop.space(id).unwrap();
-        let saved = &app.settings_ui.session().unwrap().saved_spaces[0].view;
+        let saved = &app.settings_ui.session().unwrap().saved(id).unwrap().view;
         assert!(!saved.status_bar);
         assert!(saved.fitted_name_width.is_some());
         assert_eq!(saved.fitted_name_width, space.view().fitted_name_width);

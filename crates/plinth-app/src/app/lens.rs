@@ -11,6 +11,7 @@ use plinth_core::{
 };
 use plinth_platform::{FolderListing, Ui, WatchKey, desktop_directory, is_inside};
 
+use super::committed::Committed;
 use super::update::now_unix;
 use super::{App, Surface, Timer};
 use crate::scene::subfolder_path;
@@ -171,15 +172,14 @@ impl App {
             let updated = space.view().with_column_after_name(Column::Status);
             if &updated != space.view()
                 && self
-                    .config
-                    .desktop
-                    .apply(
+                    .dispatch(
                         Command::SetSpaceView { id, view: updated },
-                        plinth_core::Rect::default(),
+                        self.space_center(id),
                     )
                     .is_applied()
             {
-                self.undo.amend_after(&self.config.desktop, id);
+                let now = Committed::new(&self.config.desktop, self.settings_ui.session());
+                self.undo.amend_after(now, id);
                 view_changed = true;
             }
         }
@@ -417,7 +417,7 @@ impl App {
         let items = self.take_listing(id, listing);
         self.sync_lens(ui, id, items);
         if view_changed {
-            self.resnapshot_settings(ui, id);
+            self.refresh_settings(ui);
             self.schedule_save(ui);
         }
         if onedrive_changed || self.unavailable_lenses.get(&id).copied() != was_unavailable {
@@ -479,7 +479,7 @@ impl App {
             Moved::Followed(effects) => {
                 self.run(ui, effects);
                 self.sync_watches(ui);
-                self.resnapshot_settings(ui, id);
+                self.refresh_settings(ui);
                 Self::set_timer(ui, Timer::Notice, NOTICE_MS);
                 self.refresh_space(ui, id);
             }

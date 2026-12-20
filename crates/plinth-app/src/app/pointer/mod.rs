@@ -15,6 +15,7 @@ use super::desktop_lock::LockedAt;
 use super::drag::Drag;
 use super::hit::space_item_at;
 use super::selection::marquee_selection;
+use super::view::CHANGE_VIEW;
 
 use super::{App, RESIZE_BORDER, Surface};
 
@@ -306,9 +307,8 @@ impl App {
         let Some(button) = STATUS_BUTTONS.get(index) else {
             return false;
         };
-        let view = space.view().with_mode(button.mode);
         let at = space.rect().origin();
-        self.set_space_view(ui, id, view, at);
+        self.choose_space_view(ui, id, at, CHANGE_VIEW, |view| view.with_mode(button.mode));
         true
     }
 

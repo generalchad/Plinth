@@ -32,8 +32,7 @@ are collected in section V instead of blocking:
 explain the order. Skip a blocked task and take the next independent one.
 
 1. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
-   Land P60b–P60c
-   (field-scoped menu merge, windowless end-to-end test),
+   Land P60c (windowless end-to-end test of a settings edit)
    and P64a–P64b (testable update transitions and channel invalidation). P65
    (local `plinth-update` edge-case tests) is independent and ready for any
    contributor.
@@ -114,9 +113,10 @@ Where each kind of code lives. Paths are under `crates/`.
 | Handling an `Event` | `plinth-app/src/app.rs` (`on_event`) |
 | Timer and menu ids, preset tables | `plinth-app/src/app/ids.rs` (`Timer`, `MenuId`, `*_PRESETS`, `SORT_MENU_IDS`) |
 | Saving, dispatching a `Command` | `plinth-app/src/app/persist.rs` |
+| What a command commits while the settings window previews (`Change`) | `plinth-app/src/app/committed.rs`, over `SpaceSettings` in `plinth-core/src/space_settings.rs` |
 | Undo and redo stack, applying entries | `plinth-app/src/app/undo/` (`mod.rs` applying and restoring, `stack.rs` the stack and entries, `files.rs` reversing file changes) |
 | An `Effect` a pure decision returns, and `App::run` that carries it out (R17) | `plinth-app/src/app/effect.rs` |
-| What a space looks like, refresh/re-flow, takeover | `plinth-app/src/app/view/` (`mod.rs`, `system_look.rs`, `cache.rs`, `look.rs`, `layer.rs`) |
+| What a space looks like, refresh/re-flow, takeover | `plinth-app/src/app/view/` (`mod.rs`, `change.rs`, `system_look.rs`, `cache.rs`, `look.rs`, `layer.rs`) |
 | Surface (space or desktop layer) lookups | `plinth-app/src/app/hit.rs` |
 | Mouse, resize, hover | `plinth-app/src/app/pointer/` (`mod.rs` gestures, `hover.rs` hover and cursor, `space_events.rs` the event entry) |
 | The desktop lock: switching it, refusing, greying | `plinth-app/src/app/desktop_lock.rs` (the switch and the flash), `app/desktop_lock/` (`gate.rs` the refusal, `gesture.rs` blocked presses, `menu.rs` which entries grey), `Command::arranges` in `plinth-core/src/command/mod.rs`, `plinth-platform/src/win32/shell_verbs.rs` (Explorer's menus) |
@@ -213,6 +213,10 @@ The pattern used by `Theme.icon_size` / `Theme.overlay_size`:
    (`app/settings_session/apply_cancel.rs`). Identify what can fail and
    how to restore the previous state. Use D47 and D50 for what survives
    Cancel, a failed Apply and an ordinary save during preview.
+   A per-space option the window previews is a field of `SpaceSettings`
+   (`plinth-core/src/space_settings.rs`), whose `take_changes` merges a
+   committed edit into the Cancel baseline one option at a time. Give an
+   option inside a shared struct, such as `SpaceView`, its own line there.
 5. Tests: a serde round-trip / missing-field default test in core or config,
    and an `apply_field` test in `settings/apply.rs` (copy
    `start_with_windows_is_pending`). For a per-space field also test
@@ -246,7 +250,11 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
 3. App: call it through `self.commit(ui, command, at)` (`app/persist.rs`),
    which repaints what `touched_by` names and saves; bare `self.dispatch`
    only when the caller repaints or saves in its own way. Never mutate
-   `self.config.desktop` directly.
+   `self.config.desktop` directly. Each of these commits: an open settings
+   window keeps the change through Cancel. The window's own edits go
+   through `self.dispatch_preview`. A menu entry that picks a given value
+   (one view of eight) passes `self.choice(..)`, so picking what the
+   window already previews commits it.
 4. The variant's `///` doc is its documentation; no doc lists the variants
    (`ENGINEERING.md` section 7). Add a line to `CONTEXT.md` section 4,
    "Command layer", only for a rule that doc cannot show.
@@ -357,8 +365,8 @@ completion port).
   and `alert` pump messages: hold no runtime borrow across them, and look the
   space up again afterwards. Anything that holds an `ItemId`, a group, or a
   column between events checks that it still exists and cancels quietly. A
-  menu edit while Settings is open goes into its snapshot, so Cancel never
-  undoes it. A key's handler looks up the current space when it runs.
+  menu edit while Settings is open commits through `dispatch`, so Cancel
+  never undoes it. A key's handler looks up the current space when it runs.
   Bursts (column drags, Ctrl+wheel, typing in a filter) re-lay out per event
   and save once, through `schedule_save`.
 - **50,000 files without a hitch.** Layout is arithmetic: the rect for index
@@ -1663,25 +1671,10 @@ relative to `crates/plinth-app/src/`.
     again. Exit still ends the process at once while the share is down.
 
 - [ ] **P60. Keep previews out of ordinary saves (app, D11, D47, D50).**
-  Reproduced. Staging an import with takeover on, calling `write_config`
-  and reloading the file enabled takeover before confirmation. Separately,
-  a Never hide menu edit copied a Privacy preview into the Cancel baseline.
-  - [ ] **P60b. Merge a committed edit at field scope.** After P60a.
-    Trace `resnapshot_settings` and `Session::resnapshot` through menu
-    actions, rename and undo. Carry the committed change through the
-    existing command path. Use the committed value as the starting point
-    for Undo. Refresh just the affected settings in the baseline and
-    displayed draft, including two options sharing one view. Keep other
-    previews out of saved space state and undo history. Cover spaces
-    created, moved or deleted while the window is open. A stale snapshot
-    must never bring back a deleted space.
-    Test Privacy preview plus Never hide from the menu in both orders,
-    a same-option conflict, Undo/Redo, ordinary save, Cancel and reload.
-    **[needs human]** Extend C36c with both switches on the same space.
-    Cancel keeps the menu change alone and Undo reverses it. Add the
-    field-level merge pattern to the settings recipe when it lands.
+  The saves and the menu edits are kept apart now (`app/committed.rs`).
+  What is left is one test of the whole path.
   - [ ] **P60c. Exercise one complete edit without a window (tests).**
-    After P60b. Use the real settings row, command, session and config
+    Use the real settings row, command, session and config
     store in a scratch folder, with P59's substitutes for fallible work.
     Drive a per-space edit through preview, a competing menu change,
     failure, retry, Apply and reload. In a second case Cancel, then Undo
@@ -2359,7 +2352,7 @@ that has it.
 | C55 (D6) | After the first tag cut with this change (maintainer, on GitHub): the release run's "Refresh the pre-release update feed" step created the `update-prerelease` pre-release, its `latest.json` names that tag, and the Releases page's Latest badge stays on the newest stable release. On an installed build older than a published pre-release: with Settings > Updates & About > "Get pre-release updates" off, "Check for updates now" offers nothing newer than the latest stable release; Apply it on and the same check offers the pre-release, which installs and relaunches. A later stable tag of an older line (a 0.x.y fix after a newer pre-release) leaves the feed on the pre-release, and the run's log says so. |
 | C25d (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, on Acrylic, Blur, Mica, Solid, and Clear, on a normal space and a lens over a throwaway folder in Large icons, List, Details (Date, Type, and Size shown, grouped by Type), Tiles, and Content: turn on the space menu's **Privacy** › **Privacy mode**. At rest each icon is a soft patch of its colors with no readable shape, and each name, Details cell, tile or Content line, and group header is a row of rounded bars, one per word, where the text would sit and never wider than its column; no letter shows. Point at the space: everything shows at once, with no flicker; leave: it masks again after about 400 ms. Right-click an item and move into the menu, rename an item and the title with `F2`, and move the selection with the arrow keys after the pointer leaves: it stays revealed through each. No info tip shows over a masked item. The tray's "Privacy mode for every space", “Privacy mode for all spaces” in Settings > All spaces > Privacy, and a bound hotkey mask every space and lens but not the taken-over desktop's icons, act at once, survive Cancel, and are off after a restart; the Privacy page previews the space's own switches and Cancel puts them back. Delete, fold, and hide a masked space with Magic lamp: the lamp shows the blurred icons and bars, never the names. Repeat the masking once with `--placement desktop-background` (spaces drawn without composition). Turn on **Hide from screen capture**: the space stays on screen, while `Win+Shift+S`, PrintScreen, and a Teams or OBS screen share show what is behind it, its shadow, and its animations; turned off, they show it again. |
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > All spaces > Privacy lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
-| C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > Plinth > Desktop integration > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit Plinth`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. |
+| C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Never hide** (via its space menu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Never hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Never hide** spaces stay visible and interactive (and toggling **Never hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > Plinth > Desktop integration > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit Plinth`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. With **Settings > This space** open, turn on **Privacy mode** there without applying, then mark the same space **Never hide** from its menu, and repeat in the other order. Both show on the space and in the window. **Cancel** keeps **Never hide** alone, and `Ctrl+Z` then reverses it. |
 | P63 (C36c with D33) | With a scratch config and a focused Ctrl+F query, schedule `--verb hide` without clicking or pressing Alt or Win. Verify typing and Enter pass through and the caret stops. Show spaces and check the query remains. Repeat with Quick-hide and dismissing Peek while hidden. Verify a Never hide space keeps accepting filter input during Quick-hide. |
 | P62 | In a disposable install, launch with a scratch config, `--new-space` and a verb. Make the installer fail to start. Confirm Plinth restarts that config once with no extra space or repeated command. |
 | P61 | Filter a scratch lens, select a match, then rename it outside Plinth. Verify the count, rows, clicks and Enter agree after the rename, including when no matches remain. |
@@ -2391,6 +2384,8 @@ refreshed.
 - Measuring Explorer (P14b, 2026-11-11): UI Automation reads each item's rect in an Explorer window, `ShellFolderView.CurrentViewMode` and `IconSize` set the view, and `SetWindowPos` steps the width, so a script can measure what P16d and section B's "Explorer is the reference" ask a person to read off a screenshot. Suggested task: an `OnScreen.psm1` function that does it, with section O's rules.
 - After Burn's masks and marks were trimmed (2026-11-15), the flames' CPU shading is what is left: about 0.6 ms a frame for a 1200 x 900 space, one `fire()` call per pixel, which multiplies with every space burning at once. Suggested task: shade the flames on the GPU, or a frame ahead on a worker thread as B50 plans for icons.
 - `prune_missing` (`app/files.rs`) still reads every item of a space on the UI thread after an item action (a shell menu command, a drag out, a cut that was pasted elsewhere, a drop onto a lens), and `drag_item_out` calls `Path::exists` on the dragged items. A space that lists files on a share that has stopped answering stalls for seconds per such item then (P52's family); startup no longer does. Suggested task: send these through the icon worker as startup's check goes (`App::request_item_facts`), once it is decided that an item may stay listed for a moment after its file went.
+- `App::change_space_look` (`app/menus/mod.rs`, found 2026-12-20): a menu opacity or color edit rebuilds the look with `SpaceLook::from_global`, which drops a space's own `typography` (a per-space era theme's fonts). Suggested task: edit a clone of the space's own look when it has one, with a test.
+- `Command::SetSpaceView` (found 2026-12-20): previewing **Keep sorted** or another sort on a normal space in Settings reorders its items at once, so Cancel restores the choice but not the order the items had, and an ordinary save meanwhile writes the new order. Suggested task: decide whether the session keeps the item order too, or the sort waits for Apply.
 - An item whose drive or share cannot be reached draws like any other, with a generic icon (2026-11-16, ROADMAP D3). Suggested task: decide whether it should look offline (dimmed, or a badge), and say so in its info tip.
 - `icon_scale` and `space_scale` (`app/view/look.rs`, found 2026-12-01) take the desktop's icon size from `GetViewModeAndIconSize` as physical pixels. In an Explorer window at 125 % the view's icon size is a 96-DPI one: 96 draws an icon of about 120 px. If the desktop's view counts the same way, Match Explorer draws 48 px icons beside Explorer's 60 px at 125 %; not seen on the desktop itself. Suggested task: compare the two at 125 %, and scale the size if they differ.
 - `win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly` (`win32/space_window/zorder.rs`, found 2026-12-02) fails every run on the maintainer's machine at `pos1(shadow) < pos1(app)`, at `2e16223` too, while a debug Plinth was running. It makes real top-level windows, so the desktop's own z-order may be what it sees. Suggested task: rerun it with no Plinth running; if it still fails, scope its z-order reading to its own windows as `647f727` did for the mock shield test. On 2026-12-11 it failed once in a full workspace run on an agent's machine, then passed three runs alone and the next full run, so it is intermittent rather than constant.

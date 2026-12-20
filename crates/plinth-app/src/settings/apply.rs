@@ -1879,12 +1879,11 @@ mod tests {
         assert!(original.fold().unwrap().compact);
         assert_eq!(original.animations().unwrap().fold.duration_ms, 490);
         assert_ne!(config.window.animations.fold.duration_ms, 490);
-        session.resnapshot(&original);
-        session.swap_global(&mut config);
+        session.swap_committed(&mut config);
         let saved = config.desktop.space(id).unwrap();
         assert_eq!(saved.animations(), None);
         assert_eq!(saved.fold(), None);
-        session.swap_global(&mut config);
+        session.swap_committed(&mut config);
         assert_eq!(config.desktop.space(id).unwrap(), &original);
         session.commit(&config);
         toggle(&mut config, &mut session, Page::SpaceFolding);

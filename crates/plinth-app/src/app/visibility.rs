@@ -307,7 +307,7 @@ impl App {
         self.run(ui, effects);
         if applied {
             self.sync_quick_hide_visibility(ui);
-            self.resnapshot_settings(ui, id);
+            self.refresh_settings(ui);
         }
     }
 

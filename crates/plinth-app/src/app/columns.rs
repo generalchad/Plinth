@@ -18,6 +18,7 @@ use plinth_platform::{
     DetailsColumnVisual, DetailsView, ItemLayout, Ui, drag_threshold, space_dpi,
 };
 
+use super::committed::Change;
 use super::drag::Drag;
 use super::{App, RESIZE_BORDER, Surface};
 use crate::scene::{DETAILS_CELL_PAD, details_cells, item_label_str};
@@ -430,7 +431,7 @@ impl App {
         match header_release(&press, view, is_onedrive) {
             HeaderRelease::Sort(index) => {
                 let rule = crate::scene::details_rule_after(view, index, is_onedrive);
-                self.sort_space(ui, id, rule, at);
+                self.sort_space(ui, id, rule, at, Change::Committed);
             }
             HeaderRelease::Reorder(view) => {
                 self.set_space_view_labelled(ui, id, view, at, "Reorder columns");
@@ -531,9 +532,9 @@ impl App {
         let view = resize.applied.with_name_held(None);
         let at = self.space_center(id);
         self.dispatch(Command::SetSpaceView { id, view }, at);
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         self.refresh_space(ui, id);
-        self.resnapshot_settings(ui, id);
+        self.refresh_settings(ui);
         self.schedule_save(ui);
     }
 

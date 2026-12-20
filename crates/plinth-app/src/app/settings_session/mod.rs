@@ -140,9 +140,6 @@ impl App {
             self.refresh_settings(ui);
             return;
         }
-        if let Some(session) = self.settings_ui.session.as_mut() {
-            session.forget_space(id);
-        }
         self.icons.forget_user(IconUser::SettingsPreview(id.0));
         self.clear_highlight(ui);
         self.refresh_settings(ui);
@@ -294,19 +291,6 @@ impl App {
         }
     }
 
-    /// Takes a committed edit made outside the window (a menu command or an
-    /// inline rename) into an open settings window's Cancel snapshot, so
-    /// Cancel does not undo it, and shows it.
-    pub(super) fn resnapshot_settings(&mut self, ui: &mut Ui, id: SpaceId) {
-        if let (Some(session), Some(space)) = (
-            self.settings_ui.session_mut(),
-            self.config.desktop.space(id),
-        ) {
-            session.resnapshot(space);
-            self.refresh_settings(ui);
-        }
-    }
-
     /// Whether the settings window shows space `id`'s pages.
     pub(super) fn settings_shows(&self, id: SpaceId) -> bool {
         self.settings_ui
@@ -316,6 +300,9 @@ impl App {
     }
 
     pub(super) fn refresh_settings(&mut self, ui: &mut Ui) {
+        if !self.settings_ui.is_open() {
+            return;
+        }
         self.settings_ui.refresh_owed = false;
         if let Some(form) = self.settings_form() {
             ui.update_settings(&form);
@@ -572,7 +559,8 @@ impl App {
             let view_changed = matches!(&command, Command::SetSpaceView { .. });
             let fold_changed = matches!(&command, Command::SetSpaceFold { .. });
             let never_hide_changed = matches!(&command, Command::SetSpaceNeverHide { .. });
-            if self.dispatch(command, self.space_center(id)).is_applied() {
+            let at = self.space_center(id);
+            if self.dispatch_preview(command, at).is_applied() {
                 if view_changed && self.config.desktop.space(id).is_some_and(Space::is_lens) {
                     // A lens's worker sorts its list, so it needs the new
                     // rule.
@@ -718,7 +706,9 @@ impl App {
         };
         // Not `commit`: a new look needs a restyle and re-flow, not a repaint.
         if let Some(command) = command
-            && self.dispatch(command, self.space_center(id)).is_applied()
+            && self
+                .dispatch_preview(command, self.space_center(id))
+                .is_applied()
         {
             self.restyle_space(ui, id);
             self.reflow_space(ui, id);
@@ -768,11 +758,11 @@ mod tests {
             plinth_core::Rect::new(0, 0, 240, 120),
             "C:/Users/me/Downloads",
         );
-        let mut session = Session::new(&app.config);
+        app.settings_ui
+            .set_windowless(Some(Session::new(&app.config)));
         let command = app.title_command(lens, "Inbox").expect("a new name");
-        crate::fixtures::apply(&mut app.config.desktop, command);
-        // `rename_space_to` takes the rename into the Cancel snapshot.
-        session.resnapshot(app.config.desktop.space(lens).unwrap());
+        app.commit_title(lens, command);
+        let session = app.settings_ui.session().unwrap();
         let saved = session
             .saved_spaces
             .iter()

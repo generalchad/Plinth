@@ -175,7 +175,7 @@ impl App {
             if removed > 0 {
                 self.undo.set_label(delete_items_label(removed));
             }
-            self.undo.finish(&self.config.desktop);
+            self.finish_undo();
         }
     }
 
@@ -249,7 +249,7 @@ impl App {
         let near = self.space_center(space);
         // Not `commit`: the file already moved, so the caller saves once.
         self.dispatch(Command::RemoveItem { id: item }, near);
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         true
     }
 
@@ -525,7 +525,7 @@ impl App {
         for (_, change) in steps.completed {
             self.undo.note_file(change);
         }
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
         if self.selection.surface == Some(Surface::Space(id)) {
             self.selection.clear();
         }

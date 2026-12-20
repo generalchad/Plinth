@@ -8,10 +8,11 @@ use std::path::PathBuf;
 
 use plinth_core::geometry::Point;
 use plinth_core::source::{FolderView, lens_title};
-use plinth_core::{Command, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook};
+use plinth_core::{Command, GridSpec, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook, Theme};
 use plinth_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
 use plinth_update::InstallMode;
 
+use super::committed::Change;
 use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
 use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
@@ -72,25 +73,48 @@ impl App {
         ui: &mut Ui,
         id: SpaceId,
         at: Point,
-        edit: impl FnOnce(&mut SpaceLook, &Palette),
+        edit: impl Fn(&mut SpaceLook, &Palette),
     ) {
-        let Some(space) = self.config.desktop.space(id) else {
-            return;
+        // Not `commit`: a new look needs a restyle and re-flow, not a repaint.
+        if self.change_space_look(id, at, edit) {
+            self.space_look_changed(ui, id);
+        }
+    }
+
+    /// The model half of `edit_space_look`. The committed look is edited from
+    /// what is committed, so an open settings window's preview stays out of it.
+    fn change_space_look(
+        &mut self,
+        id: SpaceId,
+        at: Point,
+        edit: impl Fn(&mut SpaceLook, &Palette),
+    ) -> bool {
+        let (dark, accent) = (self.system.dark(), self.system.accent());
+        let edited = |own: Option<&SpaceLook>, theme: &Theme, layout: GridSpec| {
+            let (theme, grid) = own.map_or((theme, layout), |own| (&own.theme, own.grid(layout)));
+            let mut look = SpaceLook::from_global(theme, &grid);
+            edit(&mut look, &theme.palette_with_accent(dark, accent));
+            look
         };
-        let mut look = SpaceLook::from_global(
-            space.theme(&self.config.theme),
-            &space.grid(self.config.desktop.layout),
-        );
-        edit(&mut look, &self.palette_for(id));
+        let config = &self.config;
+        let Some(space) = config.desktop.space(id) else {
+            return false;
+        };
+        let look = edited(space.active_look(), &config.theme, config.desktop.layout);
+        let change = match self.settings_ui.session() {
+            Some(session) => self.choice(id, |saved| {
+                let own = saved.look.as_ref().filter(|_| saved.custom);
+                saved.look = Some(edited(own, &session.saved_theme, session.saved_layout));
+                saved.custom = true;
+            }),
+            None => Change::Committed,
+        };
         let command = Command::SetSpaceLook {
             id,
             custom: true,
             look: Some(look),
         };
-        // Not `commit`: a new look needs a restyle and re-flow, not a repaint.
-        if self.dispatch(command, at).is_applied() {
-            self.space_look_changed(ui, id);
-        }
+        self.dispatch_as(command, at, change).is_applied()
     }
 
     fn set_space_tint_opacity(&mut self, ui: &mut Ui, id: SpaceId, percent: u8, at: Point) {
@@ -98,14 +122,9 @@ impl App {
     }
 
     fn set_space_icon_size(&mut self, ui: &mut Ui, id: SpaceId, percent: u8, at: Point) {
-        let Some(view) = self.config.desktop.space(id).map(|space| {
-            space
-                .view()
-                .with_icon_size(Some(icon_size_preset_px(percent)))
-        }) else {
-            return;
-        };
-        self.set_space_view_labelled(ui, id, view, at, "Change icon size");
+        self.choose_space_view(ui, id, at, "Change icon size", |view| {
+            view.with_icon_size(Some(icon_size_preset_px(percent)))
+        });
     }
 
     /// Picks a custom tint or text color. Custom colors replace both, so
@@ -141,38 +160,47 @@ impl App {
             on: false,
             seed: SpaceLook::from_global(&self.config.theme, &self.config.desktop.layout),
         };
+        let change = self.choice(id, |saved| saved.custom = false);
         // Not `commit`: a new look needs a restyle and re-flow, not a repaint.
-        if self.dispatch(command, at).is_applied() {
+        if self.dispatch_as(command, at, change).is_applied() {
             self.space_look_changed(ui, id);
         }
     }
 
-    /// Shows a space's changed look, saves it, and keeps an open settings
-    /// window in step: the change is taken into its Cancel snapshot (a menu
-    /// edit commits at once, so Cancel must not undo it) and shown.
+    /// Shows a space's changed look, there and in an open settings window,
+    /// and saves it.
     fn space_look_changed(&mut self, ui: &mut Ui, id: SpaceId) {
         self.restyle_space(ui, id);
         self.reflow_space(ui, id);
         self.schedule_save(ui);
-        self.resnapshot_settings(ui, id);
+        self.refresh_settings(ui);
     }
 
     /// Applies a Sort by choice (D17). A normal space sorts once and keeps the
     /// rule; a lens keeps the rule and its worker builds its list again, so the
-    /// new order applies now rather than at the next change.
-    pub(super) fn sort_space(&mut self, ui: &mut Ui, id: SpaceId, rule: SortRule, at: Point) {
+    /// new order applies now rather than at the next change. `change` says
+    /// what the choice means to an open settings window.
+    pub(super) fn sort_space(
+        &mut self,
+        ui: &mut Ui,
+        id: SpaceId,
+        rule: SortRule,
+        at: Point,
+        change: Change,
+    ) {
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
         if space.is_lens() {
             let mut view = space.view().clone();
             view.sort = rule;
-            if self.set_space_view_labelled(ui, id, view, at, "Sort lens") {
+            if self.set_space_view_as(ui, id, view, at, "Sort lens", change) {
                 self.sync_watches(ui);
             }
         } else {
-            let effects = self.sort_space_items(id, rule, at);
+            let effects = self.sort_space_items(id, rule, at, change);
             self.run(ui, effects);
+            self.refresh_settings(ui);
         }
     }
 
@@ -181,16 +209,14 @@ impl App {
         id: SpaceId,
         rule: SortRule,
         at: Point,
+        change: Change,
     ) -> Vec<super::effect::Effect> {
         if let Some(refused) = self.lock_refusal(LockedAt::Space(id)) {
             return refused;
         }
-        self.record_effects(
-            "Sort space",
-            Command::SortSpace { id, rule },
-            at,
-            Vec::new(),
-        )
+        let command = Command::SortSpace { id, rule };
+        self.record_change("Sort space", command, at, Vec::new(), change)
+            .1
     }
 
     pub(super) fn toggle_space_lock(
@@ -260,7 +286,7 @@ impl App {
                 self.forget_browse(id);
                 self.sync_watches(ui);
             }
-            self.resnapshot_settings(ui, id);
+            self.refresh_settings(ui);
         }
     }
 
@@ -272,12 +298,16 @@ impl App {
         title: String,
         at: Point,
     ) -> (bool, Vec<super::effect::Effect>) {
-        self.record_outcome(
-            "Change folder",
-            Command::SetLensFolder { id, path, title },
-            at,
-            Vec::new(),
-        )
+        // The committed title keeps its own mode, which the settings window
+        // may be previewing another of.
+        let change = self.choice(id, |saved| {
+            if let Some(folder) = &mut saved.folder {
+                folder.path.clone_from(&path);
+                saved.title = lens_title(folder, &saved.title, &self.profile);
+            }
+        });
+        let command = Command::SetLensFolder { id, path, title };
+        self.record_change("Change folder", command, at, Vec::new(), change)
     }
 
     /// Replaces lens `id`'s view as one undo entry and has its worker build its
@@ -288,7 +318,7 @@ impl App {
         self.run(ui, effects);
         if applied {
             self.sync_watches(ui);
-            self.resnapshot_settings(ui, id);
+            self.refresh_settings(ui);
         }
     }
 

@@ -150,6 +150,7 @@ mod tests {
         Column, GroupBy, LensTitle, SortKey, SortRule, Thumbnails, ViewMode, source::FolderView,
     };
 
+    use crate::app::committed::Change;
     use crate::fixtures;
 
     use super::*;
@@ -397,7 +398,10 @@ mod tests {
         assert_eq!(app.toggle_space_lock(a, at), refused);
         assert_eq!(app.join_group(a, 0), refused);
         assert_eq!(app.detach_tab(a), refused);
-        assert_eq!(app.sort_space_items(a, SortRule::default(), at), refused);
+        assert_eq!(
+            app.sort_space_items(a, SortRule::default(), at, Change::Committed),
+            refused
+        );
 
         assert_eq!(app.config.desktop, before, "nothing changed");
         assert_eq!(app.undo.undo_label().map(str::to_owned), depth);

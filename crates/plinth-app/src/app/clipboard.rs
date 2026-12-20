@@ -168,7 +168,7 @@ impl App {
             self.undo.set_label(paste_items_label(pasted.len()));
             self.selection.select_items(Surface::Space(target), pasted);
         }
-        self.undo.finish(&self.config.desktop);
+        self.finish_undo();
 
         if clipboard.cut {
             touched.extend(self.release_cut());

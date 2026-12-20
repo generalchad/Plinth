@@ -24,8 +24,6 @@ pub(super) enum Effect {
     Refresh(Touched),
     /// Re-flow one space and repaint it.
     ReflowSpace(SpaceId),
-    /// Keep an open settings window's snapshot in sync with `SpaceId`.
-    ResnapshotSettings(SpaceId),
     /// Re-flow every space and repaint the desktop layer.
     RelayoutAll,
     /// Defer a configuration write (`App::schedule_save`).
@@ -86,7 +84,6 @@ impl App {
                     self.sync_groups(ui);
                 }
                 Effect::ReflowSpace(id) => self.reflow_space(ui, id),
-                Effect::ResnapshotSettings(id) => self.resnapshot_settings(ui, id),
                 Effect::RelayoutAll => self.relayout_all(ui),
                 Effect::ScheduleSave => self.schedule_save(ui),
                 Effect::RefreshSettings => self.refresh_settings(ui),

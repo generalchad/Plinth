@@ -264,6 +264,7 @@ impl App {
         let effects =
             self.record_effects(label, Command::SetSpacePrivacy { id, on }, at, Vec::new());
         self.run(ui, effects);
+        self.refresh_settings(ui);
     }
 
     /// Keeps space `id` out of screen captures, or lets it back in, as one
@@ -285,6 +286,7 @@ impl App {
         let command = Command::SetSpaceExcludeCapture { id, on };
         let effects = self.record_effects(label, command, at, Vec::new());
         self.run(ui, effects);
+        self.refresh_settings(ui);
     }
 }
 

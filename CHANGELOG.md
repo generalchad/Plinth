@@ -43,6 +43,8 @@ Notable changes to Plinth, newest first. The format follows
 - With desktop takeover on, Plinth's desktop menu no longer repeats its commands in the Explorer section.
 - `--verb apply-theme` now preserves bare built-in and user theme names instead of resolving them against the caller's working directory.
 
+- Changing a space from its menu while Settings is open now keeps that change alone. Settings you are still previewing stay previews until you apply them, and **Cancel** or **Undo** no longer mixes the two.
+
 ## [0.4.2] - 2026-12-16
 
 ### Known issues
