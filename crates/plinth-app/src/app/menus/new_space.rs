@@ -12,12 +12,16 @@ use plinth_core::{Command, LensTitle, Space, SpaceId};
 use plinth_platform::{Ui, monitor_dpi_at, scale_for, work_area_at};
 
 use super::super::App;
+use super::super::desktop_lock::LockedAt;
 
 impl App {
     /// New space (menus, the hotkey, and the debug window's test spaces): in
     /// line with the top row of spaces on the monitor at `at` (ROADMAP D10).
     /// Returns its id.
     pub(in crate::app) fn create_space(&mut self, ui: &mut Ui, at: Point) -> Option<SpaceId> {
+        if self.lock_refuses(ui, LockedAt::Anywhere) {
+            return None;
+        }
         let (origin, size) = self.new_space_spot(at);
         self.open_new_space(ui, origin, size)
     }
@@ -26,7 +30,14 @@ impl App {
     /// would put a space, titled with the folder's name. Plinth's storage
     /// folder is refused with a message. Returns its id.
     pub(in crate::app) fn create_lens(&mut self, ui: &mut Ui, at: Point) -> Option<SpaceId> {
+        if self.lock_refuses(ui, LockedAt::Anywhere) {
+            return None;
+        }
         let folder = ui.pick_folder("Choose a folder for the new lens")?;
+        // The picker pumps messages, so the hotkey may have locked.
+        if self.lock_refuses(ui, LockedAt::Anywhere) {
+            return None;
+        }
         if !self.storage.allows_lens(&folder) {
             ui.alert("New lens", &self.storage_refusal());
             return None;

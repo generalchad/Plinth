@@ -554,6 +554,7 @@ impl App {
         let Some(session) = self.settings_ui.session.as_mut() else {
             return;
         };
+        let was_dirty = session.dirty;
         let edit = settings::space_edit(
             &self.config,
             session,
@@ -562,6 +563,10 @@ impl App {
             self.system.dark(),
             &self.profile,
         );
+        // A locked desktop refuses an edit that arranges, leaving the window
+        // as it was; the form below shows the real value again.
+        let edit =
+            edit.filter(|(id, command, _)| !self.lock_refuses_edit(ui, *id, command, was_dirty));
         // Not `commit`: the edit is previewed now and saved by Apply.
         if let Some((id, command, effect)) = edit {
             let view_changed = matches!(&command, Command::SetSpaceView { .. });

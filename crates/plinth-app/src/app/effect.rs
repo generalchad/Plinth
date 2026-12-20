@@ -14,6 +14,7 @@ use plinth_core::{SpaceId, Touched};
 use plinth_platform::{Play, Ui, Way, set_desktop_icon_size};
 
 use super::animation::EXIT_LIMIT;
+use super::desktop_lock::LockedAt;
 use super::{App, Surface, Timer};
 
 /// One thing an event asks the shell to do.
@@ -58,6 +59,8 @@ pub(super) enum Effect {
         out: Play,
         back: Play,
     },
+    /// Show the desktop lock where it refused something (ROADMAP D57).
+    FlashLock(LockedAt),
 }
 
 impl App {
@@ -121,6 +124,7 @@ impl App {
                     ui.quit_after(plays, EXIT_LIMIT);
                 }
                 Effect::PreviewPlay { space, out, back } => ui.preview_play(space.0, out, back),
+                Effect::FlashLock(at) => self.flash_lock_at(ui, at),
             }
         }
     }

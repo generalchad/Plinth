@@ -166,7 +166,7 @@ impl App {
                 .space(target)
                 .is_some_and(|space| space.items().is_empty());
         if left_empty {
-            self.delete_space(ui, target);
+            self.remove_space(ui, target, StoredFiles::ToDesktop);
             self.undo.cancel();
             return;
         }

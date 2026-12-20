@@ -2,6 +2,9 @@
 //! the tray, finishing what is under way before it turns on, and the lock
 //! glyph that flashes on a title when the lock refuses something.
 
+mod gate;
+mod gesture;
+
 use std::collections::HashSet;
 
 use plinth_core::geometry::Point;
@@ -11,6 +14,9 @@ use plinth_platform::{MenuEntry, Ui};
 use super::drag::Drag;
 use super::menus::menu_item;
 use super::{App, MenuId, Timer};
+
+pub(super) use gate::LockedAt;
+pub(super) use gesture::quiet_while_locked;
 
 /// How long the lock glyph shows on a title after a refusal.
 const LOCK_FLASH_MS: u32 = 1_200;
@@ -71,9 +77,11 @@ impl LockStep {
             | Drag::Tab { .. }
             | Drag::Resize { .. } => Self::End,
             Drag::HeaderPress(_) => Self::CancelHeader,
-            Drag::None | Drag::Marquee { .. } | Drag::Scroll { .. } | Drag::ColumnResize(_) => {
-                Self::Leave
-            }
+            Drag::None
+            | Drag::Marquee { .. }
+            | Drag::Scroll { .. }
+            | Drag::ColumnResize(_)
+            | Drag::Refused { .. } => Self::Leave,
         }
     }
 }
@@ -110,6 +118,8 @@ impl App {
             self.repaint_spaces(ui);
         }
         self.refresh_desktop_layer(ui);
+        // An open settings window greys or ungreys what the lock refuses.
+        self.refresh_settings(ui);
     }
 
     /// The model half of `toggle_desktop_lock`: no undo entry is open, so
@@ -169,6 +179,15 @@ impl App {
             .collect();
         for id in shown {
             self.flash_lock(ui, id);
+        }
+    }
+
+    /// Shows the lock where `Effect::FlashLock` says it refused something.
+    pub(super) fn flash_lock_at(&mut self, ui: &mut Ui, at: LockedAt) {
+        match at {
+            LockedAt::Space(id) => self.flash_lock(ui, id),
+            LockedAt::Anywhere => self.flash_lock_everywhere(ui),
+            LockedAt::Desktop => {}
         }
     }
 
@@ -316,6 +335,15 @@ mod tests {
             }),
             LockStep::Leave,
             "selecting stays allowed"
+        );
+        assert_eq!(
+            LockStep::of(&Drag::Refused {
+                at: LockedAt::Space(SpaceId(1)),
+                origin,
+                flashed: false
+            }),
+            LockStep::Leave,
+            "a refused press has nothing left to end"
         );
     }
 

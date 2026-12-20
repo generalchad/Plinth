@@ -6,6 +6,7 @@ use std::time::SystemTime;
 use plinth_core::{Command, ItemId, Space, SpaceId};
 use plinth_platform::{IconUser, Play, Ui, Way, file_is_gone};
 
+use super::super::desktop_lock::LockedAt;
 use super::super::undo::{FileChange, delete_items_label};
 use super::super::{App, Surface};
 use super::{StoredFiles, desktop_directory};
@@ -90,7 +91,7 @@ impl App {
             return;
         };
         let items = self.active_items();
-        if items.is_empty() {
+        if items.is_empty() || self.lock_refuses(ui, LockedAt::of(surface)) {
             return;
         }
         self.selection.clear_items();
@@ -185,6 +186,9 @@ impl App {
     /// If the shell cannot delete the file (for example it is in use), the
     /// item stays.
     pub(in crate::app) fn delete_space_item(&mut self, ui: &mut Ui, space: SpaceId, index: usize) {
+        if self.lock_refuses(ui, LockedAt::Space(space)) {
+            return;
+        }
         let Some((path, label)) = self
             .config
             .desktop
@@ -199,7 +203,10 @@ impl App {
             .desktop
             .space(space)
             .is_some_and(|space| recycles_on_delete(space, &self.storage, &path));
-        if !ui.confirm("Delete item", &delete_item_question(&label, recycles)) {
+        // The confirmation pumps messages, so the hotkey may have locked.
+        if !ui.confirm("Delete item", &delete_item_question(&label, recycles))
+            || self.lock_refuses(ui, LockedAt::Space(space))
+        {
             return;
         }
         if !self.remove_space_item_at(space, index, recycles, |file| {
@@ -320,6 +327,9 @@ impl App {
     }
 
     pub(in crate::app) fn delete_space(&mut self, ui: &mut Ui, id: SpaceId) {
+        if self.lock_refuses(ui, LockedAt::Space(id)) {
+            return;
+        }
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
@@ -351,13 +361,23 @@ impl App {
         self.delete_space_now(ui, id, stored_files);
     }
 
-    /// Keep the space until all stored files reach their destination.
+    /// Deletes the space the user chose, unless the desktop is locked. A
+    /// confirmation before this pumps messages, so the lock is read again.
     pub(in crate::app) fn delete_space_now(
         &mut self,
         ui: &mut Ui,
         id: SpaceId,
         stored: StoredFiles,
     ) {
+        if !self.lock_refuses(ui, LockedAt::Space(id)) {
+            self.remove_space(ui, id, stored);
+        }
+    }
+
+    /// Removes the space, keeping it until all stored files reach their
+    /// destination. The lock does not stop it: it is also how a drop
+    /// closes the space it opened and could not fill.
+    pub(in crate::app) fn remove_space(&mut self, ui: &mut Ui, id: SpaceId, stored: StoredFiles) {
         if self.config.desktop.space(id).is_none() {
             return;
         }
@@ -968,5 +988,44 @@ mod tests {
         app.delete_space_with(a, StoredFiles::ToDesktop, None, |_| {})
             .unwrap();
         assert_eq!(app.config.desktop.space(b).unwrap().tab(), None);
+    }
+
+    #[test]
+    fn a_locked_desktop_still_drops_the_items_whose_files_are_gone() {
+        let (_scratch, mut app, id, paths) = stored_pair("locked-gone");
+        std::fs::remove_file(&paths[0]).unwrap();
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetDesktopLocked { on: true },
+        );
+        let items: Vec<ItemId> = app
+            .config
+            .desktop
+            .space(id)
+            .unwrap()
+            .items()
+            .iter()
+            .map(|item| item.id)
+            .collect();
+        assert_eq!(app.remove_gone(id, &items), 1);
+        let space = app.config.desktop.space(id).unwrap();
+        assert_eq!(space.items().len(), 1);
+        assert_eq!(space.items()[0].path, paths[1]);
+        assert!(paths[1].exists(), "the file that is there is left alone");
+    }
+
+    #[test]
+    fn a_locked_desktop_still_closes_the_space_a_drop_opened_and_left_empty() {
+        let (scratch, mut app, id, _paths) = stored_pair("locked-close");
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetDesktopLocked { on: true },
+        );
+        let desktop = scratch.0.join("Desktop");
+        app.delete_space_with(id, StoredFiles::ToDesktop, Some(&desktop), |_| {})
+            .unwrap();
+        assert!(app.config.desktop.space(id).is_none());
+        assert!(app.config.desktop.is_locked());
+        assert!(desktop.join("second.lnk").exists(), "its files came back");
     }
 }

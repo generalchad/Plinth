@@ -108,6 +108,9 @@ impl App {
             CursorShape::Arrow
         } else if !edges.any() && self.details_divider_at(id, point).is_some() {
             CursorShape::SizeWestEast
+        } else if self.config.desktop.is_locked() {
+            // A locked desktop resizes nothing, so no edge offers it.
+            CursorShape::Arrow
         } else {
             cursor_for(edges)
         };

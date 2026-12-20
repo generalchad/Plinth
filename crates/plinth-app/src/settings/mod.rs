@@ -307,6 +307,7 @@ pub fn build_form(
     let env = setting::Env {
         system_dark,
         system_animations,
+        desktop_locked: config.desktop.is_locked(),
     };
     let look = LookView {
         look: &shown_look,
@@ -438,7 +439,9 @@ pub fn build_form(
                     })
                     .unwrap_or(HeaderIcon::Placeholder),
             ),
-            renamable: true,
+            // A locked desktop renames nothing. The delete button has no
+            // greyed state, so the app's refusal alone covers it.
+            renamable: !env.desktop_locked,
             title: space.title().to_owned(),
             button: Some(SettingsButton {
                 // The ellipsis promises a confirmation dialog, which only a
@@ -2259,5 +2262,107 @@ mod tests {
             config.desktop.space(id).unwrap().tabs(),
             &TabSettings::default()
         );
+    }
+
+    #[test]
+    fn the_desktop_lock_greys_what_arranges_on_a_spaces_pages_and_leaves_the_defaults() {
+        let (mut config, space_id) = config_with_space("Work");
+        let lens_id = create_lens(
+            &mut config.desktop,
+            "Docs",
+            Rect::new(300, 0, 200, 200),
+            "C:/Temp/lens-test",
+        );
+        apply(
+            &mut config.desktop,
+            Command::SetSpaceView {
+                id: lens_id,
+                view: SpaceView::default().with_mode(plinth_core::ViewMode::Details),
+            },
+        );
+        let enabled = |form: &SettingsForm, id: u32| form.field(id).unwrap().enabled;
+        let forms = |config: &Config| {
+            let mut session = Session::new(config);
+            session.select_scope(Scope::Space(space_id), ScopeKind::Space);
+            let space = form(config, &session);
+            session.select_scope(Scope::Space(lens_id), ScopeKind::Lens);
+            (space, form(config, &session))
+        };
+        let arranges = [
+            field::VIEW_SORT_KEY,
+            field::VIEW_ORDER,
+            field::VIEW_FOLDERS_FIRST,
+            field::VIEW_GROUP,
+        ];
+        let lens_arranges = [
+            field::FIT_CONTENTS,
+            field::LENS_CHANGE,
+            field::LENS_TITLE_MODE,
+        ];
+        // New spaces and New lenses set defaults, and a space's look only
+        // changes how it shows.
+        let allowed = [
+            field::VIEW_MODE,
+            field::VIEW_STATUS_BAR,
+            field::VIEW_COMPACT,
+            field::VIEW_EXTENSIONS,
+            field::VIEW_THUMBNAILS,
+            field::NEW_SPACE_ORDER,
+            field::NEW_SPACE_FOLDERS_FIRST,
+            field::NEW_SPACE_KEEP_SORTED,
+            field::LENSES_FOLDERS_FIRST,
+            field::LENSES_GROUP,
+            field::LENS_SHOW_HIDDEN,
+            field::LENS_SHOW_ONLY,
+        ];
+
+        let (space, lens) = forms(&config);
+        for id in arranges.into_iter().chain([field::VIEW_KEEP_SORTED]) {
+            assert!(enabled(&space, id), "{id} while unlocked");
+        }
+        for id in lens_arranges {
+            assert!(enabled(&lens, id), "{id} while unlocked");
+        }
+        assert!(!enabled(&space, field::VIEW_GROUP_ORDER), "nothing grouped");
+
+        apply(&mut config.desktop, Command::SetDesktopLocked { on: true });
+        let (space, lens) = forms(&config);
+        for id in arranges.into_iter().chain([field::VIEW_KEEP_SORTED]) {
+            assert!(!enabled(&space, id), "{id} while locked");
+            assert!(!enabled(&lens, id), "{id} on a lens while locked");
+        }
+        for id in lens_arranges {
+            assert!(!enabled(&lens, id), "{id} while locked");
+        }
+        for id in allowed {
+            assert!(enabled(&space, id), "{id} stays editable");
+        }
+        assert!(
+            !enabled(&lens, field::LENS_TITLE_TEXT),
+            "the custom title is a rename too"
+        );
+        assert!(!space.nav.header.as_ref().unwrap().renamable);
+
+        // Grouped, the order field would be on; the lock still greys it.
+        let grouped = SpaceView {
+            group: Some(plinth_core::GroupBy {
+                key: plinth_core::SortKey::Kind,
+                descending: false,
+            }),
+            ..SpaceView::default()
+        };
+        apply(
+            &mut config.desktop,
+            Command::SetSpaceView {
+                id: space_id,
+                view: grouped,
+            },
+        );
+        let (space, _) = forms(&config);
+        assert!(!enabled(&space, field::VIEW_GROUP_ORDER));
+        apply(&mut config.desktop, Command::SetDesktopLocked { on: false });
+        let (space, _) = forms(&config);
+        assert!(enabled(&space, field::VIEW_GROUP_ORDER));
+        assert!(space.nav.header.as_ref().unwrap().renamable);
     }
 }

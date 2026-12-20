@@ -9,6 +9,7 @@ use plinth_core::geometry::Point;
 use plinth_core::{Command, Space, SpaceId};
 use plinth_platform::{IconUser, Ui};
 
+use super::desktop_lock::LockedAt;
 use super::effect::Effect;
 use super::{App, Surface};
 use files::rollback_failed_text;
@@ -105,6 +106,9 @@ fn stale_redo_text(label: &str) -> String {
 
 impl App {
     pub(super) fn undo(&mut self, ui: &mut Ui) {
+        if self.lock_refuses(ui, LockedAt::Anywhere) {
+            return;
+        }
         match self.apply_undo_step(Some(ui)) {
             StepOutcome::Empty => {}
             StepOutcome::Stale(label) => {
@@ -126,6 +130,9 @@ impl App {
     }
 
     pub(super) fn redo(&mut self, ui: &mut Ui) {
+        if self.lock_refuses(ui, LockedAt::Anywhere) {
+            return;
+        }
         match self.apply_redo_step(Some(ui)) {
             StepOutcome::Empty => {}
             StepOutcome::Stale(label) => {

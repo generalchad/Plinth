@@ -34,11 +34,25 @@ pub(super) const SPACE_VIEW_SETTINGS: &[Setting<SpaceView>] = &[
 
 const VIEW_MODE: Setting<SpaceView> = view_mode(field::VIEW_MODE, FieldEffect::Layout);
 const VIEW_STATUS_BAR: Setting<SpaceView> = status_bar(field::VIEW_STATUS_BAR, FieldEffect::Layout);
-const VIEW_ORDER: Setting<SpaceView> = order(field::VIEW_ORDER, FieldEffect::Layout);
-const VIEW_FOLDERS_FIRST: Setting<SpaceView> =
-    folders_first(field::VIEW_FOLDERS_FIRST, FieldEffect::Layout);
-const VIEW_GROUP_ORDER: Setting<SpaceView> =
-    group_order(field::VIEW_GROUP_ORDER, FieldEffect::Layout);
+// A space's own sort and group rows grey while the desktop is locked; the New
+// spaces and New lenses pages set defaults, which arrange nothing.
+const VIEW_ORDER: Setting<SpaceView> = Setting {
+    enabled: unlocked,
+    ..order(field::VIEW_ORDER, FieldEffect::Layout)
+};
+const VIEW_FOLDERS_FIRST: Setting<SpaceView> = Setting {
+    enabled: unlocked,
+    ..folders_first(field::VIEW_FOLDERS_FIRST, FieldEffect::Layout)
+};
+const VIEW_GROUP_ORDER: Setting<SpaceView> = Setting {
+    enabled: |view, env| view.group.is_some() && unlocked(view, env),
+    ..group_order(field::VIEW_GROUP_ORDER, FieldEffect::Layout)
+};
+
+/// Whether the desktop lock leaves a row that arranges free to edit.
+fn unlocked(_: &SpaceView, env: &Env) -> bool {
+    !env.desktop_locked
+}
 
 const VIEW_COMPACT: Setting<SpaceView> = Setting {
     id: field::VIEW_COMPACT,
@@ -256,7 +270,8 @@ pub(super) fn space_view_fields(
             "Sort by",
             &labels(keys),
             index_of(keys, view.sort.key),
-        ),
+        )
+        .enabled(unlocked(view, env)),
         VIEW_ORDER.field(view, env),
         VIEW_FOLDERS_FIRST.field(view, env),
         Field::toggle(
@@ -264,7 +279,7 @@ pub(super) fn space_view_fields(
             "Keep sorted",
             view.keep_sorted || lens,
         )
-        .enabled(!lens),
+        .enabled(!lens && unlocked(view, env)),
         Field::note(
             field::KEEP_SORTED_NOTE,
             if lens {
@@ -278,7 +293,8 @@ pub(super) fn space_view_fields(
             "Group by",
             &group_labels(include_status),
             group_choice(view.group, include_status),
-        ),
+        )
+        .enabled(unlocked(view, env)),
         VIEW_GROUP_ORDER.field(view, env),
     ]
 }

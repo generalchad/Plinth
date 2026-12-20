@@ -11,6 +11,7 @@ use plinth_platform::{CheckBoxMode, DragImage, Ui, drag_threshold};
 
 use crate::settings::STATUS_BUTTONS;
 
+use super::desktop_lock::LockedAt;
 use super::drag::Drag;
 use super::hit::space_item_at;
 use super::selection::marquee_selection;
@@ -383,14 +384,16 @@ impl App {
                 } else {
                     space.resize_edges_at(point, RESIZE_BORDER)
                 };
+                let at = LockedAt::Space(id);
                 if edges.any() {
-                    self.pointer.drag = Drag::Resize {
+                    let resize = Drag::Resize {
                         id,
                         edges,
                         origin: point,
                         active_x: false,
                         active_y: false,
                     };
+                    self.pointer.drag = self.arranging_press(at, point, resize);
                     self.selection.clear_selected();
                 } else if let Some(item) = item {
                     self.pointer.drag = Drag::Item {
@@ -399,11 +402,11 @@ impl App {
                         origin: point,
                         active: false,
                     };
-                } else if !space.locked() && on_title {
-                    self.pointer.drag = Drag::Space {
-                        id,
-                        grab: Point::new(point.x - space.rect().x, point.y - space.rect().y),
-                    };
+                } else if (!space.locked() || self.config.desktop.is_locked()) && on_title {
+                    // A space locked in place refuses a title drag too, when
+                    // the desktop lock is on, so both show the same lock.
+                    let grab = Point::new(point.x - space.rect().x, point.y - space.rect().y);
+                    self.pointer.drag = self.arranging_press(at, point, Drag::Space { id, grab });
                 } else if !eff_folded && self.space_content_rect(space).contains(point) {
                     // Empty content: start a rubber-band selection.
                     self.pointer.drag = Drag::Marquee {
@@ -505,6 +508,9 @@ impl App {
         };
         if !right_drag_started(press, point, drag_threshold()) {
             return false;
+        }
+        if self.refuse_right_drag(ui, surface) {
+            return true;
         }
         self.pointer.right_press = None;
         self.pointer.right_dragged = true;
@@ -648,7 +654,7 @@ impl App {
 
 /// Whether a right press at `press` has moved far enough to `now` to start a
 /// drag, using the same threshold as the left-button drag.
-fn right_drag_started(press: Point, now: Point, threshold: Size) -> bool {
+pub(super) fn right_drag_started(press: Point, now: Point, threshold: Size) -> bool {
     (now.x - press.x).abs() >= threshold.width || (now.y - press.y).abs() >= threshold.height
 }
 

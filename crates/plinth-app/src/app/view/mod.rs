@@ -609,7 +609,8 @@ impl App {
     /// Applies a view choice to space `id` as one undo entry named `label`,
     /// reflows that space alone, and keeps an open settings window's
     /// snapshot. Shared by the View menu, the Ctrl+Shift keys, and the status
-    /// bar's buttons.
+    /// bar's buttons. A locked desktop refuses a choice that rearranges
+    /// (`view_change_arranges`).
     pub(super) fn set_space_view_labelled(
         &mut self,
         ui: &mut Ui,
@@ -618,6 +619,9 @@ impl App {
         at: Point,
         label: &str,
     ) -> bool {
+        if self.lock_refuses_view(ui, id, &view) {
+            return false;
+        }
         let (applied, effects) = self.change_view(id, view, at, label);
         self.run(ui, effects);
         if applied {

@@ -15,6 +15,7 @@ use crate::scene::{
     title_icon_rect_of, title_picture, title_tab_at, title_tabs,
 };
 
+use super::desktop_lock::LockedAt;
 use super::drag::Drag;
 use super::effect::Effect;
 use super::menus::GroupTarget;
@@ -77,6 +78,9 @@ impl App {
     /// "Add to group": puts `id`, with any group it is in, after the last tab
     /// of the group of its menu's `index`th target, as one undo entry.
     pub(super) fn join_group(&mut self, id: SpaceId, index: usize) -> Vec<Effect> {
+        if let Some(refused) = self.lock_refusal(LockedAt::Space(id)) {
+            return refused;
+        }
         let Some(target) = self.joinable(id).nth(index) else {
             return Vec::new();
         };
@@ -106,6 +110,9 @@ impl App {
     /// title bar down and right of the group so both show, sized to fit its
     /// contents up to the screen area cap, as one undo entry.
     pub(super) fn detach_tab(&mut self, id: SpaceId) -> Vec<Effect> {
+        if let Some(refused) = self.lock_refusal(LockedAt::Space(id)) {
+            return refused;
+        }
         let Some(space) = self.config.desktop.space(id) else {
             return Vec::new();
         };

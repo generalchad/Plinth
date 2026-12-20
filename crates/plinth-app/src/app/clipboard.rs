@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use plinth_core::{Desktop, ItemId, SpaceId};
 use plinth_platform::{ClipboardFiles, DropAction, Ui};
 
+use super::desktop_lock::LockedAt;
 use super::undo::paste_items_label;
 use super::{App, Surface};
 
@@ -21,6 +22,12 @@ impl App {
             .filter(|path| path.exists())
             .collect();
         if paths.is_empty() {
+            return;
+        }
+        // A cut would move the files on a paste, which a locked desktop
+        // refuses; copying changes nothing.
+        let at = LockedAt::selected(self.selection.surface);
+        if cut && self.lock_refuses(ui, at) {
             return;
         }
         if !ui.set_clipboard_files(&paths, cut) {
@@ -115,6 +122,9 @@ impl App {
         let Some(Surface::Space(target)) = self.selection.surface else {
             return;
         };
+        if self.lock_refuses(ui, LockedAt::Space(target)) {
+            return;
+        }
         let Some(clipboard) = ui.clipboard_files() else {
             return;
         };

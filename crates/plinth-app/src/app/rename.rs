@@ -10,6 +10,7 @@ use plinth_platform::{EditKey, EditOutcome, MouseButton, SpaceEvent, TextEdit, U
 
 use crate::scene::item_label;
 
+use super::desktop_lock::LockedAt;
 use super::undo::FileChange;
 use super::{App, Surface, Timer};
 
@@ -119,6 +120,9 @@ impl App {
     /// Starts inline editing of a space's title, capturing keys until commit
     /// or cancel.
     pub(super) fn begin_rename(&mut self, ui: &mut Ui, id: SpaceId) {
+        if self.lock_refuses(ui, LockedAt::Space(id)) {
+            return;
+        }
         self.unfocus_filter_bar(ui);
         let Some(space) = self.config.desktop.space(id) else {
             return;
@@ -153,6 +157,9 @@ impl App {
     }
 
     pub(super) fn begin_item_rename(&mut self, ui: &mut Ui, surface: Surface, item: ItemId) {
+        if self.lock_refuses(ui, LockedAt::of(surface)) {
+            return;
+        }
         self.unfocus_filter_bar(ui);
         let show_extensions = self.shows_extensions(surface);
         let Some(entry) = self.config.desktop.item(item) else {
@@ -345,7 +352,9 @@ impl App {
     /// rename or the settings window's header, as one undo entry. An open
     /// settings window takes it into its Cancel snapshot, so Cancel keeps it.
     pub(super) fn rename_space_to(&mut self, ui: &mut Ui, id: SpaceId, typed: &str) {
-        if let Some(command) = self.title_command(id, typed) {
+        if let Some(command) = self.title_command(id, typed)
+            && !self.lock_refuses(ui, LockedAt::Space(id))
+        {
             let effects = self.commit_title(id, command);
             self.run(ui, effects);
             self.resnapshot_settings(ui, id);

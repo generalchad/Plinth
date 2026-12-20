@@ -12,6 +12,7 @@ use plinth_core::{Command, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook}
 use plinth_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
 use plinth_update::InstallMode;
 
+use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
 use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
 use entries::{
@@ -181,6 +182,9 @@ impl App {
         rule: SortRule,
         at: Point,
     ) -> Vec<super::effect::Effect> {
+        if let Some(refused) = self.lock_refusal(LockedAt::Space(id)) {
+            return refused;
+        }
         self.record_effects(
             "Sort space",
             Command::SortSpace { id, rule },
@@ -194,6 +198,9 @@ impl App {
         id: SpaceId,
         at: Point,
     ) -> Vec<super::effect::Effect> {
+        if let Some(refused) = self.lock_refusal(LockedAt::Space(id)) {
+            return refused;
+        }
         let label = match self.config.desktop.space(id) {
             Some(space) if space.locked() => "Unlock space",
             _ => "Lock space",
@@ -213,6 +220,9 @@ impl App {
     /// Plinth keeps its own files in is refused with a message, as the
     /// startup guard refuses it.
     pub(super) fn change_lens_folder(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+        if self.lock_refuses(ui, LockedAt::Space(id)) {
+            return;
+        }
         let Some((view, current)) = self.config.desktop.space(id).and_then(|space| {
             space
                 .folder_view()
@@ -226,6 +236,10 @@ impl App {
         else {
             return;
         };
+        // The picker pumps messages, so the hotkey may have locked.
+        if self.lock_refuses(ui, LockedAt::Space(id)) {
+            return;
+        }
         if !self.storage.allows_lens(&folder) {
             ui.alert("Change folder", &self.storage_refusal());
             return;
@@ -409,6 +423,9 @@ impl App {
     /// nothing. The shortcuts are listed at the end of the space; `at` only
     /// picks the monitor whose work area bounds the space.
     pub(super) fn new_shortcut(&mut self, ui: &mut Ui, id: SpaceId, kind: NewShortcut, at: Point) {
+        if self.lock_refuses(ui, LockedAt::Space(id)) {
+            return;
+        }
         let Some(title) = self
             .config
             .desktop
@@ -434,7 +451,8 @@ impl App {
                 .map(ShortcutSource::Shell)
                 .collect(),
         };
-        if !sources.is_empty() {
+        // The pickers pump messages, so the hotkey may have locked.
+        if !sources.is_empty() && !self.lock_refuses(ui, LockedAt::Space(id)) {
             self.add_shortcuts(ui, id, at, sources);
         }
     }
@@ -444,6 +462,9 @@ impl App {
     /// takes the files; a normal space keeps every original and gets a
     /// shortcut to each. Cancelling adds nothing.
     pub(super) fn add_files(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+        if self.lock_refuses(ui, LockedAt::Space(id)) {
+            return;
+        }
         let Some(title) = self
             .config
             .desktop
@@ -458,7 +479,8 @@ impl App {
         } else {
             DropAction::KeepInPlace
         };
-        if !paths.is_empty() {
+        // The picker pumps messages, so the hotkey may have locked.
+        if !paths.is_empty() && !self.lock_refuses(ui, LockedAt::Space(id)) {
             self.add_dropped(ui, id, at, paths, action);
         }
     }
@@ -466,6 +488,9 @@ impl App {
     /// Shows the "New shortcut" choices at `at` (the settings window's +
     /// tile) and makes the chosen kind of shortcut in space `id`.
     pub(super) fn offer_new_shortcut(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+        if self.lock_refuses(ui, LockedAt::Space(id)) {
+            return;
+        }
         let can_paste = !ui.clipboard_shell_items().is_empty();
         let choice = ui
             .popup_menu(&new_shortcut_entries(can_paste), at)

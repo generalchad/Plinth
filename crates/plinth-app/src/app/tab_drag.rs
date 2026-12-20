@@ -10,6 +10,7 @@ use plinth_platform::{Ui, drag_threshold};
 
 use crate::scene::{back_button_rect, tab_bar};
 
+use super::desktop_lock::LockedAt;
 use super::drag::Drag;
 use super::effect::Effect;
 use super::{App, Surface};
@@ -38,13 +39,14 @@ impl App {
         };
         let origin = space.rect().origin();
         let start = space.tab().map_or(0, |tab| usize::from(tab.order));
-        self.pointer.drag = Drag::Tab {
+        let tab = Drag::Tab {
             id,
             origin: point,
             grab: Point::new(point.x - origin.x, point.y - origin.y),
             start,
             active: false,
         };
+        self.pointer.drag = self.arranging_press(LockedAt::Space(id), point, tab);
         if let Some(previous) = self.selection.enter(Surface::Space(id)) {
             self.refresh_surface(ui, previous);
         }

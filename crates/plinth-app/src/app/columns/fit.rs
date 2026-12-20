@@ -14,6 +14,7 @@ use super::{
     details_cells, fit_columns_view, item_label_str, shown_details_columns, space_dpi,
 };
 use crate::app::Timer;
+use crate::app::desktop_lock::LockedAt;
 use crate::app::effect::Effect;
 use crate::scene::details_columns;
 
@@ -147,6 +148,9 @@ impl LensFit {
 
 impl App {
     pub(in crate::app) fn fit_space_to_contents(&mut self, ui: &mut Ui, id: SpaceId) {
+        if self.lock_refuses(ui, LockedAt::Space(id)) {
+            return;
+        }
         let Some(space) = self
             .config
             .desktop
@@ -221,6 +225,10 @@ impl App {
         command: Command,
         confirm: impl FnOnce(&str) -> bool,
     ) -> Vec<Effect> {
+        // A fit that was measuring when the lock turned on ends here.
+        if let Some(refused) = self.lock_refusal(LockedAt::Space(id)) {
+            return refused;
+        }
         let Some(space) = self
             .config
             .desktop
@@ -244,14 +252,19 @@ impl App {
         if let Some(question) = fit_question(requested, work.size()) {
             let revision = space.items_revision();
             let view = space.view().clone();
-            if !confirm(&question)
-                || !self.config.desktop.space(id).is_some_and(|now| {
-                    now.can_fit()
-                        && now.rect() == rect
-                        && now.items_revision() == revision
-                        && now.view() == &view
-                })
-                || work_area_at(rect.center()) != work
+            if !confirm(&question) {
+                return Vec::new();
+            }
+            // The question pumps messages, so the lock is read again.
+            if let Some(refused) = self.lock_refusal(LockedAt::Space(id)) {
+                return refused;
+            }
+            if !self.config.desktop.space(id).is_some_and(|now| {
+                now.can_fit()
+                    && now.rect() == rect
+                    && now.items_revision() == revision
+                    && now.view() == &view
+            }) || work_area_at(rect.center()) != work
             {
                 return Vec::new();
             }
@@ -438,5 +451,27 @@ mod tests {
         assert_eq!(saved.columns, space.view().columns);
         assert!(space.rect().width < 350);
         assert_eq!(space.rect().height, 250);
+    }
+
+    #[test]
+    fn a_fit_that_finishes_on_a_locked_desktop_is_refused_before_it_asks_or_changes_anything() {
+        let (mut app, id) = lens();
+        let space = app.config.desktop.space(id).unwrap();
+        let before = space.undo_snapshot();
+        let fit = LensFit::new(&app, space, widths).command();
+        apply(
+            &mut app.config.desktop,
+            Command::SetDesktopLocked { on: true },
+        );
+        app.view_cache.set_scroll_x(id, 33);
+        let effects = app.record_fit(id, fit, |_| panic!("a refused fit asks nothing"));
+        assert_eq!(effects, [Effect::FlashLock(LockedAt::Space(id))]);
+        assert_eq!(
+            app.config.desktop.space(id).unwrap().undo_snapshot(),
+            before
+        );
+        assert_eq!(app.undo.undo_label(), None);
+        assert!(!app.undo.is_recording());
+        assert_eq!(app.view_cache.scroll_x_of(id), 33);
     }
 }

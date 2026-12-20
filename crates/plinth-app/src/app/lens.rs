@@ -1494,4 +1494,44 @@ mod tests {
                 .any(|c| c.id == Column::Status)
         );
     }
+
+    #[test]
+    fn a_locked_desktop_still_lets_a_lens_follow_its_folder_and_list_what_is_in_it() {
+        let mut app = app();
+        let lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Work",
+            Rect::new(0, 0, 240, 120),
+            r"C:\Users\me\Work",
+        );
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetDesktopLocked { on: true },
+        );
+        let to = Path::new(r"C:\Archive\Projects");
+        assert!(matches!(
+            app.follow_moved_folder(lens, to),
+            Moved::Followed(_)
+        ));
+        let space = app.config.desktop.space(lens).unwrap();
+        assert_eq!(space.folder_view().unwrap().path, to);
+        assert_eq!(app.undo.undo_label(), Some("Change folder"));
+
+        let entry = FolderEntry {
+            path: r"C:\Archive\Projects\a.txt".into(),
+            label: "a".into(),
+            kind: ItemKind::File,
+            size: Some(4),
+            modified: Some(9),
+            created: Some(5),
+            hidden: false,
+            cloud_status: Default::default(),
+        };
+        fixtures::sync_lens(&mut app.config.desktop, lens, vec![entry]);
+        assert_eq!(app.config.desktop.space(lens).unwrap().items().len(), 1);
+
+        let (changed, _) = app.apply_onedrive_listing_state(lens, true);
+        assert!(changed);
+        assert!(app.config.desktop.is_locked(), "none of it unlocked");
+    }
 }

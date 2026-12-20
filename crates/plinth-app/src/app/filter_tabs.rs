@@ -8,6 +8,7 @@ use plinth_platform::Ui;
 
 use crate::settings::{Page, field};
 
+use super::desktop_lock::LockedAt;
 use super::effect::Effect;
 use super::{App, FILTER_PRESETS, MenuId};
 
@@ -43,6 +44,9 @@ impl App {
         title: &str,
         patterns: &[&str],
     ) -> Option<SpaceId> {
+        if self.lock_refuses(ui, LockedAt::Space(lens)) {
+            return None;
+        }
         let (id, effects) = self.make_filter_tab(lens, title, patterns)?;
         self.pending_new_lenses.insert(id);
         self.sync_windows(ui);

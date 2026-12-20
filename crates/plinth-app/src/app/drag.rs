@@ -14,6 +14,7 @@ use plinth_platform::{
 use crate::scene::{SurfaceLook, desktop_layer_drag_scene, drag_scene};
 
 use super::columns::{ColumnResize, HeaderPress};
+use super::desktop_lock::{LockedAt, quiet_while_locked};
 use super::pointer::{
     PendingClickOutcome, resize_dead_zone, resize_edges_now, resolve_pending_click,
 };
@@ -81,6 +82,14 @@ pub(super) enum Drag {
     ColumnResize(Box<ColumnResize>),
     /// The left button went down on a Details header: a click or a reorder.
     HeaderPress(HeaderPress),
+    /// A press that would move, resize, or tab a space while the desktop is
+    /// locked (D57). A click still works; once it becomes a drag, the lock
+    /// shows once on `at` and nothing else happens until the release.
+    Refused {
+        at: LockedAt,
+        origin: Point,
+        flashed: bool,
+    },
 }
 
 impl App {
@@ -105,6 +114,10 @@ impl App {
                     if (point.x - origin.x).abs() < threshold.width
                         && (point.y - origin.y).abs() < threshold.height
                     {
+                        return true;
+                    }
+                    if self.config.desktop.is_locked() {
+                        self.refuse_item_drag(ui, surface, origin);
                         return true;
                     }
                     self.pointer.drag = Drag::Item {
@@ -192,6 +205,10 @@ impl App {
             }
             Drag::HeaderPress(_) => {
                 self.drag_header_to(ui, point);
+                true
+            }
+            Drag::Refused { .. } => {
+                self.refused_drag_to(ui, point);
                 true
             }
         }
@@ -326,7 +343,7 @@ impl App {
         let pending = self.pointer.pending_click.take();
         let fold_click = self.pointer.pending_fold_click.take();
         match std::mem::replace(&mut self.pointer.drag, Drag::None) {
-            Drag::None | Drag::Scroll { .. } => {}
+            Drag::None | Drag::Scroll { .. } | Drag::Refused { .. } => {}
             Drag::Item {
                 surface,
                 item,
@@ -335,8 +352,11 @@ impl App {
             } => {
                 // A press on an already-selected item that never became a drag
                 // is a plain click: collapse the selection, or start a rename
-                // when it was already the only selected item.
-                match resolve_pending_click(pending, item, self.selection.is_selected(item)) {
+                // when it was already the only selected item. The lock keeps
+                // the rename, silently.
+                let outcome =
+                    resolve_pending_click(pending, item, self.selection.is_selected(item));
+                match quiet_while_locked(outcome, self.config.desktop.is_locked()) {
                     PendingClickOutcome::Rename => self.begin_item_rename(ui, surface, item),
                     PendingClickOutcome::Collapse => {
                         self.selection.select_only(surface, item);

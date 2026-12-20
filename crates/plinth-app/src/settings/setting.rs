@@ -24,6 +24,9 @@ pub(super) struct Env {
     pub(super) system_dark: bool,
     /// Windows' "Animation effects" switch is on.
     pub(super) system_animations: bool,
+    /// The desktop lock is on (ROADMAP D57), so the rows on a space's own
+    /// pages that would arrange it grey.
+    pub(super) desktop_locked: bool,
 }
 
 /// One settings field, edited on a `T`.
@@ -277,6 +280,7 @@ mod tests {
     const ENV: Env = Env {
         system_dark: true,
         system_animations: true,
+        desktop_locked: false,
     };
 
     const RANGE: Setting<Target> = Setting {

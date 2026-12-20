@@ -59,7 +59,7 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
     fields.extend([
         Field::heading(field::VIEW_SIZE_HEADING, "Size"),
         Field::button(field::FIT_CONTENTS, "", "Fit to contents")
-            .enabled(space.is_some_and(Space::can_fit)),
+            .enabled(space.is_some_and(Space::can_fit) && !env.desktop_locked),
         Field::note(field::FIT_NOTE, fit_note),
     ]);
     SettingsPage {
@@ -246,7 +246,8 @@ pub(super) fn folder_page(
             Field::read_only_text(field::LENS_PATH, "Location", path),
             Field::note(field::LENS_UNAVAILABLE_NOTE, unavailable_note),
             Field::button(field::LENS_OPEN, "", "Open folder"),
-            Field::button(field::LENS_CHANGE, "", "Change folder\u{2026}"),
+            Field::button(field::LENS_CHANGE, "", "Change folder\u{2026}")
+                .enabled(!env.desktop_locked),
             Field::note(field::LENS_CHANGE_NOTE, RIGHT_AWAY),
             Field::heading(field::LENS_TITLE_HEADING, "Title"),
             Field::choice(
@@ -254,9 +255,10 @@ pub(super) fn folder_page(
                 "Title shows",
                 &labels(&LENS_TITLES),
                 index_of(&LENS_TITLES, title),
-            ),
+            )
+            .enabled(!env.desktop_locked),
             Field::text(field::LENS_TITLE_TEXT, "Custom title", custom_text)
-                .enabled(title == LensTitle::Custom),
+                .enabled(title == LensTitle::Custom && !env.desktop_locked),
             Field::heading(field::LENS_CONTENTS_HEADING, "Contents"),
             LENS_SHOW_HIDDEN.field(rows_view, env),
             Field::toggle(
