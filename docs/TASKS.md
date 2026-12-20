@@ -1335,7 +1335,8 @@ Rules for these, on top of section T's:
    `main`'s `flame_overlay.rs` (`place_above_owner`, `insert_after`, both
    2026-10-22) and the overlay extension point in `win32/overlay.rs`. Read
    the branch's code with `git show
-   origin/feat/color-picker-redesign:<path>`, keep `main`'s design wherever
+   archive/color-picker-redesign:<path>` (the branch is deleted; the tag keeps
+   its last commit), keep `main`'s design wherever
    the two differ, and bring over only what the task names. Never merge or
    cherry-pick the branch.
 2. **Look before the human check.** Each task that changes a look runs the
