@@ -31,8 +31,7 @@ are collected in section V instead of blocking:
 [engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
 explain the order. Skip a blocked task and take the next independent one.
 
-1. **Wave 3 (update behavior).** Land P64a–P64b (testable update
-   transitions and channel invalidation). P65 (local `plinth-update`
+1. **Wave 3 (update behavior).** Land P64b (channel invalidation). P65 (local `plinth-update`
    edge-case tests) is independent and ready for any contributor.
 2. **Check the desktop and measure performance.** With clean VMs take O12
    alongside the Z and V checks, including C21. With a screen take B49 or
@@ -135,7 +134,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Settings window behavior (open, preview, Apply, Cancel) | `plinth-app/src/app/settings_session/` (`mod.rs` opening, edits, and previews, `apply_cancel.rs` Apply and Cancel) |
 | Settings pages, fields, `field::` ids (pure) | `plinth-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` Plinth's and the new-space defaults, `pages.rs` a space's own, `view_fields.rs` and `fold_fields.rs` the cards those share, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `plinth-app/src/app/visibility.rs` |
-| Update checks, downloads, automatic installs | `plinth-app/src/app/update.rs`, `plinth-update/src/lib.rs` |
+| Update checks, downloads, automatic installs | `plinth-app/src/app/update.rs` (workers, prompts, installer), `app/update/flow.rs` (`Flow`, what each event leads to), `plinth-update/src/lib.rs` |
 | Model → `SpaceScene` (pure) | `plinth-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`, `privacy.rs`) |
 | Test fixtures that build the model through `Command`s | `plinth-app/src/fixtures.rs` |
 | Managed store for dropped files | `plinth-app/src/storage.rs` |
@@ -1671,15 +1670,7 @@ relative to `crates/plinth-app/src/`.
 - [ ] **P64. Reconcile automatic updates with current preferences (app, D6).**
   Inspection found the ready package has no channel and the idle timer
   checks only the install switch. Keep transport in `plinth-update`.
-  - [ ] **P64a. Test update transitions without installing (refactor).**
-    In `app/update.rs` separate decisions from worker, timer, prompt and
-    installer calls. Use plain inputs for idle time, presentation, open
-    tasks and worker outcomes. Assert the effects for manual vs automatic
-    checks, skipped versions, portable builds, failed downloads, waiting,
-    restart and installer failure. Include a late result. No real network
-    or installer is needed. Preserve behavior in this step.
-  - [ ] **P64b. Invalidate old automatic work on Apply.** After P64a and
-    P60a. Use committed preferences at check, download completion and
+  - [ ] **P64b. Invalidate old automatic work on Apply.** Use committed preferences at check, download completion and
     idle install. Associate work with its originating request so an old
     completion cannot consume a newer result, even after switching back.
     Drop obsolete automatic packages and clear the old tray offer and
@@ -2397,7 +2388,6 @@ refreshed.
 - `crates/plinth-app/src/app/settings_session.rs` (B57, 2026-12-06): 26.6% line coverage (182/685 lines); settings window open, preview, Apply, and Cancel orchestration. Suggested task: add unit tests for pure session/preview helpers and cover `Ui` paths after R20.
 - `crates/plinth-app/src/app/drag.rs` (B57, 2026-12-06): 27.2% line coverage (80/294 lines); drag-to-rearrange and drag-out handlers. Suggested task: add unit tests for pure drag state transitions and cover OLE drag-out after R20.
 - `crates/plinth-app/src/app/clipboard.rs` (B57, 2026-12-06): 27.2% line coverage (70/257 lines); cut/copy/paste handlers. Suggested task: test pure clipboard target and validation logic; cover `Ui` clipboard calls after R20.
-- `crates/plinth-app/src/app/update.rs` (B57, 2026-12-06): 27.6% line coverage (78/283 lines); update-check/download/install state handling. Suggested task: add unit tests for `UpdateState` transitions and quiet-moment gating.
 - `crates/plinth-app/src/app/hotkeys.rs` (B57, 2026-12-06): 28.3% line coverage (13/46 lines); global hotkey registration wrapper. Suggested task: cover `Hotkeys` slot registration logic against a `Ui` seam after R20.
 - `crates/plinth-app/src/app/debug/input.rs` (B57, 2026-12-06): 30.0% line coverage (21/70 lines); debug input state formatting and controls. Suggested task: unit-test formatting helpers and cover `Ui` actions after R20.
 - `crates/plinth-app/src/app/wheel.rs` (B57, 2026-12-06): 31.3% line coverage (26/83 lines); mouse wheel dispatch (`on_wheel` / scrolling). Suggested task: add unit tests for scroll clamping and cover `Ui` refresh after R20.

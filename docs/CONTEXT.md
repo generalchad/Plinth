@@ -117,7 +117,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `hotkeys` | `Hotkeys`: registering the global hotkeys at start, changing them as one set on Apply, and releasing them; `Registrar` is the seam tests replace |
   | `info_tip` | the hover info tip |
   | `debug` | the debug window's panel and actions, and the log console's feed (ROADMAP D14) |
-  | `update` | `UpdateState`, update checks, downloads, the quiet-moment install, `InstallOnExit` |
+  | `update` | `UpdateState`, update checks, downloads, the quiet-moment install, `InstallOnExit`; `flow` decides what each event leads to |
   | `verbs` | `on_verb`: answering a `Verb` from a script or another launch, and `apply_without_window` for a verb that changes settings while the window is closed (ROADMAP D46) |
 
 ## 4. Domain model (`plinth-core`)

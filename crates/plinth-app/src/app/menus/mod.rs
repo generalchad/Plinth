@@ -10,7 +10,6 @@ use plinth_core::geometry::Point;
 use plinth_core::source::{FolderView, lens_title};
 use plinth_core::{Command, GridSpec, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook, Theme};
 use plinth_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
-use plinth_update::InstallMode;
 
 use super::committed::Change;
 use super::desktop_lock::LockedAt;
@@ -545,9 +544,7 @@ impl App {
                 MenuId::GlobalPrivacy => return self.toggle_global_privacy(ui),
                 MenuId::LockDesktop => return self.toggle_desktop_lock(ui),
                 MenuId::CheckUpdates => return self.start_update_check(ui, true),
-                MenuId::InstallUpdate => {
-                    return self.install_ready_update(ui, InstallMode::Passive);
-                }
+                MenuId::InstallUpdate => return self.install_ready_update(ui),
                 _ => {}
             }
             let work = work_area_at(at);

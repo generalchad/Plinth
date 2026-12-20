@@ -7284,3 +7284,4 @@ takes an id listed here or used anywhere above
 - **P60b.** Merge a committed edit at field scope.
 - **P60c.** Exercise one complete edit without a window (tests).
 - **P60.** Keep previews out of ordinary saves (app, D11, D47, D50).
+- **P64a.** Test update transitions without installing (refactor).

@@ -1978,7 +1978,7 @@ worker. Keep transport thin in `plinth-update` and avoid Win32 mocks in
 ### After first launch (2026-12-17)
 
 With D56 and Settings isolation built, ensure automatic updates respect
-changed preferences (P64a–P64b, P65). Verify takeover on both Windows
+changed preferences (P64b, P65). Verify takeover on both Windows
 versions while this work proceeds. O12 coordinates the clean profile checks
 in section V. Measure tabbed views and pickers (B58a, B49)
 and attribute idle wake-ups before tuning the app (O11).

@@ -86,8 +86,7 @@ const ICON_SIZE_WHEEL_STEP: i32 = 10;
 /// Wake ids passed to `Ui::waker` by the worker threads: the update check
 /// result, the download result, then an icon set that finished loading.
 const UPDATE_WAKE: usize = 0;
-const UPDATE_DOWNLOADED_WAKE: usize = 1;
-const ICONS_WAKE: usize = 2;
+const ICONS_WAKE: usize = 1;
 
 /// The event id the platform gives the chrome-less desktop layer window
 /// (`Ui::create_desktop_layer`). Real spaces get ids from `Desktop::next_space_id`
@@ -690,8 +689,7 @@ impl EventHandler for App {
                 }
             }
             // Worker threads hand their result back through the waker.
-            Event::Wake { id } if id == UPDATE_WAKE => self.on_update_checked(ui),
-            Event::Wake { id } if id == UPDATE_DOWNLOADED_WAKE => self.on_update_downloaded(ui),
+            Event::Wake { id } if id == UPDATE_WAKE => self.on_update_results(ui),
             Event::Wake { id } if id == ICONS_WAKE => {
                 let (changed, missing) = self.space_icons.take_results();
                 for spec in missing {
