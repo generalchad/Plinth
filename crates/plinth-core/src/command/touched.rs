@@ -112,6 +112,8 @@ impl Desktop {
             Command::SyncDesktop { .. } | Command::SetDesktopItemPosition { .. } => {
                 Touched::layer()
             }
+            // A switch on the desktop itself; no space or item changes.
+            Command::SetDesktopLocked { .. } => Touched::default(),
             Command::MoveToDesktop { item } => Touched {
                 spaces: holder(*item).into_iter().collect(),
                 layer: true,

@@ -350,9 +350,78 @@ pub enum Command {
         item: ItemId,
         position: Point,
     },
+    /// Turns the desktop lock on or off (ROADMAP D57). While it is on, a
+    /// command that purely arranges (`Command::arranges`) is `Rejected`. It
+    /// touches no space, and the app records no undo step for it.
+    SetDesktopLocked {
+        on: bool,
+    },
 }
 
 impl Command {
+    /// Whether this command purely arranges, so the desktop lock refuses it
+    /// (ROADMAP D57). A command that is half of a file operation (`AddItem`,
+    /// `MoveItem`, `RemoveItem`, `RenameItem`, `DeleteSpace`, `MoveToDesktop`),
+    /// that restores an earlier state (`RestoreSpaces`), or that also runs
+    /// automatically (`SyncLens`, `Reflow`, `KeepSize`, ...) passes here: the
+    /// app refuses the user's action before any file is touched, and core must
+    /// never leave a file operation half done. Exhaustive with no wildcard so
+    /// new variants must opt in or out explicitly.
+    pub fn arranges(&self) -> bool {
+        match self {
+            Self::CreateSpace { .. }
+            | Self::CreateLens { .. }
+            | Self::MoveSpace { .. }
+            | Self::SetSpaceRect { .. }
+            | Self::PlaceSpace { .. }
+            | Self::ResizeSpace { .. }
+            | Self::FitToContents { .. }
+            | Self::FitLensColumns { .. }
+            | Self::SortSpace { .. }
+            | Self::ToggleLock { .. }
+            | Self::MergeSpaces { .. }
+            | Self::DetachTab { .. }
+            | Self::ReorderTab { .. }
+            | Self::ReorderItem { .. }
+            | Self::ReorderItems { .. }
+            | Self::AutoArrange { .. }
+            | Self::SnapAll
+            | Self::SetDesktopItemPosition { .. } => true,
+            Self::SetLensFolder { .. }
+            | Self::SetLensTitle { .. }
+            | Self::SetLensView { .. }
+            | Self::SyncLens { .. }
+            | Self::DeleteSpace { .. }
+            | Self::RenameSpace { .. }
+            | Self::SetSpaceView { .. }
+            | Self::SetSpaceTabs { .. }
+            | Self::SetSpacePage { .. }
+            | Self::SetSpaceIcon { .. }
+            | Self::SetSpacePrivacy { .. }
+            | Self::SetSpaceExcludeCapture { .. }
+            | Self::SetSpaceNeverHide { .. }
+            | Self::KeepSize { .. }
+            | Self::ResumeAutoSize { .. }
+            | Self::Reflow { .. }
+            | Self::CustomizeSpace { .. }
+            | Self::SetSpaceLook { .. }
+            | Self::RestoreSpaces { .. }
+            | Self::ToggleFold { .. }
+            | Self::SetFolded { .. }
+            | Self::SetSpaceFold { .. }
+            | Self::SetSpaceAnimations { .. }
+            | Self::SelectTab { .. }
+            | Self::AddItem { .. }
+            | Self::RemoveItem { .. }
+            | Self::MoveItem { .. }
+            | Self::RenameItem { .. }
+            | Self::RefreshItemFacts { .. }
+            | Self::SyncDesktop { .. }
+            | Self::MoveToDesktop { .. }
+            | Self::SetDesktopLocked { .. } => false,
+        }
+    }
+
     /// Whether this command can add, remove, reorder, rename, or update facts
     /// of items inside a space. Exhaustive with no wildcard so new variants must
     /// opt in or out explicitly.
@@ -406,7 +475,8 @@ impl Command {
             | Self::AutoArrange { .. }
             | Self::SnapAll
             | Self::SyncDesktop { .. }
-            | Self::SetDesktopItemPosition { .. } => false,
+            | Self::SetDesktopItemPosition { .. }
+            | Self::SetDesktopLocked { .. } => false,
         }
     }
 }
@@ -417,7 +487,8 @@ pub enum CommandOutcome {
     Applied,
     /// The space or item it names does not exist.
     NotFound,
-    /// The target exists but refuses the change, for example a locked space.
+    /// The target exists but refuses the change, for example a locked space,
+    /// or the desktop lock is on and the command purely arranges.
     Rejected,
 }
 
@@ -443,6 +514,10 @@ impl Desktop {
         layout: GridSpec,
         bounds: Rect,
     ) -> CommandOutcome {
+        // Before any work: a refused command leaves the model as it was.
+        if self.is_locked() && command.arranges() {
+            return CommandOutcome::Rejected;
+        }
         let touched = command
             .mutates_items()
             .then(|| self.touched_directly(&command));
@@ -562,6 +637,7 @@ impl Desktop {
             Command::SetDesktopItemPosition { item, position } => {
                 self.apply_set_desktop_item_position(item, position)
             }
+            Command::SetDesktopLocked { on } => self.apply_set_desktop_locked(on),
         };
         if !outcome.is_applied() {
             return outcome;
@@ -3589,5 +3665,265 @@ mod tests {
         let space = desktop.space(id).unwrap();
         assert_eq!(space.rect(), Rect::new(37, 41, 311, 193));
         assert!(space.user_sized());
+    }
+
+    /// Spaces A and C share a tab group; B holds two items; a lens L follows
+    /// a folder. Returns the desktop unlocked, with those ids and B's first item.
+    fn arranged_desktop() -> (Desktop, [SpaceId; 3], SpaceId, ItemId) {
+        let (mut desktop, ids @ [a, b, c], item) = three_spaces();
+        let add = Command::AddItem {
+            space: b,
+            path: "C:/missing/b2.txt".into(),
+            facts: ItemFacts::default(),
+        };
+        assert!(desktop.apply(add, bounds()).is_applied());
+        let lens = desktop.next_space_id();
+        let create = Command::CreateLens {
+            title: "Lens".into(),
+            at: Point::new(400, 40),
+            size: Size::new(240, 120),
+            folder: FolderView {
+                path: "C:/folder".into(),
+                ..FolderView::default()
+            },
+            locked: false,
+            view: SpaceView {
+                mode: ViewMode::Details,
+                ..SpaceView::default()
+            },
+        };
+        assert!(desktop.apply(create, bounds()).is_applied());
+        let merge = Command::MergeSpaces {
+            source: c,
+            target: a,
+            index: usize::MAX,
+        };
+        assert!(desktop.apply(merge, bounds()).is_applied());
+        desktop.layer.push_item(Item::new(
+            ItemId(900),
+            "C:/missing/loose.txt",
+            ItemFacts::default(),
+        ));
+        (desktop, ids, lens, item)
+    }
+
+    /// Every command the desktop lock refuses, each valid on `arranged_desktop`.
+    fn arranging_commands(
+        desktop: &Desktop,
+        ids: [SpaceId; 3],
+        lens: SpaceId,
+        item: ItemId,
+    ) -> Vec<Command> {
+        let [a, b, c] = ids;
+        let rect = Rect::new(60, 60, 260, 140);
+        vec![
+            Command::CreateSpace {
+                title: "New".into(),
+                at: Point::new(500, 300),
+                size: Size::new(240, 120),
+                locked: false,
+                icon: SpaceIcon::None,
+                view: SpaceView::default(),
+            },
+            Command::CreateLens {
+                title: "New lens".into(),
+                at: Point::new(500, 300),
+                size: Size::new(240, 120),
+                folder: FolderView::default(),
+                locked: false,
+                view: SpaceView::default(),
+            },
+            Command::MoveSpace {
+                id: b,
+                delta: Point::new(80, 80),
+            },
+            Command::SetSpaceRect { id: b, rect },
+            Command::PlaceSpace {
+                id: b,
+                rect,
+                resized: false,
+            },
+            Command::ResizeSpace {
+                id: b,
+                edges: ResizeEdges {
+                    right: true,
+                    ..ResizeEdges::NONE
+                },
+                to: Point::new(600, 100),
+                metrics: ViewMetrics::for_grid(GridSpec::default()),
+            },
+            Command::FitToContents {
+                id: b,
+                metrics: ViewMetrics::for_grid(GridSpec::default()),
+                grouping: None,
+            },
+            Command::FitLensColumns {
+                id: lens,
+                columns: desktop.space(lens).unwrap().view().columns.clone(),
+                content_width: 300,
+            },
+            Command::SortSpace {
+                id: b,
+                rule: SortRule::default(),
+            },
+            Command::ToggleLock { id: b },
+            Command::MergeSpaces {
+                source: b,
+                target: a,
+                index: 0,
+            },
+            Command::DetachTab { id: c, rect },
+            Command::ReorderTab { id: c, index: 0 },
+            Command::ReorderItem { id: item, index: 1 },
+            Command::ReorderItems {
+                ids: vec![item],
+                index: 1,
+            },
+            Command::AutoArrange { id: b },
+            Command::SnapAll,
+            Command::SetDesktopItemPosition {
+                item: ItemId(900),
+                position: Point::new(10, 10),
+            },
+        ]
+    }
+
+    #[test]
+    fn the_desktop_lock_refuses_every_arranging_command_and_changes_nothing() {
+        let (mut desktop, ids, lens, item) = arranged_desktop();
+        let commands = arranging_commands(&desktop, ids, lens, item);
+        for command in &commands {
+            assert!(command.arranges(), "{command:?}");
+        }
+        assert!(
+            desktop
+                .apply(Command::SetDesktopLocked { on: true }, bounds())
+                .is_applied()
+        );
+        assert!(desktop.is_locked());
+        let before = desktop.clone();
+        for command in commands {
+            let outcome = desktop.apply(command.clone(), bounds());
+            assert_eq!(outcome, CommandOutcome::Rejected, "{command:?}");
+            assert_eq!(desktop, before, "{command:?} changed a locked desktop");
+        }
+    }
+
+    #[test]
+    fn the_arranging_commands_work_again_once_the_desktop_unlocks() {
+        let (mut desktop, ids, lens, item) = arranged_desktop();
+        let lock = |on| Command::SetDesktopLocked { on };
+        desktop.apply(lock(true), bounds());
+        desktop.apply(lock(false), bounds());
+        assert!(!desktop.is_locked());
+        for command in arranging_commands(&desktop, ids, lens, item) {
+            let mut copy = desktop.clone();
+            let outcome = copy.apply(command.clone(), bounds());
+            assert_eq!(outcome, CommandOutcome::Applied, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn the_desktop_lock_lets_the_other_half_of_a_file_operation_and_automatic_commands_through() {
+        let (mut desktop, [a, b, c], lens, item) = arranged_desktop();
+        let moved = recorded(&desktop, b);
+        let lens_item = Item::new(
+            desktop.next_item_id(),
+            "C:/folder/x.txt",
+            ItemFacts::default(),
+        );
+        let commands = vec![
+            Command::AddItem {
+                space: a,
+                path: "C:/missing/new.txt".into(),
+                facts: ItemFacts::default(),
+            },
+            Command::RemoveItem { id: item },
+            Command::MoveItem {
+                id: item,
+                target: a,
+            },
+            Command::RenameItem {
+                id: item,
+                path: "C:/missing/renamed.txt".into(),
+                label: "renamed".into(),
+            },
+            Command::DeleteSpace { id: b },
+            Command::MoveToDesktop { item },
+            Command::RestoreSpaces {
+                spaces: vec![moved],
+            },
+            Command::RenameSpace {
+                id: b,
+                title: "Renamed".into(),
+            },
+            Command::SetSpaceView {
+                id: b,
+                view: SpaceView::default(),
+            },
+            Command::ToggleFold { id: b },
+            Command::SelectTab { id: c },
+            Command::SyncLens {
+                id: lens,
+                items: vec![lens_item],
+            },
+            Command::SetLensTitle {
+                id: lens,
+                title: LensTitle::Custom,
+                text: "Mine".into(),
+            },
+            Command::SetLensFolder {
+                id: lens,
+                path: "C:/elsewhere".into(),
+                title: "elsewhere".into(),
+            },
+            Command::SetLensView {
+                id: lens,
+                view: FolderView::default(),
+            },
+            Command::Reflow { id: b },
+            Command::KeepSize { id: b },
+            Command::ResumeAutoSize { id: b },
+            Command::SyncDesktop { items: Vec::new() },
+        ];
+        desktop.apply(Command::SetDesktopLocked { on: true }, bounds());
+        for command in commands {
+            assert!(!command.arranges(), "{command:?}");
+            let mut copy = desktop.clone();
+            let outcome = copy.apply(command.clone(), bounds());
+            assert_eq!(outcome, CommandOutcome::Applied, "{command:?}");
+            assert!(copy.is_locked(), "{command:?} changed the lock");
+        }
+    }
+
+    #[test]
+    fn setting_the_desktop_lock_touches_no_space_and_leaves_the_items_alone() {
+        let (mut desktop, [_, b, _], _) = three_spaces();
+        let command = Command::SetDesktopLocked { on: true };
+        assert_eq!(desktop.touched_by(&command), Touched::default());
+        let revision = desktop.space(b).unwrap().items_revision;
+        assert!(desktop.apply(command, bounds()).is_applied());
+        assert_eq!(desktop.space(b).unwrap().items_revision, revision);
+    }
+
+    #[test]
+    fn restoring_spaces_never_changes_the_desktop_lock() {
+        for locked in [false, true] {
+            let (mut desktop, [_, b, _], _) = three_spaces();
+            let before = recorded(&desktop, b);
+            desktop.apply(
+                Command::RenameSpace {
+                    id: b,
+                    title: "X".into(),
+                },
+                bounds(),
+            );
+            desktop.apply(Command::SetDesktopLocked { on: locked }, bounds());
+            let restore = Command::RestoreSpaces {
+                spaces: vec![before],
+            };
+            assert!(desktop.apply(restore, bounds()).is_applied());
+            assert_eq!(desktop.is_locked(), locked);
+        }
     }
 }

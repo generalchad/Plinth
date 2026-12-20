@@ -1,4 +1,5 @@
-//! Commands on the loose desktop layer (items outside any space).
+//! Commands on the loose desktop layer (items outside any space) and on the
+//! desktop as a whole.
 
 use super::CommandOutcome;
 use crate::desktop::Desktop;
@@ -53,5 +54,10 @@ impl Desktop {
             }
             None => CommandOutcome::NotFound,
         }
+    }
+
+    pub(super) fn apply_set_desktop_locked(&mut self, on: bool) -> CommandOutcome {
+        self.set_lock(on);
+        CommandOutcome::Applied
     }
 }

@@ -25,6 +25,14 @@ pub struct Desktop {
     /// (`apply_with_layout`) rather than reading it.
     #[serde(default)]
     pub layout: GridSpec,
+    /// The desktop lock (ROADMAP D57, F-106): while on, `apply_with_layout`
+    /// refuses every command that purely arranges (`Command::arranges`).
+    /// Not `Space::locked`, which fixes one space's position (F-05) and is
+    /// part of the layout. It is saved with the layout so it survives a
+    /// restart, and is changed only by `Command::SetDesktopLocked`, which is
+    /// no undo step.
+    #[serde(default)]
+    lock: bool,
     /// The highest space id handed out this session.
     #[serde(skip)]
     space_high_water: HighWater,
@@ -170,6 +178,16 @@ impl Desktop {
         }
         let items = space.items.iter().map(|item| item.id.0);
         self.item_high_water.0 = items.fold(self.item_high_water.0, u64::max);
+    }
+
+    /// Whether the desktop lock is on: the whole desktop is kept as it is.
+    /// Unrelated to `Space::locked`, which fixes a single space's position.
+    pub fn is_locked(&self) -> bool {
+        self.lock
+    }
+
+    pub(crate) fn set_lock(&mut self, on: bool) {
+        self.lock = on;
     }
 
     pub fn spaces(&self) -> &[Space] {
@@ -411,6 +429,24 @@ mod tests {
     use crate::item::Item;
     use crate::item::ItemFacts;
     use crate::layout::GAP_RANGE;
+
+    #[test]
+    fn the_desktop_lock_is_off_by_default_and_survives_a_round_trip() {
+        let mut desktop = Desktop::new();
+        assert!(!desktop.is_locked());
+        desktop.set_lock(true);
+        let text = toml::to_string(&desktop).unwrap();
+        let loaded: Desktop = toml::from_str(&text).unwrap();
+        assert!(loaded.is_locked());
+        assert_eq!(loaded, desktop);
+    }
+
+    #[test]
+    fn a_saved_desktop_without_the_lock_loads_unlocked() {
+        let loaded: Desktop = toml::from_str("[layout]\ncolumns = 6\n").unwrap();
+        assert!(!loaded.is_locked());
+        assert_eq!(loaded.layout.columns, 6);
+    }
 
     #[test]
     fn ids_increment_across_spaces() {
