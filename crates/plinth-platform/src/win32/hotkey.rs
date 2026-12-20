@@ -104,6 +104,15 @@ mod tests {
     }
 
     #[test]
+    fn parses_win_alt_l() {
+        let spec = parse("Win+Alt+L").unwrap();
+        assert_eq!(spec.virtual_key, b'L' as u32);
+        assert!(spec.modifiers.contains(MOD_WIN));
+        assert!(spec.modifiers.contains(MOD_ALT));
+        assert!(!spec.modifiers.contains(MOD_CONTROL));
+    }
+
+    #[test]
     fn parses_function_key() {
         let spec = parse("Ctrl+F5").unwrap();
         assert_eq!(spec.virtual_key, 0x74);

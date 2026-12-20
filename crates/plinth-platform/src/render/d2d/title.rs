@@ -11,10 +11,7 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
     D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_ROUNDED_RECT,
 };
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_CLUSTER_METRICS, DWRITE_MEASURING_MODE_NATURAL, IDWriteFactory, IDWriteTextFormat,
-    IDWriteTextLayout,
-};
+use windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL;
 use windows_numerics::Vector2;
 
 use super::edit::draw_edit_title;
@@ -23,144 +20,6 @@ use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f
 use super::privacy::draw_name;
 use super::{DrawContext, Painter, PreparedScene};
 use crate::render::{SpaceScene, TitlePicture};
-
-/// The ellipsis a title cut from its start begins with.
-const ELLIPSIS: &[u16] = &[0x2026];
-
-/// One DirectWrite cluster of a title: the UTF-16 units it spans and its
-/// width. A cluster is what a cut may not split: a surrogate pair, a letter
-/// with its accents, an emoji sequence.
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Cluster {
-    length: usize,
-    width: f32,
-}
-
-/// A title measured once, and its last cut. A width change recuts it from
-/// the kept clusters without DirectWrite; only a new title measures again.
-pub(super) struct TitleCut {
-    full: Vec<u16>,
-    /// The font size it was measured at, which follows the display.
-    size: f32,
-    clusters: Vec<Cluster>,
-    ellipsis: f32,
-    width: f32,
-    text: Vec<u16>,
-}
-
-/// Where the kept end of a title of `clusters` starts, in UTF-16 units, so
-/// it fits `room` after an ellipsis `ellipsis` wide: 0 when the whole title
-/// fits, and the title's length (the ellipsis alone) when no cluster does.
-/// Pure, so the cut is tested without DirectWrite.
-fn keep_end_start(clusters: &[Cluster], ellipsis: f32, room: f32) -> usize {
-    if clusters.iter().map(|cluster| cluster.width).sum::<f32>() <= room {
-        return 0;
-    }
-    let mut start: usize = clusters.iter().map(|cluster| cluster.length).sum();
-    let mut kept = ellipsis;
-    for cluster in clusters.iter().rev() {
-        if kept + cluster.width > room {
-            break;
-        }
-        kept += cluster.width;
-        start -= cluster.length;
-    }
-    start
-}
-
-/// `title` from `start` on, after an ellipsis; the whole title at 0.
-fn cut_title(title: &[u16], start: usize) -> Vec<u16> {
-    if start == 0 {
-        return title.to_vec();
-    }
-    [ELLIPSIS, &title[start..]].concat()
-}
-
-/// `text` laid out on one line in `format`, wide enough never to trim.
-fn one_line(
-    dwrite: &IDWriteFactory,
-    format: &IDWriteTextFormat,
-    text: &[u16],
-    height: f32,
-) -> Option<IDWriteTextLayout> {
-    // SAFETY: `text` and `format` are live for the call.
-    unsafe { dwrite.CreateTextLayout(text, format, f32::MAX, height) }.ok()
-}
-
-/// The clusters of `text` in `format`, or `None` when DirectWrite cannot lay
-/// it out.
-fn clusters(
-    dwrite: &IDWriteFactory,
-    format: &IDWriteTextFormat,
-    text: &[u16],
-    height: f32,
-) -> Option<Vec<Cluster>> {
-    let layout = one_line(dwrite, format, text, height)?;
-    let mut count = 0u32;
-    // SAFETY: a null array asks only for the count; the call then fails with
-    // "not sufficient buffer", which is expected.
-    unsafe {
-        let _ = layout.GetClusterMetrics(None, &mut count);
-    }
-    let mut metrics = vec![DWRITE_CLUSTER_METRICS::default(); count as usize];
-    // SAFETY: the slice is sized to the count just reported.
-    unsafe { layout.GetClusterMetrics(Some(&mut metrics), &mut count) }.ok()?;
-    Some(
-        metrics
-            .iter()
-            .map(|cluster| Cluster {
-                length: usize::from(cluster.length),
-                width: cluster.width,
-            })
-            .collect(),
-    )
-}
-
-impl Painter {
-    /// `title` cut from its start to fit `width`. A title is measured once,
-    /// in its own `format` (laid out wide, so its trimming never applies),
-    /// and recut by arithmetic as the width changes, so a resize lays
-    /// nothing out. A title DirectWrite cannot measure is drawn whole, and
-    /// the format trims it at the end as before.
-    fn title_keeping_end<'a>(
-        &'a mut self,
-        dwrite: &IDWriteFactory,
-        format: &IDWriteTextFormat,
-        title: &'a [u16],
-        width: f32,
-        height: f32,
-    ) -> &'a [u16] {
-        // SAFETY: a live format of this thread.
-        let size = unsafe { format.GetFontSize() };
-        if self
-            .title_cut
-            .as_ref()
-            .is_none_or(|cut| cut.full != title || cut.size != size)
-        {
-            let measured = clusters(dwrite, format, title, height).zip(
-                clusters(dwrite, format, ELLIPSIS, height)
-                    .map(|marks| marks.iter().map(|mark| mark.width).sum()),
-            );
-            let (clusters, ellipsis) = measured.unwrap_or_default();
-            self.title_cut = Some(TitleCut {
-                full: title.to_vec(),
-                size,
-                clusters,
-                ellipsis,
-                width: f32::NAN,
-                text: Vec::new(),
-            });
-        }
-        let Some(cut) = self.title_cut.as_mut() else {
-            return title;
-        };
-        if cut.width != width {
-            cut.width = width;
-            cut.text = cut_title(title, keep_end_start(&cut.clusters, cut.ellipsis, width));
-        }
-        &cut.text
-    }
-}
 
 /// The title text's inset from the left edge, at 96 DPI, when the space has
 /// no icon.
@@ -188,6 +47,9 @@ const TAB_PILL_ROUNDING: f32 = 0.3;
 /// The lock glyph's alpha, and its gap from the title bar's right edge.
 const LOCK_ALPHA: u8 = 170;
 const LOCK_MARGIN: f32 = 4.0;
+/// The least alpha of the backing a flashing lock glyph is drawn on, so a
+/// translucent title fill never lets what is beneath show through.
+const FLASH_BACKING_ALPHA: u8 = 235;
 const FOLD_IDLE_ALPHA: u8 = 210;
 
 /// Where a title bar's parts go, in the space's coordinates. Pure, so the
@@ -205,7 +67,9 @@ impl TitleLayout {
     /// starting at `fold_left` (`None` when hidden), a title icon or Back
     /// button ending at `icon_right` (`None` when the space has neither), and
     /// an inline filter box starting at `filter_left` (`None` when absent or
-    /// replacing the title).
+    /// replacing the title), and a flashing lock glyph starting at
+    /// `flash_left` (`None` when none shows), which the title text stops short
+    /// of.
     fn new(
         width: f32,
         height: f32,
@@ -213,6 +77,7 @@ impl TitleLayout {
         fold_left: Option<f32>,
         icon_right: Option<f32>,
         filter_left: Option<f32>,
+        flash_left: Option<f32>,
     ) -> Self {
         let scale = height / DEFAULT_TITLE_HEIGHT as f32;
         let lock_width = if locked { height } else { 0.0 };
@@ -226,6 +91,9 @@ impl TitleLayout {
         if let Some(filter_x) = filter_left {
             right_limit = right_limit.min(filter_x - TITLE_ICON_GAP * scale);
         }
+        if let Some(flash_x) = flash_left {
+            right_limit = right_limit.min(flash_x - TITLE_ICON_GAP * scale);
+        }
         let text_right = right_limit.max(left);
         let lock_right = width - LOCK_MARGIN;
         Self {
@@ -233,6 +101,19 @@ impl TitleLayout {
             lock: locked.then(|| rect_f(lock_right - lock_width, 0.0, lock_right, height)),
         }
     }
+}
+
+/// Whether a flashing lock glyph is drawn on a backing: it can cover title
+/// tabs or a filter box that replaces the title, unless the space is locked
+/// and the glyph sits where those already leave room.
+fn flash_needs_backing(locked: bool, has_tabs: bool, filter_replaces_title: bool) -> bool {
+    !locked && (has_tabs || filter_replaces_title)
+}
+
+/// The backing of a flashing lock glyph: the title bar's fill, made opaque
+/// enough to read over what it covers.
+fn flash_backing_fill(title_fill: Color) -> Color {
+    title_fill.with_alpha(title_fill.a.max(FLASH_BACKING_ALPHA))
 }
 
 /// Paints the title bar backdrop (solid, flat, gradient, or Aero glass) clipped
@@ -368,6 +249,7 @@ pub(super) unsafe fn draw_title(
         active_filter
             .filter(|bar| !bar.replaces_title)
             .map(|bar| bar.rect.x as f32),
+        scene.lock_flash.map(|flash| flash.x as f32),
     );
     let tabs = scene.title_tabs.as_ref();
     let active_tab = tabs.and_then(crate::render::TitleTabs::active);
@@ -544,8 +426,28 @@ pub(super) unsafe fn draw_title(
                 DWRITE_MEASURING_MODE_NATURAL,
             );
         }
-        if let (Some(lock), Some(format)) = (layout.lock, &formats.glyph_format) {
-            brush.SetColor(&color_f(scene.title_text.fade(LOCK_ALPHA)));
+        // A flash is the permanent glyph at full strength when the space is
+        // locked, so one glyph is drawn either way.
+        let lock = match (scene.lock_flash, layout.lock) {
+            (Some(flash), _) => Some((to_rect_f(flash), 255)),
+            (None, Some(lock)) => Some((lock, LOCK_ALPHA)),
+            (None, None) => None,
+        };
+        if let (Some((lock, alpha)), Some(format)) = (lock, &formats.glyph_format) {
+            if flash_needs_backing(
+                scene.locked,
+                tabs.is_some(),
+                active_filter.is_some_and(|bar| bar.replaces_title),
+            ) {
+                fill_rounded(
+                    target,
+                    brush,
+                    lock,
+                    (lock.bottom - lock.top) * TAB_PILL_ROUNDING,
+                    flash_backing_fill(scene.title_fill),
+                );
+            }
+            brush.SetColor(&color_f(scene.title_text.fade(alpha)));
             target.DrawText(
                 LOCK_GLYPH,
                 format,
@@ -769,68 +671,9 @@ unsafe fn draw_title_icon_button(
 mod tests {
     use super::*;
 
-    /// Cuts `text` to `room` units with a measure of one unit per character
-    /// and per ellipsis, each `char` being one cluster.
-    fn cut_to(text: &str, room: f32) -> String {
-        let title: Vec<u16> = text.encode_utf16().collect();
-        let clusters: Vec<Cluster> = text
-            .chars()
-            .map(|ch| Cluster {
-                length: ch.len_utf16(),
-                width: 1.0,
-            })
-            .collect();
-        String::from_utf16(&cut_title(&title, keep_end_start(&clusters, 1.0, room))).unwrap()
-    }
-
-    #[test]
-    fn a_title_that_fits_is_kept_whole() {
-        assert_eq!(cut_to("Downloads", 9.0), "Downloads");
-        assert_eq!(cut_to("", 0.0), "", "an empty title");
-    }
-
-    #[test]
-    fn a_long_title_keeps_its_end() {
-        assert_eq!(cut_to("Downloads › 2026 › Invoices", 12.0), "… › Invoices");
-        assert_eq!(cut_to("Downloads › Invoices", 1.0), "…");
-        assert_eq!(
-            cut_to("Downloads", 0.0),
-            "…",
-            "nothing fits but the ellipsis"
-        );
-    }
-
-    #[test]
-    fn a_cut_never_splits_a_cluster() {
-        // "𝄞" is a surrogate pair, and "é" written as "e" and a combining
-        // accent is one cluster of two units: a cut keeps either whole.
-        assert_eq!(cut_to("ab𝄞cd", 4.0), "…𝄞cd");
-        assert_eq!(cut_to("ab𝄞cd", 3.0), "…cd");
-        let accented = [
-            Cluster {
-                length: 1,
-                width: 1.0,
-            },
-            Cluster {
-                length: 2,
-                width: 1.0,
-            },
-            Cluster {
-                length: 1,
-                width: 1.0,
-            },
-        ];
-        let title: Vec<u16> = "ae\u{301}x".encode_utf16().collect();
-        // A half-wide ellipsis leaves room for "é" and "x" but not "a".
-        assert_eq!(
-            cut_title(&title, keep_end_start(&accented, 0.5, 2.6)),
-            "…e\u{301}x".encode_utf16().collect::<Vec<_>>()
-        );
-    }
-
     #[test]
     fn an_unlocked_title_spans_the_bar_inside_its_insets() {
-        let layout = TitleLayout::new(240.0, 28.0, false, None, None, None);
+        let layout = TitleLayout::new(240.0, 28.0, false, None, None, None, None);
         assert_eq!(
             layout.text,
             rect_f(TITLE_INSET, 0.0, 240.0 - TITLE_INSET, 28.0)
@@ -841,16 +684,16 @@ mod tests {
     #[test]
     fn an_icon_pushes_the_title_past_its_gap() {
         // A 10 px inset and a 16 px icon: the text starts at 10 + 16 + 6.
-        let layout = TitleLayout::new(240.0, 28.0, false, None, Some(26.0), None);
+        let layout = TitleLayout::new(240.0, 28.0, false, None, Some(26.0), None, None);
         assert_eq!(layout.text.left, 32.0);
         // A 42 px bar scales the gap like the icon.
-        let scaled = TitleLayout::new(240.0, 42.0, false, None, Some(39.0), None);
+        let scaled = TitleLayout::new(240.0, 42.0, false, None, Some(39.0), None, None);
         assert_eq!(scaled.text.left, 48.0);
     }
 
     #[test]
     fn a_locked_title_leaves_a_square_for_the_lock_at_the_right() {
-        let layout = TitleLayout::new(240.0, 28.0, true, None, None, None);
+        let layout = TitleLayout::new(240.0, 28.0, true, None, None, None, None);
         let lock = layout.lock.expect("a lock");
         assert_eq!(lock.right, 240.0 - LOCK_MARGIN);
         assert_eq!(lock.right - lock.left, 28.0, "square");
@@ -859,25 +702,89 @@ mod tests {
 
     #[test]
     fn a_fold_button_reserves_space_and_never_inverts_narrow_bars() {
-        let layout = TitleLayout::new(240.0, 28.0, false, Some(212.0), None, None);
+        let layout = TitleLayout::new(240.0, 28.0, false, Some(212.0), None, None, None);
         assert_eq!(layout.text.right, 212.0 - TITLE_INSET * 0.5);
-        let narrow = TitleLayout::new(24.0, 28.0, true, Some(4.0), Some(18.0), None);
+        let narrow = TitleLayout::new(24.0, 28.0, true, Some(4.0), Some(18.0), None, None);
         assert!(narrow.text.right >= narrow.text.left);
     }
 
     #[test]
     fn a_narrow_title_never_turns_inside_out() {
-        let layout = TitleLayout::new(20.0, 28.0, true, None, None, None);
+        let layout = TitleLayout::new(20.0, 28.0, true, None, None, None, None);
         assert!(layout.text.right >= layout.text.left);
     }
 
     #[test]
     fn an_inline_filter_box_bounds_title_text_without_inverting() {
-        let layout = TitleLayout::new(360.0, 28.0, false, Some(334.0), Some(26.0), Some(190.0));
+        let layout = TitleLayout::new(
+            360.0,
+            28.0,
+            false,
+            Some(334.0),
+            Some(26.0),
+            Some(190.0),
+            None,
+        );
         assert_eq!(layout.text.left, 32.0);
         assert_eq!(layout.text.right, 190.0 - TITLE_ICON_GAP);
 
-        let tight = TitleLayout::new(100.0, 28.0, true, Some(40.0), Some(32.0), Some(20.0));
+        let tight = TitleLayout::new(100.0, 28.0, true, Some(40.0), Some(32.0), Some(20.0), None);
         assert!(tight.text.right >= tight.text.left);
+    }
+
+    #[test]
+    fn a_flashing_lock_keeps_the_title_text_off_its_square() {
+        // The flash starts at 200 on a 240 px bar; the text stops a gap before.
+        let layout = TitleLayout::new(240.0, 28.0, false, None, None, None, Some(200.0));
+        assert_eq!(layout.text.right, 200.0 - TITLE_ICON_GAP);
+        assert_eq!(layout.lock, None, "the flash is not the permanent glyph");
+
+        // The gap scales with the bar, like the filter box's.
+        let scaled = TitleLayout::new(360.0, 42.0, false, None, None, None, Some(300.0));
+        assert_eq!(scaled.text.right, 300.0 - TITLE_ICON_GAP * 1.5);
+    }
+
+    #[test]
+    fn a_flash_never_widens_the_title_or_inverts_it() {
+        // A flash right of the fold button's own limit changes nothing.
+        let layout = TitleLayout::new(240.0, 28.0, false, Some(150.0), None, None, Some(200.0));
+        assert_eq!(layout.text.right, 150.0 - TITLE_INSET * 0.5);
+
+        // On a bar too narrow for the title, the text box stays right side out.
+        let narrow = TitleLayout::new(40.0, 28.0, false, None, Some(26.0), None, Some(4.0));
+        assert!(narrow.text.right >= narrow.text.left);
+    }
+
+    #[test]
+    fn a_flash_on_a_locked_space_keeps_the_permanent_limit() {
+        // The flash is exactly the permanent glyph's square, which the locked
+        // layout already reserves with the wider inset.
+        let plain = TitleLayout::new(240.0, 28.0, true, None, None, None, None);
+        let lock = plain.lock.expect("a lock");
+        let flashing = TitleLayout::new(240.0, 28.0, true, None, None, None, Some(lock.left));
+        assert_eq!(flashing.text, plain.text);
+        assert_eq!(flashing.lock, plain.lock);
+    }
+
+    #[test]
+    fn only_a_flash_that_can_cover_something_gets_a_backing() {
+        assert!(!flash_needs_backing(false, false, false), "plain title");
+        assert!(flash_needs_backing(false, true, false), "over title tabs");
+        assert!(flash_needs_backing(false, false, true), "over a filter box");
+        assert!(
+            !flash_needs_backing(true, true, true),
+            "its own reserved square"
+        );
+    }
+
+    #[test]
+    fn the_backing_is_the_title_fill_made_opaque_enough_to_read() {
+        let glass = Color::rgba(10, 20, 30, 40);
+        assert_eq!(
+            flash_backing_fill(glass),
+            Color::rgba(10, 20, 30, FLASH_BACKING_ALPHA)
+        );
+        let solid = Color::rgb(10, 20, 30);
+        assert_eq!(flash_backing_fill(solid), solid, "an opaque fill is kept");
     }
 }

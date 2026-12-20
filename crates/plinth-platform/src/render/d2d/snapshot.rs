@@ -97,6 +97,13 @@ pub(crate) fn render_snapshot(
         } else {
             frame.radius.max(12).clamp(0, width)
         };
+        // A flashing lock glyph is part of what the title keeps at its right.
+        let title_right_keep = match prepared.scene.lock_flash {
+            Some(flash) if title_right_keep > 0 => {
+                title_right_keep.max((width - flash.x + 4).clamp(0, width))
+            }
+            _ => title_right_keep,
+        };
         Some(Snapshot {
             width,
             height,

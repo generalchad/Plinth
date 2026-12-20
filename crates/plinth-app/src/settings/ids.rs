@@ -312,4 +312,8 @@ pub mod field {
     pub const SCROLL_BAR_STYLE: u32 = 328;
     pub const SCROLL_BAR_ARROWS: u32 = 329;
     pub const SCROLL_BAR_TRACK_COLOR: u32 = 330;
+
+    // The desktop lock's hotkey (D57).
+    pub const HOTKEY_LOCK: u32 = 331;
+    pub const HOTKEY_LOCK_NOTE: u32 = 332;
 }

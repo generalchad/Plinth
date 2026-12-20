@@ -414,14 +414,20 @@ pub(super) fn undo_menu_entries(undo: Option<&str>, redo: Option<&str>) -> [Menu
     [undo_entry, redo_entry]
 }
 
+/// The tray's switches, in the order the menu lists them.
+pub(super) struct TrayToggles {
+    pub(super) visibility: MenuEntry,
+    pub(super) quick_hide: MenuEntry,
+    pub(super) peek: MenuEntry,
+    pub(super) privacy: MenuEntry,
+    pub(super) lock: MenuEntry,
+}
+
 /// The tray popup menu entries.
 pub(super) fn tray_menu_entries(
     undo: [MenuEntry; 2],
     has_debug: bool,
-    visibility: MenuEntry,
-    quick_hide: MenuEntry,
-    peek: MenuEntry,
-    privacy: MenuEntry,
+    toggles: TrayToggles,
     ready_version: Option<&str>,
 ) -> Vec<MenuEntry> {
     let [undo_entry, redo_entry] = undo;
@@ -434,7 +440,13 @@ pub(super) fn tray_menu_entries(
     if has_debug {
         entries.push(menu_item(MenuId::Debug, "Debug\u{2026}"));
     }
-    entries.extend([visibility, quick_hide, peek, privacy]);
+    entries.extend([
+        toggles.visibility,
+        toggles.quick_hide,
+        toggles.peek,
+        toggles.privacy,
+        toggles.lock,
+    ]);
     entries.extend(new_entries());
     entries.extend([
         MenuEntry::Separator,
@@ -1268,15 +1280,22 @@ mod tests {
         );
     }
 
+    fn tray_toggles(lock_on: bool) -> TrayToggles {
+        TrayToggles {
+            visibility: menu_item(MenuId::ToggleVisible, "Hide spaces"),
+            quick_hide: menu_item(MenuId::QuickHide, "Quick-hide").checked(true),
+            peek: menu_item(MenuId::Peek, "Peek spaces"),
+            privacy: menu_item(MenuId::GlobalPrivacy, "Privacy mode"),
+            lock: menu_item(MenuId::LockDesktop, "Lock desktop").checked(lock_on),
+        }
+    }
+
     #[test]
     fn tray_menu_places_quick_hide_beside_visibility() {
         let entries = tray_menu_entries(
             undo_menu_entries(None, None),
             false,
-            menu_item(MenuId::ToggleVisible, "Hide spaces"),
-            menu_item(MenuId::QuickHide, "Quick-hide").checked(true),
-            menu_item(MenuId::Peek, "Peek spaces"),
-            menu_item(MenuId::GlobalPrivacy, "Privacy mode"),
+            tray_toggles(false),
             None,
         );
         let checks = item_checks(&entries);
@@ -1285,5 +1304,19 @@ mod tests {
             .position(|(id, _)| *id == Some(MenuId::ToggleVisible))
             .unwrap();
         assert_eq!(checks[toggle_at + 1], (Some(MenuId::QuickHide), true));
+    }
+
+    #[test]
+    fn tray_menu_lists_the_desktop_lock_after_privacy_mode_with_its_check() {
+        for on in [false, true] {
+            let entries =
+                tray_menu_entries(undo_menu_entries(None, None), false, tray_toggles(on), None);
+            let checks = item_checks(&entries);
+            let privacy_at = checks
+                .iter()
+                .position(|(id, _)| *id == Some(MenuId::GlobalPrivacy))
+                .unwrap();
+            assert_eq!(checks[privacy_at + 1], (Some(MenuId::LockDesktop), on));
+        }
     }
 }

@@ -52,10 +52,12 @@ pub(crate) enum Timer {
     FitColumns = 20,
     /// Reveal startup windows even if an icon or folder is slow.
     StartupIcons = 21,
+    /// Ending the lock glyph's flash on the titles (`app/desktop_lock.rs`).
+    LockFlash = 22,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 20] = [
+    pub(crate) const ALL: [Self; 21] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -76,6 +78,7 @@ impl Timer {
         Self::SeasonalIcon,
         Self::FitColumns,
         Self::StartupIcons,
+        Self::LockFlash,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {
@@ -226,10 +229,13 @@ pub(crate) enum MenuId {
     /// The space menu's "Never hide" check, keeping the space visible during
     /// Quick-hide (D35).
     NeverHide = 114,
+    /// The tray's "Lock desktop" check, keeping every space and item where
+    /// it is (D57).
+    LockDesktop = 115,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 95] = [
+    pub(crate) const ALL: [Self; 96] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -325,6 +331,7 @@ impl MenuId {
         Self::GlobalPrivacy,
         Self::QuickHide,
         Self::NeverHide,
+        Self::LockDesktop,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

@@ -115,6 +115,7 @@ pub fn desktop_layer_scene(
             .label_size
             .clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1),
         locked: false,
+        lock_flash: None,
         folded: false,
         highlight: false,
         highlight_fades: false,

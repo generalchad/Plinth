@@ -24,7 +24,10 @@ use plinth_platform::{
 };
 
 pub(crate) use chrome::{ScrollBar, ScrollBars, ScrollTarget};
-use chrome::{ScrollBarContext, ThumbMetrics, fold_button_for, group_headers, title_icon_request};
+use chrome::{
+    ScrollBarContext, ThumbMetrics, fold_button_for, group_headers, lock_flash_rect,
+    title_icon_request,
+};
 pub(crate) use chrome::{title_icon_rect_after, title_picture, title_right_limit};
 use details::{details_columns_max_scroll, details_scroll_bar};
 pub use layer::{desktop_layer_drag_scene, desktop_layer_scene, drag_scene};
@@ -155,6 +158,9 @@ pub struct ViewState {
     /// The pointer is over the space, or a click gave it focus: an
     /// auto-hidden scroll bar shows (`Theme::auto_hide_scroll_bar`).
     pub hovered_or_focused: bool,
+    /// The desktop lock refused something in this space a moment ago, so its
+    /// title flashes the lock glyph (D57).
+    pub lock_flash: bool,
 }
 
 /// What a lens whose filters hide every entry shows in place of items.
@@ -439,6 +445,7 @@ pub fn space_scene_with_details(
             .label_size
             .clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1),
         locked: space.locked(),
+        lock_flash: None,
         folded,
         highlight: view.highlight,
         highlight_fades: view.highlight_fades,
@@ -514,6 +521,19 @@ pub fn space_scene_with_details(
         scroll_bar_v: bars.view.map(|bar| bar.to_visual(origin, palette)),
         scroll_bar_h: bars.columns.map(|bar| bar.to_visual(origin, palette)),
     };
+    scene.lock_flash = (view.lock_flash && space.title_height > 0).then(|| {
+        lock_flash_rect(
+            bar_width,
+            space.title_height,
+            scene.locked,
+            scene.fold_button.map(|button| button.rect),
+            scene
+                .filter_bar
+                .as_ref()
+                .filter(|bar| !bar.replaces_title)
+                .map(|bar| bar.rect),
+        )
+    });
     privacy::mask(&mut scene, masked);
     (scene, bars)
 }
@@ -761,6 +781,77 @@ pub(crate) mod tests {
         );
         assert!(scene.check_boxes_persistent);
         assert!(scene.items[0].checked);
+    }
+
+    #[test]
+    fn a_lock_flash_reaches_the_scene_only_when_asked_for() {
+        let theme = Theme::default();
+        let palette = theme.palette(true);
+        let scene_of = |space: &Space, flash: bool| {
+            space_scene(
+                space,
+                surface_look(&theme, &palette),
+                ViewState {
+                    lock_flash: flash,
+                    ..ViewState::default()
+                },
+                &mut IconCache::new(),
+            )
+        };
+        let space = space();
+        assert_eq!(scene_of(&space, false).lock_flash, None);
+        let flash = scene_of(&space, true).lock_flash.expect("a flash");
+        assert_eq!(flash.width, space.title_height, "a title-height square");
+        assert_eq!(flash.y, 0);
+
+        // A locked space flashes its permanent glyph's own square.
+        let locked = work_space_after(|id| Command::ToggleLock { id });
+        let scene = scene_of(&locked, true);
+        assert!(scene.locked);
+        let own = scene.lock_flash.expect("a flash");
+        assert_eq!(own.right() + 4, locked.rect().width);
+    }
+
+    #[test]
+    fn a_lock_flash_steps_left_of_the_fold_button_and_an_inline_filter_box() {
+        let theme = Theme {
+            fold_button: plinth_core::FoldButtonVisibility::Always,
+            ..Theme::default()
+        };
+        let palette = theme.palette(true);
+        let space = space();
+        let scene = |filter_bar| {
+            space_scene(
+                &space,
+                surface_look(&theme, &palette),
+                ViewState {
+                    lock_flash: true,
+                    filter_bar,
+                    ..ViewState::default()
+                },
+                &mut IconCache::new(),
+            )
+        };
+        let plain = scene(None);
+        let fold = plain.fold_button.expect("a fold button").rect;
+        let flash = plain.lock_flash.expect("a flash");
+        assert!(flash.right() <= fold.x, "left of the button");
+
+        let bar = |replaces_title| FilterBarVisual {
+            rect: Rect::new(80, 3, 100, 22),
+            clear_rect: Rect::new(158, 3, 22, 22),
+            replaces_title,
+            text: plinth_platform::TextEdit::new("a"),
+            focused: false,
+            clear_hovered: false,
+        };
+        let beside = scene(Some(bar(false)));
+        assert!(beside.lock_flash.expect("a flash").right() <= 80);
+        let over = scene(Some(bar(true)));
+        assert_eq!(
+            over.lock_flash, plain.lock_flash,
+            "a box that replaces the title is drawn over"
+        );
     }
 
     #[test]

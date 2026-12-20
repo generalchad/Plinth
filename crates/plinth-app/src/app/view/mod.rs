@@ -122,6 +122,7 @@ impl App {
             self.fold.clear_space(stale_id);
             self.fold.invalidate_title(stale_id);
             self.privacy.forget(stale_id);
+            self.desktop_lock.forget(stale_id);
             ui.destroy_space(*stale, delete);
         }
         self.refresh_tray(ui);
@@ -185,6 +186,7 @@ impl App {
                 .is_some_and(|id| surface == Surface::Space(id)),
             highlight_fades: self.animations_play(),
             masked: self.masking(surface),
+            lock_flash: matches!(surface, Surface::Space(id) if self.is_lock_flashing(id)),
             focused: (self.selection.surface == Some(surface))
                 .then_some(self.selection.focused)
                 .flatten(),

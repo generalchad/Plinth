@@ -33,6 +33,7 @@ mod scrollbar;
 mod snapshot;
 mod text_formats;
 mod title;
+mod title_cut;
 mod zoom_bar;
 
 pub(crate) use badge::debug_badge;
@@ -224,7 +225,7 @@ pub struct Painter {
     /// Reusable buffer for Scroll's cylinder strips so frames allocate nothing.
     scroll_strips: [Strip; SCROLL_STRIPS],
     /// The last title cut from its start, so a repaint measures nothing.
-    title_cut: Option<title::TitleCut>,
+    title_cut: Option<title_cut::TitleCut>,
 }
 
 impl Painter {
@@ -841,6 +842,7 @@ mod tests {
             label_lines: 1,
             label_size: 100,
             locked: false,
+            lock_flash: None,
             folded: false,
             highlight: false,
             highlight_fades: false,

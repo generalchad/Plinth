@@ -15,8 +15,8 @@ use plinth_update::InstallMode;
 use super::files::ShortcutSource;
 use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
 use entries::{
-    column_choice, details_header_menu, new_entries, new_shortcut_choice, new_shortcut_entries,
-    tray_menu_entries, undo_menu_entries,
+    TrayToggles, column_choice, details_header_menu, new_entries, new_shortcut_choice,
+    new_shortcut_entries, tray_menu_entries, undo_menu_entries,
 };
 
 pub(super) use entries::GroupTarget;
@@ -481,16 +481,20 @@ impl App {
         let entries = tray_menu_entries(
             self.undo_entries(),
             self.debug.is_some(),
-            self.visibility_entry(),
-            self.quick_hide_entry(),
-            self.peek_entry(),
-            self.privacy_entry(),
+            TrayToggles {
+                visibility: self.visibility_entry(),
+                quick_hide: self.quick_hide_entry(),
+                peek: self.peek_entry(),
+                privacy: self.privacy_entry(),
+                lock: self.desktop_lock_entry(),
+            },
             self.update.ready_version(),
         );
         if let Some(choice) = ui.popup_menu(&entries, at).and_then(MenuId::from_id) {
             match choice {
                 MenuId::Debug => return self.open_debug(ui),
                 MenuId::GlobalPrivacy => return self.toggle_global_privacy(ui),
+                MenuId::LockDesktop => return self.toggle_desktop_lock(ui),
                 MenuId::CheckUpdates => return self.start_update_check(ui, true),
                 MenuId::InstallUpdate => {
                     return self.install_ready_update(ui, InstallMode::Passive);

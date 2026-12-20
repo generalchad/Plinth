@@ -21,6 +21,7 @@ mod animation;
 mod clipboard;
 mod columns;
 mod debug;
+mod desktop_lock;
 mod drag;
 mod effect;
 mod facts;
@@ -254,6 +255,9 @@ pub struct App {
     fold: fold::FoldRuntime,
     /// Session-only Privacy mode state (`app/privacy.rs`, D34).
     privacy: privacy::PrivacyRuntime,
+    /// Session-only lock glyph flashes on the titles (`app/desktop_lock.rs`,
+    /// D57).
+    desktop_lock: desktop_lock::DesktopLockRuntime,
     /// Target surface of the active zoom pop-up, so its buttons act on the
     /// space or desktop being zoomed (D52).
     zoom_target: Option<Surface>,
@@ -341,6 +345,7 @@ impl App {
             filter: filter::FilterBarState::default(),
             fold: fold::FoldRuntime::default(),
             privacy: privacy::PrivacyRuntime::default(),
+            desktop_lock: desktop_lock::DesktopLockRuntime::default(),
             zoom_target: None,
             autosave: Autosave::default(),
             view_cache: ViewCache::default(),
@@ -507,6 +512,7 @@ impl App {
             Timer::SeasonalIcon => self.sync_seasonal_icon(ui),
             Timer::FitColumns => self.continue_fit(ui),
             Timer::StartupIcons => self.reveal_startup(ui, true),
+            Timer::LockFlash => self.clear_lock_flash(ui),
         }
     }
 
@@ -527,6 +533,7 @@ impl App {
             HotkeyAction::Peek => self.toggle_peek(ui),
             HotkeyAction::TogglePrivacy => self.toggle_global_privacy(ui),
             HotkeyAction::QuickHide => self.toggle_quick_hide(ui),
+            HotkeyAction::ToggleLock => self.toggle_desktop_lock(ui),
         }
     }
 

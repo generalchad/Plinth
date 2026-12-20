@@ -213,6 +213,11 @@ pub struct SpaceScene {
     /// Item label font size as a percent of the default (100).
     pub label_size: u8,
     pub locked: bool,
+    /// While set, the lock glyph's square in the space's coordinates, drawn
+    /// at full strength at the right of the title bar to say an action was
+    /// refused (ROADMAP D57). Apart from `locked`, the permanent glyph. The
+    /// app places it so nothing interactive moves.
+    pub lock_flash: Option<Rect>,
     pub folded: bool,
     /// Draws a highlight outline just inside the frame, following the corner
     /// radius, to point out the space selected in the settings window.

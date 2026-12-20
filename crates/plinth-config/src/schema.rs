@@ -51,6 +51,9 @@ pub struct WindowSettings {
     /// Hides or shows spaces and desktop icons together (Quick-hide, ROADMAP
     /// D35). Empty means unbound.
     pub quick_hide_hotkey: String,
+    /// Locks or unlocks the whole desktop's arrangement (ROADMAP D57). Empty
+    /// means unbound.
+    pub lock_hotkey: String,
     /// Start with the spaces hidden (`--show` overrides it).
     pub start_hidden: bool,
     /// Run Plinth at sign-in through the per-user `Run` key.
@@ -241,6 +244,7 @@ impl Default for WindowSettings {
             peek_hotkey: String::new(),
             privacy_hotkey: String::new(),
             quick_hide_hotkey: String::new(),
+            lock_hotkey: "Win+Alt+L".to_string(),
             start_hidden: false,
             start_with_windows: false,
             take_over_desktop: true,
@@ -1032,6 +1036,24 @@ mod tests {
         let text = toml::to_string(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(back.window.quick_hide_hotkey, "Ctrl+Alt+Q");
+    }
+
+    #[test]
+    fn lock_hotkey_defaults_to_win_alt_l_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert_eq!(parsed.window.lock_hotkey, "Win+Alt+L");
+        assert_eq!(Config::new().window.lock_hotkey, "Win+Alt+L");
+
+        let mut config = Config::new();
+        config.window.lock_hotkey = "Ctrl+Alt+K".to_string();
+        let text = toml::to_string(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back.window.lock_hotkey, "Ctrl+Alt+K");
+
+        config.window.lock_hotkey.clear();
+        let text = toml::to_string(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(back.window.lock_hotkey.is_empty(), "unbound stays unbound");
     }
 
     #[test]

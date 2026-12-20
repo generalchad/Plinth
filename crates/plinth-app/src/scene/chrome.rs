@@ -216,6 +216,32 @@ pub fn fold_button_at(
     visible && fold_button_rect(visible_rect.width, title_height, locked).contains(local)
 }
 
+/// Where the lock glyph flashes (D57) in a title bar `bar_width` wide: a
+/// `title_height` square at the right, with the margin the permanent glyph
+/// keeps. A locked space flashes where that glyph already is. Otherwise it
+/// sits left of the fold button when the bar shows one, and left of an
+/// inline `filter_box` that leaves the title in place. Nothing is moved to
+/// make room, so a narrow bar lets it cover the title; it never starts left
+/// of the bar.
+pub(crate) fn lock_flash_rect(
+    bar_width: i32,
+    title_height: i32,
+    locked: bool,
+    fold_button: Option<Rect>,
+    filter_box: Option<Rect>,
+) -> Rect {
+    let own = bar_width - LOCK_MARGIN_PX - title_height;
+    let x = if locked {
+        own
+    } else {
+        let beside_fold = fold_button.map_or(own, |button| button.x - FOLD_LOCK_GAP - title_height);
+        filter_box.map_or(beside_fold, |filter| {
+            beside_fold.min(filter.x - FOLD_LOCK_GAP - title_height)
+        })
+    };
+    Rect::new(x.max(0), 0, title_height, title_height)
+}
+
 /// Visual state of the title-bar fold button for a space frame.
 pub(super) fn fold_button_for(
     visibility: FoldButtonVisibility,
@@ -787,6 +813,77 @@ mod tests {
             "another unavailable lens says so first"
         );
         assert_eq!(title_tip(&space(), shown, None), None, "a normal space");
+    }
+
+    #[test]
+    fn a_locked_space_flashes_where_its_permanent_lock_is() {
+        let rect = lock_flash_rect(240, 28, true, None, None);
+        assert_eq!(rect, Rect::new(240 - LOCK_MARGIN_PX - 28, 0, 28, 28));
+        // The permanent glyph's square, the one `fold_button_rect` and the
+        // title text step aside for.
+        let fold = fold_button_rect(240, 28, true);
+        assert_eq!(fold.right() + FOLD_LOCK_GAP, rect.x);
+        // Its fold button is no reason to move it, nor is a filter box.
+        let filter = Rect::new(100, 3, 80, 22);
+        assert_eq!(
+            lock_flash_rect(240, 28, true, Some(fold), Some(filter)),
+            rect
+        );
+    }
+
+    #[test]
+    fn an_unlocked_space_flashes_left_of_its_fold_button() {
+        let fold = fold_button_rect(240, 28, false);
+        let rect = lock_flash_rect(240, 28, false, Some(fold), None);
+        assert_eq!(rect, Rect::new(fold.x - FOLD_LOCK_GAP - 28, 0, 28, 28));
+        assert!(rect.right() < fold.x, "clear of the button");
+    }
+
+    #[test]
+    fn without_a_fold_button_the_flash_takes_the_right_edge() {
+        let rect = lock_flash_rect(240, 28, false, None, None);
+        assert_eq!(rect, Rect::new(240 - LOCK_MARGIN_PX - 28, 0, 28, 28));
+        // The square scales with the bar.
+        let tall = lock_flash_rect(360, 42, false, None, None);
+        assert_eq!(tall, Rect::new(360 - LOCK_MARGIN_PX - 42, 0, 42, 42));
+    }
+
+    #[test]
+    fn the_flash_steps_left_of_an_inline_filter_box() {
+        let fold = fold_button_rect(360, 28, false);
+        let filter = Rect::new(200, 3, 100, 22);
+        let rect = lock_flash_rect(360, 28, false, Some(fold), Some(filter));
+        assert_eq!(rect.right() + FOLD_LOCK_GAP, filter.x);
+        assert!(rect.right() <= filter.x, "never over the box");
+        // With no fold button the box is still the limit.
+        let bare = lock_flash_rect(360, 28, false, None, Some(filter));
+        assert_eq!(bare, rect);
+        // A box well left of the fold button does not push it left.
+        let far = Rect::new(20, 3, 60, 22);
+        let (without, with) = (
+            lock_flash_rect(360, 28, false, Some(fold), None),
+            lock_flash_rect(360, 28, false, Some(fold), Some(far)),
+        );
+        assert!(with.x <= without.x);
+    }
+
+    #[test]
+    fn the_flash_never_starts_left_of_the_bar() {
+        let narrow = lock_flash_rect(20, 28, false, None, None);
+        assert_eq!(narrow.x, 0);
+        assert_eq!((narrow.width, narrow.height), (28, 28));
+        let fold = fold_button_rect(30, 28, false);
+        let folded = lock_flash_rect(30, 28, false, Some(fold), Some(Rect::new(0, 3, 10, 22)));
+        assert!(folded.x >= 0);
+    }
+
+    #[test]
+    fn a_compact_folded_bar_flashes_at_its_own_narrow_edge() {
+        let width = compact_folded_width(60, 28, false, true, FoldButtonVisibility::Always, false);
+        let fold = fold_button_rect(width, 28, false);
+        let rect = lock_flash_rect(width, 28, false, Some(fold), None);
+        assert_eq!(rect.right(), fold.x - FOLD_LOCK_GAP);
+        assert!(rect.right() < width);
     }
 
     #[test]
