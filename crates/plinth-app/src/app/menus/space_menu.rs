@@ -175,7 +175,10 @@ impl App {
                 let effects = self.toggle_space_lock(id, at);
                 self.run(ui, effects);
             }
-            Some(MenuId::NeverHide) => self.toggle_space_never_hide(ui, id, at),
+            Some(MenuId::NeverHide) => {
+                let effects = self.toggle_space_never_hide(id, at);
+                self.run(ui, effects);
+            }
             Some(MenuId::PrivacyMode) => self.toggle_space_privacy(ui, id, at),
             Some(MenuId::HideFromCapture) => self.toggle_space_exclude_capture(ui, id, at),
             Some(MenuId::SpaceTint) => self.pick_space_color(ui, id, at, SpaceColor::Tint),

@@ -206,17 +206,6 @@ mod tests {
         preview(app, Command::SetSpaceView { id, view });
     }
 
-    /// The "Never hide" menu entry, without a `Ui`.
-    fn toggle_never_hide(app: &mut App, id: SpaceId) {
-        let on = !shown(app, id).never_hide;
-        app.record_effects(
-            "Never hide",
-            Command::SetSpaceNeverHide { id, on },
-            AT,
-            Vec::new(),
-        );
-    }
-
     fn shown(app: &App, id: SpaceId) -> SpaceSettings {
         app.config.desktop.space(id).unwrap().settings()
     }
@@ -226,15 +215,8 @@ mod tests {
         session.saved(id).unwrap().clone()
     }
 
-    /// What Cancel leaves on the space, read from its baseline.
     fn cancel(app: &mut App) {
-        let session = app.settings_ui.session().unwrap().clone();
-        app.settings_ui.set_windowless(None);
-        for snapshot in &session.saved_spaces {
-            let (id, settings) = (snapshot.id, Box::new(snapshot.settings.clone()));
-            app.dispatch(Command::SetSpaceSettings { id, settings }, AT);
-        }
-        session.revert(&mut app.config);
+        assert!(app.revert_settings().is_some());
     }
 
     fn written(app: &mut App) -> Config {
@@ -254,11 +236,11 @@ mod tests {
         for menu_first in [true, false] {
             let (mut app, id) = previewing();
             if menu_first {
-                toggle_never_hide(&mut app, id);
+                app.toggle_space_never_hide(id, AT);
             }
             preview(&mut app, Command::SetSpacePrivacy { id, on: true });
             if !menu_first {
-                toggle_never_hide(&mut app, id);
+                app.toggle_space_never_hide(id, AT);
             }
             let both = shown(&app, id);
             assert!(both.privacy && both.never_hide, "the desktop shows both");
@@ -282,7 +264,7 @@ mod tests {
     fn undo_and_redo_leave_the_preview_up_and_out_of_the_history() {
         let (mut app, id) = previewing();
         preview(&mut app, Command::SetSpacePrivacy { id, on: true });
-        toggle_never_hide(&mut app, id);
+        app.toggle_space_never_hide(id, AT);
         preview_view(&mut app, id, |view| SpaceView {
             status_bar: true,
             ..view.clone()
@@ -304,7 +286,7 @@ mod tests {
         // The preview turned it on, and the menu turns it back off.
         let (mut app, id) = previewing();
         preview(&mut app, Command::SetSpaceNeverHide { id, on: true });
-        toggle_never_hide(&mut app, id);
+        app.toggle_space_never_hide(id, AT);
         assert!(!shown(&app, id).never_hide);
         assert!(!saved(&app, id).never_hide);
         assert_eq!(app.undo.undo_label(), None, "nothing committed changed");
@@ -357,13 +339,13 @@ mod tests {
     #[test]
     fn an_applied_preview_makes_the_earlier_entry_stale() {
         let (mut app, id) = previewing();
-        toggle_never_hide(&mut app, id);
+        app.toggle_space_never_hide(id, AT);
         preview(&mut app, Command::SetSpacePrivacy { id, on: true });
         let config = app.config.clone();
         app.settings_ui.session_mut().unwrap().commit(&config);
         assert_eq!(
             app.apply_undo(),
-            StepOutcome::Stale("Never hide".to_owned()),
+            StepOutcome::Stale("Keep visible during quick-hide".to_owned()),
             "the space now differs from what the entry left"
         );
         assert!(shown(&app, id).never_hide);
@@ -479,7 +461,7 @@ mod tests {
         let (mut app, id) = previewing();
         app.store = ConfigStore::with_path(root.join("plinth.toml"));
         preview_view(&mut app, id, |view| view.with_mode(ViewMode::Details));
-        toggle_never_hide(&mut app, id);
+        app.toggle_space_never_hide(id, AT);
 
         app.write_config().unwrap();
         let space = |app: &App| app.store.load().unwrap().desktop.space(id).unwrap().clone();

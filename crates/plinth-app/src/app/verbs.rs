@@ -10,6 +10,7 @@ use plinth_config::{Config, ConfigStore, PackKind, ThemeFile};
 use plinth_platform::{Ui, Verb, cursor_pos};
 
 use super::App;
+use super::effect::Effect;
 use super::persist::write_config_to;
 use super::settings_session::{ApplyHost, PostApply};
 use crate::settings::{self, Restore, Session};
@@ -42,22 +43,23 @@ impl App {
             }
         };
         if self.settings_ui.is_open() {
-            self.stage_theme_file(ui, &theme);
-        } else if self.apply_without_window(ui, |app, ui| app.stage_theme_file(ui, &theme)) {
+            let effects = self.stage_theme_file(&theme);
+            self.run(ui, effects);
+        } else if self.apply_without_window(ui, |app, ui| {
+            let effects = app.stage_theme_file(&theme);
+            app.run(ui, effects);
+        }) {
             tracing::info!(theme = %file.display(), "applied a theme");
         }
     }
 
     /// Previews `theme` on All spaces in the settings session, so Cancel puts
     /// the previous look back.
-    pub(super) fn stage_theme_file(&mut self, ui: &mut Ui, theme: &ThemeFile) {
+    pub(super) fn stage_theme_file(&mut self, theme: &ThemeFile) -> Vec<Effect> {
         if let Some(session) = self.settings_ui.session_mut() {
             settings::apply_theme_file(&mut self.config, session, theme);
         }
-        self.sync_typography(ui);
-        self.restyle_all(ui);
-        self.relayout_all(ui);
-        self.refresh_settings(ui);
+        Self::staged_effects()
     }
 
     /// Changes the settings as edits in the window and Apply would, for a

@@ -10,12 +10,12 @@
 //! direct call. Grow the enum one event family at a time.
 
 use plinth_core::animation::Kind;
-use plinth_core::{SpaceId, Touched};
+use plinth_core::{Rect, SpaceId, Touched};
 use plinth_platform::{Play, Ui, Way, set_desktop_icon_size};
 
 use super::animation::EXIT_LIMIT;
 use super::desktop_lock::LockedAt;
-use super::{App, Surface, Timer};
+use super::{App, Preview, Surface, Timer};
 
 /// One thing an event asks the shell to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,12 +24,34 @@ pub(super) enum Effect {
     Refresh(Touched),
     /// Re-flow one space and repaint it.
     ReflowSpace(SpaceId),
+    /// Resolve one space's look again and repaint it.
+    RestyleSpace(SpaceId),
+    /// Resolve every look again and repaint.
+    RestyleAll,
     /// Re-flow every space and repaint the desktop layer.
     RelayoutAll,
     /// Defer a configuration write (`App::schedule_save`).
     ScheduleSave,
     /// Push the current form to an open settings window.
     RefreshSettings,
+    /// Restyle or re-flow what a settings edit changed, once the queue is
+    /// idle.
+    PreviewSettings(Preview),
+    /// Give the windows the theme's light or dark mode and the fonts.
+    SyncUiLook,
+    /// Bring the folder watches and the lenses' lists in line with the model.
+    SyncWatches,
+    /// Let spaces an icon-size preview pinned at a rect fit their items
+    /// again. It goes after the re-flow, which would pin them anew.
+    UnpinSpaces(Vec<(SpaceId, Rect)>),
+    /// Show and hide the spaces a Never hide change concerns.
+    SyncQuickHide,
+    /// Show or hide the loose desktop icons as the settings ask.
+    SyncDesktopIcons,
+    /// Set the fold timer for the next space that folds by itself.
+    ArmFoldTimer,
+    /// Count an action on a space, so its idle fold starts over.
+    FoldActivity(SpaceId),
     /// Set the tray tooltip again, after the count of items changed.
     RefreshTray,
     /// Re-read Explorer's display options and repaint if they changed.
@@ -84,9 +106,22 @@ impl App {
                     self.sync_groups(ui);
                 }
                 Effect::ReflowSpace(id) => self.reflow_space(ui, id),
+                Effect::RestyleSpace(id) => self.restyle_space(ui, id),
+                Effect::RestyleAll => self.restyle_all(ui),
                 Effect::RelayoutAll => self.relayout_all(ui),
                 Effect::ScheduleSave => self.schedule_save(ui),
                 Effect::RefreshSettings => self.refresh_settings(ui),
+                Effect::PreviewSettings(preview) => self.schedule_preview(ui, preview),
+                Effect::SyncUiLook => {
+                    ui.set_ui_dark(self.ui_dark());
+                    self.sync_typography(ui);
+                }
+                Effect::SyncWatches => self.sync_watches(ui),
+                Effect::UnpinSpaces(pinned) => self.unpin_spaces(ui, &pinned),
+                Effect::SyncQuickHide => self.sync_quick_hide_visibility(ui),
+                Effect::SyncDesktopIcons => self.sync_desktop_icons_visibility(ui),
+                Effect::ArmFoldTimer => self.arm_fold_timer(ui, std::time::Instant::now()),
+                Effect::FoldActivity(id) => self.record_fold_activity(ui, id),
                 Effect::RefreshTray => self.refresh_tray(ui),
                 Effect::RefreshShellDisplay => self.refresh_shell_display(ui),
                 Effect::ShowZoomBar => self.show_zoom_bar(ui),

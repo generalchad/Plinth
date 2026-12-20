@@ -6,6 +6,7 @@ use plinth_core::geometry::Point;
 use plinth_core::{Command, Desktop, Space, SpaceId};
 use plinth_platform::{DesktopVerb, MenuEntry, Ui, Way, set_desktop_verbs, set_start_with_windows};
 
+use super::effect::Effect;
 use super::menus::menu_item;
 use super::{App, MenuId, Surface};
 
@@ -288,27 +289,26 @@ impl App {
 
     /// Toggles whether Quick-hide leaves space `id` visible, as one undo
     /// step.
-    pub(super) fn toggle_space_never_hide(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
+    pub(super) fn toggle_space_never_hide(&mut self, id: SpaceId, at: Point) -> Vec<Effect> {
         let Some(on) = self
             .config
             .desktop
             .space(id)
             .map(|space| !space.never_hide())
         else {
-            return;
+            return Vec::new();
         };
         let label = if on {
             "Keep visible during quick-hide"
         } else {
             "Allow quick-hide to hide"
         };
-        let (applied, effects) =
+        let (applied, mut effects) =
             self.record_outcome(label, Command::SetSpaceNeverHide { id, on }, at, Vec::new());
-        self.run(ui, effects);
         if applied {
-            self.sync_quick_hide_visibility(ui);
-            self.refresh_settings(ui);
+            effects.extend([Effect::SyncQuickHide, Effect::RefreshSettings]);
         }
+        effects
     }
 
     /// Writes the desktop background verbs: New space and Plinth Settings

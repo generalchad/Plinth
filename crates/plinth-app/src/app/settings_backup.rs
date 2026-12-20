@@ -12,6 +12,7 @@ use plinth_platform::Ui;
 use crate::settings::{self, Restore};
 
 use super::App;
+use super::effect::Effect;
 use super::settings_session::ApplyHost;
 
 /// The settings window's file filters for exporting and importing a settings backup.
@@ -138,11 +139,16 @@ impl App {
 
     /// Shows staged settings on every space and in the window.
     fn preview_staged(&mut self, ui: &mut Ui) {
-        ui.set_ui_dark(self.ui_dark());
-        self.sync_typography(ui);
-        self.restyle_all(ui);
-        self.relayout_all(ui);
-        self.refresh_settings(ui);
+        self.run(ui, Self::staged_effects());
+    }
+
+    pub(super) fn staged_effects() -> Vec<Effect> {
+        vec![
+            Effect::SyncUiLook,
+            Effect::RestyleAll,
+            Effect::RelayoutAll,
+            Effect::RefreshSettings,
+        ]
     }
 
     /// What Apply does first when an import or reset is staged: asks before

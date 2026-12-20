@@ -1486,7 +1486,7 @@ mod tests {
                 .show_sync_status
         );
 
-        apply(&mut config.desktop, snapshot.restore_folder().unwrap());
+        snapshot.put_back(&mut config.desktop);
         assert!(
             config
                 .desktop
@@ -1894,9 +1894,7 @@ mod tests {
         );
         toggle(&mut config, &mut session, Page::Animations);
         assert_eq!(config.desktop.space(id).unwrap().animations(), None);
-        let saved = &session.saved_spaces[0];
-        apply(&mut config.desktop, saved.restore_fold());
-        apply(&mut config.desktop, saved.restore_animations());
+        session.saved_spaces[0].put_back(&mut config.desktop);
         assert_eq!(config.desktop.space(id).unwrap(), &original);
     }
 
@@ -2021,7 +2019,7 @@ mod tests {
         );
 
         session.revert(&mut config);
-        apply(&mut config.desktop, session.saved_spaces[0].restore_view());
+        session.saved_spaces[0].put_back(&mut config.desktop);
         assert_eq!(
             config.desktop.space(id).unwrap().view().thumbnails,
             Thumbnails::Automatic
@@ -2050,10 +2048,7 @@ mod tests {
         assert!(config.desktop.apply(command, Rect::default()).is_applied());
         assert!(config.desktop.space(id).unwrap().never_hide());
 
-        apply(
-            &mut config.desktop,
-            session.saved_spaces[0].restore_never_hide(),
-        );
+        session.saved_spaces[0].put_back(&mut config.desktop);
         assert!(!config.desktop.space(id).unwrap().never_hide());
     }
 

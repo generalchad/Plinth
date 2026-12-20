@@ -72,27 +72,27 @@ impl App {
             && self.lock_refuses(ui, LockedAt::Space(id))
     }
 
-    /// The gate for an edit on a space's settings pages. A refused edit also
-    /// puts back `was_dirty`, so it leaves the window as it was.
-    pub(in crate::app) fn lock_refuses_edit(
+    /// The gate for an edit on a space's settings pages: the effects that
+    /// refuse it, or `None` when it goes ahead. A refused edit also puts back
+    /// `was_dirty`, so it leaves the window as it was.
+    pub(in crate::app) fn edit_refusal(
         &mut self,
-        ui: &mut Ui,
         id: SpaceId,
         command: &Command,
         was_dirty: bool,
-    ) -> bool {
+    ) -> Option<Vec<Effect>> {
         let arranges = self
             .config
             .desktop
             .space(id)
             .is_some_and(|space| edit_arranges(command, space));
-        if !arranges || !self.lock_refuses(ui, LockedAt::Space(id)) {
-            return false;
-        }
+        let refused = arranges
+            .then(|| self.lock_refusal(LockedAt::Space(id)))
+            .flatten()?;
         if let Some(session) = self.settings_ui.session_mut() {
             session.dirty = was_dirty;
         }
-        true
+        Some(refused)
     }
 }
 

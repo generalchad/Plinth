@@ -2251,13 +2251,12 @@ mod tests {
         assert_eq!(tabs.size, 64);
         assert_eq!(tabs.paginate, Paginate::ByGroup);
 
-        let restore = session
+        session
             .saved_spaces
             .iter()
             .find(|snap| snap.id == id)
             .unwrap()
-            .restore_tabs();
-        crate::fixtures::apply(&mut config.desktop, restore);
+            .put_back(&mut config.desktop);
         assert_eq!(
             config.desktop.space(id).unwrap().tabs(),
             &TabSettings::default()

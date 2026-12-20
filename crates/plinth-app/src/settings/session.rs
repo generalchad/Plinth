@@ -25,85 +25,64 @@ impl SpaceSnapshot {
         }
     }
 
-    /// The command that puts the space's look back.
-    pub fn restore(&self) -> Command {
-        Command::SetSpaceLook {
-            id: self.id,
-            custom: self.settings.custom,
-            look: self.settings.look.clone(),
+    /// The commands that put every one of the space's settings back.
+    pub fn restore(&self) -> Vec<Command> {
+        let id = self.id;
+        let saved = self.settings.clone();
+        let mut commands = vec![
+            Command::SetSpaceLook {
+                id,
+                custom: saved.custom,
+                look: saved.look,
+            },
+            Command::SetSpaceView {
+                id,
+                view: saved.view,
+            },
+            Command::SetSpaceTabs {
+                id,
+                tabs: saved.tabs,
+            },
+            Command::SetSpaceAnimations {
+                id,
+                animations: saved.animations,
+            },
+            Command::SetSpaceFold {
+                id,
+                fold: saved.fold,
+            },
+        ];
+        if let Some(view) = saved.folder {
+            let title = view.title;
+            commands.push(Command::SetLensView { id, view });
+            commands.push(Command::SetLensTitle {
+                id,
+                title,
+                text: saved.title,
+            });
         }
-    }
-
-    /// The command that puts the space's view settings back.
-    pub fn restore_view(&self) -> Command {
-        Command::SetSpaceView {
-            id: self.id,
-            view: self.settings.view.clone(),
-        }
-    }
-
-    /// The command that puts the space's tab chrome settings back.
-    pub fn restore_tabs(&self) -> Command {
-        Command::SetSpaceTabs {
-            id: self.id,
-            tabs: self.settings.tabs.clone(),
-        }
-    }
-
-    pub fn restore_animations(&self) -> Command {
-        Command::SetSpaceAnimations {
-            id: self.id,
-            animations: self.settings.animations,
-        }
-    }
-
-    /// The command that puts the space's fold settings back.
-    pub fn restore_fold(&self) -> Command {
-        Command::SetSpaceFold {
-            id: self.id,
-            fold: self.settings.fold,
-        }
-    }
-
-    /// The commands that put the space's Privacy mode and capture exclusion
-    /// back.
-    pub fn restore_privacy(&self) -> [Command; 2] {
-        [
+        commands.extend([
             Command::SetSpacePrivacy {
-                id: self.id,
-                on: self.settings.privacy,
+                id,
+                on: saved.privacy,
             },
             Command::SetSpaceExcludeCapture {
-                id: self.id,
-                on: self.settings.exclude_capture,
+                id,
+                on: saved.exclude_capture,
             },
-        ]
+            Command::SetSpaceNeverHide {
+                id,
+                on: saved.never_hide,
+            },
+        ]);
+        commands
     }
 
-    /// The command that puts the space's Quick-hide "Never hide" flag back.
-    pub fn restore_never_hide(&self) -> Command {
-        Command::SetSpaceNeverHide {
-            id: self.id,
-            on: self.settings.never_hide,
+    #[cfg(test)]
+    pub fn put_back(&self, desktop: &mut plinth_core::Desktop) {
+        for command in self.restore() {
+            crate::fixtures::apply(desktop, command);
         }
-    }
-
-    /// The command that puts a lens's folder view back, if it had one.
-    pub fn restore_folder(&self) -> Option<Command> {
-        self.settings
-            .folder
-            .clone()
-            .map(|view| Command::SetLensView { id: self.id, view })
-    }
-
-    /// The command that puts a lens's title mode and text back.
-    pub fn restore_title(&self) -> Option<Command> {
-        let view = self.settings.folder.as_ref()?;
-        Some(Command::SetLensTitle {
-            id: self.id,
-            title: view.title,
-            text: self.settings.title.clone(),
-        })
     }
 }
 
@@ -486,14 +465,6 @@ mod tests {
     fn snapshots_restore_and_follow_menu_changes() {
         let (mut config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        assert_eq!(
-            session.saved_spaces[0].restore(),
-            Command::SetSpaceLook {
-                id,
-                custom: false,
-                look: None
-            }
-        );
         let before = config.desktop.space(id).unwrap().settings();
         apply(
             &mut config.desktop,
@@ -506,6 +477,18 @@ mod tests {
         session.commit_changes(id, &before, &config.desktop.space(id).unwrap().settings());
         assert!(session.saved(id).unwrap().custom);
         assert_eq!(session.saved_spaces.len(), 1);
+
+        apply(
+            &mut config.desktop,
+            Command::SetSpaceLook {
+                id,
+                custom: false,
+                look: None,
+            },
+        );
+        session.saved_spaces[0].put_back(&mut config.desktop);
+        let space = config.desktop.space(id).unwrap();
+        assert!(space.custom(), "Cancel keeps the menu's change");
     }
 
     #[test]
@@ -527,7 +510,7 @@ mod tests {
             },
         );
         assert_eq!(*config.desktop.space(id).unwrap().view(), view);
-        apply(&mut config.desktop, snapshot.restore_view());
+        snapshot.put_back(&mut config.desktop);
         assert_eq!(
             *config.desktop.space(id).unwrap().view(),
             SpaceView::default()
@@ -564,7 +547,7 @@ mod tests {
                 .show_hidden
         );
 
-        apply(&mut config.desktop, snapshot.restore_folder().unwrap());
+        snapshot.put_back(&mut config.desktop);
         assert!(
             !config
                 .desktop
@@ -604,7 +587,7 @@ mod tests {
         );
         assert_eq!(config.desktop.space(lens).unwrap().title(), "Mine");
 
-        apply(&mut config.desktop, snapshot.restore_title().unwrap());
+        snapshot.put_back(&mut config.desktop);
         let space = config.desktop.space(lens).unwrap();
         assert_eq!(space.title(), "Downloads");
         assert_eq!(space.folder_view().unwrap().title, LensTitle::FolderName);

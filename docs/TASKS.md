@@ -31,11 +31,9 @@ are collected in section V instead of blocking:
 [engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
 explain the order. Skip a blocked task and take the next independent one.
 
-1. **Wave 3 (settings atomicity, preview isolation, and update behavior).**
-   Land P60c (windowless end-to-end test of a settings edit)
-   and P64a–P64b (testable update transitions and channel invalidation). P65
-   (local `plinth-update` edge-case tests) is independent and ready for any
-   contributor.
+1. **Wave 3 (update behavior).** Land P64a–P64b (testable update
+   transitions and channel invalidation). P65 (local `plinth-update`
+   edge-case tests) is independent and ready for any contributor.
 2. **Check the desktop and measure performance.** With clean VMs take O12
    alongside the Z and V checks, including C21. With a screen take B49 or
    O11. B58a measures tabbed views. Investigate P52 when a live share is
@@ -1670,21 +1668,6 @@ relative to `crates/plinth-app/src/`.
     unavailable state within the retry period, and reconnecting lists it
     again. Exit still ends the process at once while the share is down.
 
-- [ ] **P60. Keep previews out of ordinary saves (app, D11, D47, D50).**
-  The saves and the menu edits are kept apart now (`app/committed.rs`).
-  What is left is one test of the whole path.
-  - [ ] **P60c. Exercise one complete edit without a window (tests).**
-    Use the real settings row, command, session and config
-    store in a scratch folder, with P59's substitutes for fallible work.
-    Drive a per-space edit through preview, a competing menu change,
-    failure, retry, Apply and reload. In a second case Cancel, then Undo
-    the menu edit. Respect D11's stale-entry checks after a later Apply.
-    Assert the saved model, undo target and ordered effects. Include a
-    verb while Settings is open and the same verb without a window.
-    Reuse production decisions. A second implementation inside a test
-    would only verify the test. Record any remaining concrete UI
-    dependency for R20.
-
 - [ ] **P64. Reconcile automatic updates with current preferences (app, D6).**
   Inspection found the ready package has no channel and the idle timer
   checks only the install switch. Keep transport in `plinth-update`.
@@ -1997,7 +1980,11 @@ the ROADMAP decision ids (`D1`-`D9`).
     effects. Include direct shell calls outside `Ui`. Use `app/effect.rs`
     for ordered work. For operations returning a result, compare a small
     callback or capability-specific trait against the existing pattern.
-    Avoid duplicating the full native API in a mock.
+    Avoid duplicating the full native API in a mock. Start from a settings
+    edit, which `app/settings_session/edit_tests.rs` drives from its row to
+    the file. These steps of it still take a `Ui`: `on_settings_event`,
+    `on_verb` choosing between an open window and none, `run_post_apply`,
+    and `unpin_spaces`.
   - Sketch the dependency graph for moving pure UI data and math below
     the Windows implementation. Show where app decisions will live so
     their tests can actually build without Win32. Preserve the direction

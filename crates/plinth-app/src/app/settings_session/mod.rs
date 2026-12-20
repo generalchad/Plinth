@@ -1,6 +1,8 @@
 //! `App` settings session: the settings window, its edits, and previews.
 
 mod apply_cancel;
+#[cfg(test)]
+mod edit_tests;
 
 #[cfg(test)]
 pub(super) use apply_cancel::FakeApplyHost;
@@ -19,6 +21,7 @@ use plinth_platform::{
 use crate::scene::item_label;
 use crate::settings::{self, ButtonAction, FieldEffect, Page, Scope, Session};
 
+use super::effect::Effect;
 use super::{App, Preview, Surface, Timer};
 
 /// How long a settings preview may lag the edit that caused it. `WM_TIMER`
@@ -334,7 +337,8 @@ impl App {
         let editing_space = session.scope.space().is_some();
         match event {
             SettingsEvent::Changed { field, value } if editing_space => {
-                self.on_space_field(ui, field, value);
+                let effects = self.edit_space_field(field, value);
+                self.run(ui, effects);
             }
             // Session-only and outside the config, so Cancel leaves it (D34).
             SettingsEvent::Changed {
@@ -535,11 +539,12 @@ impl App {
         }
     }
 
-    /// An edit on a space's page: dispatch its command at once, and preview
-    /// it on that space alone.
-    fn on_space_field(&mut self, ui: &mut Ui, field: u32, value: FieldValue) {
+    /// An edit on a space's page: its command applies at once as a preview,
+    /// shown on that space alone.
+    fn edit_space_field(&mut self, field: u32, value: FieldValue) -> Vec<Effect> {
+        let mut effects = Vec::new();
         let Some(session) = self.settings_ui.session.as_mut() else {
-            return;
+            return effects;
         };
         let was_dirty = session.dirty;
         let edit = settings::space_edit(
@@ -550,38 +555,54 @@ impl App {
             self.system.dark(),
             &self.profile,
         );
-        // A locked desktop refuses an edit that arranges, leaving the window
-        // as it was; the form below shows the real value again.
-        let edit =
-            edit.filter(|(id, command, _)| !self.lock_refuses_edit(ui, *id, command, was_dirty));
-        // Not `commit`: the edit is previewed now and saved by Apply.
         if let Some((id, command, effect)) = edit {
-            let view_changed = matches!(&command, Command::SetSpaceView { .. });
-            let fold_changed = matches!(&command, Command::SetSpaceFold { .. });
-            let never_hide_changed = matches!(&command, Command::SetSpaceNeverHide { .. });
-            let at = self.space_center(id);
-            if self.dispatch_preview(command, at).is_applied() {
-                if view_changed && self.config.desktop.space(id).is_some_and(Space::is_lens) {
-                    // A lens's worker sorts its list, so it needs the new
-                    // rule.
-                    self.sync_watches(ui);
-                }
-                if fold_changed {
-                    self.record_fold_activity(ui, id);
-                }
-                if never_hide_changed {
-                    self.sync_quick_hide_visibility(ui);
-                }
-                match effect {
-                    FieldEffect::Layout => self.schedule_preview(ui, Preview::relayout(id)),
-                    FieldEffect::Look => self.schedule_preview(ui, Preview::look(id)),
-                    FieldEffect::Lens => self.sync_watches(ui),
-                    FieldEffect::Pending => {}
-                    _ => self.schedule_preview(ui, Preview::restyle(id)),
-                }
+            // A locked desktop refuses an edit that arranges, leaving the
+            // window as it was; the form shows the real value again.
+            if let Some(refused) = self.edit_refusal(id, &command, was_dirty) {
+                effects = refused;
+            } else {
+                effects = self.preview_space_edit(id, command, effect);
             }
         }
-        self.refresh_settings(ui);
+        effects.push(Effect::RefreshSettings);
+        effects
+    }
+
+    /// Not `commit`: the edit is previewed now and saved by Apply.
+    fn preview_space_edit(
+        &mut self,
+        id: SpaceId,
+        command: Command,
+        effect: FieldEffect,
+    ) -> Vec<Effect> {
+        let view_changed = matches!(&command, Command::SetSpaceView { .. });
+        let fold_changed = matches!(&command, Command::SetSpaceFold { .. });
+        let never_hide_changed = matches!(&command, Command::SetSpaceNeverHide { .. });
+        let mut effects = Vec::new();
+        if !self
+            .dispatch_preview(command, self.space_center(id))
+            .is_applied()
+        {
+            return effects;
+        }
+        if view_changed && self.config.desktop.space(id).is_some_and(Space::is_lens) {
+            // A lens's worker sorts its list, so it needs the new rule.
+            effects.push(Effect::SyncWatches);
+        }
+        if fold_changed {
+            effects.push(Effect::FoldActivity(id));
+        }
+        if never_hide_changed {
+            effects.push(Effect::SyncQuickHide);
+        }
+        match effect {
+            FieldEffect::Layout => effects.push(Effect::PreviewSettings(Preview::relayout(id))),
+            FieldEffect::Look => effects.push(Effect::PreviewSettings(Preview::look(id))),
+            FieldEffect::Lens => effects.push(Effect::SyncWatches),
+            FieldEffect::Pending => {}
+            _ => effects.push(Effect::PreviewSettings(Preview::restyle(id))),
+        }
+        effects
     }
 
     fn theme_list(store: &ConfigStore) -> Vec<ThemeFile> {
@@ -688,7 +709,10 @@ impl App {
                 };
                 self.apply_space_setting(ui, command);
             }
-            None => self.stage_theme_file(ui, &theme),
+            None => {
+                let effects = self.stage_theme_file(&theme);
+                self.run(ui, effects);
+            }
         }
     }
 
@@ -762,16 +786,8 @@ mod tests {
             .set_windowless(Some(Session::new(&app.config)));
         let command = app.title_command(lens, "Inbox").expect("a new name");
         app.commit_title(lens, command);
-        let session = app.settings_ui.session().unwrap();
-        let saved = session
-            .saved_spaces
-            .iter()
-            .find(|saved| saved.id == lens)
-            .unwrap();
-        assert!(matches!(
-            saved.restore_title(),
-            Some(Command::SetLensTitle { text, .. }) if text == "Inbox"
-        ));
+        app.revert_settings();
+        assert_eq!(app.config.desktop.space(lens).unwrap().title(), "Inbox");
     }
 
     #[test]

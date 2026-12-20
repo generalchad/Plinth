@@ -7282,3 +7282,5 @@ takes an id listed here or used anywhere above
 - **P60a.** Isolate global previews.
 - **P16d. Measure Explorer's List column (no code).**
 - **P60b.** Merge a committed edit at field scope.
+- **P60c.** Exercise one complete edit without a window (tests).
+- **P60.** Keep previews out of ordinary saves (app, D11, D47, D50).

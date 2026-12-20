@@ -8,6 +8,7 @@ use plinth_platform::Ui;
 
 use crate::settings::{self, HOTKEY_BINDINGS, Restore, SpaceSnapshot};
 
+use super::super::effect::Effect;
 use super::super::hotkeys::Registrar;
 use super::super::persist::{save_failure_text, write_config_to};
 use super::super::{App, SpaceIcons, Timer};
@@ -182,15 +183,23 @@ impl App {
     }
 
     pub(in crate::app) fn cancel_settings(&mut self, ui: &mut Ui) {
-        let Some(session) = self.settings_ui.session.take() else {
-            return;
-        };
-        // The revert below restyles and re-flows from the saved settings, which
-        // covers any preview still waiting for its timer.
-        if std::mem::take(&mut self.settings_ui.pending_preview).is_pending() {
-            Self::clear_timer(ui, Timer::Preview);
+        if let Some(effects) = self.revert_settings() {
+            self.clear_highlight(ui);
+            self.run(ui, effects);
         }
-        self.clear_highlight(ui);
+    }
+
+    /// Ends the session and puts back what it previewed: each space's
+    /// committed settings, then the global ones. Returns the effects that
+    /// show it, or `None` with no session to end.
+    pub(in crate::app) fn revert_settings(&mut self) -> Option<Vec<Effect>> {
+        let session = self.settings_ui.session.take()?;
+        let mut effects = Vec::new();
+        // The effects below restyle and re-flow from the saved settings,
+        // which covers any preview still waiting for its timer.
+        if std::mem::take(&mut self.settings_ui.pending_preview).is_pending() {
+            effects.push(Effect::ClearTimer(Timer::Preview));
+        }
         let keep_loose_changed = session.saved_window.keep_loose_icons_visible
             != self.config.window.keep_loose_icons_visible;
         let restyle = settings::needs_restyle(&session, &self.config);
@@ -198,26 +207,27 @@ impl App {
         // icon size that scales it, or a Match Explorer toggle, which
         // imports Explorer's own icon size and spacing.
         let relayout = settings::needs_relayout(&session, &self.config);
-        self.restore_spaces(ui, &session.saved_spaces);
+        effects.extend(self.restore_spaces(&session.saved_spaces));
         session.revert(&mut self.config);
         if keep_loose_changed {
-            self.sync_desktop_icons_visibility(ui);
+            effects.push(Effect::SyncDesktopIcons);
         }
-        ui.set_ui_dark(self.ui_dark());
-        self.sync_typography(ui);
+        effects.push(Effect::SyncUiLook);
         if restyle {
-            self.restyle_all(ui);
-            self.arm_fold_timer(ui, std::time::Instant::now());
+            effects.extend([Effect::RestyleAll, Effect::ArmFoldTimer]);
         }
         if relayout {
-            self.relayout_all(ui);
+            effects.push(Effect::RelayoutAll);
         }
-        self.unpin_spaces(ui, &session.pinned);
+        if !session.pinned.is_empty() {
+            effects.push(Effect::UnpinSpaces(session.pinned));
+        }
+        Some(effects)
     }
 
     /// Cancel: spaces an icon-size preview pinned fit their items again,
     /// unless they were resized since.
-    fn unpin_spaces(&mut self, ui: &mut Ui, pinned: &[(SpaceId, Rect)]) {
+    pub(in crate::app) fn unpin_spaces(&mut self, ui: &mut Ui, pinned: &[(SpaceId, Rect)]) {
         for (id, rect) in pinned {
             let still_pinned = self
                 .config
@@ -232,7 +242,8 @@ impl App {
 
     /// Cancel: puts back every space whose customization changed while the
     /// window was open. Spaces deleted meanwhile are skipped.
-    fn restore_spaces(&mut self, ui: &mut Ui, saved: &[SpaceSnapshot]) {
+    fn restore_spaces(&mut self, saved: &[SpaceSnapshot]) -> Vec<Effect> {
+        let mut effects = Vec::new();
         for snapshot in saved {
             let Some(space) = self.config.desktop.space(snapshot.id) else {
                 continue;
@@ -241,46 +252,23 @@ impl App {
                 continue;
             }
             let at = space.rect().center();
+            for command in snapshot.restore() {
+                self.dispatch(command, at);
+            }
             // Not `commit`: a restored look needs a restyle and re-flow.
-            let look_restored = self.dispatch(snapshot.restore(), at).is_applied();
-            let view_restored = self.dispatch(snapshot.restore_view(), at).is_applied();
-            let tabs_restored = self.dispatch(snapshot.restore_tabs(), at).is_applied();
-            self.dispatch(snapshot.restore_animations(), at);
-            let fold_restored = self.dispatch(snapshot.restore_fold(), at).is_applied();
-            let folder_restored = snapshot
-                .restore_folder()
-                .is_some_and(|command| self.dispatch(command, at).is_applied());
-            let title_restored = snapshot
-                .restore_title()
-                .is_some_and(|command| self.dispatch(command, at).is_applied());
-            let privacy_restored = snapshot
-                .restore_privacy()
-                .map(|command| self.dispatch(command, at).is_applied())
-                .contains(&true);
-            let never_hide_restored = self
-                .dispatch(snapshot.restore_never_hide(), at)
-                .is_applied();
-            if look_restored
-                || view_restored
-                || tabs_restored
-                || fold_restored
-                || folder_restored
-                || title_restored
-                || privacy_restored
-            {
-                self.restyle_space(ui, snapshot.id);
-                self.reflow_space(ui, snapshot.id);
-            }
-            if never_hide_restored {
-                self.sync_quick_hide_visibility(ui);
-            }
-            if fold_restored {
-                self.arm_fold_timer(ui, std::time::Instant::now());
-            }
-            if folder_restored || view_restored {
-                self.sync_watches(ui);
-            }
+            effects.extend([
+                Effect::RestyleSpace(snapshot.id),
+                Effect::ReflowSpace(snapshot.id),
+            ]);
         }
+        if !effects.is_empty() {
+            effects.extend([
+                Effect::SyncQuickHide,
+                Effect::ArmFoldTimer,
+                Effect::SyncWatches,
+            ]);
+        }
+        effects
     }
 }
 
