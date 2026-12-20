@@ -845,7 +845,7 @@ Everything with `unsafe` is under `win32/`:
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
 | Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `message_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
-| Input | `keyboard` (the low-level hook), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
+| Input | `keyboard` (the low-level hook), `key_char` (the character a key types), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
 | System | `system`, `dpi`, `autostart`, `file_move` (a move that never replaces a file) |

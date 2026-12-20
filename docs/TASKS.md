@@ -146,7 +146,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | `Ui` methods, the message loop | `plinth-platform/src/win32/runtime/` (`mod.rs`, `ui_spaces.rs`, `ui_input.rs`, `ui_shell.rs`, `ui_chrome.rs`) |
 | Controller window (tray, hotkeys, timers, `WM_APP` dispatch) | `plinth-platform/src/win32/controller.rs` |
 | `WM_APP` message ids | `plinth-platform/src/win32/messages.rs` |
-| Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_modes.rs` (the hook's flags), `win32/hook_thread.rs` (the thread the keyboard and mouse hooks run on) |
+| Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_char.rs` (the character a key types), `win32/key_modes.rs` (the hook's flags), `win32/hook_thread.rs` (the thread the keyboard and mouse hooks run on) |
 | Space window procedure, DWM, shadow window | `plinth-platform/src/win32/space_window/` (`mod.rs`, `zorder.rs`, `mouse.rs`, `frame.rs`, `paint.rs`), `dwm.rs`, `shadow_window.rs`, `render/shadow.rs`; `win32/press_trace.rs` logs where a press or the desktop menu's click came from |
 | An animation effect | `plinth-core/src/animation.rs` (the tables), `plinth-platform/src/render/transition.rs` (frame math), `render/d2d/` (drawing), `win32/space_animation.rs` (playing it on a window), `win32/overlay.rs` and `win32/layered_overlay.rs` (windows beside the space); the recipe is section T |
 | Drawing | `plinth-platform/src/render/scene.rs`, `render/guides.rs` (`GuidesVisual`), `render/d2d/` (`mod.rs` the `Painter`, `chrome.rs` headers and the status bar, `effects.rs` an animation's resources, `prepared.rs` the `PreparedScene`, `drag_image.rs` the drag image, `guides.rs` the measuring guides renderer) |

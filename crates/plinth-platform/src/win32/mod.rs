@@ -41,6 +41,7 @@ pub(crate) mod icon_picker;
 pub(crate) mod icons;
 mod info_tip;
 pub(crate) mod instance;
+mod key_char;
 mod key_modes;
 mod keyboard;
 mod lamp_overlay;
