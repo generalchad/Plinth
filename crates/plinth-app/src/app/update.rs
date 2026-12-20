@@ -36,8 +36,14 @@ type Step = flow::Step<Available, Package>;
 /// How much of the release notes to show in the prompt.
 const NOTES_LIMIT: usize = 600;
 
-/// A result handed back from an update worker thread.
-enum Message {
+/// A result handed back from an update worker thread, for the request with
+/// this id.
+struct Message {
+    request: u64,
+    outcome: Outcome,
+}
+
+enum Outcome {
     /// Boxed: a found update is much larger than the other variant.
     Checked(Box<Result<Option<Available>, String>>),
     Downloaded(Box<Result<Package, String>>),
@@ -111,16 +117,21 @@ impl App {
         self.update.on_exit.clone()
     }
 
+    /// The preferences in force: an unapplied Settings edit changes nothing.
     fn update_preferences(&self) -> Preferences {
         Preferences::of(self.committed_window())
     }
 
-    /// Arms or clears the automatic update check to match the setting. Called
-    /// on `Started` and when Settings applies a change; the timer reschedules
-    /// itself.
-    pub(super) fn sync_update_schedule(&mut self, ui: &mut Ui) {
+    /// Brings the automatic checks and installs in line with the settings.
+    /// Called on `Started` and when Settings applies a change; the timer
+    /// reschedules itself.
+    pub(super) fn sync_updates(&mut self, ui: &mut Ui, channel_changed: bool) {
         let preferences = self.update_preferences();
-        let steps = Flow::schedule(&preferences, plinth_update::is_configured());
+        let configured = plinth_update::is_configured();
+        let steps = self
+            .update
+            .flow
+            .follow(&preferences, configured, channel_changed);
         self.run_update(ui, steps);
     }
 
@@ -138,14 +149,15 @@ impl App {
 
     /// A worker finished.
     pub(super) fn on_update_results(&mut self, ui: &mut Ui) {
-        while let Ok(message) = self.update.results.1.try_recv() {
+        while let Ok(Message { request, outcome }) = self.update.results.1.try_recv() {
             let preferences = self.update_preferences();
             let flow = &mut self.update.flow;
-            let steps = match message {
-                Message::Checked(result) => {
-                    flow.checked(&preferences, plinth_update::is_installed(), *result)
+            let steps = match outcome {
+                Outcome::Checked(result) => {
+                    let installed = plinth_update::is_installed();
+                    flow.checked(&preferences, installed, request, *result)
                 }
-                Message::Downloaded(result) => flow.downloaded(*result),
+                Outcome::Downloaded(result) => flow.downloaded(&preferences, request, *result),
             };
             self.run_update(ui, steps);
         }
@@ -173,21 +185,27 @@ impl App {
         for step in steps {
             match step {
                 Step::Run(effect) => self.run(ui, vec![effect]),
-                Step::Check(channel) => self.spawn_update_worker(ui, move || {
+                Step::Check(request, channel) => self.spawn_update_worker(ui, request, move || {
                     let result = plinth_update::check(channel).map_err(|error| error.to_string());
-                    Message::Checked(Box::new(result))
+                    Outcome::Checked(Box::new(result))
                 }),
-                Step::Download(release) => self.spawn_update_worker(ui, move || {
-                    let result =
-                        plinth_update::download(&release).map_err(|error| error.to_string());
-                    Message::Downloaded(Box::new(result))
-                }),
+                Step::Download(request, release) => {
+                    self.spawn_update_worker(ui, request, move || {
+                        let result =
+                            plinth_update::download(&release).map_err(|error| error.to_string());
+                        Outcome::Downloaded(Box::new(result))
+                    });
+                }
                 Step::ShowDownloading => ui.set_tray_tooltip("Downloading update\u{2026}"),
                 Step::RecordCheck => {
                     let checked_at = now_unix();
                     self.update_committed_window(|window| {
                         window.last_update_check = Some(checked_at);
                     });
+                    self.schedule_save(ui);
+                }
+                Step::ForgetCheck => {
+                    self.update_committed_window(|window| window.last_update_check = None);
                     self.schedule_save(ui);
                 }
                 Step::Skip(version) => {
@@ -204,11 +222,8 @@ impl App {
                     let steps = self.update.flow.answer(release, installed, answer);
                     self.run_update(ui, steps);
                 }
-                Step::OfferReady(version) => {
-                    let text = format!(
-                        "Plinth {version} is downloaded. It installs on its own the next time \
-                         you are away, or you can restart now."
-                    );
+                Step::OfferReady { version, waits } => {
+                    let text = ready_text(&version, waits);
                     let choice = ui.choose("Update ready", &text, &["Restart now", "Later"], 0);
                     if choice == Some(0) {
                         self.install_ready_update(ui);
@@ -222,11 +237,17 @@ impl App {
 
     /// Runs `work` on a worker thread, which leaves its result and wakes the
     /// app.
-    fn spawn_update_worker(&self, ui: &Ui, work: impl FnOnce() -> Message + Send + 'static) {
+    fn spawn_update_worker(
+        &self,
+        ui: &Ui,
+        request: u64,
+        work: impl FnOnce() -> Outcome + Send + 'static,
+    ) {
         let sender = self.update.results.0.clone();
         let waker = ui.waker();
         std::thread::spawn(move || {
-            let _ = sender.send(work());
+            let outcome = work();
+            let _ = sender.send(Message { request, outcome });
             waker.wake(UPDATE_WAKE);
         });
     }
@@ -252,6 +273,17 @@ impl App {
 fn relaunch(args: &[OsString]) -> std::io::Result<()> {
     Command::new(std::env::current_exe()?).args(args).spawn()?;
     Ok(())
+}
+
+/// What the user is told about a downloaded update. `waits` says it installs
+/// by itself if they leave it.
+fn ready_text(version: &str, waits: bool) -> String {
+    let next = if waits {
+        "It installs on its own the next time you are away, or you can restart now."
+    } else {
+        "Restart now to install it."
+    };
+    format!("Plinth {version} is downloaded. {next}")
 }
 
 /// What the user is told when the installer could not start.
@@ -301,7 +333,65 @@ fn truncated(text: &str, max_chars: usize) -> String {
 
 #[cfg(test)]
 mod tests {
+    use plinth_config::{Config, ConfigStore};
+
+    use super::super::settings_session::{FakeApplyHost, PostApply};
     use super::*;
+    use crate::settings::Session;
+
+    #[test]
+    fn an_update_setting_takes_effect_only_once_it_is_applied() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let open = |app: &mut App| {
+            let session = Session::new(&app.config);
+            app.settings_ui.set_windowless(Some(session));
+            app.config.window.check_for_updates = true;
+            app.config.window.prerelease_updates = true;
+        };
+        let before = app.update_preferences();
+        let mut host = FakeApplyHost::default();
+
+        open(&mut app);
+        assert_eq!(app.update_preferences(), before, "previewed");
+        app.revert_settings();
+        assert_eq!(app.update_preferences(), before, "cancelled");
+
+        open(&mut app);
+        let refused =
+            app.apply_settings_with(&mut host, |_, _| Ok(()), |_, _| Err("disk full".into()));
+        assert_eq!(refused, None);
+        assert_eq!(app.update_preferences(), before, "not saved");
+
+        let applied = app.apply_settings_with(&mut host, |_, _| Ok(()), |_, _| Ok(()));
+        let expected = PostApply {
+            updates: true,
+            update_channel: true,
+            ..PostApply::default()
+        };
+        assert_eq!(applied, Some(expected));
+        let after = app.update_preferences();
+        assert!(after.check && after.prerelease);
+
+        // Only a new channel makes the last check worthless.
+        app.config.window.install_updates = true;
+        let applied = app.apply_settings_with(&mut host, |_, _| Ok(()), |_, _| Ok(()));
+        let expected = PostApply {
+            updates: true,
+            ..PostApply::default()
+        };
+        assert_eq!(applied, Some(expected));
+    }
+
+    #[test]
+    fn a_downloaded_update_says_whether_it_installs_by_itself() {
+        assert!(ready_text("9.0.0", true).contains("on its own"));
+        let off = ready_text("9.0.0", false);
+        assert_eq!(
+            off,
+            "Plinth 9.0.0 is downloaded. Restart now to install it."
+        );
+    }
 
     #[test]
     fn nothing_queued_installs_nothing() {

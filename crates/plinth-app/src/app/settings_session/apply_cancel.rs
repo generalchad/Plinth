@@ -38,7 +38,10 @@ pub(in crate::app) struct PostApply {
     pub start_with_windows: Option<bool>,
     pub takeover: bool,
     pub desktop_icons_visibility: bool,
-    pub update_schedule: bool,
+    /// An update preference changed.
+    pub updates: bool,
+    /// Checks read another feed now.
+    pub update_channel: bool,
     pub icon_consent: Option<IconDownloads>,
 }
 
@@ -49,14 +52,18 @@ impl PostApply {
         let takeover = saved.take_over_desktop != current.take_over_desktop;
         let desktop_icons_visibility =
             !takeover && saved.keep_loose_icons_visible != current.keep_loose_icons_visible;
-        let update_schedule = saved.check_for_updates != current.check_for_updates;
+        let update_channel = saved.prerelease_updates != current.prerelease_updates;
+        let updates = update_channel
+            || saved.check_for_updates != current.check_for_updates
+            || saved.install_updates != current.install_updates;
         let icon_consent =
             (saved.icon_downloads != current.icon_downloads).then_some(current.icon_downloads);
         Self {
             start_with_windows,
             takeover,
             desktop_icons_visibility,
-            update_schedule,
+            updates,
+            update_channel,
             icon_consent,
         }
     }
@@ -121,8 +128,8 @@ impl App {
         } else if post.desktop_icons_visibility {
             self.sync_desktop_icons_visibility(ui);
         }
-        if post.update_schedule {
-            self.sync_update_schedule(ui);
+        if post.updates {
+            self.sync_updates(ui, post.update_channel);
         }
         if let Some(consent) = post.icon_consent {
             self.space_icons.clear_pending_consent();

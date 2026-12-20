@@ -1850,6 +1850,14 @@ section numbers stable.
     (`plinth_update::Channel`): the stable one from GitHub's latest
     release, or the `update-prerelease` release's, which `release.yml`
     refreshes on every tag so it also carries stable releases.
+  - Applying an update setting brings the automatic work in line
+    (`Flow::follow`). A new channel drops an automatic check, download, or
+    waiting package, with its tray offer, and forgets the last check so the
+    new feed is read within about a minute. Turning the check off drops work
+    in flight; turning either switch off keeps a waiting package for the tray
+    but never installs it by itself. A download the user started goes on, and
+    their check starts again on the new channel. Every result carries its
+    request's id, so one from dropped work is ignored.
   - Every install first quits through the normal teardown (save, restore
     Explorer's icons, signal the watchdog); `bootstrap::run` runs the
     installer (`InstallOnExit`) after `plinth_platform::run` returns, and

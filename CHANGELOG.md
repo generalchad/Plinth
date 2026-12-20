@@ -45,6 +45,8 @@ Notable changes to Plinth, newest first. The format follows
 
 - Changing a space from its menu while Settings is open now keeps that change alone. Settings you are still previewing stay previews until you apply them, and **Cancel** or **Undo** no longer mixes the two.
 
+- Switching **Get pre-release updates** on or off now takes effect at once. An update already downloaded from the other channel is dropped instead of installing later, and Plinth checks the new channel within about a minute. Turning off **Check for updates automatically** also stops a waiting update from installing by itself.
+
 ## [0.4.2] - 2026-12-16
 
 ### Known issues

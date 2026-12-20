@@ -63,6 +63,12 @@ impl Preferences {
         }
     }
 
+    /// Whether a downloaded update may install itself. The install switch
+    /// takes effect only with the check on.
+    fn installs(&self) -> bool {
+        self.check && self.install
+    }
+
     fn channel(&self) -> Channel {
         if self.prerelease {
             Channel::PreRelease
@@ -76,14 +82,16 @@ impl Preferences {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Step<R, P> {
     Run(Effect),
-    /// Check the channel's feed on a worker thread.
-    Check(Channel),
-    /// Download and verify the release on a worker thread.
-    Download(R),
+    /// Check the channel's feed on a worker thread, for this request.
+    Check(u64, Channel),
+    /// Download and verify the release on a worker thread, for this request.
+    Download(u64, R),
     /// Show in the tray that a download the user asked for is running.
     ShowDownloading,
     /// Remember when the last check finished.
     RecordCheck,
+    /// Forget it, so the next tick checks.
+    ForgetCheck,
     /// Remember a version the user does not want.
     Skip(String),
     Tell {
@@ -95,8 +103,12 @@ pub(super) enum Step<R, P> {
         release: R,
         installed: bool,
     },
-    /// Ask whether to install the downloaded version now.
-    OfferReady(String),
+    /// Ask whether to install the downloaded version now. `waits` says it
+    /// installs by itself otherwise.
+    OfferReady {
+        version: String,
+        waits: bool,
+    },
     OpenPage(R),
     /// Quit, then run the installer.
     Install(P, InstallMode),
@@ -111,21 +123,30 @@ pub(super) enum Answer {
     Skip,
 }
 
-/// The work on a worker thread, only one at a time.
+/// The work whose result is awaited, only one at a time. A worker cannot be
+/// stopped, so abandoned work runs on and its late result is told apart by
+/// `request`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Work {
-    /// The user's check reports "up to date" and errors, where the timer's
-    /// stays quiet.
-    Check { manual: bool },
-    /// A download the user chose installs at once and reports failures. An
-    /// automatic one waits for a quiet moment and stays quiet.
-    Download { manual: bool },
+struct Work {
+    request: u64,
+    kind: WorkKind,
+    /// The user's check reports "up to date" and errors, and a download they
+    /// chose installs at once. Automatic work stays quiet, and its package
+    /// waits for a quiet moment.
+    manual: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WorkKind {
+    Check,
+    Download,
 }
 
 /// Where the update work stands.
 #[derive(Debug)]
 pub(super) struct Flow<R, P> {
     work: Option<Work>,
+    last_request: u64,
     /// A downloaded automatic update waiting for a quiet moment.
     ready: Option<P>,
     release: PhantomData<R>,
@@ -135,6 +156,7 @@ impl<R, P> Default for Flow<R, P> {
     fn default() -> Self {
         Self {
             work: None,
+            last_request: 0,
             ready: None,
             release: PhantomData,
         }
@@ -147,14 +169,66 @@ impl<R: Versioned, P: Versioned> Flow<R, P> {
         self.ready.as_ref().map(Versioned::version)
     }
 
-    /// Arms or clears the automatic check, at startup and when Apply changes
-    /// the setting.
-    pub(super) fn schedule(preferences: &Preferences, configured: bool) -> Vec<Step<R, P>> {
-        vec![Step::Run(if preferences.check && configured {
+    /// Brings the automatic work in line with the preferences, at startup
+    /// and when Apply changes them. What the user started goes on: their
+    /// download installs, and their check starts again on a new channel.
+    pub(super) fn follow(
+        &mut self,
+        preferences: &Preferences,
+        configured: bool,
+        channel_changed: bool,
+    ) -> Vec<Step<R, P>> {
+        let mut steps = Vec::new();
+        if channel_changed {
+            steps.push(Step::ForgetCheck);
+            if self.ready.take().is_some() {
+                steps.push(Step::Run(Effect::RefreshTray));
+            }
+        }
+        match self.work {
+            Some(work) if !work.manual && (channel_changed || !preferences.check) => {
+                self.work = None;
+            }
+            Some(work) if work.kind == WorkKind::Check && channel_changed => {
+                self.work = None;
+                steps.extend(self.check(preferences, true));
+            }
+            _ => {}
+        }
+        steps.push(Step::Run(if preferences.check && configured {
             Effect::SetTimer(Timer::Update, UPDATE_FIRST_DELAY_MS)
         } else {
             Effect::ClearTimer(Timer::Update)
-        })]
+        }));
+        steps.push(self.idle_poll(preferences));
+        steps
+    }
+
+    /// Polls for a quiet moment while an update waits that may install
+    /// itself. The tray offers a waiting one either way.
+    fn idle_poll(&self, preferences: &Preferences) -> Step<R, P> {
+        Step::Run(if self.ready.is_some() && preferences.installs() {
+            Effect::SetTimer(Timer::UpdateIdle, UPDATE_IDLE_POLL_MS)
+        } else {
+            Effect::ClearTimer(Timer::UpdateIdle)
+        })
+    }
+
+    fn start(&mut self, kind: WorkKind, manual: bool) -> u64 {
+        self.last_request += 1;
+        self.work = Some(Work {
+            request: self.last_request,
+            kind,
+            manual,
+        });
+        self.last_request
+    }
+
+    /// Ends the awaited work when `request` is its own, returning whether the
+    /// user started it.
+    fn finish(&mut self, request: u64) -> Option<bool> {
+        let work = self.work.take_if(|work| work.request == request)?;
+        Some(work.manual)
     }
 
     /// The hourly tick: check when a day has passed. The timer is re-armed
@@ -178,13 +252,16 @@ impl<R: Versioned, P: Versioned> Flow<R, P> {
         }
         if let Some(version) = self.ready_version() {
             return if manual {
-                vec![Step::OfferReady(version.to_owned())]
+                vec![Step::OfferReady {
+                    version: version.to_owned(),
+                    waits: preferences.installs(),
+                }]
             } else {
                 Vec::new()
             };
         }
-        self.work = Some(Work::Check { manual });
-        vec![Step::Check(preferences.channel())]
+        let request = self.start(WorkKind::Check, manual);
+        vec![Step::Check(request, preferences.channel())]
     }
 
     /// A check finished. A found release is offered, or downloaded without
@@ -194,12 +271,12 @@ impl<R: Versioned, P: Versioned> Flow<R, P> {
         &mut self,
         preferences: &Preferences,
         installed: bool,
+        request: u64,
         result: Result<Option<R>, String>,
     ) -> Vec<Step<R, P>> {
-        let Some(Work::Check { manual }) = self.work else {
+        let Some(manual) = self.finish(request) else {
             return Vec::new();
         };
-        self.work = None;
         let mut steps = vec![Step::RecordCheck];
         match result {
             Err(text) if manual => steps.push(Step::Tell {
@@ -217,7 +294,7 @@ impl<R: Versioned, P: Versioned> Flow<R, P> {
                 if !manual && skipped {
                     return steps;
                 }
-                if !manual && installed && preferences.install {
+                if !manual && installed && preferences.installs() {
                     tracing::info!(version = release.version(), "downloading update");
                     steps.extend(self.download(release, false));
                 } else {
@@ -244,31 +321,32 @@ impl<R: Versioned, P: Versioned> Flow<R, P> {
     }
 
     fn download(&mut self, release: R, manual: bool) -> Vec<Step<R, P>> {
-        self.work = Some(Work::Download { manual });
+        let request = self.start(WorkKind::Download, manual);
         let mut steps = Vec::new();
         if manual {
             steps.push(Step::ShowDownloading);
         }
-        steps.push(Step::Download(release));
+        steps.push(Step::Download(request, release));
         steps
     }
 
     /// A download finished: install at once when the user asked, otherwise
     /// keep the package until a quiet moment.
-    pub(super) fn downloaded(&mut self, result: Result<P, String>) -> Vec<Step<R, P>> {
-        let Some(Work::Download { manual }) = self.work else {
+    pub(super) fn downloaded(
+        &mut self,
+        preferences: &Preferences,
+        request: u64,
+        result: Result<P, String>,
+    ) -> Vec<Step<R, P>> {
+        let Some(manual) = self.finish(request) else {
             return Vec::new();
         };
-        self.work = None;
         match result {
             Ok(package) if manual => vec![Step::Install(package, InstallMode::Passive)],
             Ok(package) => {
                 tracing::info!(version = package.version(), "update ready to install");
                 self.ready = Some(package);
-                vec![
-                    Step::Run(Effect::RefreshTray),
-                    Step::Run(Effect::SetTimer(Timer::UpdateIdle, UPDATE_IDLE_POLL_MS)),
-                ]
+                vec![Step::Run(Effect::RefreshTray), self.idle_poll(preferences)]
             }
             Err(text) if manual => {
                 tracing::error!(error = %text, "update download failed");
@@ -289,9 +367,7 @@ impl<R: Versioned, P: Versioned> Flow<R, P> {
 
     /// The idle poll: install the downloaded update once the user has been
     /// away for long enough, unless something is on screen (`presenting`) or
-    /// a restart would lose unapplied edits (`mid_task`). Turning automatic
-    /// installs off stops the poll but keeps the package, so the tray can
-    /// still offer it.
+    /// a restart would lose unapplied edits (`mid_task`).
     pub(super) fn poll_idle(
         &mut self,
         preferences: &Preferences,
@@ -299,8 +375,8 @@ impl<R: Versioned, P: Versioned> Flow<R, P> {
         presenting: bool,
         mid_task: bool,
     ) -> Vec<Step<R, P>> {
-        if self.ready.is_none() || !preferences.install {
-            return vec![Step::Run(Effect::ClearTimer(Timer::UpdateIdle))];
+        if self.ready.is_none() || !preferences.installs() {
+            return vec![self.idle_poll(preferences)];
         }
         if mid_task || !is_quiet_moment(idle, presenting) {
             return Vec::new();
@@ -349,6 +425,7 @@ mod tests {
     type TestStep = Step<Fake, Fake>;
 
     const NEW: Fake = Fake("9.0.0");
+    const OLD: Fake = Fake("8.0.0");
     const AWAY: Duration = INSTALL_AFTER_IDLE;
 
     /// Both opt-ins on.
@@ -379,37 +456,182 @@ mod tests {
         Step::Run(Effect::RefreshTray)
     }
 
-    /// A flow with a check in flight.
+    /// A flow with a check in flight, its request 1.
     fn checking(manual: bool) -> TestFlow {
         let mut flow = TestFlow::default();
         let steps = flow.check(&automatic(), manual);
-        assert_eq!(steps, [Step::Check(Channel::Stable)]);
+        assert_eq!(steps, [Step::Check(1, Channel::Stable)]);
+        flow
+    }
+
+    /// A flow with `NEW` downloading on its own, its request 2.
+    fn downloading() -> TestFlow {
+        let mut flow = checking(false);
+        let steps = flow.checked(&automatic(), true, 1, Ok(Some(NEW)));
+        assert_eq!(steps, [Step::RecordCheck, Step::Download(2, NEW)]);
         flow
     }
 
     /// A flow with `NEW` downloaded on its own and waiting.
     fn waiting() -> TestFlow {
-        let mut flow = checking(false);
-        let steps = flow.checked(&automatic(), true, Ok(Some(NEW)));
-        assert_eq!(steps, [Step::RecordCheck, Step::Download(NEW)]);
+        let mut flow = downloading();
         assert_eq!(
-            flow.downloaded(Ok(NEW)),
-            [refresh_tray(), set(Timer::UpdateIdle, UPDATE_IDLE_POLL_MS)]
+            flow.downloaded(&automatic(), 2, Ok(NEW)),
+            [refresh_tray(), poll()]
         );
         assert_eq!(flow.ready_version(), Some("9.0.0"));
         flow
     }
 
+    fn poll() -> TestStep {
+        set(Timer::UpdateIdle, UPDATE_IDLE_POLL_MS)
+    }
+
+    fn first_tick() -> TestStep {
+        set(Timer::Update, UPDATE_FIRST_DELAY_MS)
+    }
+
+    /// `automatic` on the pre-release channel.
+    fn prerelease() -> Preferences {
+        Preferences {
+            prerelease: true,
+            ..automatic()
+        }
+    }
+
     #[test]
     fn the_schedule_follows_the_setting_and_the_build() {
-        let first = set(Timer::Update, UPDATE_FIRST_DELAY_MS);
-        assert_eq!(TestFlow::schedule(&automatic(), true), [first]);
-        for (preferences, configured) in [(Preferences::default(), true), (automatic(), false)] {
+        let idle = clear(Timer::UpdateIdle);
+        for (preferences, configured, timer) in [
+            (automatic(), true, first_tick()),
+            (Preferences::default(), true, clear(Timer::Update)),
+            (automatic(), false, clear(Timer::Update)),
+        ] {
             assert_eq!(
-                TestFlow::schedule(&preferences, configured),
-                [clear(Timer::Update)]
+                TestFlow::default().follow(&preferences, configured, false),
+                [timer, idle.clone()]
             );
         }
+    }
+
+    #[test]
+    fn a_new_channel_drops_an_automatic_check_and_its_late_result() {
+        let mut flow = checking(false);
+        let switched = [Step::ForgetCheck, first_tick(), clear(Timer::UpdateIdle)];
+        assert_eq!(flow.follow(&prerelease(), true, true), switched);
+        // The new channel is checked while the old worker still runs.
+        assert_eq!(
+            flow.check(&prerelease(), false),
+            [Step::Check(2, Channel::PreRelease)]
+        );
+        // Back again: both workers are now out of date.
+        assert_eq!(flow.follow(&automatic(), true, true), switched);
+        assert_eq!(
+            flow.check(&automatic(), false),
+            [Step::Check(3, Channel::Stable)]
+        );
+        for late in [1, 2] {
+            assert_eq!(flow.checked(&automatic(), true, late, Ok(Some(OLD))), []);
+        }
+        assert_eq!(
+            flow.checked(&automatic(), true, 3, Ok(Some(NEW))),
+            [Step::RecordCheck, Step::Download(4, NEW)],
+            "the newer request keeps its own result"
+        );
+    }
+
+    #[test]
+    fn a_new_channel_drops_an_automatic_download() {
+        let mut flow = downloading();
+        flow.follow(&prerelease(), true, true);
+        assert_eq!(flow.downloaded(&prerelease(), 2, Ok(NEW)), []);
+        assert_eq!(flow.ready_version(), None);
+    }
+
+    #[test]
+    fn a_new_channel_drops_a_waiting_update_with_its_offer_and_poll() {
+        let mut flow = waiting();
+        assert_eq!(
+            flow.follow(&prerelease(), true, true),
+            [
+                Step::ForgetCheck,
+                refresh_tray(),
+                first_tick(),
+                clear(Timer::UpdateIdle)
+            ]
+        );
+        assert_eq!(flow.ready_version(), None, "the tray offers nothing");
+        assert_eq!(flow.install_ready(InstallMode::Passive), []);
+        assert_eq!(
+            flow.poll_idle(&prerelease(), AWAY, false, false),
+            [clear(Timer::UpdateIdle)]
+        );
+        let recheck = flow.tick(&prerelease(), 0);
+        assert_eq!(recheck[1], Step::Check(3, Channel::PreRelease));
+    }
+
+    #[test]
+    fn a_new_channel_restarts_the_users_check_and_keeps_their_download() {
+        let mut flow = checking(true);
+        assert_eq!(
+            flow.follow(&prerelease(), true, true),
+            [
+                Step::ForgetCheck,
+                Step::Check(2, Channel::PreRelease),
+                first_tick(),
+                clear(Timer::UpdateIdle)
+            ]
+        );
+        assert_eq!(flow.checked(&prerelease(), true, 1, Ok(Some(OLD))), []);
+        assert_eq!(
+            flow.checked(&prerelease(), true, 2, Ok(Some(NEW))),
+            [Step::RecordCheck, offer(true)],
+            "still the user's"
+        );
+
+        flow.answer(NEW, true, Answer::Get);
+        flow.follow(&automatic(), true, true);
+        assert_eq!(
+            flow.downloaded(&automatic(), 3, Ok(NEW)),
+            [Step::Install(NEW, InstallMode::Passive)]
+        );
+    }
+
+    #[test]
+    fn turning_the_check_off_drops_work_in_flight_and_stops_a_waiting_install() {
+        let off = Preferences {
+            check: false,
+            ..automatic()
+        };
+        let idle = [clear(Timer::Update), clear(Timer::UpdateIdle)];
+        let mut flow = checking(false);
+        assert_eq!(flow.follow(&off, true, false), idle);
+        assert_eq!(flow.checked(&off, true, 1, Ok(Some(NEW))), []);
+        let mut flow = downloading();
+        flow.follow(&off, true, false);
+        assert_eq!(flow.downloaded(&off, 2, Ok(NEW)), []);
+
+        let mut flow = checking(true);
+        flow.follow(&off, true, false);
+        assert_eq!(
+            flow.checked(&off, true, 1, Ok(Some(NEW))),
+            [Step::RecordCheck, offer(true)],
+            "the user's own check goes on"
+        );
+
+        let mut flow = waiting();
+        assert_eq!(flow.follow(&off, true, false), idle);
+        assert_eq!(
+            flow.poll_idle(&off, AWAY, false, false),
+            [clear(Timer::UpdateIdle)],
+            "the install switch alone does not install"
+        );
+        assert_eq!(flow.ready_version(), Some("9.0.0"), "the tray offers it");
+        assert_eq!(
+            flow.follow(&automatic(), true, false),
+            [first_tick(), poll()],
+            "on again, it waits for a quiet moment again"
+        );
     }
 
     #[test]
@@ -424,7 +646,7 @@ mod tests {
         assert_eq!(flow.tick(&recent, now), [tick()]);
         assert_eq!(
             flow.tick(&automatic(), now),
-            [tick(), Step::Check(Channel::Stable)]
+            [tick(), Step::Check(1, Channel::Stable)]
         );
         assert_eq!(flow.tick(&automatic(), now), [tick()], "one at a time");
         assert_eq!(
@@ -445,23 +667,11 @@ mod tests {
     }
 
     #[test]
-    fn the_channel_is_the_one_asked_for() {
-        let prerelease = Preferences {
-            prerelease: true,
-            ..Preferences::default()
-        };
-        assert_eq!(
-            TestFlow::default().check(&prerelease, true),
-            [Step::Check(Channel::PreRelease)]
-        );
-    }
-
-    #[test]
     fn a_manual_check_reports_what_an_automatic_one_keeps_quiet() {
         for result in [Err("offline".to_owned()), Ok(None)] {
-            let steps = checking(false).checked(&automatic(), true, result.clone());
+            let steps = checking(false).checked(&automatic(), true, 1, result.clone());
             assert_eq!(steps, [Step::RecordCheck]);
-            let steps = checking(true).checked(&automatic(), true, result);
+            let steps = checking(true).checked(&automatic(), true, 1, result);
             assert!(matches!(steps[..], [Step::RecordCheck, Step::Tell { .. }]));
         }
     }
@@ -469,7 +679,7 @@ mod tests {
     #[test]
     fn a_found_release_is_offered_unless_it_may_install_itself() {
         let found = |preferences: &Preferences, installed, manual| {
-            checking(manual).checked(preferences, installed, Ok(Some(NEW)))
+            checking(manual).checked(preferences, installed, 1, Ok(Some(NEW)))
         };
         let ask_first = Preferences {
             install: false,
@@ -505,7 +715,7 @@ mod tests {
         let answer = |installed, answer| TestFlow::default().answer(NEW, installed, answer);
         assert_eq!(
             answer(true, Answer::Get),
-            [Step::ShowDownloading, Step::Download(NEW)]
+            [Step::ShowDownloading, Step::Download(1, NEW)]
         );
         assert_eq!(answer(false, Answer::Get), [Step::OpenPage(NEW)]);
         assert_eq!(answer(true, Answer::Later), []);
@@ -517,11 +727,11 @@ mod tests {
         let mut flow = TestFlow::default();
         flow.answer(NEW, true, Answer::Get);
         assert_eq!(
-            flow.downloaded(Ok(NEW)),
+            flow.downloaded(&automatic(), 1, Ok(NEW)),
             [Step::Install(NEW, InstallMode::Passive)]
         );
         flow.answer(NEW, true, Answer::Get);
-        let steps = flow.downloaded(Err("bad signature".to_owned()));
+        let steps = flow.downloaded(&automatic(), 2, Err("bad signature".to_owned()));
         assert!(
             matches!(&steps[..], [tray, Step::Tell { .. }] if *tray == refresh_tray()),
             "{steps:?}"
@@ -531,12 +741,12 @@ mod tests {
 
     #[test]
     fn a_failed_automatic_download_stays_quiet_and_lets_the_next_check_run() {
-        let mut flow = checking(false);
-        flow.checked(&automatic(), true, Ok(Some(NEW)));
-        assert_eq!(flow.downloaded(Err("offline".to_owned())), []);
+        let mut flow = downloading();
+        let failed = Err("offline".to_owned());
+        assert_eq!(flow.downloaded(&automatic(), 2, failed), []);
         assert_eq!(
             flow.check(&automatic(), false),
-            [Step::Check(Channel::Stable)]
+            [Step::Check(3, Channel::Stable)]
         );
     }
 
@@ -544,10 +754,15 @@ mod tests {
     fn a_waiting_update_is_offered_rather_than_checked_again() {
         let mut flow = waiting();
         assert_eq!(flow.check(&automatic(), false), []);
-        assert_eq!(
-            flow.check(&automatic(), true),
-            [Step::OfferReady("9.0.0".to_owned())]
-        );
+        for (preferences, waits) in [(automatic(), true), (Preferences::default(), false)] {
+            assert_eq!(
+                flow.check(&preferences, true),
+                [Step::OfferReady {
+                    version: "9.0.0".to_owned(),
+                    waits
+                }]
+            );
+        }
         assert_eq!(
             flow.install_ready(InstallMode::Passive),
             [
@@ -583,14 +798,21 @@ mod tests {
 
     #[test]
     fn turning_automatic_installs_off_stops_the_poll_and_keeps_the_offer() {
-        let mut flow = waiting();
         let off = Preferences {
             install: false,
             ..automatic()
         };
+        let mut flow = waiting();
         assert_eq!(
-            flow.poll_idle(&off, AWAY, false, false),
-            [clear(Timer::UpdateIdle)]
+            flow.follow(&off, true, false),
+            [first_tick(), clear(Timer::UpdateIdle)]
+        );
+        assert_eq!(flow.ready_version(), Some("9.0.0"));
+        let mut flow = downloading();
+        assert_eq!(
+            flow.downloaded(&off, 2, Ok(NEW)),
+            [refresh_tray(), clear(Timer::UpdateIdle)],
+            "offered in the tray, never installed by itself"
         );
         assert_eq!(flow.ready_version(), Some("9.0.0"));
     }
@@ -598,15 +820,8 @@ mod tests {
     #[test]
     fn a_result_nothing_waits_for_changes_nothing() {
         let mut flow = TestFlow::default();
-        assert_eq!(flow.checked(&automatic(), true, Ok(Some(NEW))), []);
-        assert_eq!(flow.downloaded(Ok(NEW)), []);
+        assert_eq!(flow.checked(&automatic(), true, 1, Ok(Some(NEW))), []);
+        assert_eq!(flow.downloaded(&automatic(), 1, Ok(NEW)), []);
         assert_eq!(flow.ready_version(), None);
-        // A download's result does not end a check that is still running.
-        let mut flow = checking(true);
-        assert_eq!(flow.downloaded(Ok(NEW)), []);
-        assert_eq!(
-            flow.checked(&automatic(), true, Ok(Some(NEW))),
-            [Step::RecordCheck, offer(true)]
-        );
     }
 }

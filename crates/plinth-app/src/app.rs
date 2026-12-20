@@ -594,7 +594,7 @@ impl App {
         for verb in std::mem::take(&mut self.verbs_on_start) {
             self.on_verb(ui, verb);
         }
-        self.sync_update_schedule(ui);
+        self.sync_updates(ui, false);
         self.sync_seasonal_icon(ui);
         // Read the title icons' sets off this thread; a missing set
         // asks or downloads, and the wake repaints the spaces.
