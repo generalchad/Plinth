@@ -803,3 +803,11 @@ held the theme's dark mode, solid backdrop, corner radius 16, gap 4, and
 padding 20, with `ui_mode` still `system`. A missing theme file exited 1,
 naming the path. The on-screen look, the window-open path, and starting
 with none running stay in section V's row.
+
+### 2026-12-20: desktop lock (D57), first look by the maintainer
+
+`Win+Alt+L` is not used by anything else on the maintainer's machine. A file
+dropped from Explorer on a locked space showed the "no" pointer and stayed
+where it was. The lock sat clear of the titles seen so far; its row stays in
+section V. Unlocking opened the filter with type to filter on, which is
+fixed and waits for a second look.

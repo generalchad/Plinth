@@ -28,6 +28,8 @@ Notable changes to Plinth, newest first. The format follows
 
 - Shortcuts that use **Alt** or **Win** no longer type their letter into a space, which opened the filter or jumped to an item.
 
+- Holding a global shortcut down now runs it once instead of over and over.
+
 - Automatic space icons wait for you to use Plinth before asking to download a set. Pressing Enter defaults to **No thanks**.
 
 - Give visible icons and folder listings up to 150 ms to load before startup animations begin, reducing flashes of generic file icons.

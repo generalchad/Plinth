@@ -1,7 +1,7 @@
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, RegisterHotKey, UnregisterHotKey,
-    VK_ESCAPE, VK_F1, VK_RETURN, VK_SPACE, VK_TAB,
+    HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey,
+    UnregisterHotKey, VK_ESCAPE, VK_F1, VK_RETURN, VK_SPACE, VK_TAB,
 };
 
 use crate::error::PlatformError;
@@ -26,11 +26,18 @@ pub struct HotkeySpec {
     pub virtual_key: u32,
 }
 
+/// Registers `spec` under `id`. Holding the keys raises it once: most of
+/// these toggle something, which a repeat would undo.
 pub fn register(hwnd: HWND, id: i32, spec: HotkeySpec) -> Result<Hotkey, PlatformError> {
     // SAFETY: `hwnd` is a live window owned by this thread; registration is
     // paired with `unregister` on the same window.
     unsafe {
-        RegisterHotKey(Some(hwnd), id, spec.modifiers, spec.virtual_key)?;
+        RegisterHotKey(
+            Some(hwnd),
+            id,
+            spec.modifiers | MOD_NOREPEAT,
+            spec.virtual_key,
+        )?;
     }
     Ok(Hotkey { id })
 }
