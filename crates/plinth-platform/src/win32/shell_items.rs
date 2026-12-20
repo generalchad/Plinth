@@ -5,6 +5,7 @@
 //! supplies the same verbs, menus, dialogs, and drag data that Explorer would.
 
 use std::cell::RefCell;
+use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
 use plinth_core::geometry::Point;
@@ -36,18 +37,32 @@ use windows::core::{Interface, PCSTR, PCWSTR};
 use crate::error::PlatformError;
 use crate::ui::MenuEntry;
 use crate::win32::drag_image::{self, DragImage};
+use crate::win32::shell_verbs;
 use crate::win32::system::wide;
 
 /// Shell menu commands get ids from here up; app entries must stay below.
 /// https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-icontextmenu-querycontextmenu
-const SHELL_FIRST_ID: u32 = 0x8000;
-const SHELL_LAST_ID: u32 = 0xEFFF;
+pub(super) const SHELL_FIRST_ID: u32 = 0x8000;
+pub(super) const SHELL_LAST_ID: u32 = 0xEFFF;
+
+/// The shell menu being tracked.
+#[derive(Clone)]
+struct ActiveMenu {
+    shell: IContextMenu,
+    /// The popup `TrackPopupMenuEx` shows, which `track_shell_menu` greyed
+    /// itself.
+    root: HMENU,
+    /// The desktop lock is on (D57), so the shell's commands that arrange
+    /// are greyed and not run. Fixed as the menu opens: the lock's hotkey
+    /// event waits until the handler that opened the menu returns.
+    locked: bool,
+}
 
 thread_local! {
     // Process state: the shell menu being tracked. Owner-drawn, lazily filled
-    // submenus ("Open with", "Send to") need the owner to forward menu messages
-    // to it; `track_shell_menu` sets and clears it around the track.
-    static ACTIVE_MENU: RefCell<Option<IContextMenu>> = const { RefCell::new(None) };
+    // submenus ("Open with", "Send to", "New") need the owner to forward menu
+    // messages to it; `track_shell_menu` sets and clears it around the track.
+    static ACTIVE_MENU: RefCell<Option<ActiveMenu>> = const { RefCell::new(None) };
 }
 
 /// What the user picked in an item menu.
@@ -193,15 +208,17 @@ fn item_properties(owner: Option<HWND>, path: &Path) -> Result<(), PlatformError
 /// selection: its commands act on every item. The first path is the item
 /// pointed at; when the shell cannot make one menu for all of them, the menu
 /// is that item's alone. App entry ids must be non-zero and below 0x8000.
+/// With `locked` the shell's commands that arrange are greyed (D57).
 pub(crate) fn track_item_menu(
     owner: HWND,
     paths: &[PathBuf],
     entries: &[MenuEntry],
     at: Point,
+    locked: bool,
 ) -> Option<ItemMenuChoice> {
     let selection = || (paths.len() > 1).then(|| items_menu(paths)).flatten();
     let pointed = || paths.first().and_then(|path| item_menu(path));
-    track_shell_menu(owner, &[&selection, &pointed], entries, None, at)
+    track_shell_menu(owner, &[&selection, &pointed], entries, None, at, locked)
 }
 
 /// One item's shell context menu.
@@ -248,6 +265,7 @@ pub(crate) fn track_desktop_menu(
     owner: HWND,
     entries: &[MenuEntry],
     at: Point,
+    locked: bool,
 ) -> Option<ItemMenuChoice> {
     track_shell_menu(
         owner,
@@ -255,6 +273,7 @@ pub(crate) fn track_desktop_menu(
         entries,
         Some(&crate::win32::desktop_entry::registered_verb_labels()),
         at,
+        locked,
     )
 }
 
@@ -355,13 +374,16 @@ type MenuSource<'a> = &'a dyn Fn() -> Option<IContextMenu>;
 
 /// Tracks `entries`, a separator, and the first of `sources` that adds any
 /// entries, as one popup, and runs the shell command chosen. The separator
-/// appears only between two non-empty parts.
+/// appears only between two non-empty parts. While `locked`, the shell's
+/// commands that arrange are greyed as the menu opens and as each submenu
+/// opens, and one that still gets chosen is not run (`shell_verbs`).
 fn track_shell_menu(
     owner: HWND,
     sources: &[MenuSource],
     entries: &[MenuEntry],
     desktop_labels: Option<&[Vec<u16>]>,
     at: Point,
+    locked: bool,
 ) -> Option<ItemMenuChoice> {
     // SAFETY: the menu is created, tracked, and destroyed within this call;
     // labels outlive the calls that copy them. The context menu is kept alive
@@ -381,6 +403,9 @@ fn track_shell_menu(
                     desktop_labels.unwrap_or_default(),
                 )
             });
+        if locked && let Some(shell) = &shell_menu {
+            shell_verbs::grey_arranging(menu, app_count, shell);
+        }
         // These copies must live until after DestroyMenu. File menus already
         // carry the original shell bitmaps, including their alpha channels.
         let _icons = desktop_labels
@@ -396,7 +421,13 @@ fn track_shell_menu(
             );
         }
 
-        ACTIVE_MENU.with(|cell| *cell.borrow_mut() = shell_menu.clone());
+        ACTIVE_MENU.with(|cell| {
+            *cell.borrow_mut() = shell_menu.clone().map(|shell| ActiveMenu {
+                shell,
+                root: menu,
+                locked,
+            });
+        });
         // See menu::track for why the owner must be foreground and why the
         // trailing WM_NULL is posted. TPM_NONOTIFY is deliberately not used:
         // the shell needs WM_INITMENUPOPUP to fill its submenus.
@@ -419,6 +450,15 @@ fn track_shell_menu(
 
         let choice = match (chosen, &shell_menu) {
             (0, _) => None,
+            // A greyed command cannot be chosen; this is the net under it.
+            (id, Some(shell_menu))
+                if id >= SHELL_FIRST_ID
+                    && locked
+                    && shell_verbs::command_arranges(shell_menu, id) =>
+            {
+                tracing::debug!(id, "the desktop lock refused a shell command");
+                None
+            }
             (id, Some(shell_menu)) if id >= SHELL_FIRST_ID => {
                 // MAKEINTRESOURCE: the verb is the command offset, not a string.
                 // The EX form carries the click, so Paste and New place their
@@ -464,17 +504,34 @@ pub(crate) fn forward_menu_message(
         return None;
     }
     // Cloned out so no RefCell borrow is held while the shell runs.
-    let menu = ACTIVE_MENU.with(|cell| cell.borrow().clone())?;
+    let active = ACTIVE_MENU.with(|cell| cell.borrow().clone())?;
+    let result = forward_to_shell(&active.shell, message, wparam, lparam);
+    // The shell fills a submenu such as New only as it opens, so what it
+    // added is greyed now, after the shell handled the message.
+    if active.locked && message == WM_INITMENUPOPUP && wparam.0 as *mut c_void != active.root.0 {
+        shell_verbs::grey_opened_popup(wparam, &active.shell);
+    }
+    result
+}
+
+/// `forward_menu_message`'s hand-over of `message` to `shell`, whichever of
+/// its menu interfaces handles it.
+fn forward_to_shell(
+    shell: &IContextMenu,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> Option<LRESULT> {
     // SAFETY: forwarding the owner's own message arguments unchanged.
     unsafe {
-        if let Ok(menu3) = menu.cast::<IContextMenu3>() {
+        if let Ok(menu3) = shell.cast::<IContextMenu3>() {
             let mut result = LRESULT(0);
             return menu3
                 .HandleMenuMsg2(message, wparam, lparam, Some(&mut result))
                 .ok()
                 .map(|_| result);
         }
-        let menu2 = menu.cast::<IContextMenu2>().ok()?;
+        let menu2 = shell.cast::<IContextMenu2>().ok()?;
         menu2.HandleMenuMsg(message, wparam, lparam).ok()?;
     }
     Some(LRESULT(0))

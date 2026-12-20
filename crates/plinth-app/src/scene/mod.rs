@@ -161,6 +161,22 @@ pub struct ViewState {
     /// The desktop lock refused something in this space a moment ago, so its
     /// title flashes the lock glyph (D57).
     pub lock_flash: bool,
+    /// The desktop is locked, so the window takes no drops (D57): the drop
+    /// target reads it from the scene, which is pushed the moment the lock
+    /// switches.
+    pub desktop_locked: bool,
+}
+
+/// What a drop on `space` lands in: nothing while the desktop is locked, a
+/// lens's folder, or the space's own store (D3, D57).
+fn drop_into(space: &Space, desktop_locked: bool) -> DropInto {
+    if desktop_locked {
+        DropInto::Refused
+    } else if space.is_lens() {
+        DropInto::Folder
+    } else {
+        DropInto::Space
+    }
 }
 
 /// What a lens whose filters hide every entry shows in place of items.
@@ -451,11 +467,7 @@ pub fn space_scene_with_details(
         highlight_fades: view.highlight_fades,
         masked: Masking::default(),
         exclude_capture: space.exclude_capture(),
-        drop_into: if space.is_lens() {
-            DropInto::Folder
-        } else {
-            DropInto::Space
-        },
+        drop_into: drop_into(space, view.desktop_locked),
         placeholder: {
             if let Some(reason) = space.folder_view().and(view.folder_unavailable) {
                 let shown = subfolder_path(&space.folder_view().unwrap().path, &view.subfolder);
@@ -1664,6 +1676,43 @@ pub(crate) mod tests {
             &mut IconCache::new(),
         );
         assert_eq!(layer.drop_into, DropInto::Space);
+    }
+
+    #[test]
+    fn a_locked_desktop_takes_no_drops_in_a_space_a_lens_or_the_layer() {
+        let theme = Theme::default();
+        let palette = theme.palette(true);
+        let look = surface_look(&theme, &palette);
+        let locked = ViewState {
+            desktop_locked: true,
+            ..ViewState::default()
+        };
+        let mut desktop = Desktop::new();
+        let lens = crate::fixtures::create_lens(
+            &mut desktop,
+            "Lens",
+            Rect::new(0, 0, 240, 120),
+            "C:/Users/me/Downloads",
+        );
+        for space in [desktop.space(lens).unwrap(), &space()] {
+            let scene = |view: &ViewState| {
+                space_scene(space, look, view.clone(), &mut IconCache::new()).drop_into
+            };
+            assert_eq!(scene(&locked), DropInto::Refused);
+            assert_ne!(scene(&ViewState::default()), DropInto::Refused);
+        }
+        let layer = |view: ViewState| {
+            desktop_layer_scene(
+                &DesktopLayer::default(),
+                Point::new(0, 0),
+                look,
+                view,
+                &mut IconCache::new(),
+            )
+            .drop_into
+        };
+        assert_eq!(layer(locked), DropInto::Refused);
+        assert_eq!(layer(ViewState::default()), DropInto::Space);
     }
 
     #[test]

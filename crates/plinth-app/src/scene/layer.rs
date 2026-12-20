@@ -121,7 +121,11 @@ pub fn desktop_layer_scene(
         highlight_fades: false,
         masked: Masking::default(),
         exclude_capture: false,
-        drop_into: DropInto::Space,
+        drop_into: if view.desktop_locked {
+            DropInto::Refused
+        } else {
+            DropInto::Space
+        },
         placeholder: None,
         notice: None,
         group_headers: Vec::new(),

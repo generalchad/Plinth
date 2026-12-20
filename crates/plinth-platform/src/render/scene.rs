@@ -157,6 +157,10 @@ pub enum DropInto {
     /// A real folder (a lens), which only holds the files moved or copied
     /// into it.
     Folder,
+    /// Takes no drops at all: the desktop is locked (D57). The drop target
+    /// reports no effect for every drag, so a source never believes its files
+    /// moved.
+    Refused,
 }
 
 /// Everything drawn inside one space window. Coordinates are relative to the

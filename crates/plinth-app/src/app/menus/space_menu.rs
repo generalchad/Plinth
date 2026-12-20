@@ -135,7 +135,7 @@ impl App {
             return;
         };
         self.hold_for_menu(ui, true);
-        let picked = ui.popup_menu(&entries, at);
+        let picked = self.popup_menu(ui, entries, at);
         self.hold_for_menu(ui, false);
         let Some(raw) = picked else {
             return;

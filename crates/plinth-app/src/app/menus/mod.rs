@@ -336,7 +336,7 @@ impl App {
             entries.push(menu_item(MenuId::Fit, "Fit to contents").enabled(can_fit));
         }
         self.hold_for_menu(ui, true);
-        let choice = ui.item_menu(&paths, &entries, at);
+        let choice = self.item_menu(ui, &paths, entries, at);
         self.hold_for_menu(ui, false);
         match choice {
             Some(ItemMenuChoice::App(choice)) => match MenuId::from_id(choice) {
@@ -369,13 +369,13 @@ impl App {
     /// otherwise leave unreachable under the layer.
     fn show_desktop_menu(&mut self, ui: &mut Ui, at: Point) {
         let [new_space, new_lens] = new_entries();
-        let entries = [
+        let entries = vec![
             new_space,
             new_lens,
             menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
             self.visibility_entry(),
         ];
-        match ui.desktop_menu(&entries, at) {
+        match self.desktop_menu(ui, entries, at) {
             Some(ItemMenuChoice::App(choice)) => {
                 if let Some(choice) = MenuId::from_id(choice) {
                     self.run_common_menu(ui, choice, at);
@@ -398,7 +398,7 @@ impl App {
         };
         let entries = details_header_menu(space.view(), self.is_onedrive_lens(id));
         self.hold_for_menu(ui, true);
-        let picked = ui.popup_menu(&entries, at);
+        let picked = self.popup_menu(ui, entries, at);
         self.hold_for_menu(ui, false);
         let Some(choice) = picked.and_then(MenuId::from_id) else {
             return;
@@ -492,8 +492,8 @@ impl App {
             return;
         }
         let can_paste = !ui.clipboard_shell_items().is_empty();
-        let choice = ui
-            .popup_menu(&new_shortcut_entries(can_paste), at)
+        let choice = self
+            .popup_menu(ui, new_shortcut_entries(can_paste), at)
             .and_then(MenuId::from_id)
             .and_then(new_shortcut_choice);
         if let Some(kind) = choice {
@@ -515,7 +515,7 @@ impl App {
             },
             self.update.ready_version(),
         );
-        if let Some(choice) = ui.popup_menu(&entries, at).and_then(MenuId::from_id) {
+        if let Some(choice) = self.popup_menu(ui, entries, at).and_then(MenuId::from_id) {
             match choice {
                 MenuId::Debug => return self.open_debug(ui),
                 MenuId::GlobalPrivacy => return self.toggle_global_privacy(ui),

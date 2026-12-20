@@ -60,6 +60,7 @@ mod settings_window;
 mod shadow_window;
 pub(crate) mod shell_items;
 mod shell_selection;
+mod shell_verbs;
 mod shell_view;
 mod shortcut_dialog;
 pub(crate) mod shortcuts;

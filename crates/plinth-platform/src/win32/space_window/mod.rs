@@ -127,6 +127,9 @@ pub(super) struct SpaceState {
     /// `None` while `WM_PAINT` has it checked out.
     painter: Option<Painter>,
     pub(super) scene: Option<PreparedScene>,
+    /// What a drop lands in per the newest scene a fold holds back, which
+    /// `scene` does not show yet (`drop_into`); `None` when none is held.
+    pub(super) held_drop: Option<DropInto>,
     tracking_leave: bool,
     cursor: CursorShape,
     /// The animation playing on the window, if any (`space_animation`).
@@ -172,6 +175,7 @@ pub(crate) fn create(options: SpaceWindowOptions) -> Result<HWND, PlatformError>
         ),
         painter: Some(Painter::new()),
         scene: None,
+        held_drop: None,
         tracking_leave: false,
         cursor: CursorShape::Arrow,
         animation: None,
@@ -384,10 +388,13 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
     // SAFETY: `hwnd` is a live space window; the borrow does not re-enter.
     let unchanged = unsafe {
         with_state(hwnd, |state| {
-            state
-                .scene
-                .as_ref()
-                .is_some_and(|current| *current.scene() == scene)
+            // A held-back scene is replaced even by one the window shows
+            // now: the fold would otherwise end on the older one.
+            state.held_drop.is_none()
+                && state
+                    .scene
+                    .as_ref()
+                    .is_some_and(|current| *current.scene() == scene)
         })
     };
     if unchanged == Some(true) {
@@ -399,6 +406,7 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
         screen_capture::set_excluded(shadow, scene.exclude_capture);
     }
     let prepared = PreparedScene::new(scene);
+    let drop_into = prepared.scene().drop_into;
     // SAFETY: `hwnd` is a live space window; the borrow does not re-enter.
     unsafe {
         with_state(hwnd, |state| {
@@ -409,8 +417,10 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
                 None => Some(prepared),
             };
             let Some(prepared) = prepared else {
+                state.held_drop = Some(drop_into);
                 return;
             };
+            state.held_drop = None;
             if let Some(painter) = state.painter.as_mut() {
                 painter.retain_icons(prepared.scene());
             }
@@ -756,21 +766,26 @@ unsafe extern "system" fn wndproc(
     }
 }
 
-/// What a drop on `window` lands in, from the scene the app last pushed. A
-/// window with no scene yet takes drops as a space does.
+/// What a drop on `window` lands in, from the scene the app pushed last. The
+/// desktop lock rides in it, so a window that cannot tell refuses: one with
+/// no scene yet, or whose state is gone. A fold holds the newest scene back
+/// until it ends, and that one decides, or a lock that came on during the
+/// fold would not stop a drop.
 pub(crate) fn drop_into(window: HWND) -> DropInto {
     // SAFETY: space windows and the desktop layer share this state; the
     // borrow does not re-enter.
     unsafe {
         with_state(window, |state: &mut SpaceState| {
-            state
-                .scene
-                .as_ref()
-                .map(|prepared| prepared.scene().drop_into)
+            state.held_drop.or_else(|| {
+                state
+                    .scene
+                    .as_ref()
+                    .map(|prepared| prepared.scene().drop_into)
+            })
         })
     }
     .flatten()
-    .unwrap_or_default()
+    .unwrap_or(DropInto::Refused)
 }
 
 #[cfg(test)]

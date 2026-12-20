@@ -4,6 +4,7 @@
 
 mod gate;
 mod gesture;
+mod menu;
 
 use std::collections::HashSet;
 
@@ -110,12 +111,17 @@ impl App {
             return;
         }
         self.schedule_save(ui);
-        if on {
-            self.flash_lock_everywhere(ui);
-        } else {
+        if !on {
             self.desktop_lock.clear();
             Self::clear_timer(ui, Timer::LockFlash);
-            self.repaint_spaces(ui);
+        }
+        // Every window's scene says whether it takes drops, and the drop
+        // target reads only that. So each gets the new one now: a tab its
+        // group hides, a folded space, and one Quick-hide hid included,
+        // since a flash skips them.
+        self.repaint_spaces(ui);
+        if on {
+            self.flash_lock_everywhere(ui);
         }
         self.refresh_desktop_layer(ui);
         // An open settings window greys or ungreys what the lock refuses.

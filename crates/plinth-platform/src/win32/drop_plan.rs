@@ -70,7 +70,8 @@ const KEEP: DropPlan = DropPlan::Files(DropAction::KeepInPlace);
 /// Explorer, a `LINK` drop always makes shortcuts: a file list links when Alt
 /// is held (Explorer's create-shortcut modifier; its Ctrl+Shift is not used,
 /// because Shift means keep-the-original on a space) or, on a folder, when
-/// the source offers neither `MOVE` nor `COPY`.
+/// the source offers neither `MOVE` nor `COPY`. A window that refuses drops
+/// (the desktop lock, D57) takes nothing whatever is held or offered.
 pub(super) fn drop_plan(
     kind: DragKind,
     keys: MODIFIERKEYS_FLAGS,
@@ -78,6 +79,7 @@ pub(super) fn drop_plan(
     into: DropInto,
 ) -> (DropPlan, DROPEFFECT) {
     let plans: &[DropPlan] = match kind {
+        _ if into == DropInto::Refused => &[],
         DragKind::None => &[],
         DragKind::ShellItems => &[DropPlan::Shortcuts],
         _ if keys.contains(ALT_KEY) && allowed.0 & DROPEFFECT_LINK.0 != 0 => &[DropPlan::Shortcuts],
@@ -99,6 +101,7 @@ fn file_plans(keys: MODIFIERKEYS_FLAGS, into: DropInto) -> &'static [DropPlan] {
         DropInto::Folder => &[MOVE, COPY, DropPlan::Shortcuts],
         DropInto::Space if keys.contains(MK_SHIFT) => &[KEEP, MOVE],
         DropInto::Space => &[MOVE, KEEP],
+        DropInto::Refused => &[],
     }
 }
 
@@ -127,7 +130,7 @@ pub(super) fn plan_effect(
         .find(|&effect| allows(effect))
         .unwrap_or(DROPEFFECT_NONE);
     match (plan, into) {
-        (DropPlan::None, _) => DROPEFFECT_NONE,
+        (_, DropInto::Refused) | (DropPlan::None, _) => DROPEFFECT_NONE,
         (DropPlan::Shortcuts, _) if kind == DragKind::ShellItems => shell_drop_effect(allowed),
         (DropPlan::Shortcuts, _) => kept,
         (DropPlan::Files(DropAction::Move), DropInto::Folder) => only(DROPEFFECT_MOVE),
@@ -205,6 +208,7 @@ fn right_drop_rows(into: DropInto) -> &'static [(u32, &'static str, DropPlan)] {
             (DROP_LINK, "Create shortcuts here", DropPlan::Shortcuts),
             (DROP_KEEP, "Show here without moving", KEEP),
         ],
+        DropInto::Refused => &[],
     }
 }
 
@@ -225,6 +229,28 @@ pub(super) fn right_drop_entries(
         })
         .chain([MenuEntry::Separator, MenuEntry::item(DROP_CANCEL, "Cancel")])
         .collect()
+}
+
+/// Whether a drag of `kind` that the window would otherwise take is turned
+/// away by the desktop lock (D57), which the space shows on its title.
+pub(super) fn refuses_by_lock(kind: DragKind, into: DropInto) -> bool {
+    into == DropInto::Refused && kind != DragKind::None
+}
+
+/// The plan and effect for the entry a right drag's menu returned. The menu
+/// pumps messages, so the lock may have come on while it was open: `into` is
+/// read again after it, and a window that now refuses drops takes nothing,
+/// whatever was chosen, so the source never believes its files moved.
+pub(super) fn right_drop_outcome(
+    plan: DropPlan,
+    kind: DragKind,
+    allowed: DROPEFFECT,
+    into: DropInto,
+) -> (DropPlan, DROPEFFECT) {
+    match into {
+        DropInto::Refused => (DropPlan::None, DROPEFFECT_NONE),
+        DropInto::Space | DropInto::Folder => (plan, plan_effect(plan, kind, into, allowed)),
+    }
 }
 
 /// What a chosen menu entry means. `DropPlan::None` for Cancel, and for a
@@ -416,6 +442,125 @@ mod tests {
                         assert!(effect.0 & !allowed.0 == 0, "{case}");
                     }
                 }
+            }
+        }
+    }
+
+    /// Every drag kind the target knows, for the tests that sweep them.
+    const KINDS: [DragKind; 4] = [
+        DragKind::None,
+        DragKind::Files,
+        DragKind::ShortcutFiles,
+        DragKind::ShellItems,
+    ];
+
+    /// Every plan a drop can ask for.
+    const PLANS: [DropPlan; 5] = [DropPlan::None, DropPlan::Shortcuts, MOVE, COPY, KEEP];
+
+    /// Every combination of Shift, Alt, Ctrl, and the two mouse buttons.
+    fn all_keys() -> impl Iterator<Item = MODIFIERKEYS_FLAGS> {
+        use windows::Win32::System::SystemServices::{MK_CONTROL, MK_LBUTTON, MK_RBUTTON};
+        let bits = [MK_SHIFT, ALT_KEY, MK_CONTROL, MK_LBUTTON, MK_RBUTTON];
+        (0..1u32 << bits.len()).map(move |mask| {
+            MODIFIERKEYS_FLAGS(
+                bits.iter()
+                    .enumerate()
+                    .filter(|(index, _)| mask >> index & 1 == 1)
+                    .fold(0, |keys, (_, bit)| keys | bit.0),
+            )
+        })
+    }
+
+    /// The desktop lock refuses every drop (D57): whatever the drag carries,
+    /// holds, or allows, left or right, the plan is none and the effect is
+    /// none, so the source never believes its files moved.
+    #[test]
+    fn a_window_that_refuses_drops_takes_nothing_from_any_drag() {
+        let refused = (DropPlan::None, DROPEFFECT_NONE);
+        let mut cases = 0;
+        for kind in KINDS {
+            // Every combination of COPY (1), MOVE (2), LINK (4), and a stray
+            // bit a source should never set.
+            for allowed in (0..16).map(DROPEFFECT) {
+                for keys in all_keys() {
+                    assert_eq!(drop_plan(kind, keys, allowed, DropInto::Refused), refused);
+                    for right in [false, true] {
+                        assert_eq!(
+                            drag_effect(kind, right, keys, allowed, DropInto::Refused),
+                            DROPEFFECT_NONE,
+                            "{kind:?} right {right} keys {} allowed {}",
+                            keys.0,
+                            allowed.0
+                        );
+                    }
+                    cases += 1;
+                }
+                for plan in PLANS {
+                    assert_eq!(
+                        plan_effect(plan, kind, DropInto::Refused, allowed),
+                        DROPEFFECT_NONE,
+                        "{plan:?} of {kind:?} allowed {}",
+                        allowed.0
+                    );
+                    assert_eq!(
+                        right_drop_outcome(plan, kind, allowed, DropInto::Refused),
+                        refused
+                    );
+                }
+            }
+        }
+        assert_eq!(cases, KINDS.len() * 16 * 32);
+    }
+
+    #[test]
+    fn a_window_that_refuses_drops_offers_and_chooses_nothing_on_a_right_drag() {
+        for kind in KINDS {
+            for allowed in (0..8).map(DROPEFFECT) {
+                let entries = right_drop_entries(kind, allowed, DropInto::Refused);
+                assert_eq!(
+                    item_states(&entries),
+                    [(DROP_CANCEL, true)],
+                    "only Cancel is offered"
+                );
+            }
+        }
+        for id in 0..=DROP_LINK + 1 {
+            assert_eq!(right_drop_choice(id, DropInto::Refused), DropPlan::None);
+        }
+    }
+
+    /// The lock can come on while the right-drag menu is open: the entry
+    /// chosen then is ignored, and one chosen before it is kept as it was.
+    #[test]
+    fn a_right_drop_chosen_under_a_lock_that_came_on_is_refused() {
+        for kind in KINDS {
+            for allowed in (0..8).map(DROPEFFECT) {
+                for plan in PLANS {
+                    assert_eq!(
+                        right_drop_outcome(plan, kind, allowed, DropInto::Refused),
+                        (DropPlan::None, DROPEFFECT_NONE)
+                    );
+                    for into in [DropInto::Space, DropInto::Folder] {
+                        assert_eq!(
+                            right_drop_outcome(plan, kind, allowed, into),
+                            (plan, plan_effect(plan, kind, into, allowed)),
+                            "an unlocked window is as before"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_drag_the_window_would_take_is_refused_by_the_lock() {
+        for kind in KINDS {
+            assert_eq!(
+                refuses_by_lock(kind, DropInto::Refused),
+                kind != DragKind::None
+            );
+            for into in [DropInto::Space, DropInto::Folder] {
+                assert!(!refuses_by_lock(kind, into));
             }
         }
     }

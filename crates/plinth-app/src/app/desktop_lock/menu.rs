@@ -1,0 +1,473 @@
+//! What the desktop lock greys in Plinth's own menus (D57): which entries
+//! arrange, one pass that greys them in a finished entry list, and the three
+//! ways to show a menu, which every menu goes through so none can forget it.
+
+use std::path::PathBuf;
+
+use plinth_core::geometry::Point;
+use plinth_platform::{ItemMenuChoice, MenuEntry, Ui};
+
+use crate::app::{ADD_TO_GROUP_MENU, App, MenuId};
+
+/// Whether choosing `id` rearranges spaces, lenses, or their items, which the
+/// lock refuses. Exhaustive with no wildcard, so a new entry must say which
+/// it is; the entries left allowed only open, show, or change how things
+/// look.
+fn arranges(id: MenuId) -> bool {
+    match id {
+        // A space's position and size.
+        MenuId::Lock | MenuId::Fit => true,
+        // Making, naming, and removing spaces, lenses, and items.
+        MenuId::NewSpace
+        | MenuId::NewLens
+        | MenuId::Delete
+        | MenuId::Rename
+        | MenuId::RenameItem
+        | MenuId::NewShortcutApps
+        | MenuId::NewShortcutCustom
+        | MenuId::PasteShortcut
+        | MenuId::AddFiles
+        | MenuId::ChangeFolder => true,
+        MenuId::Undo | MenuId::Redo => true,
+        // The order of items.
+        MenuId::FoldersFirst
+        | MenuId::KeepSorted
+        | MenuId::SortByName
+        | MenuId::SortByModified
+        | MenuId::SortByKind
+        | MenuId::SortBySize
+        | MenuId::SortByCreated
+        | MenuId::SortByStatus
+        | MenuId::SortAscending
+        | MenuId::SortDescending => true,
+        MenuId::GroupNone
+        | MenuId::GroupByName
+        | MenuId::GroupByModified
+        | MenuId::GroupByKind
+        | MenuId::GroupBySize
+        | MenuId::GroupByCreated
+        | MenuId::GroupByStatus
+        | MenuId::GroupAscending
+        | MenuId::GroupDescending => true,
+        // Tabs that join, leave, or make a space.
+        MenuId::DetachTab
+        | MenuId::FilterTabPictures
+        | MenuId::FilterTabDocuments
+        | MenuId::FilterTabVideos
+        | MenuId::FilterTabMusic
+        | MenuId::FilterTabArchives
+        | MenuId::FilterTabInstallers
+        | MenuId::FilterTabCustom => true,
+        // Opening, showing, and looks: allowed.
+        MenuId::Fold
+        | MenuId::PinUnfolded
+        | MenuId::Settings
+        | MenuId::SpaceSettings
+        | MenuId::ToggleVisible
+        | MenuId::QuickHide
+        | MenuId::NeverHide
+        | MenuId::Peek
+        | MenuId::Exit
+        | MenuId::CheckUpdates
+        | MenuId::InstallUpdate
+        | MenuId::Debug
+        | MenuId::LockDesktop
+        | MenuId::OpenFolder
+        | MenuId::GoToLensFolder
+        | MenuId::FilterItems
+        | MenuId::ShowHidden => false,
+        MenuId::Opacity100
+        | MenuId::Opacity80
+        | MenuId::Opacity60
+        | MenuId::Opacity40
+        | MenuId::Opacity20
+        | MenuId::SpaceTint
+        | MenuId::SpaceText
+        | MenuId::ResetAppearance => false,
+        MenuId::IconSizeSmall
+        | MenuId::IconSizeMedium
+        | MenuId::IconSizeLarge
+        | MenuId::IconSizeXLarge
+        | MenuId::ViewIcons
+        | MenuId::ViewExtraLargeIcons
+        | MenuId::ViewLargeIcons
+        | MenuId::ViewMediumIcons
+        | MenuId::ViewSmallIcons
+        | MenuId::ViewList
+        | MenuId::ViewDetails
+        | MenuId::ViewTiles
+        | MenuId::ViewContent
+        | MenuId::StatusBar
+        | MenuId::FileExtensions
+        | MenuId::FileThumbnails
+        | MenuId::CompactView => false,
+        MenuId::ColumnName
+        | MenuId::ColumnModified
+        | MenuId::ColumnKind
+        | MenuId::ColumnSize
+        | MenuId::ColumnCreated
+        | MenuId::ColumnStatus
+        | MenuId::SizeColumnsToFit => false,
+        MenuId::TabsToggle | MenuId::TabsPrevPage | MenuId::TabsNextPage => false,
+        MenuId::PrivacyMode | MenuId::HideFromCapture | MenuId::GlobalPrivacy => false,
+    }
+}
+
+/// Whether the lock greys the entry with raw `id`. An id the app does not
+/// know is left alone: the lock never takes away what it cannot name. The
+/// tab-page range switches pages, which stays allowed, but "Add to group"
+/// merges tabs.
+fn blocks(id: u32) -> bool {
+    if ADD_TO_GROUP_MENU.index(id).is_some() {
+        return true;
+    }
+    MenuId::from_id(id).is_some_and(arranges)
+}
+
+/// Greys what the lock refuses in `entries`, a finished menu. It only ever
+/// disables: an entry already greyed stays greyed, and a check mark stays.
+/// A submenu whose every entry ends up greyed is greyed too, but one with an
+/// entry still usable (a lens's Sort by holds Show hidden files) stays open.
+fn grey_blocked(entries: &mut [MenuEntry]) {
+    for entry in entries {
+        match entry {
+            MenuEntry::Separator => {}
+            MenuEntry::Item { id, enabled, .. } => {
+                if blocks(*id) {
+                    *enabled = false;
+                }
+            }
+            MenuEntry::Submenu {
+                entries, enabled, ..
+            } => {
+                grey_blocked(entries);
+                if all_greyed(entries) {
+                    *enabled = false;
+                }
+            }
+        }
+    }
+}
+
+/// Whether `entries` hold something to pick and nothing of it is usable.
+fn all_greyed(entries: &[MenuEntry]) -> bool {
+    let mut pickable = entries
+        .iter()
+        .filter(|entry| !matches!(entry, MenuEntry::Separator))
+        .peekable();
+    pickable.peek().is_some()
+        && pickable.all(|entry| match entry {
+            MenuEntry::Item { enabled, .. } | MenuEntry::Submenu { enabled, .. } => !enabled,
+            MenuEntry::Separator => true,
+        })
+}
+
+impl App {
+    /// `grey_blocked` while the desktop is locked, and nothing otherwise.
+    fn grey_for_lock(&self, entries: &mut [MenuEntry]) {
+        if self.config.desktop.is_locked() {
+            grey_blocked(entries);
+        }
+    }
+
+    /// Shows `entries` as a popup menu and returns the chosen id. Every plain
+    /// menu is shown through this, so the lock greys it.
+    pub(in crate::app) fn popup_menu(
+        &self,
+        ui: &mut Ui,
+        mut entries: Vec<MenuEntry>,
+        at: Point,
+    ) -> Option<u32> {
+        self.grey_for_lock(&mut entries);
+        ui.popup_menu(&entries, at)
+    }
+
+    /// Shows `entries` and Explorer's menu for `paths`. The lock greys both
+    /// Plinth's entries and Explorer's that arrange. It cannot turn on under
+    /// the open menu: the hotkey's event waits until this handler returns
+    /// (`runtime::dispatch`), so the state the menu opened with holds.
+    pub(in crate::app) fn item_menu(
+        &self,
+        ui: &mut Ui,
+        paths: &[PathBuf],
+        mut entries: Vec<MenuEntry>,
+        at: Point,
+    ) -> Option<ItemMenuChoice> {
+        self.grey_for_lock(&mut entries);
+        ui.item_menu(paths, &entries, at, self.config.desktop.is_locked())
+    }
+
+    /// Shows `entries` and Explorer's desktop menu, as `item_menu` does.
+    pub(in crate::app) fn desktop_menu(
+        &self,
+        ui: &mut Ui,
+        mut entries: Vec<MenuEntry>,
+        at: Point,
+    ) -> Option<ItemMenuChoice> {
+        self.grey_for_lock(&mut entries);
+        ui.desktop_menu(&entries, at, self.config.desktop.is_locked())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use plinth_config::{Config, ConfigStore};
+    use plinth_core::geometry::Rect;
+
+    use crate::app::{TAB_PAGE_MENU, menus::menu_item};
+    use crate::fixtures;
+
+    use super::*;
+
+    fn item(id: MenuId) -> MenuEntry {
+        menu_item(id, "x")
+    }
+
+    fn enabled(entry: &MenuEntry) -> bool {
+        match entry {
+            MenuEntry::Item { enabled, .. } | MenuEntry::Submenu { enabled, .. } => *enabled,
+            MenuEntry::Separator => panic!("a separator has no state"),
+        }
+    }
+
+    fn greyed(mut entries: Vec<MenuEntry>) -> Vec<MenuEntry> {
+        grey_blocked(&mut entries);
+        entries
+    }
+
+    #[test]
+    fn every_menu_entry_is_classified_and_the_spot_list_holds() {
+        use MenuId::*;
+        let blocked = [
+            Lock,
+            NewSpace,
+            NewLens,
+            Delete,
+            Fit,
+            Rename,
+            RenameItem,
+            NewShortcutApps,
+            NewShortcutCustom,
+            PasteShortcut,
+            AddFiles,
+            Undo,
+            Redo,
+            ChangeFolder,
+            FoldersFirst,
+            SortByName,
+            SortByModified,
+            SortByKind,
+            SortBySize,
+            SortByCreated,
+            SortByStatus,
+            SortAscending,
+            SortDescending,
+            KeepSorted,
+            GroupNone,
+            GroupByName,
+            GroupByModified,
+            GroupByKind,
+            GroupBySize,
+            GroupByCreated,
+            GroupByStatus,
+            GroupAscending,
+            GroupDescending,
+            DetachTab,
+            FilterTabPictures,
+            FilterTabDocuments,
+            FilterTabVideos,
+            FilterTabMusic,
+            FilterTabArchives,
+            FilterTabInstallers,
+            FilterTabCustom,
+        ];
+        for id in MenuId::ALL {
+            assert_eq!(arranges(id), blocked.contains(&id), "{id:?}");
+        }
+        for id in [
+            Fold,
+            PinUnfolded,
+            Settings,
+            SpaceSettings,
+            ToggleVisible,
+            QuickHide,
+            NeverHide,
+            Peek,
+            Exit,
+            LockDesktop,
+            OpenFolder,
+            GoToLensFolder,
+            FilterItems,
+            ShowHidden,
+            ViewDetails,
+            StatusBar,
+            ColumnName,
+            SizeColumnsToFit,
+            TabsToggle,
+            TabsPrevPage,
+            TabsNextPage,
+            IconSizeLarge,
+            Opacity60,
+            SpaceTint,
+            PrivacyMode,
+            GlobalPrivacy,
+            CheckUpdates,
+            InstallUpdate,
+            Debug,
+        ] {
+            assert!(!arranges(id), "{id:?} stays allowed");
+        }
+    }
+
+    #[test]
+    fn id_ranges_and_strangers_are_told_apart() {
+        let group = ADD_TO_GROUP_MENU.id(3).unwrap();
+        let page = TAB_PAGE_MENU.id(3).unwrap();
+        assert!(blocks(group), "merging into a group arranges");
+        assert!(!blocks(page), "switching a tab's page does not");
+        for stranger in [0, 9, 12345, u32::MAX] {
+            assert!(!blocks(stranger), "{stranger} is left as it is");
+        }
+        assert!(blocks(MenuId::Delete as u32));
+        assert!(!blocks(MenuId::LockDesktop as u32));
+    }
+
+    #[test]
+    fn a_blocked_entry_is_greyed_and_keeps_its_check() {
+        let entries = greyed(vec![
+            item(MenuId::KeepSorted).checked(true),
+            item(MenuId::Settings),
+            MenuEntry::Separator,
+            item(MenuId::LockDesktop).checked(true),
+        ]);
+        assert_eq!(
+            entries[0],
+            item(MenuId::KeepSorted).checked(true).enabled(false)
+        );
+        assert_eq!(entries[1], item(MenuId::Settings));
+        assert_eq!(entries[2], MenuEntry::Separator);
+        assert_eq!(
+            entries[3],
+            item(MenuId::LockDesktop).checked(true),
+            "the switch itself stays usable"
+        );
+    }
+
+    #[test]
+    fn the_pass_never_enables_anything() {
+        let before = vec![
+            item(MenuId::Settings).enabled(false),
+            item(MenuId::Delete).enabled(false),
+            MenuEntry::submenu("Gone", vec![item(MenuId::ViewList).enabled(false)]).enabled(false),
+        ];
+        let after = greyed(before.clone());
+        assert_eq!(after, before);
+        assert!(after.iter().all(|entry| !enabled(entry)));
+    }
+
+    #[test]
+    fn a_submenu_of_blocked_entries_is_greyed_and_a_mixed_one_stays_open() {
+        let sort = |with_hidden: bool| {
+            let mut entries = vec![
+                item(MenuId::SortByName),
+                item(MenuId::SortBySize),
+                MenuEntry::Separator,
+                item(MenuId::SortAscending),
+                item(MenuId::KeepSorted),
+            ];
+            if with_hidden {
+                entries.push(item(MenuId::ShowHidden));
+            }
+            MenuEntry::submenu("Sort by", entries)
+        };
+        let all = greyed(vec![sort(false)]);
+        assert!(!enabled(&all[0]), "nothing in it is usable");
+        let mixed = greyed(vec![sort(true)]);
+        assert!(enabled(&mixed[0]), "Show hidden files stays usable");
+        let MenuEntry::Submenu { entries, .. } = &mixed[0] else {
+            panic!("still a submenu");
+        };
+        let states: Vec<bool> = entries
+            .iter()
+            .filter(|entry| !matches!(entry, MenuEntry::Separator))
+            .map(enabled)
+            .collect();
+        assert_eq!(states, [false, false, false, false, true]);
+    }
+
+    #[test]
+    fn nested_submenus_grey_from_the_inside_out() {
+        let inner = MenuEntry::submenu("Group by", vec![item(MenuId::GroupByName)]);
+        let outer = MenuEntry::submenu("Arrange", vec![inner, MenuEntry::Separator]);
+        let open = MenuEntry::submenu(
+            "View",
+            vec![
+                MenuEntry::submenu("Group by", vec![item(MenuId::GroupByKind)]),
+                item(MenuId::ViewList),
+            ],
+        );
+        let entries = greyed(vec![outer, open]);
+        assert!(!enabled(&entries[0]), "its only entry is a greyed submenu");
+        assert!(enabled(&entries[1]), "View keeps List");
+        let MenuEntry::Submenu { entries: kept, .. } = &entries[1] else {
+            panic!("still a submenu");
+        };
+        assert!(!enabled(&kept[0]) && enabled(&kept[1]));
+    }
+
+    #[test]
+    fn an_empty_submenu_and_one_of_separators_are_left_alone() {
+        let entries = greyed(vec![
+            MenuEntry::submenu("Empty", Vec::new()),
+            MenuEntry::submenu("Lines", vec![MenuEntry::Separator]),
+        ]);
+        assert!(entries.iter().all(enabled));
+    }
+
+    #[test]
+    fn add_to_group_is_greyed_and_tab_pages_are_not() {
+        let entries = greyed(vec![
+            MenuEntry::item(ADD_TO_GROUP_MENU.id(0).unwrap(), "Other"),
+            MenuEntry::item(TAB_PAGE_MENU.id(0).unwrap(), "Page 1").checked(true),
+            MenuEntry::item(777, "Unknown"),
+        ]);
+        assert!(!enabled(&entries[0]));
+        assert!(enabled(&entries[1]));
+        assert!(enabled(&entries[2]));
+    }
+
+    #[test]
+    fn menus_are_greyed_only_while_the_desktop_is_locked() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 180));
+        let entries = || vec![item(MenuId::Delete), item(MenuId::Settings)];
+
+        let mut open = entries();
+        app.grey_for_lock(&mut open);
+        assert_eq!(open, entries(), "unlocked menus are as before");
+
+        fixtures::apply(
+            &mut app.config.desktop,
+            plinth_core::Command::SetDesktopLocked { on: true },
+        );
+        let mut locked = entries();
+        app.grey_for_lock(&mut locked);
+        assert_eq!(locked[0], item(MenuId::Delete).enabled(false));
+        assert_eq!(locked[1], item(MenuId::Settings));
+    }
+
+    #[test]
+    fn every_scene_carries_whether_the_desktop_takes_drops() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 180));
+        let surfaces = [crate::app::Surface::Space(id), crate::app::Surface::Desktop];
+        assert!(surfaces.iter().all(|&s| !app.view_for(s).desktop_locked));
+        fixtures::apply(
+            &mut app.config.desktop,
+            plinth_core::Command::SetDesktopLocked { on: true },
+        );
+        assert!(surfaces.iter().all(|&s| app.view_for(s).desktop_locked));
+    }
+}

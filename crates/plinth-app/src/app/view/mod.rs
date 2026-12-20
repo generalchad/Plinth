@@ -187,6 +187,7 @@ impl App {
             highlight_fades: self.animations_play(),
             masked: self.masking(surface),
             lock_flash: matches!(surface, Surface::Space(id) if self.is_lock_flashing(id)),
+            desktop_locked: self.config.desktop.is_locked(),
             focused: (self.selection.surface == Some(surface))
                 .then_some(self.selection.focused)
                 .flatten(),

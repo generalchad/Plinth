@@ -49,24 +49,32 @@ impl Ui {
     /// Shows `entries` followed by the shell's context menu for `paths`, the
     /// item pointed at first; the shell's commands act on all of them.
     /// Blocks in a modal loop like `popup_menu`. Entry ids must be below
-    /// 0x8000.
+    /// 0x8000. With `locked` (the desktop lock, D57) the shell's commands
+    /// that arrange (Cut, Delete, Rename, Paste, New, ...) are greyed and
+    /// not run; Plinth's own entries are greyed by the caller.
     pub fn item_menu(
         &mut self,
         paths: &[PathBuf],
         entries: &[MenuEntry],
         at: Point,
+        locked: bool,
     ) -> Option<ItemMenuChoice> {
         let owner = with_runtime(|runtime| runtime.controller)?;
-        shell_items::track_item_menu(owner, paths, entries, at)
+        shell_items::track_item_menu(owner, paths, entries, at, locked)
     }
 
     /// Shows `entries` followed by Explorer's desktop background menu (View,
     /// Sort by, Refresh, New, ...), for a right-click on an empty spot of the
     /// desktop layer. Blocks like `item_menu`, with the same id limit.
-    pub fn desktop_menu(&mut self, entries: &[MenuEntry], at: Point) -> Option<ItemMenuChoice> {
+    pub fn desktop_menu(
+        &mut self,
+        entries: &[MenuEntry],
+        at: Point,
+        locked: bool,
+    ) -> Option<ItemMenuChoice> {
         let owner = with_runtime(|runtime| runtime.controller)?;
         press_trace::log_desktop_menu(at, desktop_layer_window());
-        shell_items::track_desktop_menu(owner, entries, at)
+        shell_items::track_desktop_menu(owner, entries, at, locked)
     }
 
     /// Drags `paths` out like Explorer does and blocks until it is dropped,

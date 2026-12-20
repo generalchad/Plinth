@@ -6,6 +6,7 @@ use plinth_core::SpaceId;
 use plinth_core::geometry::Point;
 use plinth_platform::{MouseButton, SpaceEvent, Ui};
 
+use crate::app::desktop_lock::LockedAt;
 use crate::app::wheel::WheelInput;
 
 use super::{App, Surface};
@@ -82,6 +83,10 @@ impl App {
                     }
                     self.arm_fold_timer(ui, now);
                 }
+            }
+            // The drop target turned the drag away; the app only shows it.
+            SpaceEvent::DragRefused => {
+                self.lock_refuses(ui, LockedAt::of(surface));
             }
             SpaceEvent::FilesDropped {
                 x,

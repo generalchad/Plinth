@@ -42,7 +42,7 @@ use windows::core::{Ref, Result as WinResult};
 
 use super::drop_plan::{
     DragKind, DropPlan, drag_effect, drop_description_image, drop_plan, file_list_kind,
-    plan_effect, right_drop_choice, right_drop_entries,
+    refuses_by_lock, right_drop_choice, right_drop_entries, right_drop_outcome,
 };
 use crate::error::PlatformError;
 use crate::input::{DropAction, Event, ShellItem, SpaceEvent};
@@ -135,6 +135,12 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
                 id: self.id,
                 event: SpaceEvent::DragEntered,
             });
+        } else if refuses_by_lock(kind, into) && !self.hosted {
+            // Once per drag, not per `DragOver`: the app shows the lock.
+            runtime::dispatch(Event::Space {
+                id: self.id,
+                event: SpaceEvent::DragRefused,
+            });
         }
         with_image_helper(|helper| {
             // SAFETY: forwarding this call's own arguments.
@@ -226,7 +232,10 @@ impl IDropTarget_Impl for SpaceDropTarget_Impl {
                 helper.Drop(data, &screen(point), DROPEFFECT_NONE)
             });
             let plan = ask_right_drop(self.window, point, kind, allowed, into);
-            (plan, plan_effect(plan, kind, into, allowed))
+            // The menu pumps messages, so the lock may have come on while it
+            // was open: it is asked again, and a refusing window drops
+            // nothing, so the source never believes its files moved.
+            right_drop_outcome(plan, kind, allowed, space_window::drop_into(self.window))
         } else {
             let (plan, chosen) = drop_plan(kind, keys, allowed, into);
             // SAFETY: forwarding this call's own arguments.
