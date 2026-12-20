@@ -203,10 +203,7 @@ impl App {
             .desktop
             .space(space)
             .is_some_and(|space| recycles_on_delete(space, &self.storage, &path));
-        // The confirmation pumps messages, so the hotkey may have locked.
-        if !ui.confirm("Delete item", &delete_item_question(&label, recycles))
-            || self.lock_refuses(ui, LockedAt::Space(space))
-        {
+        if !ui.confirm("Delete item", &delete_item_question(&label, recycles)) {
             return;
         }
         if !self.remove_space_item_at(space, index, recycles, |file| {
@@ -358,11 +355,11 @@ impl App {
                 return;
             }
         };
-        self.delete_space_now(ui, id, stored_files);
+        self.remove_space(ui, id, stored_files);
     }
 
-    /// Deletes the space the user chose, unless the desktop is locked. A
-    /// confirmation before this pumps messages, so the lock is read again.
+    /// Deletes a space without asking, for the debug window's Delete all
+    /// spaces, unless the desktop is locked.
     pub(in crate::app) fn delete_space_now(
         &mut self,
         ui: &mut Ui,

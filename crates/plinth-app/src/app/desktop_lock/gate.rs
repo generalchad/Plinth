@@ -37,7 +37,9 @@ impl LockedAt {
 impl App {
     /// The model half of the gate: `None` while the lock is off, else what
     /// shows the refusal. Every user action that arranges asks it before
-    /// anything changes, and before any file is touched.
+    /// anything changes, and before any file is touched. Once is enough, even
+    /// when the action then shows a dialog: the shortcut's event waits until
+    /// the running handler returns (`runtime::dispatch`).
     pub(in crate::app) fn lock_refusal(&self, at: LockedAt) -> Option<Vec<Effect>> {
         self.config.desktop.is_locked().then(|| match at {
             LockedAt::Desktop => Vec::new(),

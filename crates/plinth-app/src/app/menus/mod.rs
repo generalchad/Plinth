@@ -236,10 +236,6 @@ impl App {
         else {
             return;
         };
-        // The picker pumps messages, so the hotkey may have locked.
-        if self.lock_refuses(ui, LockedAt::Space(id)) {
-            return;
-        }
         if !self.storage.allows_lens(&folder) {
             ui.alert("Change folder", &self.storage_refusal());
             return;
@@ -451,8 +447,7 @@ impl App {
                 .map(ShortcutSource::Shell)
                 .collect(),
         };
-        // The pickers pump messages, so the hotkey may have locked.
-        if !sources.is_empty() && !self.lock_refuses(ui, LockedAt::Space(id)) {
+        if !sources.is_empty() {
             self.add_shortcuts(ui, id, at, sources);
         }
     }
@@ -479,8 +474,7 @@ impl App {
         } else {
             DropAction::KeepInPlace
         };
-        // The picker pumps messages, so the hotkey may have locked.
-        if !paths.is_empty() && !self.lock_refuses(ui, LockedAt::Space(id)) {
+        if !paths.is_empty() {
             self.add_dropped(ui, id, at, paths, action);
         }
     }

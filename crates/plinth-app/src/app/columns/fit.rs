@@ -252,19 +252,14 @@ impl App {
         if let Some(question) = fit_question(requested, work.size()) {
             let revision = space.items_revision();
             let view = space.view().clone();
-            if !confirm(&question) {
-                return Vec::new();
-            }
-            // The question pumps messages, so the lock is read again.
-            if let Some(refused) = self.lock_refusal(LockedAt::Space(id)) {
-                return refused;
-            }
-            if !self.config.desktop.space(id).is_some_and(|now| {
-                now.can_fit()
-                    && now.rect() == rect
-                    && now.items_revision() == revision
-                    && now.view() == &view
-            }) || work_area_at(rect.center()) != work
+            if !confirm(&question)
+                || !self.config.desktop.space(id).is_some_and(|now| {
+                    now.can_fit()
+                        && now.rect() == rect
+                        && now.items_revision() == revision
+                        && now.view() == &view
+                })
+                || work_area_at(rect.center()) != work
             {
                 return Vec::new();
             }

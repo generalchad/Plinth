@@ -34,10 +34,6 @@ impl App {
             return None;
         }
         let folder = ui.pick_folder("Choose a folder for the new lens")?;
-        // The picker pumps messages, so the hotkey may have locked.
-        if self.lock_refuses(ui, LockedAt::Anywhere) {
-            return None;
-        }
         if !self.storage.allows_lens(&folder) {
             ui.alert("New lens", &self.storage_refusal());
             return None;
