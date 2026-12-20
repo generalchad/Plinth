@@ -1957,8 +1957,8 @@ checks can proceed alongside it.
    reserved for maintainer review. Raw line-coverage percentages in
    `plinth-update` and `plinth-platform` are not the goal:
    `plinth-update`'s pure signature and size-cap logic is already tested,
-   while the real update risk sits in `app/update.rs`'s state machine (`P64`)
-   plus local error, cap, and path-matching checks (`P65`). Likewise,
+   while the real update risk sits in `app/update.rs`'s state machine, which
+   `app/update/flow.rs` now tests as data. Likewise,
    `plinth-platform`'s maintenance burden is architectural rather than a
    missing-mock gap: avoid mocking Win32 APIs, and instead pay it down through
    `R20` (splitting pure UI data and math below Win32), `R19` (a safe
@@ -1978,10 +1978,9 @@ worker. Keep transport thin in `plinth-update` and avoid Win32 mocks in
 ### After first launch (2026-12-17)
 
 D56, Settings isolation, and automatic updates that respect changed
-preferences are built; P65 finishes the update tests. Verify takeover on both
-Windows versions while this work proceeds. O12 coordinates the clean profile
-checks in section V. Measure tabbed views and pickers (B58a, B49)
-and attribute idle wake-ups before tuning the app (O11).
+preferences are built. Verify takeover on both Windows versions next. O12
+coordinates the clean profile checks in section V. Measure tabbed views and
+pickers (B58a, B49) and attribute idle wake-ups before tuning the app (O11).
 
 Finish M2's stored-file watch (C60a–C60c). Build assisted organization
 (C61a–C61f) once the cleanup decisions, matching and snapshots are ready.

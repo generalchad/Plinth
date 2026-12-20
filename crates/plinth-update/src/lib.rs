@@ -133,16 +133,21 @@ fn feed_name() -> &'static str {
 /// update controls when it cannot, rather than offering a check that always
 /// fails.
 pub fn is_configured() -> bool {
-    !UPDATE_PUBKEY.trim().is_empty()
+    require_key(UPDATE_PUBKEY).is_ok()
+}
+
+fn require_key(pubkey: &str) -> Result<(), UpdateError> {
+    if pubkey.trim().is_empty() {
+        return Err(UpdateError::NotConfigured);
+    }
+    Ok(())
 }
 
 /// Checks `channel`'s feed for a release newer than the running build.
 /// Blocking; call it on a worker thread. `Ok(None)` means the app is up to
 /// date.
 pub fn check(channel: Channel) -> Result<Option<Available>, UpdateError> {
-    if !is_configured() {
-        return Err(UpdateError::NotConfigured);
-    }
+    require_key(UPDATE_PUBKEY)?;
     let current = parse(env!("CARGO_PKG_VERSION"))?;
     let endpoint = channel
         .endpoint()
@@ -173,8 +178,11 @@ pub fn is_installed() -> bool {
     let Some(local) = std::env::var_os("LOCALAPPDATA") else {
         return false;
     };
-    let root = Path::new(&local).join("Plinth.App");
-    std::env::current_exe().is_ok_and(|exe| exe.starts_with(&root))
+    std::env::current_exe().is_ok_and(|exe| is_installed_at(Path::new(&local), &exe))
+}
+
+fn is_installed_at(local_app_data: &Path, exe: &Path) -> bool {
+    exe.starts_with(local_app_data.join("Plinth.App"))
 }
 
 /// Downloads the update package and verifies its signature. Blocking; call it
@@ -206,24 +214,39 @@ pub fn install(package: Package, mode: InstallMode) -> Result<(), UpdateError> {
 /// once its signature verifies against the update key. Blocking; call it on
 /// a worker thread. Without a key it is `NotConfigured`, as `check` is.
 pub fn fetch_signed(tag: &str, file: &str) -> Result<Vec<u8>, UpdateError> {
-    if !is_configured() {
-        return Err(UpdateError::NotConfigured);
-    }
+    require_key(UPDATE_PUBKEY)?;
     let client = reqwest::blocking::Client::builder()
         .timeout(FETCH_TIMEOUT)
         .user_agent(concat!("Plinth/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|error| UpdateError::Fetch(error.to_string()))?;
-    let url = format!("{ASSETS_URL}/{tag}/{file}");
-    let data = get_capped(&client, &url)?;
-    let signature = get_capped(&client, &format!("{url}.sig"))?;
+    fetch_verified(
+        &client,
+        &format!("{ASSETS_URL}/{tag}/{file}"),
+        UPDATE_PUBKEY,
+    )
+}
+
+/// Downloads `url` and `{url}.sig`, and returns the file once its signature
+/// verifies against `pubkey`.
+fn fetch_verified(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    pubkey: &str,
+) -> Result<Vec<u8>, UpdateError> {
+    let data = get_capped(client, url, MAX_ASSET_BYTES)?;
+    let signature = get_capped(client, &format!("{url}.sig"), MAX_ASSET_BYTES)?;
     let signature = String::from_utf8(signature)
         .map_err(|_| UpdateError::Signature("the signature is not text".into()))?;
-    verify(&data, &signature, UPDATE_PUBKEY)?;
+    verify(&data, &signature, pubkey)?;
     Ok(data)
 }
 
-fn get_capped(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, UpdateError> {
+fn get_capped(
+    client: &reqwest::blocking::Client,
+    url: &str,
+    limit: u64,
+) -> Result<Vec<u8>, UpdateError> {
     let response = client
         .get(url)
         .send()
@@ -231,18 +254,18 @@ fn get_capped(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, 
         .map_err(|error| UpdateError::Fetch(format!("{url}: {error}")))?;
     if response
         .content_length()
-        .is_some_and(|length| length > MAX_ASSET_BYTES)
+        .is_some_and(|length| length > limit)
     {
-        return Err(too_large(url));
+        return Err(too_large(url, limit));
     }
-    read_capped(response, MAX_ASSET_BYTES).map_err(|error| match error {
-        Capped::TooLarge => too_large(url),
+    read_capped(response, limit).map_err(|error| match error {
+        Capped::TooLarge => too_large(url, limit),
         Capped::Io(error) => UpdateError::Fetch(format!("{url}: {error}")),
     })
 }
 
-fn too_large(url: &str) -> UpdateError {
-    UpdateError::Fetch(format!("{url}: larger than {MAX_ASSET_BYTES} bytes"))
+fn too_large(url: &str, limit: u64) -> UpdateError {
+    UpdateError::Fetch(format!("{url}: larger than {limit} bytes"))
 }
 
 enum Capped {
@@ -295,7 +318,110 @@ fn parse(version: &str) -> Result<Version, UpdateError> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
     use super::*;
+
+    /// Answers one request on the loopback address per entry, in order, each
+    /// with the raw response given, and returns the URL of an asset there.
+    fn serve(responses: Vec<Vec<u8>>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for response in responses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = BufReader::new(stream.try_clone().unwrap());
+                let mut line = String::new();
+                while request.read_line(&mut line).is_ok_and(|_| line != "\r\n") {
+                    line.clear();
+                }
+                // A client that refuses the answer may hang up mid-way.
+                let _ = stream.write_all(&response);
+            }
+        });
+        format!("http://{address}/icons-fluent-r1/fluent-r1.json")
+    }
+
+    fn response(status: &str, headers: &str, body: &[u8]) -> Vec<u8> {
+        let mut bytes =
+            format!("HTTP/1.1 {status}\r\n{headers}Connection: close\r\n\r\n").into_bytes();
+        bytes.extend_from_slice(body);
+        bytes
+    }
+
+    fn ok(body: &[u8]) -> Vec<u8> {
+        let length = format!("Content-Length: {}\r\n", body.len());
+        response("200 OK", &length, body)
+    }
+
+    /// A client that reaches the loopback address whatever proxy is set.
+    fn client() -> reqwest::blocking::Client {
+        reqwest::blocking::Client::builder()
+            .no_proxy()
+            .timeout(FETCH_TIMEOUT)
+            .build()
+            .unwrap()
+    }
+
+    fn fetch_error(result: Result<Vec<u8>, UpdateError>) -> String {
+        match result {
+            Err(UpdateError::Fetch(text)) => text,
+            other => panic!("expected a failed fetch, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_signed_asset_is_returned_once_it_verifies() {
+        let url = serve(vec![ok(SIGNED), ok(SIGNATURE.as_bytes())]);
+        assert_eq!(fetch_verified(&client(), &url, SIGNER).unwrap(), SIGNED);
+    }
+
+    #[test]
+    fn an_asset_with_a_bad_signature_is_refused() {
+        let other = serve(vec![ok(b"tampered"), ok(SIGNATURE.as_bytes())]);
+        let binary = serve(vec![ok(SIGNED), ok(&[0xff, 0xfe])]);
+        for url in [other, binary] {
+            assert!(matches!(
+                fetch_verified(&client(), &url, SIGNER),
+                Err(UpdateError::Signature(_))
+            ));
+        }
+    }
+
+    #[test]
+    fn an_asset_or_signature_the_server_lacks_is_a_failed_fetch() {
+        let missing = || response("404 Not Found", "Content-Length: 0\r\n", b"");
+        for (responses, name) in [
+            (vec![missing()], "fluent-r1.json"),
+            (vec![ok(SIGNED), missing()], "fluent-r1.json.sig"),
+        ] {
+            let text = fetch_error(fetch_verified(&client(), &serve(responses), SIGNER));
+            assert!(text.contains("404") && text.contains(name), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_body_over_the_limit_is_refused_whatever_its_length_header_says() {
+        let within = serve(vec![ok(b"1234")]);
+        assert_eq!(get_capped(&client(), &within, 4).unwrap(), b"1234");
+        let declared = response("200 OK", "Content-Length: 5\r\n", b"");
+        let undeclared = response("200 OK", "", b"12345");
+        for over in [declared, undeclared] {
+            let text = fetch_error(get_capped(&client(), &serve(vec![over]), 4));
+            assert!(text.ends_with("larger than 4 bytes"), "{text}");
+        }
+    }
+
+    #[test]
+    fn only_a_copy_under_the_install_root_is_installed() {
+        let local = Path::new(r"C:\Users\me\AppData\Local");
+        let at = |exe: &str| is_installed_at(local, Path::new(exe));
+        assert!(at(r"C:\Users\me\AppData\Local\Plinth.App\plinth.exe"));
+        assert!(!at(r"C:\Users\me\AppData\Local\Plinth\plinth.exe"));
+        assert!(!at(r"C:\Users\me\AppData\Local\Plinth.App2\plinth.exe"));
+        assert!(!at(r"D:\Portable\Plinth.App\plinth.exe"));
+    }
 
     #[test]
     fn the_release_workflow_publishes_the_feeds_the_updater_reads() {
@@ -391,13 +517,14 @@ mod tests {
     }
 
     #[test]
-    fn fetch_signed_needs_a_key() {
-        if !is_configured() {
+    fn a_build_without_a_key_is_not_configured() {
+        for empty in ["", " \n"] {
             assert!(matches!(
-                fetch_signed("icons-fluent-r1", "fluent-r1.json"),
+                require_key(empty),
                 Err(UpdateError::NotConfigured)
             ));
         }
+        require_key(SIGNER).unwrap();
     }
 
     #[test]

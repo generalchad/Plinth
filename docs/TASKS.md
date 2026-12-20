@@ -27,21 +27,19 @@ are collected in section V instead of blocking:
 - anything else not marked **[needs decision]**, "still to design", or in
   section D.
 
-**Recommended next order (2026-12-17).** The
+**Recommended next order (2026-12-20).** The
 [engineering priorities](ROADMAP.md#reliability-and-extensibility-across-milestones)
 explain the order. Skip a blocked task and take the next independent one.
 
-1. **Finish the update tests.** P65 (local `plinth-update` edge-case tests)
-   is independent and ready for any contributor.
-2. **Check the desktop and measure performance.** With clean VMs take O12
+1. **Check the desktop and measure performance.** With clean VMs take O12
    alongside the Z and V checks, including C21. With a screen take B49 or
    O11. B58a measures tabbed views. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
-3. **Finish M2 and prepare cleanup.** Start with C60a for a small, testable
+2. **Finish M2 and prepare cleanup.** Start with C60a for a small, testable
    slice of the stored-file watch. C60b–C60c connect it. For cleanup,
    C27b and C29b can proceed independently. C61a needs maintainer input
    before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
-4. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
+3. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
    C50 (wallpaper tint) when the higher priorities are complete or blocked.
    Keep using shared settings rows (D47) and the pack loader (D46).
 
@@ -1594,18 +1592,6 @@ A rare loss of a user's file, memory that only grows, a broken install's shell e
 #### Low
 
 Logs, tooling, readability, docs, and checks that may close a task.
-
-- [ ] **P65. Tighten local tests in `plinth-update` (tests).**
-  `fetch_signed_needs_a_key` in `crates/plinth-update/src/lib.rs` is
-  currently a silent no-op now that `UPDATE_PUBKEY` is populated
-  (`if !is_configured()` never runs). Replace or refactor it to test an
-  empty-key helper directly, add pure path-matching tests for `is_installed`
-  (extracting a small helper taking `local_app_data` and `exe_path`), and test
-  `get_capped` / `fetch_signed` failure paths (HTTP error status, oversized
-  `Content-Length`, body exceeding `MAX_ASSET_BYTES`, non-UTF-8 `.sig`, and bad
-  signature) against a local loopback listener without touching the real
-  network or GitHub. Keep transport thin and keep real feed and install
-  checks in Z7 and V.
 
 - [ ] **P12a. See whether a swallowed Alt shows anything (no code).**
   - Windows 11 (2026-12-16). Alt+Enter briefly opened Properties behind

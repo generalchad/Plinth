@@ -7287,3 +7287,4 @@ takes an id listed here or used anywhere above
 - **P64a.** Test update transitions without installing (refactor).
 - **P64b.** Invalidate old automatic work on Apply.
 - **P64.** Reconcile automatic updates with current preferences (app, D6).
+- **P65.** Tighten local tests in `plinth-update` (tests).
