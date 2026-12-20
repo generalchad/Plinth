@@ -2523,7 +2523,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61a–C61f). Depends on matching (C29b) and snapshots (C27c). |
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
 | F-105 | Refresh stored items after outside changes | M2 | Planned (D3, C60a–C60c). Startup refresh exists. |
-| F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | In progress (D57). |
+| F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
 
 
 ## 8. Open questions

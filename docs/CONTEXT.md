@@ -99,6 +99,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `columns` | a Details header: a click sorts on release, a drag reorders, a divider drag resizes |
   | `filter` | `FilterBarState`, per-space session-only inline search/filter bar, live matching, and viewport inset (D33) |
   | `fold` | `FoldRuntime`, hover/click/drag-over temporary unfolding, 400 ms leave grace, idle auto-fold, and compact pill sizing (D36) |
+  | `desktop_lock` | switching the desktop lock, the lock shown on a title, `lock_refuses`, blocked presses, and which menu entries grey (D57) |
   | `privacy` | `PrivacyRuntime`: the session-only Privacy mode for every space, the spaces the pointer reveals and their 400 ms re-mask grace, the space the keyboard keeps revealed, `is_masked`, `masking` (what a space hides now), and `hold_for_menu`, which holds fold's re-fold and the re-mask while a menu is open (D34) |
   | `rename` | `EditState`, inline rename of titles and items |
   | `files` | drops, delete, prune, `resync_desktop_layer` |
@@ -410,7 +411,7 @@ files.
 
 ### Desktop and desktop layer
 
-`Desktop { spaces: Vec<Space>, layer: DesktopLayer, layout: GridSpec }` has
+`Desktop { spaces: Vec<Space>, layer: DesktopLayer, layout: GridSpec, lock }` has
 crate-private add/remove space and add/remove/move item, behind `Command`,
 and public `space_item_count` and `space_at(point)` (topmost hit on
 `visible_rect`). The `layout` field is the global grid, a setting edited in
@@ -419,7 +420,9 @@ target before removing the item, so a failed move never loses it, and resets
 the item's position to the origin for the next re-flow to place. It only
 takes items from spaces, so `Command::MoveItem` on a layer item is `Rejected`;
 a loose item enters a space through the file-move path. `next_item_id` spans
-the spaces and the layer, and `item` finds an item in either.
+the spaces and the layer, and `item` finds an item in either. `is_locked()` is
+the desktop lock (D57), saved with the layout; it is not `Space::locked()`,
+one space's Lock position.
 
 `DesktopLayer { items: Vec<Item> }` is the desktop's loose items: the
 Desktop-folder files no space holds (ROADMAP D7). The shell is the source of
@@ -502,6 +505,11 @@ change on a space or report `NotFound`), `rearrange`, and `close_gap`. The
 variants and their fields are documented on `Command`; the rules below are the
 ones a variant's doc cannot show.
 
+- While the desktop is locked (D57), a command `Command::arranges` names is
+  `Rejected` before its arm runs. A command that pairs with a file operation
+  is not among them: the app refuses those before it touches a file, so a
+  move already made always reaches the model. `SetDesktopLocked` itself is no
+  undo step.
 - `CreateSpace { title, at, size, locked, view }` clamps to the work area
   (no snap). `MoveSpace`, `SetSpaceRect`, `ResizeSpace`, and `FitToContents`
   reject locked spaces and snap to the grid; `PlaceSpace` places a magnet- or
@@ -1036,6 +1044,12 @@ one arm in `App::on_event`, whose match is exhaustive.
   everything else, like a dropped shell item, to `App::create_shortcuts`.
   Every file Plinth moves is announced with `notify_moved`
   (`win32/desktop_items.rs`), so open shell views follow.
+- While the desktop is locked, `drop_into` is `DropInto::Refused`. The target
+  itself answers "none" and raises `SpaceEvent::DragRefused`, because a source
+  told `MOVE` may delete its files. The app's drop handlers never refuse: by
+  then the source has its answer. The target keeps its own copy of the answer
+  so that a scene held back by an animation cannot accept a drop, and reads it
+  again after the right-drop menu, which runs outside an event handler.
 
 ### Drag out and the drag image
 
@@ -1582,6 +1596,17 @@ exact steps, ranges, edge cases, and the code behind them.
   Settings' Cancel leaves as it is (D34). Below it on Privacy, four saved
   switches choose what Privacy mode hides and whether pointing reveals a
   space; they show at once, Cancel puts them back, and Apply keeps them.
+- The desktop lock (D57, `app/desktop_lock.rs`) has three parts. `gate.rs`
+  refuses: every user action that arranges asks `lock_refuses` (or returns
+  `lock_refusal`) before anything changes. A dialog needs no second check,
+  because the shortcut's event waits until the running handler returns.
+  `gesture.rs` turns a blocked press into a drag that moves nothing and shows
+  the lock once it passes the drag threshold, so a click stays silent.
+  `menu.rs` says which entries to grey. On Explorer's menus the platform greys
+  by verb (`win32/shell_verbs.rs`), so an extension's command with no verb it
+  knows stays enabled. The space's lock shows for a moment through
+  `SpaceScene::lock_flash`; the desktop layer has no title and shows nothing.
+  Locking during a drag ends it, and a rename in progress keeps what was typed.
 - New space opens beside the monitor's top row, one typical gutter right
   (ROADMAP D10); a space from the tray opens on the pointer's monitor, and
   creating one while hidden shows the spaces. New lens… (`App::create_lens`)
@@ -1683,9 +1708,10 @@ exact steps, ranges, edge cases, and the code behind them.
 **Hotkeys and the command line**
 
 - `Space` windows, their shadows, and Peek isolation (`win32/space_window/zorder.rs`, D32): `Ui::set_peek` tracks Peeked spaces in a dedicated `PEEK` table separate from `runtime.on_top` and `SHIELD`, promoting visible non-hosted pinned spaces and shadows into the topmost band directly below foreign topmost windows (taskbars stay above them) and demoting them back above `desktop_shell::icon_host()` on dismiss. `on_window_pos_changing`, `shield_for_show_desktop`, and `reanchor_desktop_stack` skip Peeked spaces so focus/desktop transitions never sink them early.
-- The Hotkeys page binds show/hide (`Ctrl+Alt+D`), a new space on the
-  pointer's monitor, Settings, Peek spaces, Privacy mode for every space, and
-  Quick-hide; the last five start unbound. The desktop
+- The Hotkeys page binds show/hide (`Ctrl+Alt+D`), the desktop lock
+  (`Win+Alt+L`), a new space on the pointer's monitor, Settings, Peek spaces,
+  Privacy mode for every space, and Quick-hide; the last five start unbound.
+  The desktop
   background menu offers "New space", "Plinth Settings", and, while spaces
   are hidden, "Show Plinth spaces"; each runs its flag (`--new-space`,
   `--settings`, `--show`), which signals the running instance instead of

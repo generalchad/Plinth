@@ -255,15 +255,20 @@ cargo test --workspace --locked
 
 ## Usage & Shortcuts
 
-`Ctrl+Alt+D` shows or hides every space from anywhere. In
-**Settings → Plinth → Hotkeys** you can change it and bind keys for a new space,
-Settings, Peek spaces, Privacy mode, and Quick-hide, which start unbound.
-Other keys act on the space or lens you last clicked.
+`Ctrl+Alt+D` shows or hides every space from anywhere, and `Win+Alt+L` locks or
+unlocks the desktop. In **Settings → Plinth → Hotkeys** you can change both and
+bind keys for a new space, Settings, Peek spaces, Privacy mode, and Quick-hide,
+which start unbound. Other keys act on the space or lens you last clicked.
+
+While the desktop is locked, you can open, select, copy, scroll, and fold as
+usual, but not move, resize, add, rename, or delete. Dragging an item out to
+another app is blocked too; copy it instead. If you try something the lock
+blocks, a lock appears briefly beside the title.
 
 | Control | Action |
 | --- | --- |
 | Click the tray icon | Open Settings. |
-| Right-click the tray icon | Open the tray menu: new spaces and lenses, Privacy mode, Quick-hide, and Peek. |
+| Right-click the tray icon | Open the tray menu: new spaces and lenses, Lock desktop, Privacy mode, Quick-hide, and Peek. |
 | Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. |
 | Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
 | Double-click a title bar | Fold or unfold the space. |

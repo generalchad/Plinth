@@ -119,6 +119,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | What a space looks like, refresh/re-flow, takeover | `plinth-app/src/app/view/` (`mod.rs`, `system_look.rs`, `cache.rs`, `look.rs`, `layer.rs`) |
 | Surface (space or desktop layer) lookups | `plinth-app/src/app/hit.rs` |
 | Mouse, resize, hover | `plinth-app/src/app/pointer/` (`mod.rs` gestures, `hover.rs` hover and cursor, `space_events.rs` the event entry) |
+| The desktop lock: switching it, refusing, greying | `plinth-app/src/app/desktop_lock.rs` (the switch and the flash), `app/desktop_lock/` (`gate.rs` the refusal, `gesture.rs` blocked presses, `menu.rs` which entries grey), `Command::arranges` in `plinth-core/src/command/mod.rs`, `plinth-platform/src/win32/shell_verbs.rs` (Explorer's menus) |
 | Privacy mode: which spaces mask, reveal, re-mask | `plinth-app/src/app/privacy.rs` (`PrivacyRuntime`, `App::is_masked`), `plinth-app/src/scene/privacy.rs` (what a masked scene carries) |
 | Privacy mode's drawing; hiding from screen capture | `plinth-platform/src/render/d2d/privacy.rs` (blurred icons, `draw_name`'s bars), `plinth-platform/src/render/privacy.rs` (the bars' word layout, the pixelate fallback), `plinth-platform/src/win32/screen_capture.rs` (`WDA_EXCLUDEFROMCAPTURE` on a space, its shadow, and its overlays) |
 | The mouse wheel: zoom, Details sideways, the view's axis | `plinth-app/src/app/wheel.rs` |
@@ -236,6 +237,9 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
    (`command/touched.rs`). `Desktop::touched_by` adds their tab groups.
    Classify the command in `Command::mutates_items` so derived views
    see a new item revision even when the length stays the same.
+   Classify it in `Command::arranges` too, which the desktop lock reads; a
+   command that pairs with a file operation is refused in the app instead
+   (`App::lock_refuses`).
 2. Tests in `command/mod.rs`'s `tests` module: one per outcome. Copy the
    closest variant's tests there: `SetSpaceIcon`'s for a plain setter,
    `Reflow`'s for a layout change.
@@ -287,7 +291,10 @@ through `theme_for(id)`, `grid_for(id)`, and `palette_for(id)`, never
    `show_space_menu`, `app/menus/mod.rs` for `show_tray_menu` and
    `show_item_menu`, and an arm for the chosen id). Entries shared by the tray
    and the space menu go through `run_common_menu`.
-3. Update the user-facing menu list in `README.md` Controls; add a rule,
+3. `app/desktop_lock/menu.rs`: say whether the entry arranges, so the desktop
+   lock greys it (the compiler asks for it). If it does, its action also asks
+   `App::lock_refuses` first.
+4. Update the user-facing menu list in `README.md` Controls; add a rule,
    range, or edge case to `CONTEXT.md` section 8 only if the entry has one.
 
 ### Recipe: a new visual in a space
@@ -2100,6 +2107,11 @@ that has it.
 
 | Id | What to check |
 |----|---------------|
+| Desktop lock: switching (D57) | **[needs human]** Press Win+Alt+L and check that nothing else on the machine uses it. Locking shows the lock at the right of every visible title for about a second; unlocking shows nothing. The tray's Lock desktop entry carries the check. Change the shortcut on the Hotkeys page. Restart while locked: it is still locked. Lock in the middle of a move, a resize, an item drag and a rename: the drag ends, the typed name is kept, and nothing is half done. |
+| Desktop lock: the symbol (D57) | **[needs human]** At 100 % and 150 %, light and dark: the lock sits at the right of the title, level with it and clear of the text, on a plain space, a lens, a tab group, a space with its filter open, one with a fold button, one with Lock position on, a masked one, and a folded compact bar. A long title makes room and returns. |
+| Desktop lock: what it blocks (D57) | **[needs human]** Locked, with takeover on: drag a title, an edge, an item, a tab and a Details divider. Nothing moves, no resize cursor shows, and the lock appears only once the pointer has moved; a plain click shows nothing. Try Delete, F2, Ctrl+X, Ctrl+V and Ctrl+Z. Opening, selecting, Ctrl+C, scrolling, folding, filtering and changing the view still work. Loose desktop icons stay put without a symbol. A file added in Explorer still appears in its lens. |
+| Desktop lock: drops (D57) | **[needs human]** Locked, drag a throwaway file from Explorer onto a space, a lens and the desktop, with each mouse button, and onto a space while it folds. The pointer shows "no", the space shows the lock, and the file stays where it was. Lock while the right-drop menu is open, then choose Move here: nothing moves. |
+| Desktop lock: menus (D57) | **[needs human]** Locked, open the space, item, tray and desktop menus. Entries that arrange are grey, and Cut, Delete, Rename, Paste and New in Explorer's part too, in Windows' display language. Open, Copy and Properties work. In Settings, position, size and Lock position are grey while the look still changes. Unlocked, all of them work again. |
 | Settings search (D26) | **[needs human]** At 100 % and 150 % in both themes, press Ctrl+F and try “hover”, “compact”, “export” and a lens setting. Use arrows and Enter or click a result. Check that the correct page opens and the field is in view, including a disabled inherited field. Esc in search clears the query and keeps pending edits. |
 | Startup icons | **[needs human]** Start with ordinary shortcuts, a Downloads lens and a slow lens. Check the first animated frame for generic icons, startup responsiveness, tab visibility and early Hide or Exit. |
 | Show Desktop restoration | **[needs human]** With two ordinary windows open press Win+D twice without clicking. Repeat with the taskbar button. Check the first transition for flicker, the second for restoration, and Alt+Enter for immediate placement above the space. Test with takeover on and off, including opening Settings during Show Desktop. After an Explorer restart verify the spaces stay below ordinary apps. |
