@@ -1606,6 +1606,7 @@ exact steps, ranges, edge cases, and the code behind them.
   by verb (`win32/shell_verbs.rs`), so an extension's command with no verb it
   knows stays enabled. The space's lock shows for a moment through
   `SpaceScene::lock_flash`; the desktop layer has no title and shows nothing.
+  After its shortcut, keys do nothing for a moment (`Ui::pause_keys`).
   Locking during a drag ends it, and a rename in progress keeps what was typed.
 - New space opens beside the monitor's top row, one typical gutter right
   (ROADMAP D10); a space from the tray opens on the pointer's monitor, and

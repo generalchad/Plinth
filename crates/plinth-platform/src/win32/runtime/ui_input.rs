@@ -170,6 +170,13 @@ impl Ui {
         }
     }
 
+    /// Drops the keys Plinth would act on for `length_ms`, so what is left of a
+    /// shortcut the user is still letting go of does nothing. They do not
+    /// reach the focused app either, and other keys pass as always.
+    pub fn pause_keys(&mut self, length_ms: u64) {
+        crate::win32::keyboard::pause(length_ms);
+    }
+
     /// Watches plain Escape while Peek is active so pressing Escape dismisses
     /// Peek even when another window holds focus (D32).
     pub fn watch_peek_escape(&mut self, enabled: bool) {

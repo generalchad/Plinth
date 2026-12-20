@@ -72,6 +72,9 @@ use undo::UndoStack;
 use update::UpdateState;
 pub(crate) use view::{LayerState, SystemLook, ViewCache};
 
+/// How long keys do nothing after the desktop lock's shortcut, while the user
+/// lets go of it. Windows' default delay before a held key repeats.
+const LOCK_KEY_PAUSE_MS: u64 = 500;
 /// Width of the band along a space's edges that starts a resize.
 const RESIZE_BORDER: i32 = 6;
 /// `WHEEL_DELTA`: one notch of a standard mouse wheel.
@@ -533,7 +536,10 @@ impl App {
             HotkeyAction::Peek => self.toggle_peek(ui),
             HotkeyAction::TogglePrivacy => self.toggle_global_privacy(ui),
             HotkeyAction::QuickHide => self.toggle_quick_hide(ui),
-            HotkeyAction::ToggleLock => self.toggle_desktop_lock(ui),
+            HotkeyAction::ToggleLock => {
+                self.toggle_desktop_lock(ui);
+                ui.pause_keys(LOCK_KEY_PAUSE_MS);
+            }
         }
     }
 

@@ -2,7 +2,7 @@
 //! hook's thread reads them (`hook_thread`), so they are bits of one atomic
 //! value and what they mean for a key is decided from one reading of it.
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 /// Inline editing consumes every key.
 pub(crate) const EDITING: u8 = 1 << 0;
@@ -49,6 +49,24 @@ impl Modes {
             })
             .unwrap_or_else(|modes| modes);
         replaced(before)
+    }
+}
+
+/// Until when the keys Plinth takes do nothing, in milliseconds on one clock
+/// the caller reads. A deadline rather than a mode, so it ends by itself.
+pub(crate) struct Pause(AtomicU64);
+
+impl Pause {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicU64::new(0))
+    }
+
+    pub(crate) fn start(&self, now: u64, length: u64) {
+        self.0.store(now.saturating_add(length), Ordering::SeqCst);
+    }
+
+    pub(crate) fn covers(&self, now: u64) -> bool {
+        now < self.0.load(Ordering::SeqCst)
     }
 }
 
@@ -134,6 +152,16 @@ mod tests {
         // menu's owner.
         assert_eq!(modes.replace(EDITING | WATCHES, 0), MENU_OPEN);
         assert_eq!(modes.load(), MENU_OPEN);
+    }
+
+    #[test]
+    fn a_pause_ends_by_itself() {
+        let pause = Pause::new();
+        assert!(!pause.covers(0));
+        pause.start(1_000, 500);
+        assert!(pause.covers(1_000));
+        assert!(pause.covers(1_499));
+        assert!(!pause.covers(1_500));
     }
 
     #[test]

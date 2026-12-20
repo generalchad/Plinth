@@ -17,6 +17,7 @@
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VIRTUAL_KEY, VK_0, VK_1, VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8, VK_A,
     VK_ADD, VK_APPS, VK_BACK, VK_C, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F, VK_F2,
@@ -34,7 +35,7 @@ use crate::input::{ClipboardAction, NavDir, NavKey, SelectionKey};
 use crate::win32::hook_thread::{self, Hook};
 use crate::win32::key_char::char_for;
 use crate::win32::key_modes::{
-    EDITING, FILTERING, Handling, MENU_OPEN, Modes, PEEKING, WATCH_BACK, WATCH_PASTE,
+    EDITING, FILTERING, Handling, MENU_OPEN, Modes, PEEKING, Pause, WATCH_BACK, WATCH_PASTE,
     WATCH_SELECTION, WATCHES, Watch, handling, mode_bits, wants_hook,
 };
 use crate::win32::{desktop_shell, messages};
@@ -105,6 +106,7 @@ const KIND_BLUR: usize = 20;
 // `capture`, `watch_selection`, and `set_menu_open` set them, and `stop`
 // clears all but the menu's, which the menu's owner clears.
 static MODES: Modes = Modes::new();
+static PAUSE: Pause = Pause::new();
 // Process state: the controller window key messages are posted to, as the
 // handle's value, or 0. A hook procedure gets no context; `refresh` sets it
 // and `stop` clears it.
@@ -160,6 +162,17 @@ fn refresh(controller: HWND, modes: u8) {
         CONTROLLER.store(controller.0 as isize, Ordering::SeqCst);
     }
     hook_thread::set(Hook::Keyboard, wanted);
+}
+
+/// Starts the pause `Ui::pause_keys` describes.
+pub(crate) fn pause(length_ms: u64) {
+    PAUSE.start(now_ms(), length_ms);
+}
+
+/// The clock `PAUSE` is set and read by.
+fn now_ms() -> u64 {
+    // SAFETY: a plain query.
+    unsafe { GetTickCount64() }
 }
 
 /// Watches Escape while Peek is active so pressing Escape dismisses Peek
@@ -240,6 +253,7 @@ struct Mods {
     ctrl: bool,
     shift: bool,
     alt: bool,
+    win: bool,
 }
 
 impl Mods {
@@ -248,6 +262,7 @@ impl Mods {
             ctrl: key_down(VK_CONTROL),
             shift: key_down(VK_SHIFT),
             alt: key_down(VK_MENU),
+            win: key_down(VK_LWIN) || key_down(VK_RWIN),
         }
     }
 }
@@ -279,6 +294,15 @@ fn peek_escape_key(vk: u32, mods: Mods) -> Option<(u32, usize)> {
         .then_some((messages::SELECTION_KEY, SEL_CLEAR))
 }
 
+/// Whether a key press the watch does not name types a character into the
+/// current space. With Ctrl, Alt, or Windows it is a shortcut, Plinth's own
+/// global ones included. `held` means the key was down before this press:
+/// that happens only when the first press was not ours, so this is a
+/// shortcut's key repeating after its modifiers were let go.
+fn types_ahead(watch: Watch, mods: Mods, held: bool) -> bool {
+    watch.paste && !mods.ctrl && !mods.alt && !mods.win && !held
+}
+
 /// Posts the message for a key the watch routes. The selection is kept while
 /// another app is focused, as Explorer keeps a desktop selection, so these
 /// keys belong to a space only while the desktop shell has the foreground;
@@ -288,14 +312,16 @@ fn handle_watched(vk: u32, watch: Watch) -> bool {
         return false;
     }
     let mods = Mods::current();
+    // Windows updates the key state only after the hook has let a press pass.
+    // https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc
+    let held = key_down(VIRTUAL_KEY(vk as u16));
     if let Some((message, wparam)) = watched_key(vk, mods, watch) {
         post_message(message, wparam, 0);
         return true;
     }
     // Type-to-select reads the keyboard layout, so it is not part of the pure
-    // table; it is the last key a current space takes, never with Ctrl.
-    if watch.paste
-        && !mods.ctrl
+    // table; it is the last key a current space takes.
+    if types_ahead(watch, mods, held)
         && let Some(character) = typeahead_char(vk)
     {
         post_message(messages::TYPE_KEY, character as usize, 0);
@@ -495,7 +521,7 @@ fn editing_route(vk: u32, mods: Mods, system: bool, filtering: bool) -> EditRout
 /// Handles a key during an inline rename or filter edit.
 fn handle_editing(vk: u32, filtering: bool) -> bool {
     let mods = Mods::current();
-    let system = mods.alt || key_down(VK_LWIN) || key_down(VK_RWIN) || is_system_key(vk);
+    let system = mods.alt || mods.win || is_system_key(vk);
     match editing_route(vk, mods, system, filtering) {
         EditRoute::Pass => false,
         EditRoute::Post {
@@ -545,8 +571,8 @@ pub(crate) fn nav_key(action: usize) -> Option<NavKey> {
 
 /// The character a bare key press contributes to type-to-select, or `None` for
 /// keys that are not text (modifiers, function keys, navigation, control
-/// characters). Shift is fine (an uppercase letter); Ctrl and Alt are handled
-/// before this is reached.
+/// characters). Shift is fine (an uppercase letter); `types_ahead` has ruled
+/// out the other modifiers.
 fn typeahead_char(vk: u32) -> Option<char> {
     // SAFETY: reading the keyboard state and layout; no pointers held.
     let character = unsafe { char_for(vk) }?;
@@ -559,7 +585,7 @@ fn post(kind: usize, ch: usize) {
 
 fn post_message(message: u32, wparam: usize, lparam: isize) {
     let controller = CONTROLLER.load(Ordering::SeqCst);
-    if controller == 0 {
+    if controller == 0 || PAUSE.covers(now_ms()) {
         return;
     }
     let controller = HWND(controller as *mut core::ffi::c_void);
@@ -867,6 +893,7 @@ mod tests {
         ctrl: false,
         shift: false,
         alt: false,
+        win: false,
     };
     const CTRL: Mods = Mods {
         ctrl: true,
@@ -1046,6 +1073,19 @@ mod tests {
             None,
             "a view key needs a current space"
         );
+    }
+
+    #[test]
+    fn a_shortcut_never_types_ahead() {
+        assert!(types_ahead(PASTE, PLAIN, false));
+        assert!(types_ahead(PASTE, SHIFT, false));
+        assert!(!types_ahead(SELECTION, PLAIN, false), "no current space");
+        let win = Mods { win: true, ..PLAIN };
+        for mods in [CTRL, ALT, win, Mods { win: true, ..ALT }] {
+            assert!(!types_ahead(PASTE, mods, false), "{mods:?}");
+        }
+        // Its key still held once the modifiers are up.
+        assert!(!types_ahead(PASTE, PLAIN, true));
     }
 
     #[test]
