@@ -2167,10 +2167,12 @@ Remaining:
    scattering across mixed-DPI setups and sleep/wake cycles (F-19,
    `TASKS.md` C26; immediate sleep/wake z-order and takeover re-hide are
    `I9`).
-2. Snapshots: export and import the full layout plus a manifest of the managed
-   store, and restore from them (F-20, `TASKS.md` C27). Take a snapshot before
-   bulk operations; optionally combines with `F-99` (`D50`) for a full
-   settings + layout + store-manifest backup.
+2. Snapshots: built (F-20, D39; checks pending in `TASKS.md` section V).
+   Export and import the full layout plus a manifest of the managed store,
+   restore non-destructively inside a single undo entry, save automatic
+   safety snapshots before bulk operations (keeping the newest 10), and
+   optionally combine with `F-99` (`D50`) for a full settings + layout +
+   store-manifest backup.
 3. Pages: several named layouts per monitor, with horizontal swipe or toggle
    switching between distinct workspace layouts (for example Work, Gaming,
    Media) via a page switcher (F-12, `TASKS.md` C28). A page is a stored
@@ -2440,11 +2442,11 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); opt-in `Win+Space` (`C56`) decided; check pending (`TASKS.md` section V: C24) |
 | F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu (for the whole selection, with merged Properties, per D53), and the takeover desktop menu done (desktop menu and selection menu checks pending); lens and arrange entries open |
 | F-15 | Snap to grid / auto-arrange | Core | Done |
-| F-16 | System tray | M3 | Done; a pause-takeover entry is open, snapshot entries wait for M6 |
+| F-16 | System tray | M3 | Done; snapshot entries built (`F-20`), pause-takeover entry open |
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |
 | F-18 | Hotkeys | M3 | Done; check pending (Hotkeys page binds show/hide, new space, and settings) |
 | F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); sleep/wake z-order and takeover re-hide built (check pending, `TASKS.md` V: I9); monitor assignment and `WM_DISPLAYCHANGE` topology resilience decided in D38 (`TASKS.md` C26) |
-| F-20 | Backup / restore / snapshots | M6 | Partial: `.plinth-snapshot.toml` format, manifest diffing/validation, and 10-snapshot rolling retention built in `plinth-core` / `plinth-config` (D39); app export, import, restore, and automatic pre-bulk-op triggers open (`TASKS.md` C27c) |
+| F-20 | Backup / restore / snapshots | M6 | Built (D39): `.plinth-snapshot.toml` format, manifest diffing/validation, 10-snapshot rolling retention, tray and Settings export/full-backup/restore, single-undo non-destructive restore, and automatic pre-bulk-op triggers; on-screen check pending (`TASKS.md` section V: C27c) |
 | F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open; decided in D41 (`TASKS.md` C29) |
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |
 | F-23 | Keyboard navigation | M7 | Partial: within one space (`TASKS.md` G1, G3; check pending); between spaces open |

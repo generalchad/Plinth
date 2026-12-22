@@ -23,6 +23,8 @@ use entries::{
 pub(super) use entries::GroupTarget;
 
 pub(super) use entries::menu_item;
+#[cfg(test)]
+pub(super) use entries::snapshots_menu;
 
 impl App {
     /// Opens the context menu for the focused item, or for the current space
@@ -545,6 +547,9 @@ impl App {
                 MenuId::LockDesktop => return self.toggle_desktop_lock(ui),
                 MenuId::CheckUpdates => return self.start_update_check(ui, true),
                 MenuId::InstallUpdate => return self.install_ready_update(ui),
+                MenuId::ExportSnapshot => return self.export_snapshot(ui, false),
+                MenuId::ExportFullBackup => return self.export_snapshot(ui, true),
+                MenuId::RestoreSnapshot => return self.restore_snapshot(ui),
                 _ => {}
             }
             let work = work_area_at(at);

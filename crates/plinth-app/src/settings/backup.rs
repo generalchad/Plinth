@@ -5,10 +5,46 @@
 //! Plinth, copies the configuration to a `.bak`, and commits.
 
 use plinth_config::{Config, SettingsBackup};
+use plinth_platform::{Field, SettingsPage};
 
 use super::config_pages::{START_WITH_WINDOWS, TAKE_OVER_DESKTOP};
+use super::field;
 use super::session::Session;
+use super::setting::Env;
 use super::tables::HOTKEY_BINDINGS;
+
+/// The Backup & reset page: settings backups (F-99, D50) and layout
+/// snapshots (F-20, D39).
+pub(super) fn backup_page(env: &Env) -> SettingsPage {
+    SettingsPage {
+        title: "Backup & reset".into(),
+        fields: vec![
+            Field::heading(field::BACKUP_HEADING, "Backup and reset"),
+            Field::button(field::EXPORT_SETTINGS, "", "Export settings\u{2026}"),
+            Field::button(field::IMPORT_SETTINGS, "", "Import settings\u{2026}"),
+            Field::button(field::RESET_SETTINGS, "", "Reset to defaults"),
+            Field::note(
+                field::BACKUP_NOTE,
+                "A settings file holds Plinth's settings, not your spaces or their \
+                 items. An import or reset shows at once; Apply keeps it and Cancel \
+                 undoes it.",
+            ),
+            Field::heading(field::SNAPSHOT_HEADING, "Layout snapshots"),
+            Field::button(field::EXPORT_SNAPSHOT, "", "Export snapshot\u{2026}"),
+            Field::button(field::EXPORT_FULL_BACKUP, "", "Export full backup\u{2026}"),
+            Field::button(field::RESTORE_SNAPSHOT, "", "Restore snapshot\u{2026}")
+                .enabled(!env.desktop_locked),
+            Field::note(
+                field::SNAPSHOT_NOTE,
+                "A snapshot saves your spaces, layout, and a list of files in Plinth's \
+                 storage folder — never copies of the files themselves. A full backup \
+                 adds your settings. Restore never deletes or overwrites user files; \
+                 missing stored files are reported and omitted. Plinth also saves an \
+                 automatic safety snapshot before bulk operations, keeping the newest 10.",
+            ),
+        ],
+    }
+}
 
 /// Where a staged backup came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +274,37 @@ mod tests {
         );
         keep_system_settings(&mut config, &session);
         assert!(!config.window.take_over_desktop);
+    }
+
+    #[test]
+    fn backup_page_greys_restore_snapshot_when_desktop_is_locked() {
+        let unlocked = backup_page(&Env {
+            desktop_locked: false,
+            ..Env::default()
+        });
+        let restore_unlocked = unlocked
+            .fields
+            .iter()
+            .find(|f| f.id == field::RESTORE_SNAPSHOT)
+            .unwrap();
+        assert!(restore_unlocked.enabled);
+
+        let locked = backup_page(&Env {
+            desktop_locked: true,
+            ..Env::default()
+        });
+        let restore_locked = locked
+            .fields
+            .iter()
+            .find(|f| f.id == field::RESTORE_SNAPSHOT)
+            .unwrap();
+        assert!(!restore_locked.enabled);
+        let export_locked = locked
+            .fields
+            .iter()
+            .find(|f| f.id == field::EXPORT_SNAPSHOT)
+            .unwrap();
+        assert!(export_locked.enabled);
     }
 
     #[test]

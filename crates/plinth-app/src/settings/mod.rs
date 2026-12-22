@@ -328,7 +328,7 @@ pub fn build_form(
             Page::NewSpaces => new_spaces_page(config, &env),
             Page::NewLenses => new_lenses_page(config, &env),
             Page::General => general_page(config, &env),
-            Page::Backup => config_pages::backup_page(),
+            Page::Backup => backup::backup_page(&env),
             Page::Moving => config_pages::moving_page(config, &env),
             Page::Zoom => config_pages::zoom_page(config, &env),
             Page::SpaceIcons => config_pages::space_icons_page(config, &env),
@@ -506,6 +506,12 @@ pub enum ButtonAction {
     ImportSettings,
     /// The Backup & reset page's "Reset to defaults": stage every setting's default.
     ResetSettings,
+    /// The Backup & reset page's "Export snapshot…": write a layout snapshot file.
+    ExportSnapshot,
+    /// The Backup & reset page's "Export full backup…": write a snapshot with settings.
+    ExportFullBackup,
+    /// The Backup & reset page's "Restore snapshot…": restore layout (and optional settings).
+    RestoreSnapshot,
 }
 
 /// The action of the button with field id `id`, or `None` for any other id.
@@ -524,6 +530,9 @@ pub fn button_action(id: u32) -> Option<ButtonAction> {
         field::EXPORT_SETTINGS => Some(ButtonAction::ExportSettings),
         field::IMPORT_SETTINGS => Some(ButtonAction::ImportSettings),
         field::RESET_SETTINGS => Some(ButtonAction::ResetSettings),
+        field::EXPORT_SNAPSHOT => Some(ButtonAction::ExportSnapshot),
+        field::EXPORT_FULL_BACKUP => Some(ButtonAction::ExportFullBackup),
+        field::RESTORE_SNAPSHOT => Some(ButtonAction::RestoreSnapshot),
         _ => None,
     }
 }
@@ -826,7 +835,7 @@ mod tests {
             ("General", vec!["Startup", "Settings and menus"]),
             ("Space icons", vec!["Space icons"]),
             ("Privacy", vec!["Privacy"]),
-            ("Backup & reset", vec!["Backup and reset"]),
+            ("Backup & reset", vec!["Backup and reset", "Layout snapshots"]),
             ("Desktop integration", vec!["Desktop icons"]),
             ("Moving & resizing", vec!["Moving and resizing spaces"]),
             ("Zoom & filtering", vec!["Zoom", "Filtering"]),

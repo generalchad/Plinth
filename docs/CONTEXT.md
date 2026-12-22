@@ -113,6 +113,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `undo` | `UndoStack`, recording an action, and undoing or redoing it (ROADMAP D11) |
   | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
   | `settings_session` | the settings window's open, preview, Apply, and Cancel |
+  | `snapshots` | `capture_snapshot`, `take_automatic_snapshot`, `export_snapshot`, `restore_snapshot`, and `apply_snapshot_layout`: layout snapshots, full backups, non-destructive single-undo restore, and automatic pre-bulk-op snapshots (D39) |
   | `visibility` | show/hide, Quick-hide (`HideMode`, `VisibilityPlan`, `toggle_quick_hide`), Peek, the desktop "Show spaces" verb, start with Windows |
   | `hotkeys` | `Hotkeys`: registering the global hotkeys at start, changing them as one set on Apply, and releasing them; `Registrar` is the seam tests replace |
   | `info_tip` | the hover info tip |
@@ -773,7 +774,16 @@ default in `Default`.
   present, changed, missing, extra, and orphaned entries without mutating
   user files. `SnapshotFile::save_automatic` and `prune_automatic` keep the
   newest `AUTO_RETENTION_LIMIT` (10) automatic snapshots while leaving manual
-  snapshots untouched.
+  snapshots untouched. `LayoutSnapshot::prepare_restore` builds a
+  non-destructive `Command::RestoreSpaces` payload that remaps restored item
+  ids above the loose desktop layer, rewrites present stored items to the
+  current store root, omits missing stored items, and preserves tab groups.
+  In `plinth-app` (`app/snapshots.rs`), the tray **Snapshots** submenu and
+  **Settings → Plinth → Backup & reset** expose export, full backup, and
+  restore (which saves an automatic safety snapshot first, runs inside one
+  `"Restore snapshot"` undo entry, and refuses while the desktop is locked).
+  Bulk debug deletes (`delete_all_spaces`, `delete_stress_spaces`) also save
+  an automatic safety snapshot after confirmation.
 - `SettingsBackup` (`settings_backup.rs`, F-99, D50) is the settings pack:
   the header and the config's settings tables, with the grid
   (`desktop.layout`) as `[layout]`, and never a space. It leaves out the

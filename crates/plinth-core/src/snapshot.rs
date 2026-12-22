@@ -125,6 +125,111 @@ impl LayoutSnapshot {
             changed,
         }
     }
+    /// Prepares a non-destructive restore payload for `Command::RestoreSpaces`.
+    ///
+    /// Current spaces absent from the snapshot are marked for removal (`None`).
+    /// Restored non-lens items receive fresh ids starting at
+    /// `desktop.next_item_id()` so they never collide with the loose desktop
+    /// layer or existing session ids. Items whose expected managed-store file
+    /// is listed in `validation.missing` are omitted and counted; present
+    /// stored items are rewritten to `store_root.join(file_name)`; external
+    /// paths stay untouched. Tab-group membership on restored spaces is
+    /// preserved.
+    pub fn prepare_restore(
+        &self,
+        desktop: &Desktop,
+        manifest: &StoreManifest,
+        validation: &ManifestValidation,
+        store_root: &Path,
+        stored_name: impl Fn(&Path) -> Option<String>,
+    ) -> PreparedRestore {
+        let missing_keys: HashSet<String> = validation
+            .missing
+            .iter()
+            .map(|name| file_name_key(name))
+            .collect();
+        let mut manifest_by_item: HashMap<ItemId, &str> = HashMap::new();
+        for entry in &manifest.entries {
+            if !is_safe_store_file_name(&entry.file_name) {
+                continue;
+            }
+            for &item_id in &entry.items {
+                manifest_by_item
+                    .entry(item_id)
+                    .or_insert(entry.file_name.as_str());
+            }
+        }
+
+        let mut seen_spaces = HashSet::new();
+        let mut valid_spaces = Vec::new();
+        for (index, space) in self.spaces.iter().enumerate() {
+            if space.id.0 == 0 || !seen_spaces.insert(space.id) {
+                continue;
+            }
+            valid_spaces.push((index, space));
+        }
+
+        let mut spaces: Vec<(SpaceId, Option<(usize, Space)>)> = desktop
+            .spaces()
+            .iter()
+            .filter(|space| !seen_spaces.contains(&space.id))
+            .map(|space| (space.id, None))
+            .collect();
+
+        let mut next_item = desktop.next_item_id().0;
+        let mut affected_spaces = Vec::new();
+        let mut omitted_items = 0;
+
+        for (index, space) in valid_spaces {
+            let mut cloned = space.undo_snapshot();
+            if !cloned.is_lens() {
+                let mut kept = Vec::with_capacity(cloned.items.len());
+                let mut omitted_here = false;
+                for mut item in cloned.items.drain(..) {
+                    let store_file = manifest_by_item
+                        .get(&item.id)
+                        .map(|name| (*name).to_owned())
+                        .or_else(|| stored_name(&item.path));
+                    if let Some(name) = store_file {
+                        if missing_keys.contains(&file_name_key(&name)) {
+                            omitted_here = true;
+                            omitted_items += 1;
+                            continue;
+                        }
+                        if is_safe_store_file_name(&name) {
+                            item.path = store_root.join(&name);
+                        }
+                    }
+                    item.id = ItemId(next_item);
+                    next_item += 1;
+                    kept.push(item);
+                }
+                cloned.items = kept;
+                if omitted_here {
+                    affected_spaces.push(cloned.id);
+                }
+            }
+            spaces.push((cloned.id, Some((index, cloned))));
+        }
+
+        PreparedRestore {
+            spaces,
+            affected_spaces,
+            omitted_items,
+        }
+    }
+}
+
+/// Output of [`LayoutSnapshot::prepare_restore`], ready to pass to
+/// `Command::RestoreSpaces`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedRestore {
+    pub spaces: Vec<(SpaceId, Option<(usize, Space)>)>,
+    /// Spaces that had one or more items omitted because their stored file was
+    /// missing, so callers can reflow them inside the same undo entry.
+    pub affected_spaces: Vec<SpaceId>,
+    /// Total number of items omitted across all restored spaces.
+    pub omitted_items: usize,
 }
 
 /// Differences between two [`LayoutSnapshot`]s (`before.diff(after)`).
@@ -794,5 +899,178 @@ mod tests {
         assert_eq!(diff.removed, [second_id]);
         assert_eq!(diff.added, [added_id]);
         assert!(before.diff(&before).is_empty());
+    }
+
+    #[test]
+    fn prepare_restore_remaps_ids_to_avoid_layer_collisions() {
+        use crate::item::Item;
+
+        let desktop = desktop_with_items();
+        let layout = LayoutSnapshot::from_desktop(&desktop);
+        let manifest = StoreManifest::from_spaces(&layout.spaces, store_name);
+        let validation = validate_manifest(
+            &layout,
+            &manifest,
+            &[PresentStoreFile {
+                file_name: "App.lnk".into(),
+                size: Some(512),
+                modified: Some(1_700_000_000),
+            }],
+        );
+
+        let mut target = Desktop::new();
+        assert!(
+            target
+                .apply(
+                    Command::SyncDesktop {
+                        items: vec![Item::new(
+                            ItemId(0),
+                            PathBuf::from("C:/outside/Loose.txt"),
+                            ItemFacts::default(),
+                        )],
+                    },
+                    BOUNDS,
+                )
+                .is_applied()
+        );
+        let layer_item = target.layer().items()[0].id;
+        assert_eq!(layer_item, layout.spaces[0].items()[0].id);
+
+        let prepared = layout.prepare_restore(
+            &target,
+            &manifest,
+            &validation,
+            Path::new("C:/new-store"),
+            store_name,
+        );
+        assert_eq!(prepared.omitted_items, 0);
+        assert!(prepared.affected_spaces.is_empty());
+        // Restored items must receive fresh ids above the layer item.
+        let restored_ids: Vec<ItemId> = prepared
+            .spaces
+            .iter()
+            .filter_map(|(_, state)| state.as_ref())
+            .flat_map(|(_, space)| space.items().iter().map(|item| item.id))
+            .collect();
+        assert!(!restored_ids.is_empty());
+        assert!(restored_ids.iter().all(|id| *id != layer_item));
+        assert!(
+            target
+                .apply(
+                    Command::RestoreSpaces {
+                        spaces: prepared.spaces,
+                    },
+                    BOUNDS,
+                )
+                .is_applied()
+        );
+        assert!(target.layer().item(layer_item).is_some());
+    }
+
+    #[test]
+    fn prepare_restore_omits_missing_rewrites_store_and_preserves_tabs() {
+        use crate::id::GroupId;
+        use crate::tabs::TabMembership;
+
+        let mut desktop = desktop_with_items();
+        let space_a = desktop.spaces()[0].id;
+        let space_b = desktop.spaces()[1].id;
+        let tab = Some(TabMembership {
+            group: GroupId(7),
+            order: 0,
+            active: true,
+        });
+        desktop.space_mut(space_a).unwrap().tab = tab;
+        let layout = LayoutSnapshot::from_desktop(&desktop);
+        let manifest = StoreManifest::from_spaces(&layout.spaces, store_name);
+        // Report App.lnk as missing.
+        let validation = validate_manifest(&layout, &manifest, &[]);
+        assert_eq!(validation.missing, ["App.lnk"]);
+
+        // Add an extra space on current desktop that the snapshot does not have.
+        assert!(
+            desktop
+                .apply(
+                    Command::CreateSpace {
+                        title: "Extra".into(),
+                        at: Point::new(0, 0),
+                        size: Size::new(200, 120),
+                        locked: false,
+                        icon: SpaceIcon::None,
+                        view: SpaceView::default(),
+                    },
+                    BOUNDS,
+                )
+                .is_applied()
+        );
+        let extra_id = desktop.spaces().last().unwrap().id;
+
+        let prepared = layout.prepare_restore(
+            &desktop,
+            &manifest,
+            &validation,
+            Path::new("C:/new-store"),
+            store_name,
+        );
+        assert_eq!(prepared.omitted_items, 1);
+        assert_eq!(prepared.affected_spaces, [space_a]);
+        assert!(
+            prepared
+                .spaces
+                .iter()
+                .any(|(id, state)| *id == extra_id && state.is_none())
+        );
+
+        let restored_a = prepared
+            .spaces
+            .iter()
+            .find_map(|(id, state)| (*id == space_a).then_some(state.as_ref()?.1.clone()))
+            .unwrap();
+        assert_eq!(restored_a.tab, tab);
+        assert_eq!(restored_a.items().len(), 1);
+        assert_eq!(
+            restored_a.items()[0].path,
+            PathBuf::from("C:/outside/Notes.txt")
+        );
+
+        assert!(
+            desktop
+                .apply(
+                    Command::RestoreSpaces {
+                        spaces: prepared.spaces,
+                    },
+                    BOUNDS,
+                )
+                .is_applied()
+        );
+        assert!(desktop.space(extra_id).is_none());
+        assert!(desktop.space(space_a).is_some());
+        assert!(desktop.space(space_b).is_some());
+    }
+
+    #[test]
+    fn prepare_restore_empty_snapshot_removes_all_spaces() {
+        let mut desktop = desktop_with_items();
+        let empty = LayoutSnapshot::default();
+        let prepared = empty.prepare_restore(
+            &desktop,
+            &StoreManifest::default(),
+            &ManifestValidation::default(),
+            Path::new("C:/store"),
+            store_name,
+        );
+        assert_eq!(prepared.spaces.len(), 2);
+        assert!(prepared.spaces.iter().all(|(_, state)| state.is_none()));
+        assert!(
+            desktop
+                .apply(
+                    Command::RestoreSpaces {
+                        spaces: prepared.spaces,
+                    },
+                    BOUNDS,
+                )
+                .is_applied()
+        );
+        assert!(desktop.spaces().is_empty());
     }
 }

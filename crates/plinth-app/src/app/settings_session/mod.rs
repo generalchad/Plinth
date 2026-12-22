@@ -506,6 +506,9 @@ impl App {
             (ButtonAction::ExportSettings, _) => self.export_settings(ui),
             (ButtonAction::ImportSettings, _) => self.import_settings(ui),
             (ButtonAction::ResetSettings, _) => self.reset_settings(ui),
+            (ButtonAction::ExportSnapshot, _) => self.export_snapshot(ui, false),
+            (ButtonAction::ExportFullBackup, _) => self.export_snapshot(ui, true),
+            (ButtonAction::RestoreSnapshot, _) => self.restore_snapshot(ui),
         }
     }
 

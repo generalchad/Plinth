@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- Export and restore **Layout snapshots** (and **Full backups** that include settings) from the tray **Snapshots** submenu or **Settings → Plinth → Backup & reset**. Restores never delete or overwrite user files, report and omit missing stored items, and undo in one step. Plinth also saves automatic safety snapshots before restores and bulk debug deletes, keeping the newest 10.
+
 - Spaces refresh stored shortcuts and files live when they are edited or deleted outside Plinth (such as changing a shortcut's target or icon in Explorer), without needing a restart.
 
 - Lock the desktop with **Win+Alt+L** or **Lock desktop** in the tray menu. While it is locked, spaces, lenses, and the items in them stay where they are. Actions it blocks are greyed in menus, and trying one briefly shows a lock beside the title. Change the shortcut in **Settings → Plinth → Hotkeys**.

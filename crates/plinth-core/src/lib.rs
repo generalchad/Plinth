@@ -60,7 +60,7 @@ pub use snap::{
 pub use snapshot::{
     LayoutDiff, LayoutSnapshot, MAX_ENTRY_NAME_CHARS, MAX_MANIFEST_ENTRIES, MAX_REASON_CHARS,
     MAX_SNAPSHOT_ITEMS_PER_SPACE, MAX_SNAPSHOT_SPACES, ManifestDiff, ManifestEntryChange,
-    ManifestValidation, PresentStoreFile, StoreManifest, StoreManifestEntry,
+    ManifestValidation, PreparedRestore, PresentStoreFile, StoreManifest, StoreManifestEntry,
     is_safe_store_file_name, validate_manifest,
 };
 pub use sort::SortRule;

@@ -57,7 +57,8 @@ fn arranges(id: MenuId) -> bool {
         | MenuId::FilterTabMusic
         | MenuId::FilterTabArchives
         | MenuId::FilterTabInstallers
-        | MenuId::FilterTabCustom => true,
+        | MenuId::FilterTabCustom
+        | MenuId::RestoreSnapshot => true,
         // Opening, showing, and looks: allowed.
         MenuId::Fold
         | MenuId::PinUnfolded
@@ -75,7 +76,9 @@ fn arranges(id: MenuId) -> bool {
         | MenuId::OpenFolder
         | MenuId::GoToLensFolder
         | MenuId::FilterItems
-        | MenuId::ShowHidden => false,
+        | MenuId::ShowHidden
+        | MenuId::ExportSnapshot
+        | MenuId::ExportFullBackup => false,
         MenuId::Opacity100
         | MenuId::Opacity80
         | MenuId::Opacity60
@@ -280,6 +283,7 @@ mod tests {
             FilterTabArchives,
             FilterTabInstallers,
             FilterTabCustom,
+            RestoreSnapshot,
         ];
         for id in MenuId::ALL {
             assert_eq!(arranges(id), blocked.contains(&id), "{id:?}");
@@ -295,6 +299,8 @@ mod tests {
             Peek,
             Exit,
             LockDesktop,
+            ExportSnapshot,
+            ExportFullBackup,
             OpenFolder,
             GoToLensFolder,
             FilterItems,
@@ -330,6 +336,37 @@ mod tests {
         }
         assert!(blocks(MenuId::Delete as u32));
         assert!(!blocks(MenuId::LockDesktop as u32));
+    }
+
+    #[test]
+    fn snapshots_submenu_stays_open_while_locked_with_restore_greyed() {
+        let entries = greyed(vec![crate::app::menus::snapshots_menu()]);
+        let MenuEntry::Submenu {
+            enabled: submenu_enabled,
+            entries: children,
+            ..
+        } = &entries[0]
+        else {
+            panic!("expected Snapshots submenu");
+        };
+        assert!(
+            *submenu_enabled,
+            "Snapshots submenu stays open while locked"
+        );
+        let item_state = |target: MenuId| {
+            children
+                .iter()
+                .find_map(|entry| match entry {
+                    MenuEntry::Item { id, enabled, .. } if MenuId::from_id(*id) == Some(target) => {
+                        Some(*enabled)
+                    }
+                    _ => None,
+                })
+                .expect("menu entry present")
+        };
+        assert!(item_state(MenuId::ExportSnapshot));
+        assert!(item_state(MenuId::ExportFullBackup));
+        assert!(!item_state(MenuId::RestoreSnapshot));
     }
 
     #[test]

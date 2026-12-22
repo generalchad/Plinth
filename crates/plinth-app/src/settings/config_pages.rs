@@ -67,24 +67,6 @@ pub(super) fn privacy_page(config: &Config, global_privacy: bool, env: &Env) -> 
     }
 }
 
-pub(super) fn backup_page() -> SettingsPage {
-    SettingsPage {
-        title: "Backup & reset".into(),
-        fields: vec![
-            Field::heading(field::BACKUP_HEADING, "Backup and reset"),
-            Field::button(field::EXPORT_SETTINGS, "", "Export settings\u{2026}"),
-            Field::button(field::IMPORT_SETTINGS, "", "Import settings\u{2026}"),
-            Field::button(field::RESET_SETTINGS, "", "Reset to defaults"),
-            Field::note(
-                field::BACKUP_NOTE,
-                "A settings file holds Plinth's settings, not your spaces or their \
-                 items. An import or reset shows at once; Apply keeps it and Cancel \
-                 undoes it.",
-            ),
-        ],
-    }
-}
-
 pub(super) fn desktop_page(config: &Config, env: &Env) -> SettingsPage {
     SettingsPage {
         title: "Desktop integration".into(),

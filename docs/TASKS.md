@@ -36,9 +36,9 @@ explain the order. Skip a blocked task and take the next independent one.
    O11. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
-   section V), and `C27b` (snapshot format, manifest validation, and rolling
-   retention) is built. For cleanup,
-   C27c and C29b can proceed independently. C61a needs maintainer input
+   section V), and `C27c` (layout snapshot export, restore, and automatic
+   safety snapshots) is built (check in section V). For cleanup,
+   C29b can proceed independently. C61a needs maintainer input
    before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
    C50 (wallpaper tint) when the higher priorities are complete or blocked.
@@ -763,18 +763,8 @@ lands.
 
 ### Snapshots (ROADMAP M6, F-20, D39)
 
-Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
-
-- [ ] **C27. Layout and store snapshots (core, config, app).** Design in
-  `ROADMAP.md` D39.
-  - [ ] **C27c (senior, app).** Wire export, import,
-    non-destructive restore (never deleting or overwriting user files, and
-    reporting any missing stored items), and automatic pre-bulk-op snapshot
-    creation in `App`, tray/Settings entries, `CONTEXT.md`, `README.md`,
-    `ROADMAP.md` section 7, and `CHANGELOG.md`. **[needs human]** check:
-    export a snapshot, move/delete/create spaces, restore the snapshot, and
-    verify layout and store manifest return cleanly with no lost or
-    overwritten files.
+Built (D39); on-screen check in section V. Prerequisite for Pages (`C28`) and
+bulk-operation safety (`C29`).
 
 ### Pages / multi-page desktop layouts (ROADMAP M6, F-12, D40)
 
@@ -2259,6 +2249,7 @@ that has it.
 | Lens context menus | **[needs human]** Scroll a Details lens midway through a long folder. Right-click the title and status bars. Both should open the space menu without selecting a hidden file. Check the column menu on the header and the Explorer menu on the first and last visible rows. Repeat on a normal space. |
 | Windows OS-era themes (D55) | **[needs human]** At 100 % and 150 % DPI: (1) check Settings > All spaces > Theme & colors lists all built-in OS-era and modern themes (`BUILTIN_THEMES`) ahead of user `.plinth-theme.toml` files, with the default look matching **Windows 11**; (2) verify **Windows 11**, **Windows 10**, and **Windows 8** adapt to Windows accent, while **Windows 10 (non-accent)**, **Windows 8 (non-accent)**, **Windows Vista**, **Windows XP (Frutiger Aero)**, and the six modern presets (**Obsidian Glass**, **Nord Frost**, **Catppuccin Mocha**, **Adwaita Dark**, **Paper Light**, **Matcha Mist**) keep their fixed colors regardless of Windows accent; (3) verify **Windows Vista** looks light and airy like 2007 Aero glass (bright translucent AeroGlass title bar, soft white text glow, translucent glass body with diagonal sheen, translucent Aero scroll bar track/thumb, and glossy item pills/headers); (4) verify **Windows XP** Luna Blue glossy vertical gradient title bar with square bottom corners, and **Windows XP (Frutiger Aero)** translucent sky-blue Aero glass body with XP title shadow, eco-green check boxes, and square bottom corners; (5) verify **Windows 95–98** keeps its raised 3D border intact on all four edges (including the right-hand border and bottom status bar), inset blue title bar, unbroken sunken white content well around Details headers and items, flush classic scroll bars (including corner junction square when both vertical and horizontal bars show), classic raised/sunken grey title tabs with legible black labels, opaque navy selection with white inverted text, and crisp black/3D checkboxes; (6) check title-bar tab label legibility on **Windows XP**, **Windows XP (Frutiger Aero)**, and **Windows 8** (dark accent), and verify dragging a tab out of a group fits the detached space to its contents up to 30% of the monitor's usable area while keeping the pointer anchored on its title bar; (7) in **Windows 95–98**, **Windows XP**, **Windows XP (Frutiger Aero)**, **Windows Vista**, **Windows 10**, and **Windows 10 (non-accent)**, click classic/tracked scroll bar arrow buttons (step scroll), drag thumbs, and page tracks in both Details and icon views; (8) verify the six modern themes (**Obsidian Glass**, **Nord Frost**, **Catppuccin Mocha**, **Adwaita Dark**, **Paper Light**, **Matcha Mist**) render cleanly on Windows 11/10 with readable contrast and crisp borders; (9) apply different era/modern themes to two spaces at once and verify each renders its own chrome, title height, fonts, and space-anchored Zoom pop-up, while Settings/Debug/menus stay native Fluent; (10) confirm Cancel reverts All-spaces theme fonts, title height, animations, and defaults, and test `--verb apply-theme "Windows 95-98"`. |
 | Pack dialogs & theme lookup | **[needs human]** With `./scripts/dev.ps1` (scratch `--config`): (1) open **Settings > All spaces > Theme & colors** and click **Save theme…** — verify the Save dialog opens in `<scratch>\themes` (created automatically if missing), save a custom theme, and verify it appears immediately in the **Theme** drop-down (and is selected when it matches the current look); (2) click **Load theme…** — verify the Open dialog opens in `<scratch>\themes` in single-select mode and previews the chosen theme; (3) open **Settings > Plinth > Backup & reset** and click **Export settings…** and **Import settings…** — verify both dialogs open in `<scratch>\backups` (single-select on Import); (4) test `plinth --config <scratch> --verb apply-theme "<saved theme name>"` and `--verb apply-theme "Windows 95-98"` both with Plinth running and on a cold launch. |
+| C27c (F-20, D39) | **[needs human]** With a scratch `--config`: (1) export a snapshot and a full backup from both the tray **Snapshots** submenu and **Settings > Plinth > Backup & reset** — verify dialogs default to `<scratch>\snapshots` and open single-select; (2) move, delete, and create spaces, then restore the snapshot — verify confirmation shows the layout diff and any missing-item warnings, the layout returns cleanly, and `Ctrl+Z` / **Undo Restore snapshot** restores the prior layout in one step; (3) delete a stored file before restore and confirm restore reports and omits it without deleting or overwriting any files on disk; (4) verify **Lock desktop** leaves Export enabled and greys Restore in both the tray submenu and Settings; (5) verify automatic `auto-*.plinth-snapshot.toml` snapshots are created before restore and bulk debug deletes, keeping at most 10 automatic snapshots without removing manual ones. |
 
 ## Found while working
 

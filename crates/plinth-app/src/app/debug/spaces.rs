@@ -58,6 +58,13 @@ impl App {
         if !self.debug_confirm(ui, &question) {
             return;
         }
+        let reason = match deleting {
+            Deleting::All => "delete all spaces",
+            Deleting::Stress => "delete stress spaces",
+        };
+        if let Err(error) = self.take_automatic_snapshot(reason) {
+            tracing::warn!(%error, reason, "could not save automatic snapshot before bulk delete");
+        }
         for id in &ids {
             self.delete_space_now(ui, *id, StoredFiles::ToRecycleBin);
         }

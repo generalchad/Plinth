@@ -232,10 +232,14 @@ pub(crate) enum MenuId {
     /// The tray's "Lock desktop" check, keeping every space and item where
     /// it is (D57).
     LockDesktop = 115,
+    /// The tray's "Snapshots" submenu entries (F-20, D39).
+    ExportSnapshot = 116,
+    ExportFullBackup = 117,
+    RestoreSnapshot = 118,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 96] = [
+    pub(crate) const ALL: [Self; 99] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -332,6 +336,9 @@ impl MenuId {
         Self::QuickHide,
         Self::NeverHide,
         Self::LockDesktop,
+        Self::ExportSnapshot,
+        Self::ExportFullBackup,
+        Self::RestoreSnapshot,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

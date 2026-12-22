@@ -129,7 +129,7 @@ impl App {
     }
 
     /// Stages `backup` as the window's edits and previews it on every space.
-    fn stage_settings(&mut self, ui: &mut Ui, backup: &SettingsBackup, from: Restore) {
+    pub(super) fn stage_settings(&mut self, ui: &mut Ui, backup: &SettingsBackup, from: Restore) {
         let Some(session) = self.settings_ui.session_mut() else {
             return;
         };

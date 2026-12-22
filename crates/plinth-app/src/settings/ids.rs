@@ -316,4 +316,11 @@ pub mod field {
     // The desktop lock's hotkey (D57).
     pub const HOTKEY_LOCK: u32 = 331;
     pub const HOTKEY_LOCK_NOTE: u32 = 332;
+
+    // Layout snapshots on the Backup & reset page (F-20, D39).
+    pub const SNAPSHOT_HEADING: u32 = 333;
+    pub const EXPORT_SNAPSHOT: u32 = 334;
+    pub const EXPORT_FULL_BACKUP: u32 = 335;
+    pub const RESTORE_SNAPSHOT: u32 = 336;
+    pub const SNAPSHOT_NOTE: u32 = 337;
 }

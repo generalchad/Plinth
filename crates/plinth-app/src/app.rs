@@ -47,6 +47,7 @@ mod selection;
 mod settings_backup;
 mod settings_session;
 mod snap;
+mod snapshots;
 mod space_icons;
 mod tab_drag;
 mod tab_groups;

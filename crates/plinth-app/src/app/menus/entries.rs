@@ -423,6 +423,20 @@ pub(super) struct TrayToggles {
     pub(super) lock: MenuEntry,
 }
 
+/// The tray's "Snapshots" submenu (F-20, D39): export layout snapshot,
+/// export full backup (layout + settings), and restore snapshot.
+pub(in crate::app) fn snapshots_menu() -> MenuEntry {
+    MenuEntry::submenu(
+        "Snapshots",
+        vec![
+            menu_item(MenuId::ExportSnapshot, "Export snapshot\u{2026}"),
+            menu_item(MenuId::ExportFullBackup, "Export full backup\u{2026}"),
+            MenuEntry::Separator,
+            menu_item(MenuId::RestoreSnapshot, "Restore snapshot\u{2026}"),
+        ],
+    )
+}
+
 /// The tray popup menu entries.
 pub(super) fn tray_menu_entries(
     undo: [MenuEntry; 2],
@@ -448,6 +462,7 @@ pub(super) fn tray_menu_entries(
         toggles.lock,
     ]);
     entries.extend(new_entries());
+    entries.push(snapshots_menu());
     entries.extend([
         MenuEntry::Separator,
         update_menu_entry(ready_version),
@@ -473,6 +488,29 @@ mod tests {
     use plinth_core::{Rect, SortKey};
 
     use super::*;
+
+    #[test]
+    fn snapshots_submenu_holds_export_full_backup_and_restore() {
+        let MenuEntry::Submenu { label, entries, .. } = snapshots_menu() else {
+            panic!("expected a submenu");
+        };
+        assert_eq!(label, "Snapshots");
+        let ids: Vec<Option<MenuId>> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Item { id, .. } => Some(MenuId::from_id(*id)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            ids,
+            [
+                Some(MenuId::ExportSnapshot),
+                Some(MenuId::ExportFullBackup),
+                Some(MenuId::RestoreSnapshot),
+            ]
+        );
+    }
 
     #[test]
     fn the_new_shortcut_menu_maps_each_entry_back() {

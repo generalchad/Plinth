@@ -76,6 +76,15 @@ impl ItemStore {
                 .is_some_and(|parent| self.is_store_root(parent))
     }
 
+    /// The file name of `path` when it sits directly in this store, without
+    /// touching the disk (uses the same path matching as `matches_refresh_path`).
+    pub(crate) fn stored_file_name(&self, path: &Path) -> Option<String> {
+        if !self.matches_refresh_path(path) {
+            return None;
+        }
+        Some(path.file_name()?.to_string_lossy().into_owned())
+    }
+
     /// Whether `folder` names this store's configured or resolved root, without
     /// touching the disk.
     pub(crate) fn is_store_root(&self, folder: &Path) -> bool {
@@ -361,6 +370,19 @@ mod tests {
         assert!(!store.matches_refresh_path(Path::new("D:/Alias/c.lnk")));
         assert!(!store.matches_refresh_path(Path::new("C:/Profile/storage/..")));
         assert!(!store.matches_refresh_path(Path::new("C:/Profile/storage")));
+        assert_eq!(
+            store.stored_file_name(Path::new("c:/profile/STORAGE/a.lnk")),
+            Some("a.lnk".to_owned())
+        );
+        assert_eq!(
+            store.stored_file_name(Path::new("D:/redirected/storage/b.lnk")),
+            Some("b.lnk".to_owned())
+        );
+        assert_eq!(store.stored_file_name(Path::new("D:/Alias/c.lnk")), None);
+        assert_eq!(
+            store.stored_file_name(Path::new("C:/Profile/storage/..")),
+            None
+        );
     }
 
     #[test]
