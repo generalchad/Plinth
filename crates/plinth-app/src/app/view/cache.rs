@@ -9,6 +9,7 @@ use plinth_core::{FilterProjection, GroupBy, SpaceId};
 /// Per-space view state that is not persisted, keyed by `SpaceId`.
 #[derive(Debug, Default)]
 pub(crate) struct ViewCache {
+    pub(in crate::app) pages: crate::app::tabs::PageCache,
     /// Scroll offset in pixels. May exceed the current maximum after a
     /// resize, so the app reads it through `App::scroll_of`, which clamps.
     scroll: HashMap<SpaceId, i32>,
@@ -140,6 +141,7 @@ impl ViewCache {
 
     /// Drops everything kept for a deleted space.
     pub(in crate::app) fn forget(&mut self, id: SpaceId) {
+        self.pages.forget(id);
         self.groupings.remove(&id);
         self.folded_groups.remove(&id);
         self.scroll.remove(&id);

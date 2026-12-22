@@ -1,6 +1,9 @@
 //! In-memory case-insensitive label filtering and display-index projection.
 
-const NOT_SHOWN: u32 = u32::MAX;
+use std::ops::Range;
+use std::sync::Arc;
+
+pub(crate) const NOT_SHOWN: u32 = u32::MAX;
 
 /// Pre-processed case-insensitive substring query for matching displayed item
 /// labels without per-item heap allocations on ASCII names.
@@ -49,6 +52,15 @@ impl FilterQuery {
 /// indices for an active inline filter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FilterProjection {
+    total: usize,
+    range: Range<usize>,
+    // Unfiltered pages use stored order directly. Other pages borrow the
+    // two directions of the existing filter or grouping as one unit.
+    index: Option<Arc<DisplayIndex>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DisplayIndex {
     order: Vec<u32>,
     positions: Vec<u32>,
 }
@@ -65,7 +77,7 @@ impl FilterProjection {
                 order.push(index as u32);
             }
         }
-        Self { order, positions }
+        Self::indexed(order, positions)
     }
 
     /// Builds a projection over `0..item_count` from an explicit sequence of
@@ -82,36 +94,70 @@ impl FilterProjection {
                 order.push(index as u32);
             }
         }
-        Self { order, positions }
+        Self::indexed(order, positions)
+    }
+
+    pub(crate) fn indexed(order: Vec<u32>, positions: Vec<u32>) -> Self {
+        Self {
+            total: positions.len(),
+            range: 0..order.len(),
+            index: Some(Arc::new(DisplayIndex { order, positions })),
+        }
+    }
+
+    pub(crate) fn all(total: usize) -> Self {
+        Self {
+            total,
+            range: 0..total,
+            index: None,
+        }
+    }
+
+    /// A window in display order. Both directions stay relative to the page.
+    pub(crate) fn window(&self, range: Range<usize>) -> Self {
+        let len = self.matched_count();
+        let start = range.start.min(len);
+        let end = range.end.clamp(start, len);
+        Self {
+            total: self.total,
+            range: self.range.start + start..self.range.start + end,
+            index: self.index.clone(),
+        }
     }
 
     /// Number of matched items shown in display order.
     pub fn matched_count(&self) -> usize {
-        self.order.len()
+        self.range.len()
     }
 
     /// Total number of stored items before filtering.
     pub fn total(&self) -> usize {
-        self.positions.len()
+        self.total
     }
 
     /// Whether zero items matched the active filter.
     pub fn is_empty(&self) -> bool {
-        self.order.is_empty()
+        self.range.is_empty()
     }
 
     /// Stored item index at compact display `position`, if in range.
     pub fn item_at(&self, position: usize) -> Option<usize> {
-        self.order.get(position).map(|index| *index as usize)
+        let absolute = self.range.clone().nth(position)?;
+        match &self.index {
+            Some(index) => index.order.get(absolute).map(|&item| item as usize),
+            None => Some(absolute),
+        }
     }
 
     /// Compact display position of stored item `item`, or `None` if filtered out.
     pub fn position_of(&self, item: usize) -> Option<usize> {
-        self.positions
-            .get(item)
-            .copied()
-            .filter(|position| *position != NOT_SHOWN)
-            .map(|position| position as usize)
+        let absolute = match &self.index {
+            Some(index) => *index.positions.get(item)? as usize,
+            None => item,
+        };
+        self.range
+            .contains(&absolute)
+            .then(|| absolute - self.range.start)
     }
 
     /// Whether stored item `item` matched the filter.
@@ -175,6 +221,30 @@ mod tests {
         assert_eq!(proj.total(), 3);
         assert_eq!(proj.item_at(0), None);
         assert_eq!(proj.position_of(0), None);
+    }
+
+    #[test]
+    fn pages_share_the_index_and_rebase_both_directions() {
+        let base = FilterProjection::from_indices(50_000, [400, 5, 17, 2, 7]);
+        let page = base.window(1..5).window(1..3);
+        assert!(Arc::ptr_eq(
+            base.index.as_ref().unwrap(),
+            page.index.as_ref().unwrap()
+        ));
+        for (position, item) in [17, 2].into_iter().enumerate() {
+            assert_eq!(page.item_at(position), Some(item));
+            assert_eq!(page.position_of(item), Some(position));
+        }
+        assert_eq!(page.total(), 50_000);
+        assert_eq!(page.item_at(2), None);
+        assert_eq!(page.position_of(5), None);
+        assert_eq!(page.position_of(7), None);
+        assert_eq!(page.position_of(9), None);
+        assert!(page.window(3..5).is_empty());
+        let tail = FilterProjection::all(50_000).window(49_999..50_005);
+        assert!(tail.index.is_none());
+        assert_eq!(tail.position_of(49_999), Some(0));
+        assert_eq!(tail.item_at(1), None);
     }
 
     #[test]

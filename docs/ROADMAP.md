@@ -1979,9 +1979,8 @@ worker. Keep transport thin in `plinth-update` and avoid Win32 mocks in
 
 D56, Settings isolation, and automatic updates that respect changed
 preferences are built. Verify takeover on both Windows versions next. O12
-coordinates the clean profile checks in section V. Reuse page calculations in tabbed views
-(B58b). Measure pickers (B49) and attribute idle wake-ups (O11) before
-tuning them.
+coordinates the clean profile checks in section V. Measure pickers (B49)
+and attribute idle wake-ups (O11) before tuning them.
 
 Finish M2's stored-file watch (C60a–C60c). Build assisted organization
 (C61a–C61f) once the cleanup decisions, matching and snapshots are ready.

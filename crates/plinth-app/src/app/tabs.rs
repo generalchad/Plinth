@@ -1,99 +1,190 @@
 //! `App` per-space tab pagination and strip interaction (D45).
 
+use std::cell::{OnceCell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
-use plinth_core::geometry::Point;
+use plinth_core::geometry::{Point, Size};
 use plinth_core::grouping::Grouping;
 use plinth_core::{
-    Command, FilterProjection, Paginate, ResizeEdges, SpaceId, clamp_page, group_page_count,
-    group_page_labels, group_page_projection, page_count, page_grouping, page_labels,
-    page_projection, page_range,
+    Command, FilterProjection, Paginate, ResizeEdges, SpaceId, ViewMetrics, ViewMode, clamp_page,
+    group_page_count, group_page_labels, group_page_projection, page_count, page_grouping,
+    page_labels, page_projection, page_range,
 };
 use plinth_platform::{TabStripVisual, Ui, space_dpi, work_area_at};
 
 use super::{App, RESIZE_BORDER, Surface, WHEEL_DELTA};
 
-/// Resolved pagination state for one tabbed space on its current page.
-pub(super) struct SpacePageInfo {
-    pub(super) page_count: usize,
-    pub(super) current_page: usize,
-    pub(super) labels: Vec<String>,
+/// A filter or grouping is replaced on each change, including folds.
+/// Compare their identities, since comparing their contents walks every item.
+#[derive(Debug)]
+struct PageKey {
+    revision: u64,
+    total: usize,
+    content: Size,
+    dpi: f32,
+    metrics: ViewMetrics,
+    mode: ViewMode,
+    rule: Paginate,
+    filter: Option<Arc<FilterProjection>>,
+    grouping: Option<Arc<Grouping>>,
+}
+
+fn same_source<T>(left: &Option<Arc<T>>, right: &Option<Arc<T>>) -> bool {
+    match (left, right) {
+        (None, None) => true,
+        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+        _ => false,
+    }
+}
+
+impl PageKey {
+    fn matches(&self, other: &Self) -> bool {
+        self.revision == other.revision
+            && self.total == other.total
+            && self.content == other.content
+            && self.dpi == other.dpi
+            && self.metrics == other.metrics
+            && self.mode == other.mode
+            && self.rule == other.rule
+            && same_source(&self.filter, &other.filter)
+            && same_source(&self.grouping, &other.grouping)
+    }
+
+    fn shown(&self) -> usize {
+        if let Some(groups) = &self.grouping {
+            groups.shown()
+        } else {
+            self.filter
+                .as_ref()
+                .map_or(self.total, |f| f.matched_count())
+        }
+    }
+
+    fn by_group(&self) -> Option<&Grouping> {
+        self.grouping
+            .as_deref()
+            .filter(|_| self.rule == Paginate::ByGroup)
+    }
+
+    fn build(&self, page: usize) -> PageItems {
+        let (projection, grouping) = if let Some(groups) = self.by_group() {
+            (group_page_projection(groups, page), None)
+        } else if let Some(groups) = &self.grouping {
+            let range = page_range(
+                self.rule,
+                self.mode,
+                self.content,
+                self.metrics,
+                self.shown(),
+                page,
+            );
+            let slice = page_grouping(groups, range);
+            (slice.projection().clone(), Some(Arc::new(slice)))
+        } else {
+            (
+                page_projection(
+                    self.rule,
+                    self.mode,
+                    self.content,
+                    self.metrics,
+                    self.total,
+                    self.filter.as_deref(),
+                    page,
+                ),
+                None,
+            )
+        };
+        PageItems {
+            projection: Arc::new(projection),
+            grouping,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct PageItems {
     pub(super) projection: Arc<FilterProjection>,
     pub(super) grouping: Option<Arc<Grouping>>,
-    pub(super) is_fit: bool,
+}
+
+#[derive(Debug)]
+pub(super) struct SpacePageInfo {
+    key: PageKey,
+    page_count: usize,
+    pub(super) current_page: usize,
+    labels: Rc<OnceCell<Vec<String>>>,
+    items: OnceCell<PageItems>,
+}
+
+impl SpacePageInfo {
+    pub(super) fn labels(&self) -> &[String] {
+        self.labels.get_or_init(|| {
+            self.key
+                .by_group()
+                .map_or_else(|| page_labels(self.page_count), group_page_labels)
+        })
+    }
+
+    pub(super) fn items(&self) -> &PageItems {
+        self.items.get_or_init(|| self.key.build(self.current_page))
+    }
+}
+
+/// One page per space. Counting pages, building labels, and mapping items
+/// are separate because a hit test or a clamped wheel step only needs a count.
+#[derive(Debug, Default)]
+pub(in crate::app) struct PageCache(RefCell<HashMap<SpaceId, Rc<SpacePageInfo>>>);
+
+impl PageCache {
+    pub(in crate::app) fn forget(&self, id: SpaceId) {
+        self.0.borrow_mut().remove(&id);
+    }
+
+    fn resolve(&self, id: SpaceId, key: PageKey, page: usize) -> Rc<SpacePageInfo> {
+        let mut pages = self.0.borrow_mut();
+        let previous = pages.get(&id).filter(|info| info.key.matches(&key));
+        if let Some(info) = previous
+            && info.current_page == clamp_page(page, info.page_count)
+        {
+            return Rc::clone(info);
+        }
+        let page_count = group_page_count(key.by_group()).unwrap_or_else(|| {
+            page_count(key.rule, key.mode, key.content, key.metrics, key.shown())
+        });
+        let info = Rc::new(SpacePageInfo {
+            key,
+            page_count,
+            current_page: clamp_page(page, page_count),
+            labels: previous.map(|p| Rc::clone(&p.labels)).unwrap_or_default(),
+            items: OnceCell::new(),
+        });
+        pages.insert(id, Rc::clone(&info));
+        info
+    }
 }
 
 impl App {
-    /// Returns pagination details for space `id`, or `None` when tabs are off.
-    pub(super) fn space_page_info(&self, id: SpaceId) -> Option<SpacePageInfo> {
+    pub(super) fn space_page_info(&self, id: SpaceId) -> Option<Rc<SpacePageInfo>> {
         let space = self.config.desktop.space(id)?;
         let tabs = space.tabs();
         if !tabs.enabled {
+            self.view_cache.pages.forget(id);
             return None;
         }
-        let content = self.space_content_rect(space).size();
-        let metrics = self.metrics_of(id);
-        let mode = space.view().mode;
-        let base_filter = self.filter.projection(id);
-        let base_grouping = self.shown_grouping(space);
-        if tabs.paginate == Paginate::ByGroup
-            && space.view().group.is_some()
-            && let Some(grouping) = base_grouping
-        {
-            let pages = group_page_count(Some(&grouping)).unwrap_or(1);
-            let current_page = clamp_page(space.current_page(), pages);
-            let labels = group_page_labels(&grouping);
-            let projection = Arc::new(group_page_projection(
-                &grouping,
-                space.items().len(),
-                current_page,
-            ));
-            return Some(SpacePageInfo {
-                page_count: pages,
-                current_page,
-                labels,
-                projection,
-                grouping: None,
-                is_fit: false,
-            });
-        }
-        let shown = base_grouping.as_ref().map_or_else(
-            || {
-                base_filter
-                    .as_ref()
-                    .map_or(space.items().len(), |proj| proj.matched_count())
-            },
-            |grouping| grouping.shown(),
-        );
-        let pages = page_count(tabs.paginate, mode, content, metrics, shown);
-        let current_page = clamp_page(space.current_page(), pages);
-        let (projection, grouping) = if let Some(grouping) = base_grouping {
-            let range = page_range(tabs.paginate, mode, content, metrics, shown, current_page);
-            let paged_grouping =
-                Arc::new(page_grouping(&grouping, range.clone(), space.items().len()));
-            let indices: Vec<usize> = range.filter_map(|pos| grouping.item_at(pos)).collect();
-            let proj = Arc::new(FilterProjection::from_indices(space.items().len(), indices));
-            (proj, Some(paged_grouping))
-        } else {
-            let proj = Arc::new(page_projection(
-                tabs.paginate,
-                mode,
-                content,
-                metrics,
-                space.items().len(),
-                base_filter.as_deref(),
-                current_page,
-            ));
-            (proj, None)
+        let key = PageKey {
+            revision: space.items_revision(),
+            total: space.items().len(),
+            content: self.space_content_rect(space).size(),
+            dpi: space_dpi(id.0),
+            metrics: self.metrics_of(id),
+            mode: space.view().mode,
+            rule: tabs.paginate,
+            filter: self.filter.projection(id),
+            grouping: self.shown_grouping(space),
         };
-        Some(SpacePageInfo {
-            page_count: pages,
-            current_page,
-            labels: page_labels(pages),
-            projection,
-            grouping,
-            is_fit: true,
-        })
+        Some(self.view_cache.pages.resolve(id, key, space.current_page()))
     }
 
     /// Window-local tab strip visual for `id`, or `None` when tabs are off.
@@ -108,7 +199,7 @@ impl App {
         crate::scene::tab_strip_visual(
             space,
             self.is_effectively_folded(id),
-            &info.labels,
+            info.labels(),
             info.current_page,
             hovered,
             space_dpi(id.0),
@@ -206,7 +297,7 @@ impl App {
                 .items()
                 .iter()
                 .position(|item| item.id == item_id)
-                .is_some_and(|index| info.projection.contains(index))
+                .is_some_and(|index| info.items().projection.contains(index))
         };
         self.selection.items.retain(|item_id| visible(*item_id));
         if let Some(focused) = self.selection.focused
@@ -269,7 +360,7 @@ impl App {
             .tab_strip_rect()
             .is_some_and(|strip| strip.contains(point));
         let non_scrolling_fit = self.space_page_info(id).is_some_and(|info| {
-            info.is_fit
+            info.key.by_group().is_none()
                 && info.page_count > 1
                 && self.view_layout(id).is_some_and(|layout| {
                     layout.max_scroll(self.space_content_rect(space).size()) == 0
@@ -336,6 +427,160 @@ mod tests {
             },
         );
         (app, id)
+    }
+
+    #[test]
+    fn counts_need_no_labels_or_items_and_a_page_turn_reuses_labels() {
+        let (mut app, id) = tabbed_app(20, TabOrientation::Top);
+        let first = app.space_page_info(id).unwrap();
+        assert!(!app.step_space_page_state(id, -1));
+        assert!(first.labels.get().is_none());
+        assert!(first.items.get().is_none());
+
+        let shown = first.items().projection.clone();
+        app.view_layout(id).unwrap();
+        app.view_for(Surface::Space(id));
+        assert!(Arc::ptr_eq(
+            &shown,
+            &app.space_page_info(id).unwrap().items().projection
+        ));
+        assert!(app.apply_space_page(id, 1));
+        let second = app.space_page_info(id).unwrap();
+        assert!(std::ptr::eq(first.labels(), second.labels()));
+        assert!(!Arc::ptr_eq(&shown, &second.items().projection));
+        assert_eq!(
+            second.items().projection.item_at(0),
+            Some(shown.matched_count())
+        );
+
+        app.view_cache.forget(id);
+        assert!(!Rc::ptr_eq(&second, &app.space_page_info(id).unwrap()));
+    }
+
+    #[test]
+    fn cached_hits_and_keyboard_order_follow_reorders_and_geometry() {
+        let (mut app, id) = tabbed_app(30, TabOrientation::Top);
+        let surface = Surface::Space(id);
+        let first = app.space_page_info(id).unwrap();
+        let original = app.surface_cells(surface)[0].0;
+        apply(
+            &mut app.config.desktop,
+            Command::ReorderItem {
+                id: original,
+                index: 5,
+            },
+        );
+        let reordered = app.space_page_info(id).unwrap();
+        assert!(!Rc::ptr_eq(&first, &reordered));
+        assert_ne!(app.surface_cells(surface)[0].0, original);
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceRect {
+                id,
+                rect: Rect::new(0, 0, 480, 360),
+            },
+        );
+        let resized = app.space_page_info(id).unwrap();
+        assert!(!Rc::ptr_eq(&reordered, &resized));
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceView {
+                id,
+                view: plinth_core::SpaceView::default().with_mode(ViewMode::Details),
+            },
+        );
+        let details = app.space_page_info(id).unwrap();
+        assert!(!Rc::ptr_eq(&resized, &details));
+        let key = &details.key;
+        let indices = plinth_core::page_items(
+            key.rule,
+            key.mode,
+            key.content,
+            key.metrics,
+            key.total,
+            None,
+            0,
+        );
+        let items = app.surface_items(surface);
+        let expected: Vec<_> = indices.iter().map(|&i| items[i].id).collect();
+        let cells = app.surface_cells(surface);
+        assert_eq!(
+            cells.iter().map(|(item, _)| *item).collect::<Vec<_>>(),
+            expected
+        );
+        assert_eq!(
+            app.surface_shown_items(surface)
+                .iter()
+                .map(|item| item.id)
+                .collect::<Vec<_>>(),
+            expected
+        );
+        for (item, rect) in cells {
+            assert_eq!(app.surface_item_at(surface, rect.center()), Some(item));
+        }
+    }
+
+    #[test]
+    fn page_sources_track_dpi_filters_and_folded_groups() {
+        let (app, id) = tabbed_app(10, TabOrientation::Top);
+        let original = app.space_page_info(id).unwrap();
+        let key = || PageKey {
+            revision: original.key.revision,
+            total: 10,
+            content: original.key.content,
+            dpi: original.key.dpi,
+            metrics: original.key.metrics,
+            mode: original.key.mode,
+            rule: Paginate::Fit,
+            filter: None,
+            grouping: None,
+        };
+        let cache = &app.view_cache.pages;
+        let scaled = cache.resolve(
+            id,
+            PageKey {
+                dpi: original.key.dpi + 0.5,
+                ..key()
+            },
+            0,
+        );
+        assert!(!Rc::ptr_eq(&original, &scaled));
+        let filtered = |item| {
+            cache.resolve(
+                id,
+                PageKey {
+                    filter: Some(Arc::new(FilterProjection::from_indices(10, [item]))),
+                    ..key()
+                },
+                0,
+            )
+        };
+        let a = filtered(1);
+        let b = filtered(4);
+        assert_eq!(a.items().projection.item_at(0), Some(1));
+        assert_eq!(b.items().projection.item_at(0), Some(4));
+        let groups = |fold| {
+            cache.resolve(
+                id,
+                PageKey {
+                    grouping: Some(Arc::new(Grouping::new(
+                        vec![("A".into(), vec![1, 2]), ("B".into(), vec![4])],
+                        10,
+                        |name| fold && name == "A",
+                    ))),
+                    ..key()
+                },
+                0,
+            )
+        };
+        let open = groups(false);
+        let folded = groups(true);
+        assert_eq!(open.items().projection.item_at(0), Some(1));
+        assert_eq!(folded.items().projection.item_at(0), Some(4));
+        assert_eq!(
+            folded.items().grouping.as_ref().unwrap().item_at(0),
+            Some(4)
+        );
     }
 
     #[test]
@@ -458,8 +703,8 @@ mod tests {
         app.sync_grouping(id);
 
         let info = app.space_page_info(id).unwrap();
-        assert_eq!(info.labels, vec!["A - H", "Q - Z"]);
-        assert!(!info.is_fit);
+        assert_eq!(info.labels(), vec!["A - H", "Q - Z"]);
+        assert!(info.key.by_group().is_some());
         assert_eq!(app.surface_shown_items(Surface::Space(id)).len(), 4);
 
         let space = app.config.desktop.space(id).unwrap().clone();
@@ -493,7 +738,7 @@ mod tests {
         );
         app.sync_grouping(id);
         let fallback = app.space_page_info(id).unwrap();
-        assert!(fallback.is_fit);
-        assert_eq!(fallback.labels[0], "1");
+        assert!(fallback.key.by_group().is_none());
+        assert_eq!(fallback.labels()[0], "1");
     }
 }

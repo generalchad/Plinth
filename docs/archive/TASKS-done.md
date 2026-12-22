@@ -7289,3 +7289,5 @@ takes an id listed here or used anywhere above
 - **P64.** Reconcile automatic updates with current preferences (app, D6).
 - **P65.** Tighten local tests in `plinth-update` (tests).
 - **B58a.** Measure repeated work (senior).
+- **B58b.** Share page calculations (senior).
+- **B58.** Reuse the visible page across input and painting (app, core).

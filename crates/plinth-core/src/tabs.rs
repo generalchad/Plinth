@@ -257,30 +257,16 @@ pub fn page_projection(
     filter: Option<&FilterProjection>,
     page: usize,
 ) -> FilterProjection {
-    let items = page_items(rule, mode, content, metrics, item_count, filter, page);
-    FilterProjection::from_indices(item_count, items)
+    let base = filter
+        .cloned()
+        .unwrap_or_else(|| FilterProjection::all(item_count));
+    let range = page_range(rule, mode, content, metrics, base.matched_count(), page);
+    base.window(range)
 }
 
-/// Slices a `Grouping` to the display range `range`, preserving only the
-/// groups (and their items) belonging to that page.
-pub fn page_grouping(grouping: &Grouping, range: Range<usize>, item_count: usize) -> Grouping {
-    let mut groups = Vec::new();
-    for group in grouping.groups() {
-        if group.folded || group.shown() == 0 {
-            continue;
-        }
-        let g_start = group.first();
-        let g_end = g_start + group.shown();
-        let start = g_start.max(range.start);
-        let end = g_end.min(range.end);
-        if start < end {
-            let items = (start..end)
-                .filter_map(|pos| grouping.item_at(pos).map(|idx| idx as u32))
-                .collect();
-            groups.push((group.name.clone(), items));
-        }
-    }
-    Grouping::new(groups, item_count, |_| false)
+/// Slices a grouping to the current page and rebases the visible headers.
+pub fn page_grouping(grouping: &Grouping, range: Range<usize>) -> Grouping {
+    grouping.window(range)
 }
 
 /// 1-based page tab labels (`"1"`, `"2"`, ...) for `pages` tabs.
@@ -322,12 +308,12 @@ pub fn group_page_items(grouping: &Grouping, page: usize) -> Vec<usize> {
 }
 
 /// Projection narrowing `ViewLayout` to the items in group `page`.
-pub fn group_page_projection(
-    grouping: &Grouping,
-    item_count: usize,
-    page: usize,
-) -> FilterProjection {
-    FilterProjection::from_indices(item_count, group_page_items(grouping, page))
+pub fn group_page_projection(grouping: &Grouping, page: usize) -> FilterProjection {
+    let groups = grouping.groups();
+    let range = groups
+        .get(clamp_page(page, groups.len()))
+        .map_or(0..0, |group| group.first()..group.first() + group.shown());
+    grouping.projection().window(range)
 }
 
 #[cfg(test)]
@@ -499,13 +485,13 @@ mod tests {
             5,
             |_| false,
         );
-        let page0 = page_grouping(&grouping, 0..4, 5);
+        let page0 = page_grouping(&grouping, 0..4);
         assert_eq!(page0.groups().len(), 2);
         assert_eq!(page0.groups()[0].len, 3);
         assert_eq!(page0.groups()[1].len, 1);
         assert_eq!(page0.item_at(3), Some(3));
 
-        let page1 = page_grouping(&grouping, 4..8, 5);
+        let page1 = page_grouping(&grouping, 4..8);
         assert_eq!(page1.groups().len(), 1);
         assert_eq!(page1.groups()[0].name, "B");
         assert_eq!(page1.item_at(0), Some(4));
@@ -532,7 +518,7 @@ mod tests {
         assert_eq!(group_page_items(&grouping, 1), vec![3]);
         assert_eq!(group_page_items(&grouping, 9), vec![1]);
 
-        let proj = group_page_projection(&grouping, 4, 0);
+        let proj = group_page_projection(&grouping, 0);
         assert_eq!(proj.matched_count(), 2);
         assert_eq!(proj.item_at(0), Some(2));
         assert_eq!(proj.item_at(1), Some(0));

@@ -5,6 +5,9 @@
 //! type names and today's date are not core's to know, and this holds the
 //! result as plain numbers for `ViewLayout`.
 
+use crate::filter::{FilterProjection, NOT_SHOWN};
+use std::ops::Range;
+
 /// A day as the user's clock reads it, which the grouping by date is relative
 /// to. The caller reads the clock, so what it decides can be tested.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -47,14 +50,9 @@ impl Group {
 /// position counts only shown items, so a folded group's items have none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grouping {
-    /// The stored index of the item at each position.
-    order: Vec<u32>,
-    /// The position of each stored index, or `NOT_SHOWN`.
-    positions: Vec<u32>,
+    projection: FilterProjection,
     groups: Vec<Group>,
 }
-
-const NOT_SHOWN: u32 = u32::MAX;
 
 impl Grouping {
     /// `groups` lists each group's name and stored item indices, in display
@@ -114,8 +112,7 @@ impl Grouping {
             });
         }
         Self {
-            order,
-            positions,
+            projection: FilterProjection::indexed(order, positions),
             groups: out,
         }
     }
@@ -126,20 +123,43 @@ impl Grouping {
 
     /// How many items are shown.
     pub fn shown(&self) -> usize {
-        self.order.len()
+        self.projection.matched_count()
     }
 
     /// The stored index of the item at `position`.
     pub fn item_at(&self, position: usize) -> Option<usize> {
-        self.order.get(position).map(|item| *item as usize)
+        self.projection.item_at(position)
     }
 
     /// The position of the item stored at `item`, or `None` while it is folded.
     pub fn position_of(&self, item: usize) -> Option<usize> {
-        self.positions
-            .get(item)
-            .filter(|position| **position != NOT_SHOWN)
-            .map(|position| *position as usize)
+        self.projection.position_of(item)
+    }
+
+    pub fn projection(&self) -> &FilterProjection {
+        &self.projection
+    }
+
+    pub(crate) fn window(&self, range: Range<usize>) -> Self {
+        let projection = self.projection.window(range.clone());
+        let mut groups = Vec::new();
+        let first = self.group_at(range.start).unwrap_or(0);
+        for group in &self.groups[first..] {
+            if group.first >= range.end {
+                break;
+            }
+            let start = group.first.max(range.start);
+            let end = (group.first + group.shown()).min(range.end);
+            if start < end {
+                groups.push(Group {
+                    name: group.name.clone(),
+                    first: start - range.start,
+                    len: end - start,
+                    folded: false,
+                });
+            }
+        }
+        Self { projection, groups }
     }
 
     /// The group holding `position`.

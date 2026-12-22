@@ -69,11 +69,11 @@ impl App {
             self.shows_extensions(Surface::Space(space.id)),
             self.shows_thumbnails(Surface::Space(space.id)),
         ));
-        let (tab_labels, tab_page) = match self.space_page_info(id) {
-            Some(info) => (info.labels, info.current_page),
-            None => (Vec::new(), 0),
-        };
-        entries.push(space_tabs_menu(space, &tab_labels, tab_page));
+        let pages = self.space_page_info(id);
+        let (labels, current) = pages
+            .as_ref()
+            .map_or((&[][..], 0), |info| (info.labels(), info.current_page));
+        entries.push(space_tabs_menu(space, labels, current));
         entries.extend(tab_group_entries(space, &self.group_targets(id)));
         let is_onedrive = self.is_onedrive_lens(id);
         entries.push(space_sort_menu(

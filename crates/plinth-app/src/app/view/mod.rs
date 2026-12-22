@@ -138,7 +138,8 @@ impl App {
         };
         let (grouping, filter) = match (surface, &page_info) {
             (Surface::Space(_), Some(info)) => {
-                (info.grouping.clone(), Some(Arc::clone(&info.projection)))
+                let page = info.items();
+                (page.grouping.clone(), Some(Arc::clone(&page.projection)))
             }
             (Surface::Space(id), None) => (
                 self.config

@@ -33,7 +33,7 @@ explain the order. Skip a blocked task and take the next independent one.
 
 1. **Check the desktop and measure performance.** With clean VMs take O12
    alongside the Z and V checks, including C21. With a screen take B49 or
-   O11. B58b reuses page calculations. Investigate P52 when a live share is
+   O11. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
 2. **Finish M2 and prepare cleanup.** Start with C60a for a small, testable
    slice of the stored-file watch. C60b–C60c connect it. For cleanup,
@@ -501,7 +501,7 @@ Who takes what:
 
 A B task is a behavior-preserving refactor: the test count only grows, and no
 user-visible change is expected. The exceptions are performance work: B32-B36,
-B39-B43 (the lens-performance costs left by B33/B37), B44-B50 and B58 below.
+B39-B43 (the lens-performance costs left by B33/B37), and B44-B50 below.
 Finished ones are in git history and, before 2026-11-09, in
 `archive/TASKS-done.md`.
 
@@ -559,20 +559,6 @@ Rules for every task here:
   - Tests for the pure parts: the request queue and the generation rule.
   - **[needs human]** check: B48's, and a fast scroll from the top to the end
     of the grid never stalls.
-
-### Tabbed lens performance (D33, D45)
-
-- [ ] **B58. Reuse the visible page across input and painting (app, core).**
-  Release measurements confirmed repeated full-list work on pointer
-  moves and wheel events (see the B58a commit for the fixture and results).
-  - [ ] **B58b. Share page calculations (senior).** Follow
-    `GroupingKey` in `app/view/cache.rs` for a reusable result. Reuse the
-    projection for unchanged input and let callers needing only a count
-    avoid building labels and indices. Test reuse and invalidation on
-    item revision, query, grouping or fold, page, geometry, view and DPI
-    changes. Forget deleted spaces. Compare visible ids, hit targets and
-    keyboard order to the uncached calculation. Repeat B58a and record
-    before and after numbers. Keep timing assertions out of CI.
 
 ## L. Adding items to spaces (ROADMAP F-50, F-53..F-55)
 
@@ -2320,6 +2306,7 @@ scroll's focus G13, and the settings header's keyboard path P48; the
 `locking_mode` question was answered in `TOOLS.md`, and "Pick a task" was
 refreshed.
 
+- In a Fit lens with thousands of pages, `scene/tabs.rs` builds every tab rectangle and copies every label on each scene refresh. The B58b commit measures the strip separately. Suggested task: preserve overlapping buttons' paint and hit order while reusing unchanged strip data, then measure drawing on Windows.
 - Measuring Explorer (P14b, 2026-11-11): UI Automation reads each item's rect in an Explorer window, `ShellFolderView.CurrentViewMode` and `IconSize` set the view, and `SetWindowPos` steps the width, so a script can measure what P16d and section B's "Explorer is the reference" ask a person to read off a screenshot. Suggested task: an `OnScreen.psm1` function that does it, with section O's rules.
 - After Burn's masks and marks were trimmed (2026-11-15), the flames' CPU shading is what is left: about 0.6 ms a frame for a 1200 x 900 space, one `fire()` call per pixel, which multiplies with every space burning at once. Suggested task: shade the flames on the GPU, or a frame ahead on a worker thread as B50 plans for icons.
 - `prune_missing` (`app/files.rs`) still reads every item of a space on the UI thread after an item action (a shell menu command, a drag out, a cut that was pasted elsewhere, a drop onto a lens), and `drag_item_out` calls `Path::exists` on the dragged items. A space that lists files on a share that has stopped answering stalls for seconds per such item then (P52's family); startup no longer does. Suggested task: send these through the icon worker as startup's check goes (`App::request_item_facts`), once it is decided that an item may stay listed for a moment after its file went.

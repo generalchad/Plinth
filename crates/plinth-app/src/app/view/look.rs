@@ -255,7 +255,10 @@ impl App {
         let metrics = self.metrics_of(id);
         let content = self.space_content_rect(space).size();
         let (filter, grouping) = match self.space_page_info(id) {
-            Some(info) => (Some(info.projection), info.grouping),
+            Some(info) => {
+                let page = info.items();
+                (Some(page.projection.clone()), page.grouping.clone())
+            }
             None => (self.filter.projection(id), self.shown_grouping(space)),
         };
         Some(
