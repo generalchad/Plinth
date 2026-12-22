@@ -153,8 +153,10 @@ no icon is waiting, a file at a time, and hands back one `FactBatch` per
 space carrying the original path with each id. The app drops stale entries
 whose item moved, was removed, or now holds another path before touching the
 model, applies each batch outside every undo entry (waiting for an open one
-to finish first), drops the gone items, and writes the facts as one
-`RefreshItemFacts`. An unavailable storage directory never drops listed items.
+to finish first), drops the gone items, writes the facts as one
+`RefreshItemFacts`, and invalidates cached icons for items whose facts
+changed in place so edited shortcuts reload their icons. An unavailable
+storage directory never drops listed items.
 
 An item is dropped for its file only when the file is gone for certain
 (`file_is_gone`): the read says "not found" and the path's drive or share

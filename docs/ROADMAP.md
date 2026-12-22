@@ -1896,10 +1896,11 @@ rows of `TASKS.md` section V, which section Z now runs against the release.
 The keyboard hook's stall (P32) shipped as a known issue in v0.3.0, and was
 fixed in v0.3.1.
 
-**Done:** M0 (foundations), M1 (renderer and Windows 11 look), and M4
-(lenses, phases 0-5).
+**Done:** M0 (foundations), M1 (renderer and Windows 11 look), M2 (desktop
+items, takeover, and stored-file watch; on-screen checks in `TASKS.md`
+section V), and M4 (lenses, phases 0-5).
 
-**In progress:** M2 (only the stored-file watch remains), M3 (entries that
+**In progress:** M3 (entries that
 wait on later milestones or design), and M5's space icons (built, the picker
 and the settings header included; their checks are pending).
 Undo (D11), drawn shadows (D15), and lenses (M4 phases 1-5) shipped in
@@ -1987,7 +1988,8 @@ preferences are built. Verify takeover on both Windows versions next. O12
 coordinates the clean profile checks in section V. Measure pickers (B49)
 and attribute idle wake-ups (O11) before tuning them.
 
-Finish M2's stored-file watch reconciliation (C60c). Build assisted organization
+M2's stored-file watch (F-105) is built and awaiting its on-screen check in
+section V. Build assisted organization
 (C61a–C61f) once the cleanup decisions, matching and snapshots are ready.
 Then return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
 tint (C50). See [the task order](TASKS.md#tasks) for independent work.
@@ -2011,7 +2013,7 @@ Goal: spaces that look native on Windows 10 and 11: the D2D renderer, the
 accent blur with DWM corners, and per-monitor DPI (a mixed-DPI setup is still
 to check, `TASKS.md` section V). The full section is archived with M0's.
 
-### M2 - Desktop items and takeover  **[partial]**
+### M2 - Desktop items and takeover  **[done]**
 
 Goal: Plinth owns the desktop icon layer, and every item behaves like an
 Explorer item, both inside spaces and loose on the desktop.
@@ -2023,11 +2025,11 @@ desktop takeover (D7, D8), non-file shell drags (F-50), and the right
 drag's G5a-G5c (check pending).
 
 Remaining:
-1. **Watch stored files (F-105, C60c).** Changes made outside Plinth
+1. **[done]** **Watch stored files (F-105).** Changes made outside Plinth
    reach normal spaces through the folder worker (`WatchKey::Store`) and
-   item facts path; delayed reconciliation and icon invalidation remain in
-   C60c. Keep the store private to Plinth and preserve the refusal of lenses
-   that resolve into it (D3).
+   item facts path, rejecting stale results and invalidating changed icons
+   while keeping the store private and refusing lenses that resolve into it
+   (D3; on-screen check pending in `TASKS.md` section V, C60c).
 2. **[done]** **Sleep/wake z-order and takeover resilience.** `WM_POWERBROADCAST`
    (`PBT_APMRESUMEAUTOMATIC` / `PBT_APMRESUMESUSPEND`) on the controller
    re-anchors top-level spaces, shadows, and the takeover layer above
@@ -2527,7 +2529,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
 | F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61a–C61f). Depends on matching (C29b) and snapshots (C27c). |
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
-| F-105 | Refresh stored items after outside changes | M2 | Partial (D3). Startup refresh, stored-item selection, and managed-store watching (`WatchKey::Store`) are built. Delayed reconciliation and icon invalidation remain (C60c). |
+| F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
 
 

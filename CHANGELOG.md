@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- Spaces refresh stored shortcuts and files live when they are edited or deleted outside Plinth (such as changing a shortcut's target or icon in Explorer), without needing a restart.
+
 - Lock the desktop with **Win+Alt+L** or **Lock desktop** in the tray menu. While it is locked, spaces, lenses, and the items in them stay where they are. Actions it blocks are greyed in menus, and trying one briefly shows a lock beside the title. Change the shortcut in **Settings → Plinth → Hotkeys**.
 
 - Choose whether to keep your desktop layout or start with an Apps space and a live Downloads lens. The welcome window offers startup and update checks as separate opt-ins.

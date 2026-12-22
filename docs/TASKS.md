@@ -35,8 +35,8 @@ explain the order. Skip a blocked task and take the next independent one.
    alongside the Z and V checks, including C21. With a screen take B49 or
    O11. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
-2. **Finish M2 and prepare cleanup.** Reconcile delayed store refreshes and
-   icon invalidation in C60c. For cleanup,
+2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
+   section V). For cleanup,
    C27b and C29b can proceed independently. C61a needs maintainer input
    before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
@@ -592,18 +592,6 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
   - Done when: the findings are recorded.
 
 ## C. Features (ROADMAP M2, M3, M5-M7)
-
-### Watch stored files (M2, F-105, D3)
-
-- [ ] **C60c (senior, app). Reconcile a late store refresh.**
-  Exercise `apply_item_facts`, `remove_gone` and icon invalidation with
-  delayed worker results. Verify C60b rejects results after rename,
-  move or Undo. Keep unreadable
-  items and prune only confirmed missing files. Test new shortcut targets,
-  an open undo entry and a refresh during Settings preview. Assert repaint,
-  tray and save effects. **[needs human]** In isolated storage change a
-  test shortcut in Explorer and verify its icon and target refresh. Verify
-  the same behavior with takeover off. Use only disposable test items.
 
 ### Assisted desktop organization (M7, F-103, D54, D56)
 
@@ -2005,6 +1993,7 @@ that has it.
 
 | Id | What to check |
 |----|---------------|
+| C60c (F-105, D3) | **[needs human]** In isolated storage (`./scripts/dev.ps1 -Isolated`), change a disposable test shortcut's target or icon in Explorer (and delete a disposable shortcut from storage) while Plinth runs: verify the space updates its icon, facts, and target without restarting, and removes the deleted shortcut. Repeat with takeover off. Use only disposable test items. |
 | Desktop lock: switching (D57) | **[needs human]** With type to filter on and an item in a space selected, press Win+Alt+L to lock and to unlock, letting go quickly, letting go of L last, and holding all three for two seconds: it switches once and no filter opens. Half a second later, typing filters as usual. Locking shows the lock at the right of every visible title for about a second; unlocking shows nothing. The tray's Lock desktop entry carries the check. Change the shortcut on the Hotkeys page. Restart while locked: it is still locked. Lock in the middle of a move, a resize, an item drag and a rename: the drag ends, the typed name is kept, and nothing is half done. |
 | Desktop lock: the symbol (D57) | **[needs human]** At 100 % and 150 %, light and dark: the lock sits at the right of the title, level with it and clear of the text, on a plain space, a lens, a tab group, a space with its filter open, one with a fold button, one with Lock position on, a masked one, and a folded compact bar. A long title makes room and returns. |
 | Desktop lock: what it blocks (D57) | **[needs human]** Locked, with takeover on: drag a title, an edge, an item, a tab and a Details divider. Nothing moves, no resize cursor shows, and the lock appears only once the pointer has moved; a plain click shows nothing. Try Delete, F2, Ctrl+X, Ctrl+V and Ctrl+Z. Opening, selecting, Ctrl+C, scrolling, folding, filtering and changing the view still work. Loose desktop icons stay put without a symbol. A file added in Explorer still appears in its lens. |

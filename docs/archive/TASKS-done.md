@@ -7293,3 +7293,4 @@ takes an id listed here or used anywhere above
 - **B58.** Reuse the visible page across input and painting (app, core).
 - **C60a.** Select the stored items to refresh (junior, app).
 - **C60b.** Watch the managed directory (senior, platform and app).
+- **C60c.** Reconcile a late store refresh (senior, app).
