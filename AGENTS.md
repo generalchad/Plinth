@@ -20,6 +20,13 @@ config and stored items). Say what will be lost, then wait. Approval covers
 that one action, not the next. Scratch files you made yourself are yours to
 remove. When unsure, it is destructive.
 
+## Directive 2: mark your recommendation
+
+Whenever you ask the user to make a decision, mark your preferred course
+of action with the exact label `(recommended)`. If you offer choices,
+put the label on the preferred option. For a free-form question, include
+your labeled recommendation alongside the question.
+
 ## Read first
 
 1. `docs/TASKS.md`: "How to work a task", the file map, and the recipe for
