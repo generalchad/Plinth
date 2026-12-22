@@ -15,6 +15,7 @@ use super::committed::Committed;
 use super::update::now_unix;
 use super::{App, Surface, Timer};
 use crate::scene::subfolder_path;
+use crate::storage::same_folder as listing_is_current;
 
 /// How long a space's notice bar shows.
 const NOTICE_MS: u32 = 3_000;
@@ -631,13 +632,6 @@ pub(super) fn free_off_thread(lists: Vec<Vec<Item>>) {
     let _ = std::thread::Builder::new()
         .name("plinth-free-items".into())
         .spawn(move || drop(lists));
-}
-
-/// Whether a listing of `listed` is for `shown`, the folder a surface shows
-/// now. Two folders are the same when each is inside the other, by the one
-/// rule `is_inside` keeps for comparing paths.
-fn listing_is_current(listed: &Path, shown: &Path) -> bool {
-    is_inside(listed, shown) && is_inside(shown, listed)
 }
 
 /// The parent of `sub`, a lens's subfolder relative to its own folder: empty

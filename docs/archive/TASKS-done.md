@@ -7291,3 +7291,4 @@ takes an id listed here or used anywhere above
 - **B58a.** Measure repeated work (senior).
 - **B58b.** Share page calculations (senior).
 - **B58.** Reuse the visible page across input and painting (app, core).
+- **C60a.** Select the stored items to refresh (junior, app).

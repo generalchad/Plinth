@@ -66,6 +66,16 @@ impl ItemStore {
             .is_some_and(|parent| same_path(parent, &self.root))
     }
 
+    /// Refresh selection runs on the UI thread. Resolving an unknown alias
+    /// could block on a disconnected share. Startup still reads every item,
+    /// and file operations use `contains` to check ownership.
+    pub(crate) fn matches_refresh_path(&self, path: &Path) -> bool {
+        path.file_name().is_some()
+            && path.parent().is_some_and(|parent| {
+                same_folder(parent, &self.root) || same_folder(parent, &self.final_root)
+            })
+    }
+
     /// Whether a lens may watch `folder`. Every space shares the store, and
     /// deleting a space moves its files out of it, so a lens on the store or
     /// inside it would list files that other spaces own. A folder that merely
@@ -141,6 +151,12 @@ fn final_path(root: &Path) -> PathBuf {
             })
         })
         .unwrap_or_else(|| root.to_path_buf())
+}
+
+/// Compare folder spellings without opening either folder. Mutual containment
+/// uses the same Windows component rules as a watch, including verbatim paths.
+pub(crate) fn same_folder(a: &Path, b: &Path) -> bool {
+    a == b || (is_inside(a, b) && is_inside(b, a))
 }
 
 /// Whether two paths name the same file, comparing `path_key`s. Exact equality
@@ -322,6 +338,19 @@ mod tests {
         let other = scratch.0.join("report.TXT");
         let other = other.to_string_lossy().replace('\\', "/");
         assert_eq!(path_key(&file), path_key(Path::new(&other)));
+    }
+
+    #[test]
+    fn refresh_matches_both_known_store_paths_without_resolving_aliases() {
+        let store = ItemStore {
+            root: "C:/Profile/storage".into(),
+            final_root: r"\\?\D:\Redirected\Storage".into(),
+        };
+        assert!(store.matches_refresh_path(Path::new("c:/profile/STORAGE/a.lnk")));
+        assert!(store.matches_refresh_path(Path::new("D:/redirected/storage/b.lnk")));
+        assert!(!store.matches_refresh_path(Path::new("D:/Alias/c.lnk")));
+        assert!(!store.matches_refresh_path(Path::new("C:/Profile/storage/..")));
+        assert!(!store.matches_refresh_path(Path::new("C:/Profile/storage")));
     }
 
     #[test]

@@ -12,12 +12,13 @@ use plinth_platform::FactBatch;
 
 use super::App;
 use super::effect::Effect;
+use crate::storage::ItemStore;
 
 impl App {
     /// Asks the worker to read every normal space's items again.
     /// `Event::ItemFactsRead` brings each space's batch back.
     pub(super) fn request_item_facts(&mut self) {
-        for (space, items) in fact_requests(&self.config.desktop) {
+        for (space, items) in fact_requests(&self.config.desktop, None) {
             self.icons.read_item_facts(space, items);
         }
     }
@@ -70,20 +71,26 @@ impl App {
     }
 }
 
-/// The files to read: every item of every normal space that has any, with
-/// its path. A lens is left out, because its listing owns its items.
-fn fact_requests(desktop: &Desktop) -> Vec<(SpaceId, Vec<(ItemId, PathBuf)>)> {
+/// Startup includes files listed in place. A store change only concerns
+/// items in that folder. A lens gets its facts from its own listing.
+fn fact_requests(
+    desktop: &Desktop,
+    only_store: Option<&ItemStore>,
+) -> Vec<(SpaceId, Vec<(ItemId, PathBuf)>)> {
     desktop
         .spaces()
         .iter()
-        .filter(|space| !space.is_lens() && !space.items().is_empty())
-        .map(|space| {
-            let items = space
+        .filter(|space| !space.is_lens())
+        .filter_map(|space| {
+            let items: Vec<_> = space
                 .items()
                 .iter()
+                .filter(|item| {
+                    only_store.is_none_or(|store| store.matches_refresh_path(&item.path))
+                })
                 .map(|item| (item.id, item.path.clone()))
                 .collect();
-            (space.id, items)
+            (!items.is_empty()).then_some((space.id, items))
         })
         .collect()
 }
@@ -92,10 +99,11 @@ fn fact_requests(desktop: &Desktop) -> Vec<(SpaceId, Vec<(ItemId, PathBuf)>)> {
 mod tests {
     use plinth_config::{Config, ConfigStore};
     use plinth_core::geometry::Point;
-    use plinth_core::{ItemFacts, Rect};
+    use plinth_core::source::FolderEntry;
+    use plinth_core::{CloudStatus, ItemFacts, ItemKind, Rect};
 
     use crate::app::undo::StepOutcome;
-    use crate::fixtures::{add_item, create_lens, create_space};
+    use crate::fixtures::{add_item, create_lens, create_space, sync_lens};
 
     use super::*;
 
@@ -298,7 +306,7 @@ mod tests {
         );
 
         assert_eq!(
-            fact_requests(&desktop),
+            fact_requests(&desktop, None),
             [(
                 work,
                 vec![
@@ -306,6 +314,57 @@ mod tests {
                     (second, PathBuf::from("C:/missing/b.txt"))
                 ]
             )]
+        );
+    }
+
+    #[test]
+    fn a_store_refresh_keeps_only_listed_direct_children_in_their_own_spaces() {
+        let store = ItemStore::new("C:/missing/storage");
+        let mut desktop = Desktop::default();
+        let rect = Rect::new(16, 32, 320, 208);
+        let work = create_space(&mut desktop, "Work", rect);
+        let first = add_item(&mut desktop, work, "C:/missing/storage/a.lnk");
+        let external = add_item(&mut desktop, work, "C:/missing/storage.old/b.lnk");
+        let second = add_item(&mut desktop, work, r"c:\MISSING\Storage\legacy.txt");
+        let home = create_space(&mut desktop, "Home", rect);
+        let third = add_item(&mut desktop, home, "C:/missing/storage/c.url");
+        let other = create_space(&mut desktop, "Other", rect);
+        let nested = add_item(&mut desktop, other, "C:/missing/storage/sub/d.lnk");
+        create_space(&mut desktop, "Empty", rect);
+
+        // Even a synthetic listing with a matching parent belongs to the lens.
+        let lens = create_lens(&mut desktop, "Lens", rect, "C:/missing/storage");
+        sync_lens(
+            &mut desktop,
+            lens,
+            vec![FolderEntry {
+                path: "C:/missing/storage/e.lnk".into(),
+                label: String::new(),
+                kind: ItemKind::Shortcut,
+                size: None,
+                modified: None,
+                created: None,
+                hidden: false,
+                cloud_status: CloudStatus::None,
+            }],
+        );
+        assert_eq!(desktop.space(lens).unwrap().items().len(), 1);
+
+        let entry = |id| (id, desktop.item(id).unwrap().path.clone());
+        assert_eq!(
+            fact_requests(&desktop, Some(&store)),
+            [
+                (work, vec![entry(first), entry(second)]),
+                (home, vec![entry(third)]),
+            ]
+        );
+        assert_eq!(
+            fact_requests(&desktop, None),
+            [
+                (work, vec![entry(first), entry(external), entry(second)]),
+                (home, vec![entry(third)]),
+                (other, vec![entry(nested)]),
+            ]
         );
     }
 }

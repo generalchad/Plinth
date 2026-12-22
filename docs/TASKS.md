@@ -35,8 +35,8 @@ explain the order. Skip a blocked task and take the next independent one.
    alongside the Z and V checks, including C21. With a screen take B49 or
    O11. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
-2. **Finish M2 and prepare cleanup.** Start with C60a for a small, testable
-   slice of the stored-file watch. C60b–C60c connect it. For cleanup,
+2. **Finish M2 and prepare cleanup.** Connect the stored-file watch in
+   C60b and check delayed results in C60c. For cleanup,
    C27b and C29b can proceed independently. C61a needs maintainer input
    before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
@@ -595,20 +595,14 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
 
 ### Watch stored files (M2, F-105, D3)
 
-- [ ] **C60a (junior, app). Select the stored items to refresh.**
-  In `app/facts.rs` factor the selection in `fact_requests` so the startup
-  path can still request every normal item and a caller can request just
-  items owned by `ItemStore::contains`. Use the existing item ids and
-  paths. Test a mixed space, another space sharing the same store, a
-  sibling directory with a similar name, an empty space and a lens.
-  Keep startup behavior unchanged. No IO in the selection.
 - [ ] **C60b (senior, platform and app). Watch the managed directory.**
-  After C60a. Trace `WatchKey` in `input.rs`, `App::desired_watches`,
+  Trace `WatchKey` in `input.rs`, `App::desired_watches`,
   `sync_watches` and `win32/folder_watch/`. Give the managed directory
   its own watch identity. Only that identity may watch the exact store
   root, with no lens builder or subtree listing. Preserve the handle-based
   checks for lenses and junctions in `folder.rs`. Route settled changes
-  through `Event::FolderChanged` to C60a's reads on the fact worker.
+  through `Event::FolderChanged` to the fact worker using
+  `fact_requests` with the store in `app/facts.rs`.
   Transport the original path with each id in `FactBatch` and reject
   stale results before any removal. Never treat an unavailable directory
   as proof of deletion.
