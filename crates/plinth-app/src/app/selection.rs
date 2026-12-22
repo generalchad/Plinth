@@ -40,6 +40,9 @@ pub(super) struct Selection {
     /// Whether the platform is reporting clicks outside spaces; kept on only
     /// while something is selected.
     watching_outside: bool,
+    /// Whether the platform is watching empty-desktop double-clicks for
+    /// Quick-hide (ROADMAP F-10, D35, D27).
+    watching_desktop_dblclick: bool,
 }
 
 impl Selection {
@@ -220,6 +223,15 @@ impl App {
         if wanted != self.selection.watching_outside {
             ui.watch_outside_clicks(wanted);
             self.selection.watching_outside = wanted;
+        }
+        let desktop_dblclick = wants_desktop_double_click_watch(
+            self.layer_active(),
+            self.is_quick_hidden(),
+            self.committed_window().keep_loose_icons_visible,
+        );
+        if desktop_dblclick != self.selection.watching_desktop_dblclick {
+            ui.watch_desktop_double_click(desktop_dblclick);
+            self.selection.watching_desktop_dblclick = desktop_dblclick;
         }
     }
 
@@ -494,6 +506,18 @@ fn next_prefix_match(labels: &[&str], prefix: &str, start: usize) -> Option<usiz
     (0..count)
         .map(|offset| (start + offset) % count)
         .find(|index| labels[*index].to_lowercase().starts_with(&prefix))
+}
+
+/// Whether the low-level mouse hook should watch for empty-desktop
+/// double-clicks (ROADMAP F-10, D35, D27): whenever Explorer owns the desktop
+/// (takeover off), or when Quick-hide hid the takeover layer so it can no
+/// longer receive its own double-clicks.
+pub(super) fn wants_desktop_double_click_watch(
+    layer_active: bool,
+    quick_hidden: bool,
+    keep_loose_icons_visible: bool,
+) -> bool {
+    !layer_active || (quick_hidden && !keep_loose_icons_visible)
 }
 
 #[cfg(test)]
@@ -827,5 +851,14 @@ mod tests {
             marquee_selection(&cells, Rect::new(0, 0, 6, 6), true, &[ItemId(2)]),
             vec![ItemId(2), ItemId(1)]
         );
+    }
+
+    #[test]
+    fn desktop_double_click_watch_runs_when_layer_is_inactive_or_hidden() {
+        assert!(wants_desktop_double_click_watch(false, false, false));
+        assert!(wants_desktop_double_click_watch(false, true, true));
+        assert!(!wants_desktop_double_click_watch(true, false, false));
+        assert!(!wants_desktop_double_click_watch(true, true, true));
+        assert!(wants_desktop_double_click_watch(true, true, false));
     }
 }

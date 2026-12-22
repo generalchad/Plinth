@@ -49,6 +49,11 @@ pub fn hide() {
     set_listviews_visible(false);
 }
 
+/// Whether Plinth currently wants Explorer's desktop icon layer hidden.
+pub(crate) fn is_hidden() -> bool {
+    HIDDEN.load(Ordering::SeqCst)
+}
+
 /// Shows every desktop listview again. Idempotent, and safe to call when
 /// nothing is hidden (each startup calls it so a crash cannot leave the icons
 /// gone).

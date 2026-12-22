@@ -241,6 +241,16 @@ unsafe extern "system" fn wndproc(
                 on_outside_probe(wparam, lparam);
                 LRESULT(0)
             }
+            messages::DESKTOP_LBUTTON_DOWN => {
+                let point = POINT {
+                    x: wparam.0 as isize as i32,
+                    y: lparam.0 as i32,
+                };
+                if outside_click::on_desktop_lbutton_down(point) {
+                    runtime::dispatch(Event::DesktopDoubleClicked);
+                }
+                LRESULT(0)
+            }
             messages::REANCHOR_DESKTOP => {
                 desktop_watch::on_reanchor_message();
                 LRESULT(0)
@@ -373,6 +383,7 @@ mod tests {
         assert_eq!(event(messages::TYPE_KEY, 0xD800, 0), None);
         assert_eq!(event(messages::SELECTION_KEY, usize::MAX, 0), None);
         assert_eq!(event(messages::OUTSIDE_PROBE, 0, 0), None);
+        assert_eq!(event(messages::DESKTOP_LBUTTON_DOWN, 0, 0), None);
         assert_eq!(event(messages::REANCHOR_DESKTOP, 0, 0), None);
         assert_eq!(event(messages::RESTACK_PAUSED, 0, 0), None);
         assert_eq!(

@@ -409,6 +409,9 @@ pub enum Event {
     /// Display topology changed (debounced `WM_DISPLAYCHANGE` or power-resume
     /// follow-up); reconcile spaces and monitor scaling (ROADMAP F-19, D38).
     DisplayTopologyChanged,
+    /// Double-click landed on an empty spot of the desktop outside Plinth's
+    /// windows (ROADMAP F-10, D35, D27).
+    DesktopDoubleClicked,
     /// Windows reported a system clock change (`WM_TIMECHANGE`).
     TimeChanged,
     /// Plinth stopped keeping spaces above the desktop for `paused_for`,

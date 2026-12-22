@@ -621,7 +621,11 @@ impl App {
                 }
             }
             DoubleClickTarget::Item(item) => self.open_item(ui, item),
-            DoubleClickTarget::Nothing => {}
+            DoubleClickTarget::Nothing => {
+                if surface == Surface::Desktop {
+                    self.toggle_quick_hide(ui);
+                }
+            }
         }
     }
 

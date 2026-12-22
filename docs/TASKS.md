@@ -40,9 +40,9 @@ explain the order. Skip a blocked task and take the next independent one.
    safety snapshots) is built (check in section V). For cleanup,
    C29b can proceed independently. C61a needs maintainer input
    before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
-3. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
-   C50 (wallpaper tint) when the higher priorities are complete or blocked.
-   Keep using shared settings rows (D47) and the pack loader (D46).
+3. **Continue M5.** Take C39 (icon tint) or C50 (wallpaper tint) when the
+   higher priorities are complete or blocked. Keep using shared settings rows
+   (D47) and the pack loader (D46).
 
 Section P's "Seniors only" list is for experienced contributors.
 
@@ -865,14 +865,8 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C36. Quick-hide and auto-hide (ROADMAP F-10, F-11, F-77, D35; core,
   config, app, platform).** Design in `ROADMAP.md` D35 and D27. Quick-hide
-  from the tray and a hotkey (`C36c`) is built (on-screen check in section V).
-  - [ ] **C36e (senior, platform, app).** Double-clicking an
-    empty spot of the desktop toggles Quick-hide: the taken-over layer
-    handles it, and with takeover off the shared `WH_MOUSE_LL` hook on
-    `win32/hook_thread.rs` detects it without swallowing input (D27). Update
-    `CONTEXT.md` and `README.md`. **[needs human]** check: double-click empty
-    desktop with takeover off and on, and a double-click on an icon or a
-    space still opens it.
+  from the tray and a hotkey (`C36c`) and by double-clicking empty desktop
+  (`C36e`) is built (on-screen checks in section V).
   - [ ] **C36d (senior, app, platform).** Add optional
     auto-hide after idle (`F-11`) in `WindowSettings` and Settings, reusing
     Quick-hide's hide/reveal path with idle timer reset on desktop/space
@@ -2219,6 +2213,7 @@ that has it.
 | Pack dialogs & theme lookup | **[needs human]** With `./scripts/dev.ps1` (scratch `--config`): (1) open **Settings > All spaces > Theme & colors** and click **Save theme…** — verify the Save dialog opens in `<scratch>\themes` (created automatically if missing), save a custom theme, and verify it appears immediately in the **Theme** drop-down (and is selected when it matches the current look); (2) click **Load theme…** — verify the Open dialog opens in `<scratch>\themes` in single-select mode and previews the chosen theme; (3) open **Settings > Plinth > Backup & reset** and click **Export settings…** and **Import settings…** — verify both dialogs open in `<scratch>\backups` (single-select on Import); (4) test `plinth --config <scratch> --verb apply-theme "<saved theme name>"` and `--verb apply-theme "Windows 95-98"` both with Plinth running and on a cold launch. |
 | C27c (F-20, D39) | **[needs human]** With a scratch `--config`: (1) export a snapshot and a full backup from both the tray **Snapshots** submenu and **Settings > Plinth > Backup & reset** — verify dialogs default to `<scratch>\snapshots` and open single-select; (2) move, delete, and create spaces, then restore the snapshot — verify confirmation shows the layout diff and any missing-item warnings, the layout returns cleanly, and `Ctrl+Z` / **Undo Restore snapshot** restores the prior layout in one step; (3) delete a stored file before restore and confirm restore reports and omits it without deleting or overwriting any files on disk; (4) verify **Lock desktop** leaves Export enabled and greys Restore in both the tray submenu and Settings; (5) verify automatic `auto-*.plinth-snapshot.toml` snapshots are created before restore and bulk debug deletes, keeping at most 10 automatic snapshots without removing manual ones. |
 | C26 (F-19, D38) | **[needs human]** On a mixed-DPI multi-monitor setup (e.g. 100 % + 150 %): unplug/replug a monitor, change primary monitor, rearrange monitors in Display Settings, and sleep/wake with takeover off and on — verify spaces stay crisp, never drift or scatter, park cleanly with "Disconnected monitor" shown while unplugged, return to their home monitor on reconnect without adding undo steps, move via both the space menu **Monitor** submenu and **Settings > This space > View > Monitor**, and that the takeover layer covers the exact virtual screen. Also test `--debug` **Simulate > Display topology changed** and the expanded **Monitors** table. |
+| C36e (F-10, D35, D27) | **[needs human]** Double-click an empty spot of the desktop with takeover off and with takeover on to toggle Quick-hide off and back on; confirm double-clicking a desktop icon still opens it, double-clicking empty space inside a space does nothing, and double-clicking while Quick-hidden restores spaces and icons cleanly. |
 
 ## Found while working
 

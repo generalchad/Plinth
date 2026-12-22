@@ -271,6 +271,7 @@ blocks, a lock appears briefly beside the title.
 | Right-click the tray icon | Open the tray menu: new spaces and lenses, Snapshots, Lock desktop, Privacy mode, Quick-hide, and Peek. |
 | Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. |
 | Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
+| Double-click empty desktop | Toggle Quick-hide for spaces and loose desktop icons. |
 | Double-click a title bar | Fold or unfold the space. |
 | Drag a title bar onto another | Stack the spaces as tabs. Drag a tab away to detach it. |
 | Right-click an item / an empty area | Open Explorer's menu for the item / the space menu. |

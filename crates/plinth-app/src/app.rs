@@ -754,6 +754,7 @@ impl EventHandler for App {
             }
             Event::WallpaperChanged => self.on_wallpaper_changed(ui),
             Event::DisplayTopologyChanged => self.on_display_topology_changed(ui),
+            Event::DesktopDoubleClicked => self.toggle_quick_hide(ui),
             Event::TimeChanged => self.sync_seasonal_icon(ui),
             Event::RestackPaused {
                 foreground_app,

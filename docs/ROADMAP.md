@@ -2435,7 +2435,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-07 | Lenses (folder portals) | M4 | Done: lenses work end to end and phase 4 added the views, sort rules, status bar, and lens settings (M4 phases 1-4, W1-W23, 2026-10-24); on-screen checks in `TASKS.md` section V |
 | F-08 | Lens sort rules | M4 | Done: one `SortRule`, Explorer's Sort by (W14), and Keep sorted (W15); check pending (`TASKS.md` V: W15) |
 | F-09 | Lens show-as / icon size | M4 | Done: show-as (W11) and all eight Explorer views (W12, W16-W22), with Ctrl+wheel stepping through them (W39); checks pending (`TASKS.md` section V) |
-| F-10 | Hide all on desktop double-click | M5 | Partial: Quick-hide from the tray and a hotkey built (D35; check pending, `TASKS.md` V: C36c); empty-desktop double-click trigger open (`TASKS.md` C36e) |
+| F-10 | Hide all on desktop double-click | M5 | Built (D35, D27): Quick-hide from the tray, hotkey, and empty-desktop double-click (takeover layer and shared `WH_MOUSE_LL` hook); checks pending (`TASKS.md` V: C36c, C36e) |
 | F-11 | Auto-hide | M5 | Open; decided in D35 (`TASKS.md` C36d) |
 | F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open; decided in D40 (`TASKS.md` C28; after C26, C27) |
 | F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); opt-in `Win+Space` (`C56`) decided; check pending (`TASKS.md` section V: C24) |

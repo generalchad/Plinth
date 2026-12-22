@@ -7301,3 +7301,4 @@ takes an id listed here or used anywhere above
 - **C26c.** Platform monitor enumeration with QueryDisplayConfig IDs and debounced display topology events (senior, platform).
 - **C26d.** App display-topology reconciliation, Monitor menu and Settings controls, and debug simulator (senior, app).
 - **C26.** Monitor assignment and display-topology resilience (ROADMAP F-19, D38; core, platform, app).
+- **C36e.** Toggle Quick-hide by double-clicking an empty spot of the desktop (senior, platform, app).

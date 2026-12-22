@@ -15,6 +15,15 @@ impl Ui {
         }
     }
 
+    /// Reports `Event::DesktopDoubleClicked` for double-clicks on empty spots
+    /// of the desktop outside Plinth's windows (ROADMAP F-10, D35, D27).
+    /// Shares the single low-level mouse hook with `watch_outside_clicks`.
+    pub fn watch_desktop_double_click(&mut self, enabled: bool) {
+        if let Some(controller) = with_runtime(|runtime| runtime.controller) {
+            outside_click::watch_desktop_double_click(controller, enabled);
+        }
+    }
+
     /// Whether `key` watches `path` now.
     pub fn is_watching_folder(&self, key: WatchKey, path: &Path) -> bool {
         with_runtime(|runtime| {

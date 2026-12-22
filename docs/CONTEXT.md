@@ -115,7 +115,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
   | `settings_session` | the settings window's open, preview, Apply, and Cancel |
   | `snapshots` | `capture_snapshot`, `take_automatic_snapshot`, `export_snapshot`, `restore_snapshot`, and `apply_snapshot_layout`: layout snapshots, full backups, non-destructive single-undo restore, and automatic pre-bulk-op snapshots (D39) |
-  | `visibility` | show/hide, Quick-hide (`HideMode`, `VisibilityPlan`, `toggle_quick_hide`), Peek, the desktop "Show spaces" verb, start with Windows |
+  | `visibility` | show/hide, Quick-hide (`HideMode`, `VisibilityPlan`, `toggle_quick_hide`, empty-desktop double-click via `watch_desktop_double_click` and `Event::DesktopDoubleClicked`, D35), Peek, the desktop "Show spaces" verb, start with Windows |
   | `hotkeys` | `Hotkeys`: registering the global hotkeys at start, changing them as one set on Apply, and releasing them; `Registrar` is the seam tests replace |
   | `info_tip` | the hover info tip |
   | `debug` | the debug window's panel and actions, and the log console's feed (ROADMAP D14) |

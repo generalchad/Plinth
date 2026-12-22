@@ -81,13 +81,17 @@ pub(crate) const REANCHOR_DESKTOP: u32 = WM_APP + 20;
 /// kept moving windows over the desktop.
 pub(crate) const RESTACK_PAUSED: u32 = WM_APP + 21;
 
+/// Left-button press observed on the mouse hook while watching for an empty
+/// desktop double-click (ROADMAP F-10, D35, D27).
+pub(crate) const DESKTOP_LBUTTON_DOWN: u32 = WM_APP + 22;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Every message above. A new one must be added here too, so the checks
     /// below cover it.
-    const ALL: [u32; 21] = [
+    const ALL: [u32; 22] = [
         TRAY_CALLBACK,
         OUTSIDE_PROBE,
         EDIT_KEY,
@@ -109,6 +113,7 @@ mod tests {
         ITEM_FACTS_READ,
         REANCHOR_DESKTOP,
         RESTACK_PAUSED,
+        DESKTOP_LBUTTON_DOWN,
     ];
 
     #[test]
