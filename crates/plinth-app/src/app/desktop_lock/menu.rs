@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use plinth_core::geometry::Point;
 use plinth_platform::{ItemMenuChoice, MenuEntry, Ui};
 
-use crate::app::{ADD_TO_GROUP_MENU, App, MenuId};
+use crate::app::{ADD_TO_GROUP_MENU, App, MONITOR_MENU, MenuId};
 
 /// Whether choosing `id` rearranges spaces, lenses, or their items, which the
 /// lock refuses. Exhaustive with no wildcard, so a new entry must say which
@@ -121,7 +121,7 @@ fn arranges(id: MenuId) -> bool {
 /// tab-page range switches pages, which stays allowed, but "Add to group"
 /// merges tabs.
 fn blocks(id: u32) -> bool {
-    if ADD_TO_GROUP_MENU.index(id).is_some() {
+    if ADD_TO_GROUP_MENU.index(id).is_some() || MONITOR_MENU.index(id).is_some() {
         return true;
     }
     MenuId::from_id(id).is_some_and(arranges)
@@ -330,6 +330,10 @@ mod tests {
         let group = ADD_TO_GROUP_MENU.id(3).unwrap();
         let page = TAB_PAGE_MENU.id(3).unwrap();
         assert!(blocks(group), "merging into a group arranges");
+        assert!(
+            blocks(MONITOR_MENU.id(0).unwrap()),
+            "moving to a monitor arranges"
+        );
         assert!(!blocks(page), "switching a tab's page does not");
         for stranger in [0, 9, 12345, u32::MAX] {
             assert!(!blocks(stranger), "{stranger} is left as it is");

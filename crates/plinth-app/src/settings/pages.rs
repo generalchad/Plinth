@@ -29,7 +29,12 @@ const LENS_LIMIT_NOTE: &str = "A limit keeps the first items in the lens's order
 /// A space's View page: its view and sort rule, and Fit to
 /// contents. Built for every scope so the form keeps its shape, but only a
 /// space lists it.
-pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) -> SettingsPage {
+pub(super) fn view_page(
+    space: Option<&Space>,
+    include_status: bool,
+    monitors: &[plinth_core::MonitorInfo],
+    env: &Env,
+) -> SettingsPage {
     let view = space.map_or_else(SpaceView::default, |space| space.view().clone());
     let mut fields = space_view_fields(
         &view,
@@ -51,6 +56,24 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
         field::SPACE_NEVER_HIDE_NOTE,
         "Stays on screen when Quick-hide hides your spaces and desktop icons.",
     ));
+    let (monitor_options, monitor_selected) = monitor_choice(space, monitors);
+    let monitor_refs: Vec<&str> = monitor_options.iter().map(String::as_str).collect();
+    let monitor_enabled =
+        !env.desktop_locked && space.is_some_and(|space| !space.locked()) && !monitors.is_empty();
+    fields.extend([
+        Field::heading(field::SPACE_MONITOR_HEADING, "Monitor"),
+        Field::choice(
+            field::SPACE_MONITOR,
+            "Monitor",
+            &monitor_refs,
+            monitor_selected,
+        )
+        .enabled(monitor_enabled),
+        Field::note(
+            field::SPACE_MONITOR_NOTE,
+            "Moves the space to the chosen monitor right away.",
+        ),
+    ]);
     let fit_note = if space.is_some_and(Space::is_lens) {
         "In Details, fits the columns and lens width right away. The height stays the same."
     } else {
@@ -66,6 +89,36 @@ pub(super) fn view_page(space: Option<&Space>, include_status: bool, env: &Env) 
         title: "View".into(),
         fields,
     }
+}
+
+/// Builds the options and selected index for a space's Monitor dropdown.
+fn monitor_choice(
+    space: Option<&Space>,
+    monitors: &[plinth_core::MonitorInfo],
+) -> (Vec<String>, usize) {
+    if monitors.is_empty() {
+        return (vec!["Default".into()], 0);
+    }
+    let mut options: Vec<String> = monitors
+        .iter()
+        .enumerate()
+        .map(|(index, monitor)| monitor.display_label(index))
+        .collect();
+    let Some(space) = space else {
+        return (options, 0);
+    };
+    if let Some(saved) = space.monitor() {
+        if let Some(found) = monitors.iter().position(|monitor| monitor.id == *saved) {
+            return (options, found);
+        }
+        options.push("Disconnected monitor".into());
+        let last = options.len() - 1;
+        return (options, last);
+    }
+    let selected = plinth_core::find_monitor_for_rect(space.rect(), monitors)
+        .and_then(|matched| monitors.iter().position(|monitor| monitor.id == matched.id))
+        .unwrap_or(0);
+    (options, selected)
 }
 
 pub(super) fn space_privacy_page(space: Option<&Space>, env: &Env) -> SettingsPage {

@@ -107,6 +107,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
   | `clipboard` | cut / copy / paste |
   | `menus` | space, item, and tray menus, `create_space` |
+  | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
   | `space_icons` | `SpaceIcons`: the title icons' sets, loaded off the main thread, the automatic match memo, the glyph cache, and the download consent (D16) |
   | `title_icon` | the title icon as a button while a space's title is renamed (D16) |
   | `lens` | keeping folder watches in line with the model, swapping in a lens's list, browsing into subfolders |

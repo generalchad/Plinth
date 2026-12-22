@@ -348,6 +348,7 @@ impl Config {
         self.desktop.clamp_looks();
         self.desktop.clamp_space_views();
         self.desktop.clamp_space_tabs();
+        self.desktop.clamp_monitors();
         self.desktop.repair_tab_groups();
         self.desktop.clamp_lens_views();
         // A lens's items are a live view of its folder, never saved; drop any

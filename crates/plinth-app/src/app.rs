@@ -37,6 +37,7 @@ mod ids;
 mod info_tip;
 mod lens;
 mod menus;
+mod monitors;
 mod persist;
 mod pointer;
 mod privacy;
@@ -320,6 +321,8 @@ pub struct App {
     fonts: fonts::Fonts,
     /// Active seasonal application icon (`app/seasonal.rs`).
     pub(crate) app_icon: AppIcon,
+    /// Last enumerated monitor list (`app/monitors.rs`, ROADMAP F-19, D38).
+    monitors: Vec<plinth_core::MonitorInfo>,
 }
 
 impl App {
@@ -379,6 +382,7 @@ impl App {
             undo: UndoStack::default(),
             fonts: fonts::Fonts::default(),
             app_icon: AppIcon::Default,
+            monitors: Vec::new(),
         }
     }
 
@@ -578,6 +582,7 @@ impl App {
         if self.debug.is_some() {
             self.open_debug(ui);
         }
+        self.reconcile_monitors_at_startup();
         self.sync_windows_at_startup(ui);
         // Positions are derived from the grid; recompute them so a
         // stored layout from another icon size or DPI is refreshed.
@@ -748,7 +753,7 @@ impl EventHandler for App {
                 self.refresh_settings(ui);
             }
             Event::WallpaperChanged => self.on_wallpaper_changed(ui),
-            Event::DisplayTopologyChanged => {}
+            Event::DisplayTopologyChanged => self.on_display_topology_changed(ui),
             Event::TimeChanged => self.sync_seasonal_icon(ui),
             Event::RestackPaused {
                 foreground_app,

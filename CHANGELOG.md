@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- Keep spaces on their home monitor across mixed-DPI display changes, monitor unplug/replug, primary swaps, and sleep/wake cycles. Spaces on a disconnected monitor park cleanly without losing their saved position and return when reconnected. Move a space to another display from its **Monitor** submenu or **Settings → This space → View → Monitor**.
+
 - Export and restore **Layout snapshots** (and **Full backups** that include settings) from the tray **Snapshots** submenu or **Settings → Plinth → Backup & reset**. Restores never delete or overwrite user files, report and omit missing stored items, and undo in one step. Plinth also saves automatic safety snapshots before restores and bulk debug deletes, keeping the newest 10.
 
 - Spaces refresh stored shortcuts and files live when they are edited or deleted outside Plinth (such as changing a shortcut's target or icon in Explorer), without needing a restart.

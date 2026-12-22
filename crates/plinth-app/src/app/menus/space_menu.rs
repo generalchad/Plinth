@@ -9,14 +9,14 @@ use plinth_platform::{MenuEntry, Ui};
 use super::super::committed::Change;
 use super::super::view::CHANGE_VIEW;
 use super::super::{
-    ADD_TO_GROUP_MENU, App, ICON_SIZE_PRESETS, MenuId, OPACITY_PRESETS, SpaceColor, Surface,
-    TAB_PAGE_MENU, delete_needs_confirmation,
+    ADD_TO_GROUP_MENU, App, ICON_SIZE_PRESETS, MONITOR_MENU, MenuId, OPACITY_PRESETS, SpaceColor,
+    Surface, TAB_PAGE_MENU, delete_needs_confirmation,
 };
 use super::entries::{
     filter_tab_menu, group_after, keep_sorted_after, lens_folder_entries, lens_view_after,
     menu_item, new_entries, new_shortcut_choice, new_shortcut_menu, privacy_menu, sort_rule_after,
-    space_appearance_menu, space_group_menu, space_sort_menu, space_tabs_menu, space_view_menu,
-    tab_group_entries, view_after,
+    space_appearance_menu, space_group_menu, space_monitor_menu, space_sort_menu, space_tabs_menu,
+    space_view_menu, tab_group_entries, view_after,
 };
 
 impl App {
@@ -44,6 +44,7 @@ impl App {
             menu_item(MenuId::FilterItems, "Filter items\u{2026}")
                 .enabled(!self.is_effectively_folded(id)),
             menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
+            space_monitor_menu(space, &self.monitors),
             menu_item(MenuId::NeverHide, "Never hide").checked(space.never_hide()),
             privacy_menu(space),
         ]);
@@ -126,6 +127,7 @@ impl App {
 
     pub(super) fn show_space_menu(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
         self.ask_icon_consent(ui);
+        self.refresh_monitors();
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
@@ -149,6 +151,10 @@ impl App {
         if let Some(index) = ADD_TO_GROUP_MENU.index(raw) {
             let effects = self.join_group(id, index);
             self.run(ui, effects);
+            return;
+        }
+        if let Some(index) = MONITOR_MENU.index(raw) {
+            self.set_space_monitor_choice(ui, id, index);
             return;
         }
         match MenuId::from_id(raw) {

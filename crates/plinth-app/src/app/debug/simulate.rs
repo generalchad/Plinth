@@ -33,6 +33,12 @@ impl App {
         ui.simulate_power_resume();
     }
 
+    /// Posts `WM_DISPLAYCHANGE`, triggering the debounced topology handler.
+    pub(super) fn simulate_display_change(&mut self, ui: &mut Ui) {
+        tracing::info!("debug: simulating a display topology change");
+        ui.simulate_display_change();
+    }
+
     /// Whether the configuration file is read-only now.
     pub(super) fn config_read_only(&self) -> bool {
         std::fs::metadata(self.store.path())

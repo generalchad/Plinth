@@ -2,7 +2,7 @@
 //! windows and of the monitors.
 
 use plinth_core::geometry::Rect;
-use plinth_platform::{DebugControlKind, TaskbarRow, Ui, monitors};
+use plinth_platform::{DebugControlKind, TaskbarRow, Ui, monitor_infos};
 
 use crate::app::App;
 
@@ -28,10 +28,12 @@ impl App {
 
     /// Every display Windows reports.
     pub(super) fn monitor_table(&self) -> DebugControlKind {
-        let rows = monitors()
+        let rows = monitor_infos()
             .into_iter()
             .map(|monitor| {
                 vec![
+                    monitor.id.as_str().to_owned(),
+                    monitor.name,
                     rect_text(monitor.rect),
                     rect_text(monitor.work),
                     monitor.dpi.to_string(),
@@ -39,7 +41,7 @@ impl App {
                 ]
             })
             .collect();
-        table(&["Rect", "Work area", "DPI", "Primary"], rows)
+        table(&["Id", "Name", "Rect", "Work area", "DPI", "Primary"], rows)
     }
 
     /// Keeps the spaces above other windows, or back at the bottom, for this

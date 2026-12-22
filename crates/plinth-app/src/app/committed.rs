@@ -132,6 +132,9 @@ impl App {
 
     /// Closes the open undo entry, recording what is committed.
     pub(super) fn finish_undo(&mut self) {
+        if !self.monitors.is_empty() && self.config.desktop.has_missing_space_homes() {
+            self.config.desktop.record_missing_homes(&self.monitors);
+        }
         let committed = Committed::new(&self.config.desktop, self.settings_ui.session());
         self.undo.finish(committed);
     }

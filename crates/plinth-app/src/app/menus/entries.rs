@@ -1,13 +1,16 @@
 //! Pure menu entry list builders and choice mappers over plain data.
 
 use plinth_core::source::FolderView;
-use plinth_core::{Column, GroupBy, SortKey, SortRule, Space, SpaceView, Theme, ViewMode};
+use plinth_core::{
+    Column, GroupBy, MonitorInfo, SortKey, SortRule, Space, SpaceView, Theme, ViewMode,
+    find_monitor_for_rect,
+};
 use plinth_platform::MenuEntry;
 
 use super::super::{
-    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS, MenuId,
-    NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS, TAB_PAGE_MENU, VIEW_PRESETS,
-    icon_size_preset_px,
+    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS,
+    MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS,
+    TAB_PAGE_MENU, VIEW_PRESETS, icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -423,6 +426,37 @@ pub(super) struct TrayToggles {
     pub(super) lock: MenuEntry,
 }
 
+/// The "Monitor" submenu for assigning a space to a display (ROADMAP F-19,
+/// D38). Shows a disabled checked sentinel when the saved home monitor is
+/// currently disconnected.
+pub(super) fn space_monitor_menu(space: &Space, monitors: &[MonitorInfo]) -> MenuEntry {
+    let active_id = space
+        .monitor()
+        .or_else(|| find_monitor_for_rect(space.rect(), monitors).map(|m| &m.id));
+    let mut entries = Vec::with_capacity(monitors.len() + 1);
+    for (index, monitor) in monitors.iter().enumerate() {
+        let Some(id) = MONITOR_MENU.id(index) else {
+            break;
+        };
+        entries.push(
+            MenuEntry::item(id, monitor.display_label(index))
+                .checked(active_id == Some(&monitor.id)),
+        );
+    }
+    let home_missing = space
+        .monitor()
+        .is_some_and(|saved| !monitors.iter().any(|monitor| monitor.id == *saved));
+    if home_missing && let Some(id) = MONITOR_MENU.id(monitors.len()) {
+        entries.push(MenuEntry::Separator);
+        entries.push(
+            MenuEntry::item(id, "Disconnected monitor")
+                .checked(true)
+                .enabled(false),
+        );
+    }
+    MenuEntry::submenu("Monitor", entries).enabled(!space.locked() && !monitors.is_empty())
+}
+
 /// The tray's "Snapshots" submenu (F-20, D39): export layout snapshot,
 /// export full backup (layout + settings), and restore snapshot.
 pub(in crate::app) fn snapshots_menu() -> MenuEntry {
@@ -488,6 +522,64 @@ mod tests {
     use plinth_core::{Rect, SortKey};
 
     use super::*;
+
+    #[test]
+    fn space_monitor_menu_marks_active_and_disconnected_home() {
+        use plinth_core::{Command, Desktop, MonitorId};
+
+        let monitors = [
+            MonitorInfo {
+                id: MonitorId::new("m1"),
+                name: "Primary".into(),
+                device_name: r"\\.\DISPLAY1".into(),
+                rect: Rect::new(0, 0, 1920, 1080),
+                work: Rect::new(0, 0, 1920, 1040),
+                dpi: 96,
+                primary: true,
+            },
+            MonitorInfo {
+                id: MonitorId::new("m2"),
+                name: "Side".into(),
+                device_name: r"\\.\DISPLAY2".into(),
+                rect: Rect::new(1920, 0, 1920, 1080),
+                work: Rect::new(1920, 0, 1920, 1040),
+                dpi: 144,
+                primary: false,
+            },
+        ];
+        let mut desktop = Desktop::new();
+        let id = crate::fixtures::create_space(&mut desktop, "Work", Rect::new(100, 100, 240, 160));
+        let MenuEntry::Submenu {
+            label,
+            enabled,
+            entries,
+        } = space_monitor_menu(desktop.space(id).unwrap(), &monitors)
+        else {
+            panic!("expected submenu");
+        };
+        assert_eq!(label, "Monitor");
+        assert!(enabled);
+        assert_eq!(entries.len(), 2);
+
+        let _ = desktop.apply(
+            Command::SetSpaceMonitor {
+                id,
+                monitor: Some(MonitorId::new("m2")),
+                monitors: monitors.to_vec(),
+            },
+            Rect::new(0, 0, 3840, 1080),
+        );
+        let MenuEntry::Submenu { entries, .. } =
+            space_monitor_menu(desktop.space(id).unwrap(), &monitors[..1])
+        else {
+            panic!("expected submenu");
+        };
+        assert!(entries.iter().any(|entry| matches!(
+            entry,
+            MenuEntry::Item { label, checked: true, enabled: false, .. }
+                if label == "Disconnected monitor"
+        )));
+    }
 
     #[test]
     fn snapshots_submenu_holds_export_full_backup_and_restore() {

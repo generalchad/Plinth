@@ -362,7 +362,7 @@ pub fn build_form(
             Page::Hotkeys => hotkeys_page(session),
             Page::About => about_page(config, config_path, &env),
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session, &env),
-            Page::View => view_page(space, is_onedrive, &env),
+            Page::View => view_page(space, is_onedrive, &session.monitors, &env),
             Page::Tabs => tabs_page(space, &env),
             Page::Items => items_page(preview.clone()),
         })
@@ -662,6 +662,7 @@ mod tests {
                 field::VIEW_SORT_KEY,
                 field::VIEW_GROUP,
                 field::VIEW_KEEP_SORTED,
+                field::SPACE_MONITOR,
                 field::GLOBAL_PRIVACY,
             ]
             .contains(&id)
@@ -847,7 +848,10 @@ mod tests {
                 "New spaces",
                 vec!["Defaults for new spaces", "View", "Sort"],
             ),
-            ("View", vec!["View", "Sort", "Quick-hide", "Size"]),
+            (
+                "View",
+                vec!["View", "Sort", "Quick-hide", "Monitor", "Size"],
+            ),
         ] {
             assert_eq!(headings(page_named(&built, page)), groups, "{page}");
         }

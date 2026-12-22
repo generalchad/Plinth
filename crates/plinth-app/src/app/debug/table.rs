@@ -310,6 +310,11 @@ pub(crate) const DEBUG_CONTROLS: &[DebugRow] = &[
         label: "System resumed from sleep",
     },
     DebugRow {
+        id: DebugId::DisplayTopologyChanged,
+        section: DebugSectionId::Simulate,
+        label: "Display topology changed",
+    },
+    DebugRow {
         id: DebugId::ReadOnlyConfig,
         section: DebugSectionId::Simulate,
         label: "Make the configuration file read-only",

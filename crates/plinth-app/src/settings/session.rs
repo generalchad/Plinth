@@ -120,6 +120,8 @@ pub struct Session {
     /// Privacy mode for every space, the app's session-only switch (D34),
     /// synced before each form build for All spaces → Privacy.
     pub global_privacy: bool,
+    /// Connected displays synced before each form build (F-19, D38).
+    pub monitors: Vec<plinth_core::MonitorInfo>,
     pub dirty: bool,
     /// The scope being edited.
     pub scope: Scope,
@@ -179,6 +181,7 @@ impl Session {
             lens_icons: BTreeMap::new(),
             onedrive_lenses: HashSet::new(),
             global_privacy: false,
+            monitors: Vec::new(),
             dirty: false,
             scope: Scope::AllSpaces,
             scope_kind: ScopeKind::AllSpaces,

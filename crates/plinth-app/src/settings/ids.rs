@@ -323,4 +323,9 @@ pub mod field {
     pub const EXPORT_FULL_BACKUP: u32 = 335;
     pub const RESTORE_SNAPSHOT: u32 = 336;
     pub const SNAPSHOT_NOTE: u32 = 337;
+
+    // Per-space monitor assignment on the View page (F-19, D38).
+    pub const SPACE_MONITOR_HEADING: u32 = 338;
+    pub const SPACE_MONITOR: u32 = 339;
+    pub const SPACE_MONITOR_NOTE: u32 = 340;
 }

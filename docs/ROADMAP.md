@@ -2160,13 +2160,12 @@ Done:
   area, and scaling from its DPI (F-19, partial).
 
 Remaining:
-1. Assign spaces to monitors, handle display-topology and sleep/wake changes
+1. Built (F-19, D38; checks pending in `TASKS.md` section V): assign spaces
+   to monitors, handle display-topology and sleep/wake changes
    (`WM_DISPLAYCHANGE`, `WM_POWERBROADCAST`), and keep the layout when
    monitors are added, removed, or rearranged so spaces and the takeover
    desktop layer re-clamp and rescale without coordinate drift, blur, or
-   scattering across mixed-DPI setups and sleep/wake cycles (F-19,
-   `TASKS.md` C26; immediate sleep/wake z-order and takeover re-hide are
-   `I9`).
+   scattering across mixed-DPI setups and sleep/wake cycles.
 2. Snapshots: built (F-20, D39; checks pending in `TASKS.md` section V).
    Export and import the full layout plus a manifest of the managed store,
    restore non-destructively inside a single undo entry, save automatic
@@ -2445,7 +2444,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-16 | System tray | M3 | Done; snapshot entries built (`F-20`), pause-takeover entry open |
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |
 | F-18 | Hotkeys | M3 | Done; check pending (Hotkeys page binds show/hide, new space, and settings) |
-| F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); sleep/wake z-order and takeover re-hide built (check pending, `TASKS.md` V: I9); monitor assignment and `WM_DISPLAYCHANGE` topology resilience decided in D38 (`TASKS.md` C26) |
+| F-19 | Multi-monitor & display-topology resilience | M1, M6 | Built (D38): stable `QueryDisplayConfig` monitor IDs, logical 96-DPI home rects, disconnect parking/reconnect restore, debounced `WM_DISPLAYCHANGE` / wake reconciliation, Monitor menu & Settings controls, and debug simulator; check pending (`TASKS.md` section V: C26) |
 | F-20 | Backup / restore / snapshots | M6 | Built (D39): `.plinth-snapshot.toml` format, manifest diffing/validation, 10-snapshot rolling retention, tray and Settings export/full-backup/restore, single-undo non-destructive restore, and automatic pre-bulk-op triggers; on-screen check pending (`TASKS.md` section V: C27c) |
 | F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open; decided in D41 (`TASKS.md` C29) |
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |

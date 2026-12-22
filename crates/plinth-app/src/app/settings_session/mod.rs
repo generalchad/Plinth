@@ -159,11 +159,14 @@ impl App {
         let lens_icons = settings_lens_icons(&self.unavailable_lenses, |reason, size| {
             self.icons.unavailable_folder_icon(reason, size)
         });
+        self.refresh_monitors();
+        let monitors = self.monitors.clone();
         let session = self.settings_ui.session.as_mut()?;
         session.glyphs = glyphs;
         session.lens_icons = lens_icons;
         session.onedrive_lenses = self.onedrive_lenses.clone();
         session.global_privacy = self.privacy.is_global();
+        session.monitors = monitors;
         let scope = session.scope.space();
         let preview = self.space_preview(scope);
         self.settings_ui.session.as_ref().map(|session| {
@@ -336,6 +339,14 @@ impl App {
         };
         let editing_space = session.scope.space().is_some();
         match event {
+            SettingsEvent::Changed {
+                field: settings::field::SPACE_MONITOR,
+                value: FieldValue::Choice(index),
+            } if editing_space => {
+                if let Some(id) = session.scope.space() {
+                    self.set_space_monitor_choice(ui, id, index);
+                }
+            }
             SettingsEvent::Changed { field, value } if editing_space => {
                 let effects = self.edit_space_field(field, value);
                 self.run(ui, effects);
