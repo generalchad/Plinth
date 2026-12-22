@@ -36,8 +36,9 @@ explain the order. Skip a blocked task and take the next independent one.
    O11. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
-   section V). For cleanup,
-   C27b and C29b can proceed independently. C61a needs maintainer input
+   section V), and `C27b` (snapshot format, manifest validation, and rolling
+   retention) is built. For cleanup,
+   C27c and C29b can proceed independently. C61a needs maintainer input
    before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
    C50 (wallpaper tint) when the higher priorities are complete or blocked.
@@ -766,14 +767,7 @@ Prerequisite for Pages (`C28`) and bulk-operation safety (`C29`).
 
 - [ ] **C27. Layout and store snapshots (core, config, app).** Design in
   `ROADMAP.md` D39.
-  - [ ] **C27b (junior, core, config).** After: N3. Implement
-    `.plinth-snapshot.toml` serialization (using `PackHeader` from `N3`,
-    full layout, and managed-store manifest with no binary file copies),
-    manifest diffing/validation, rolling retention (last 10 automatic
-    snapshots), and untrusted-file clamping/size limits in `plinth-config`
-    (following N-section pack safety rules), with round-trip and hostile-file
-    tests.
-  - [ ] **C27c (senior, app).** After: C27b. Wire export, import,
+  - [ ] **C27c (senior, app).** Wire export, import,
     non-destructive restore (never deleting or overwriting user files, and
     reporting any missing stored items), and automatic pre-bulk-op snapshot
     creation in `App`, tray/Settings entries, `CONTEXT.md`, `README.md`,

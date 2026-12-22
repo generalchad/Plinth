@@ -6,6 +6,7 @@ mod migrate_legacy;
 pub mod pack;
 pub mod schema;
 pub mod settings_backup;
+pub mod snapshot;
 pub mod store;
 pub mod theme_file;
 
@@ -17,5 +18,6 @@ pub use schema::{
     PrivacyChoices, WindowSettings,
 };
 pub use settings_backup::SettingsBackup;
+pub use snapshot::{AUTO_FILE_PREFIX, AUTO_RETENTION_LIMIT, SnapshotFile, prune_automatic};
 pub use store::ConfigStore;
 pub use theme_file::ThemeFile;

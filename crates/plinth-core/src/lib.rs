@@ -20,6 +20,7 @@ pub mod lens_build;
 pub mod placement;
 pub mod restack;
 pub mod snap;
+pub mod snapshot;
 pub mod source;
 pub mod space;
 mod space_chrome;
@@ -55,6 +56,12 @@ pub use lens_build::{ItemIdBlock, LensBuilder, LensList, LensRules};
 pub use snap::{
     AlignmentGuide, GapGuide, GuideAxis, SnapGuides, SnapOptions, SnapResult, auto_gap_axes,
     fit_resized_rect, measure_guides, resize_min_size, snap_move, snap_resize,
+};
+pub use snapshot::{
+    LayoutDiff, LayoutSnapshot, MAX_ENTRY_NAME_CHARS, MAX_MANIFEST_ENTRIES, MAX_REASON_CHARS,
+    MAX_SNAPSHOT_ITEMS_PER_SPACE, MAX_SNAPSHOT_SPACES, ManifestDiff, ManifestEntryChange,
+    ManifestValidation, PresentStoreFile, StoreManifest, StoreManifestEntry,
+    is_safe_store_file_name, validate_manifest,
 };
 pub use sort::SortRule;
 pub use source::{

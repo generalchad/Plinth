@@ -2444,7 +2444,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |
 | F-18 | Hotkeys | M3 | Done; check pending (Hotkeys page binds show/hide, new space, and settings) |
 | F-19 | Multi-monitor & display-topology resilience | M1, M6 | Partial: per-monitor work areas and DPI (`WM_DPICHANGED`); sleep/wake z-order and takeover re-hide built (check pending, `TASKS.md` V: I9); monitor assignment and `WM_DISPLAYCHANGE` topology resilience decided in D38 (`TASKS.md` C26) |
-| F-20 | Backup / restore / snapshots | M6 | Open; decided in D39 (`TASKS.md` C27) |
+| F-20 | Backup / restore / snapshots | M6 | Partial: `.plinth-snapshot.toml` format, manifest diffing/validation, and 10-snapshot rolling retention built in `plinth-core` / `plinth-config` (D39); app export, import, restore, and automatic pre-bulk-op triggers open (`TASKS.md` C27c) |
 | F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Open; decided in D41 (`TASKS.md` C29) |
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |
 | F-23 | Keyboard navigation | M7 | Partial: within one space (`TASKS.md` G1, G3; check pending); between spaces open |

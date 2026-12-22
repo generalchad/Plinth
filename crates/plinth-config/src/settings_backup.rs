@@ -98,7 +98,7 @@ impl SettingsBackup {
     /// The backup as a configuration would load it: put into a new one and
     /// passed through `Config::migrate`, so a backup clamps exactly as the
     /// configuration does, and taken back out.
-    fn clamped(self) -> Self {
+    pub(crate) fn clamped(self) -> Self {
         let mut config = Config::new();
         self.apply_to(&mut config);
         config.migrate();

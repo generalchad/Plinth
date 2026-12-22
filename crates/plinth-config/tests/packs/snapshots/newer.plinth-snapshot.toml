@@ -1,0 +1,26 @@
+format = 99
+name = "Future snapshot"
+created_at = 1750000000
+future_field = "ignored"
+
+[layout.layout]
+gap = 8
+future_grid_field = true
+
+[[layout.spaces]]
+id = 1
+title = "Work"
+rect = { x = 16, y = 24, width = 320, height = 200 }
+future_space_field = 42
+
+[[layout.spaces.items]]
+id = 7
+path = "C:/store/App.lnk"
+label = "App"
+size = 512
+
+[[manifest.entries]]
+file_name = "App.lnk"
+items = [7]
+size = 512
+future_entry_field = "ignored"

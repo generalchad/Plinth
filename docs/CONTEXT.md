@@ -743,9 +743,9 @@ default in `Default`.
   warning, and saves share the config's atomic temp-write-and-rename.
   `pack::list` reads only headers, sorted by name, and skips a file that does
   not read. `pack_dir(kind)` is a folder beside the config
-  (`%APPDATA%\Plinth\Plinth\config\themes` and `backups`, or beside `--config`),
-  and `ConfigStore::ensure_pack_dir` creates it on demand when pack dialogs
-  open.
+  (`%APPDATA%\Plinth\Plinth\config\themes`, `backups`, and `snapshots`, or
+  beside `--config`), and `ConfigStore::ensure_pack_dir` creates it on demand
+  when pack dialogs open.
 - `ThemeFile` (`theme_file.rs`, F-58, D55) is the shared-look pack: the header,
   a `[look]` table holding a `SpaceLook` (including `title_height` and optional
   per-space `typography`), and optional `animations` and `ThemeDefaults`
@@ -760,6 +760,20 @@ default in `Default`.
   as that field's default through `plinth_core::lenient::known_or_default`, so a
   file from a newer build still opens; a value of the wrong type still fails
   the file.
+- `SnapshotFile` (`snapshot.rs`, F-20, D39) is the layout and managed-store
+  snapshot pack (`PackKind::Snapshot`, 1 MiB cap): the header, a
+  `LayoutSnapshot` (grid and spaces without lens items or desktop lock), a
+  metadata-only `StoreManifest` of expected files in the managed store (never
+  binary file copies), and an optional embedded `SettingsBackup` for a
+  combined full backup. `load` clamps counts, ranges, and embedded settings,
+  drops zero/duplicate ids, clears lens items, and rejects unsafe or
+  path-traversal manifest names (`is_safe_store_file_name`).
+  `LayoutSnapshot::diff`, `StoreManifest::diff`, and `validate_manifest`
+  (or `SnapshotFile::validate_store_dir`) compare snapshots and report
+  present, changed, missing, extra, and orphaned entries without mutating
+  user files. `SnapshotFile::save_automatic` and `prune_automatic` keep the
+  newest `AUTO_RETENTION_LIMIT` (10) automatic snapshots while leaving manual
+  snapshots untouched.
 - `SettingsBackup` (`settings_backup.rs`, F-99, D50) is the settings pack:
   the header and the config's settings tables, with the grid
   (`desktop.layout`) as `[layout]`, and never a space. It leaves out the

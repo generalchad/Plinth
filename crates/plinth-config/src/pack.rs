@@ -28,6 +28,9 @@ pub enum PackKind {
     /// Plinth's own settings without the spaces (`SettingsBackup`,
     /// ROADMAP F-99).
     Settings,
+    /// A desktop layout and managed-store manifest (`SnapshotFile`,
+    /// ROADMAP F-20, D39).
+    Snapshot,
 }
 
 impl PackKind {
@@ -36,6 +39,7 @@ impl PackKind {
         match self {
             Self::Theme => "theme",
             Self::Settings => "settings backup",
+            Self::Snapshot => "snapshot",
         }
     }
 
@@ -45,6 +49,7 @@ impl PackKind {
         match self {
             Self::Theme => "themes",
             Self::Settings => "backups",
+            Self::Snapshot => "snapshots",
         }
     }
 
@@ -53,6 +58,7 @@ impl PackKind {
         match self {
             Self::Theme => ".plinth-theme.toml",
             Self::Settings => ".plinth-settings.toml",
+            Self::Snapshot => ".plinth-snapshot.toml",
         }
     }
 
@@ -60,17 +66,20 @@ impl PackKind {
         match self {
             Self::Theme => ".deskspace-theme.toml",
             Self::Settings => ".deskspace-settings.toml",
+            Self::Snapshot => ".deskspace-snapshot.toml",
         }
     }
 
     /// The largest file of this kind that is read. The `full` reference
     /// theme is 799 bytes (2026-11-03), so 64 KiB leaves a wide margin; a
     /// settings backup holds a theme, fonts, and every preference, so it gets
-    /// four times that (ROADMAP D50).
+    /// four times that (ROADMAP D50); a layout snapshot holds spaces, items,
+    /// and a store manifest, so it gets 1 MiB (ROADMAP D39).
     pub fn max_bytes(self) -> u64 {
         match self {
             Self::Theme => 64 * 1024,
             Self::Settings => 256 * 1024,
+            Self::Snapshot => 1024 * 1024,
         }
     }
 
@@ -105,7 +114,7 @@ impl PackKind {
     }
 
     /// Whether `path` is a file named like this kind's, ignoring case.
-    fn names(self, path: &Path) -> bool {
+    pub(crate) fn names(self, path: &Path) -> bool {
         path.is_file()
             && path
                 .file_name()

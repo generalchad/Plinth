@@ -1,0 +1,98 @@
+format = 1
+name = "Hostile reference snapshot with a name far longer than any real snapshot needs, repeated to make sure a long string still loads without failure: hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile hostile."
+automatic = true
+reason = "Bulk operation reason far longer than the maximum allowed length to ensure clamping truncates cleanly without rejecting the snapshot pack: extra extra extra extra."
+unknown_key = "ignored"
+
+[layout.layout]
+cell_width = 2147483647
+cell_height = -2147483648
+title_height = 0
+columns = 100000
+gap = 100000
+padding = -5
+snap = 500
+
+[[layout.spaces]]
+id = 0
+title = "Zero id dropped"
+rect = { x = 0, y = 0, width = 200, height = 120 }
+
+[[layout.spaces]]
+id = 1
+title = "Valid space"
+rect = { x = 10, y = 20, width = -50, height = 0 }
+title_height = 999
+
+[[layout.spaces.items]]
+id = 0
+path = "C:/store/Zero.lnk"
+label = "Zero"
+
+[[layout.spaces.items]]
+id = 10
+path = "C:/store/App.lnk"
+label = "App"
+size = 128
+
+[[layout.spaces.items]]
+id = 10
+path = "C:/store/Duplicate.lnk"
+label = "Duplicate"
+
+[[layout.spaces]]
+id = 1
+title = "Duplicate space dropped"
+rect = { x = 30, y = 40, width = 200, height = 120 }
+
+[[layout.spaces]]
+id = 2
+title = "Lens with smuggled items"
+rect = { x = 250, y = 20, width = 300, height = 200 }
+
+[layout.spaces.source.folder]
+path = "C:/Users/me/Downloads"
+
+[[layout.spaces.items]]
+id = 20
+path = "C:/Users/me/Downloads/smuggled.txt"
+label = "smuggled"
+
+[[manifest.entries]]
+file_name = "../escape.lnk"
+items = [10]
+
+[[manifest.entries]]
+file_name = "C:drive.lnk"
+items = [10]
+
+[[manifest.entries]]
+file_name = "sub/nested.lnk"
+items = [10]
+
+[[manifest.entries]]
+file_name = "App.lnk"
+items = [0, 10, 10]
+size = 128
+
+[[manifest.entries]]
+file_name = "app.lnk"
+items = [11]
+size = 999
+
+[settings]
+format = 1
+name = "Embedded hostile settings"
+
+[settings.theme]
+backdrop = "hologram"
+corner_radius = 200
+tint_opacity = 250
+icon_size = 5
+
+[settings.window]
+new_space_width = 5
+new_space_height = 99999
+new_space_icon = "sparkles"
+last_update_check = 5
+skipped_version = "9.9.9"

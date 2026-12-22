@@ -7294,3 +7294,4 @@ takes an id listed here or used anywhere above
 - **C60a.** Select the stored items to refresh (junior, app).
 - **C60b.** Watch the managed directory (senior, platform and app).
 - **C60c.** Reconcile a late store refresh (senior, app).
+- **C27b.** Layout and store snapshots: format, manifest diffing/validation, and rolling retention (junior, core, config).
