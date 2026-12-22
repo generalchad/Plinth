@@ -406,6 +406,9 @@ pub enum Event {
     SystemAnimationsChanged,
     /// Desktop wallpaper or display configuration changed; Mica spaces repaint.
     WallpaperChanged,
+    /// Display topology changed (debounced `WM_DISPLAYCHANGE` or power-resume
+    /// follow-up); reconcile spaces and monitor scaling (ROADMAP F-19, D38).
+    DisplayTopologyChanged,
     /// Windows reported a system clock change (`WM_TIMECHANGE`).
     TimeChanged,
     /// Plinth stopped keeping spaces above the desktop for `paused_for`,

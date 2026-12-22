@@ -179,6 +179,17 @@ pub(crate) fn controller_window() -> Option<HWND> {
     with_runtime(|runtime| runtime.controller)
 }
 
+/// Resizes the takeover desktop layer window to the current virtual desktop
+/// bounds and re-anchors the desktop stack after a display-topology change.
+pub(crate) fn resize_desktop_layer_to_virtual_desktop() {
+    let Some(hwnd) = with_runtime(|runtime| runtime.layer).flatten() else {
+        return;
+    };
+    space_window::set_rect(hwnd, crate::virtual_desktop_rect());
+    space_window::sink(hwnd);
+    space_window::reanchor_desktop_stack();
+}
+
 /// Active application icon variant for newly created windows and tray rebuilds.
 pub(crate) fn app_icon() -> plinth_core::AppIcon {
     with_runtime(|runtime| runtime.app_icon).unwrap_or_default()

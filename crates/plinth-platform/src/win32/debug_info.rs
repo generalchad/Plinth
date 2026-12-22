@@ -2,20 +2,17 @@
 
 use plinth_core::geometry::Rect;
 use windows::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows::Win32::Graphics::Gdi::{
-    EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
-};
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows::Win32::System::Threading::{
     GR_GDIOBJECTS, GR_USEROBJECTS, GetCurrentProcess, GetCurrentProcessId, GetGuiResources,
 };
-use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindowLongW,
-    GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, MONITORINFOF_PRIMARY,
-    WINDOW_EX_STYLE, WS_EX_TOPMOST,
+    GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, WINDOW_EX_STYLE, WS_EX_TOPMOST,
 };
 use windows::core::BOOL;
+
+pub use crate::win32::monitors::{MonitorRow, monitors};
 
 use crate::win32::dialog::window_text;
 use crate::win32::dpi::window_dpi;
@@ -149,16 +146,6 @@ fn is_topmost(window: HWND) -> bool {
     WINDOW_EX_STYLE(style).contains(WS_EX_TOPMOST)
 }
 
-/// One display, as Windows reports it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MonitorRow {
-    pub rect: Rect,
-    /// The rect less the taskbar and docked toolbars.
-    pub work: Rect,
-    pub dpi: u32,
-    pub primary: bool,
-}
-
 /// This process's top-level windows in z-order, top first, then `host`'s
 /// child windows that `space_of` names a space for (desktop-hosted spaces).
 /// Follows `scripts/zorder.ps1`, which does the same from outside.
@@ -240,49 +227,6 @@ fn rect_of(rect: RECT) -> Rect {
     )
 }
 
-/// Every display, in the order Windows enumerates them.
-/// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enumdisplaymonitors
-pub fn monitors() -> Vec<MonitorRow> {
-    unsafe extern "system" fn collect(
-        monitor: HMONITOR,
-        _: HDC,
-        _: *mut RECT,
-        list: LPARAM,
-    ) -> BOOL {
-        let mut info = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        let (mut dpi, mut unused) = (0, 0);
-        // SAFETY: `monitor` is live during the callback, `info` is sized for
-        // the call, and `list` is the `Vec` below.
-        unsafe {
-            if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-                return BOOL::from(true);
-            }
-            let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi, &mut unused);
-            (*(list.0 as *mut Vec<MonitorRow>)).push(MonitorRow {
-                rect: rect_of(info.rcMonitor),
-                work: rect_of(info.rcWork),
-                dpi: if dpi == 0 { 96 } else { dpi },
-                primary: info.dwFlags & MONITORINFOF_PRIMARY != 0,
-            });
-        }
-        BOOL::from(true)
-    }
-    let mut rows: Vec<MonitorRow> = Vec::new();
-    // SAFETY: the callback only pushes into `rows`, which outlives the call.
-    unsafe {
-        let _ = EnumDisplayMonitors(
-            None,
-            None,
-            Some(collect),
-            LPARAM(&mut rows as *mut Vec<MonitorRow> as isize),
-        );
-    }
-    rows
-}
-
 #[cfg(test)]
 mod tests {
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -296,17 +240,6 @@ mod tests {
     fn nothing_is_hooked_or_watched_until_asked() {
         assert_eq!(hook_state(), HookState::default());
         assert_eq!(crate::win32::watchdog::is_running(), Some(false));
-    }
-
-    #[test]
-    fn there_is_one_primary_monitor() {
-        let monitors = monitors();
-        assert_eq!(monitors.iter().filter(|monitor| monitor.primary).count(), 1);
-        assert!(
-            monitors
-                .iter()
-                .all(|monitor| monitor.dpi >= 96 && monitor.rect.width > 0)
-        );
     }
 
     #[test]

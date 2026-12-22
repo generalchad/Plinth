@@ -14,11 +14,12 @@ use windows::Win32::System::DataExchange::{
 };
 use windows::Win32::UI::Shell::NIN_SELECT;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
-    PostQuitMessage, RegisterWindowMessageW, SPI_SETCLIENTAREAANIMATION, SPI_SETDESKWALLPAPER,
-    WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_COPYDATA, WM_DESTROY, WM_DISPLAYCHANGE,
-    WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY, WM_INPUT, WM_POWERBROADCAST,
-    WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER, WS_EX_TOOLWINDOW, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, KillTimer, PBT_APMRESUMEAUTOMATIC,
+    PBT_APMRESUMESUSPEND, PostQuitMessage, RegisterWindowMessageW, SPI_SETCLIENTAREAANIMATION,
+    SPI_SETDESKWALLPAPER, SetTimer, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_CONTEXTMENU, WM_COPYDATA,
+    WM_DESTROY, WM_DISPLAYCHANGE, WM_DWMCOLORIZATIONCOLORCHANGED, WM_ENDSESSION, WM_HOTKEY,
+    WM_INPUT, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_SETTINGCHANGE, WM_TIMECHANGE, WM_TIMER,
+    WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -37,6 +38,22 @@ pub(crate) const CLASS_NAME: PCWSTR = w!("PlinthController");
 /// macro, not a constant, in the SDK headers.
 /// https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw
 const NIN_KEYSELECT: u32 = NIN_SELECT | 0x1;
+/// Private controller timer that debounces `WM_DISPLAYCHANGE` and wake bursts
+/// into one `Event::DisplayTopologyChanged` (ROADMAP F-19, D38).
+const DISPLAY_TOPOLOGY_TIMER_ID: usize = 0x7F00;
+const DISPLAY_TOPOLOGY_DEBOUNCE_MS: u32 = 250;
+
+fn schedule_topology_change(window: HWND) {
+    // SAFETY: `window` is the live controller window on the UI thread.
+    unsafe {
+        let _ = SetTimer(
+            Some(window),
+            DISPLAY_TOPOLOGY_TIMER_ID,
+            DISPLAY_TOPOLOGY_DEBOUNCE_MS,
+            None,
+        );
+    }
+}
 
 // Process state: the `TaskbarCreated` message id, assigned only by
 // `RegisterWindowMessageW` and needed from the window procedure, which gets no
@@ -124,7 +141,12 @@ fn event_for(message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Event> {
         },
         // SetTimer with no callback posts WM_TIMER; wParam is the timer id.
         // https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-timer
-        WM_TIMER => Event::Timer { id: wparam.0 },
+        WM_TIMER => {
+            if wparam.0 == DISPLAY_TOPOLOGY_TIMER_ID {
+                return None;
+            }
+            Event::Timer { id: wparam.0 }
+        }
         WM_TIMECHANGE => Event::TimeChanged,
         WM_CLIPBOARDUPDATE => Event::ClipboardChanged,
         messages::TRAY_CALLBACK => tray_event(wparam, lparam)?,
@@ -186,6 +208,7 @@ fn on_outside_probe(wparam: WPARAM, lparam: LPARAM) {
 fn on_destroy(window: HWND) {
     // SAFETY: `window` is the controller, still live during WM_DESTROY.
     unsafe {
+        let _ = KillTimer(Some(window), DISPLAY_TOPOLOGY_TIMER_ID);
         let _ = RemoveClipboardFormatListener(window);
         desktop_watch::stop();
         crate::win32::space_window::set_peek(false);
@@ -247,9 +270,17 @@ unsafe extern "system" fn wndproc(
                 }
                 DefWindowProcW(window, message, wparam, lparam)
             }
+            WM_TIMER if wparam.0 == DISPLAY_TOPOLOGY_TIMER_ID => {
+                let _ = KillTimer(Some(window), DISPLAY_TOPOLOGY_TIMER_ID);
+                wallpaper::invalidate();
+                runtime::resize_desktop_layer_to_virtual_desktop();
+                runtime::dispatch(Event::DisplayTopologyChanged);
+                LRESULT(0)
+            }
             WM_DISPLAYCHANGE => {
                 wallpaper::invalidate();
                 runtime::dispatch(Event::WallpaperChanged);
+                schedule_topology_change(window);
                 DefWindowProcW(window, message, wparam, lparam)
             }
             // Not every accent change broadcasts "ImmersiveColorSet" (an
@@ -264,6 +295,7 @@ unsafe extern "system" fn wndproc(
                 if is_resume_broadcast(wparam.0) {
                     desktop_icons::rehide_if_active();
                     desktop_watch::on_power_resume();
+                    schedule_topology_change(window);
                 }
                 LRESULT(1)
             }
@@ -311,6 +343,7 @@ mod tests {
     fn posted_messages_carry_their_payload() {
         assert_eq!(event(messages::WAKE, 7, 0), Some(Event::Wake { id: 7 }));
         assert_eq!(event(WM_TIMER, 3, 0), Some(Event::Timer { id: 3 }));
+        assert_eq!(event(WM_TIMER, DISPLAY_TOPOLOGY_TIMER_ID, 0), None);
         assert_eq!(event(WM_TIMECHANGE, 0, 0), Some(Event::TimeChanged));
         assert_eq!(event(WM_HOTKEY, 2, 0), Some(Event::Hotkey { id: 2 }));
         assert_eq!(

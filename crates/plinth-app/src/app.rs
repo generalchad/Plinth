@@ -748,6 +748,7 @@ impl EventHandler for App {
                 self.refresh_settings(ui);
             }
             Event::WallpaperChanged => self.on_wallpaper_changed(ui),
+            Event::DisplayTopologyChanged => {}
             Event::TimeChanged => self.sync_seasonal_icon(ui),
             Event::RestackPaused {
                 foreground_app,

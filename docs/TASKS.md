@@ -729,15 +729,7 @@ lands.
 
 - [ ] **C26. Monitor assignment and display-topology resilience (core,
   platform, app).** Design in `ROADMAP.md` D38.
-  - [ ] **C26c (senior, platform).** Move monitor enumeration
-    out of `win32/debug_info.rs` into a shared `win32/monitors.rs` carrying
-    `QueryDisplayConfig` target/EDID IDs with `MONITORINFOEXW` device-name and
-    geometry fallback. Listen for `WM_DISPLAYCHANGE` (and power-resume
-    follow-up after `I9b`) in `win32/controller.rs`, debounced so multi-monitor
-    wake bursts emit a single `Event::DisplayTopologyChanged`. Resize and
-    re-anchor the takeover desktop layer (`virtual_desktop_rect()`) cleanly on
-    topology changes.
-  - [ ] **C26d (senior, app).** After: C26c. Handle
+  - [ ] **C26d (senior, app).** Handle
     `Event::DisplayTopologyChanged` in `App`: run the reconciliation
     command, re-apply window rects, DPI scaling (`relayout_all` /
     `restyle_all`), and shadows without polluting undo or overwriting saved

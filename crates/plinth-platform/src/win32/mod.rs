@@ -49,6 +49,7 @@ mod layered_overlay;
 mod menu;
 mod message_dialog;
 mod messages;
+pub(crate) mod monitors;
 pub(crate) mod names;
 pub(crate) mod onedrive;
 mod outside_click;
