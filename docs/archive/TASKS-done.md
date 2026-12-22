@@ -7288,3 +7288,4 @@ takes an id listed here or used anywhere above
 - **P64b.** Invalidate old automatic work on Apply.
 - **P64.** Reconcile automatic updates with current preferences (app, D6).
 - **P65.** Tighten local tests in `plinth-update` (tests).
+- **B58a.** Measure repeated work (senior).

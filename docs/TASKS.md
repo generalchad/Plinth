@@ -33,7 +33,7 @@ explain the order. Skip a blocked task and take the next independent one.
 
 1. **Check the desktop and measure performance.** With clean VMs take O12
    alongside the Z and V checks, including C21. With a screen take B49 or
-   O11. B58a measures tabbed views. Investigate P52 when a live share is
+   O11. B58b reuses page calculations. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
 2. **Finish M2 and prepare cleanup.** Start with C60a for a small, testable
    slice of the stored-file watch. C60b–C60c connect it. For cleanup,
@@ -563,21 +563,9 @@ Rules for every task here:
 ### Tabbed lens performance (D33, D45)
 
 - [ ] **B58. Reuse the visible page across input and painting (app, core).**
-  Code inspection found a full-size reverse index in
-  `FilterProjection::from_indices` even for a short page. No latency
-  measurement accompanied the review.
-  - [ ] **B58a. Measure repeated work (senior).** Trace `update_hover`
-    through `surface_item_at`, `view_layout` and `space_page_info`. Include
-    the page clamp, tab strip and scene in `refresh_space`. Use the ignored
-    large-lens test in `app/lens.rs` as a fixture. Compare a fixed viewport
-    with tabs off, fit pagination and group pagination, with and without a
-    query. Vary the list from a small folder to 50,000 items. Separate a
-    first build from repeated pointer moves and wheel events on one page.
-    Record builds per event, allocation sizes and release timings against
-    `ENGINEERING.md` section 3 in the commit body. If steady input already
-    does bounded work within budget, retire B58b with that evidence.
-  - [ ] **B58b. Share page calculations (senior).** After B58a confirms
-    repeated full-list work or a budget miss. Follow
+  Release measurements confirmed repeated full-list work on pointer
+  moves and wheel events (see the B58a commit for the fixture and results).
+  - [ ] **B58b. Share page calculations (senior).** Follow
     `GroupingKey` in `app/view/cache.rs` for a reusable result. Reuse the
     projection for unchanged input and let callers needing only a count
     avoid building labels and indices. Test reuse and invalidation on
