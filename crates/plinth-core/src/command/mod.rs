@@ -364,6 +364,21 @@ pub enum Command {
     SetDesktopLocked {
         on: bool,
     },
+    /// Assigns space `id` to `monitor` (moving it onto that monitor using its
+    /// logical home rect or current relative position when `Some`, or clearing
+    /// affinity when `None`) (ROADMAP F-19, D38).
+    SetSpaceMonitor {
+        id: SpaceId,
+        monitor: Option<crate::monitor::MonitorId>,
+        monitors: Vec<crate::monitor::MonitorInfo>,
+    },
+    /// Reconciles every space against the currently connected `monitors`,
+    /// clamping/rescaling/parking disconnected spaces without overwriting saved
+    /// home coordinates and returning parked spaces on reconnect (ROADMAP
+    /// F-19, D38).
+    ApplyMonitorTopology {
+        monitors: Vec<crate::monitor::MonitorInfo>,
+    },
 }
 
 impl Command {
@@ -394,7 +409,8 @@ impl Command {
             | Self::ReorderItems { .. }
             | Self::AutoArrange { .. }
             | Self::SnapAll
-            | Self::SetDesktopItemPosition { .. } => true,
+            | Self::SetDesktopItemPosition { .. }
+            | Self::SetSpaceMonitor { .. } => true,
             Self::SetLensFolder { .. }
             | Self::SetLensTitle { .. }
             | Self::SetLensView { .. }
@@ -427,7 +443,8 @@ impl Command {
             | Self::RefreshItemFacts { .. }
             | Self::SyncDesktop { .. }
             | Self::MoveToDesktop { .. }
-            | Self::SetDesktopLocked { .. } => false,
+            | Self::SetDesktopLocked { .. }
+            | Self::ApplyMonitorTopology { .. } => false,
         }
     }
 
@@ -486,7 +503,9 @@ impl Command {
             | Self::SnapAll
             | Self::SyncDesktop { .. }
             | Self::SetDesktopItemPosition { .. }
-            | Self::SetDesktopLocked { .. } => false,
+            | Self::SetDesktopLocked { .. }
+            | Self::SetSpaceMonitor { .. }
+            | Self::ApplyMonitorTopology { .. } => false,
         }
     }
 }
@@ -651,6 +670,12 @@ impl Desktop {
                 self.apply_set_desktop_item_position(item, position)
             }
             Command::SetDesktopLocked { on } => self.apply_set_desktop_locked(on),
+            Command::SetSpaceMonitor {
+                id,
+                monitor,
+                monitors,
+            } => self.apply_set_space_monitor(id, monitor, &monitors),
+            Command::ApplyMonitorTopology { monitors } => self.apply_monitor_topology(&monitors),
         };
         if !outcome.is_applied() {
             return outcome;
@@ -3938,5 +3963,183 @@ mod tests {
             assert!(desktop.apply(restore, bounds()).is_applied());
             assert_eq!(desktop.is_locked(), locked);
         }
+    }
+
+    fn test_monitors() -> Vec<crate::monitor::MonitorInfo> {
+        vec![
+            crate::monitor::MonitorInfo {
+                id: crate::monitor::MonitorId::new("mon-a"),
+                name: "Primary".into(),
+                device_name: r"\\.\DISPLAY1".into(),
+                rect: Rect::new(0, 0, 1920, 1080),
+                work: Rect::new(0, 0, 1920, 1040),
+                dpi: 96,
+                primary: true,
+            },
+            crate::monitor::MonitorInfo {
+                id: crate::monitor::MonitorId::new("mon-b"),
+                name: "Secondary".into(),
+                device_name: r"\\.\DISPLAY2".into(),
+                rect: Rect::new(1920, 0, 2560, 1440),
+                work: Rect::new(1920, 0, 2560, 1400),
+                dpi: 144,
+                primary: false,
+            },
+        ]
+    }
+
+    #[test]
+    fn set_space_monitor_moves_validates_and_respects_locks() {
+        let (mut desktop, [a, b, _], _) = three_spaces();
+        let monitors = test_monitors();
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceMonitor {
+                    id: SpaceId(999),
+                    monitor: Some(monitors[1].id.clone()),
+                    monitors: monitors.clone(),
+                },
+                bounds(),
+            ),
+            CommandOutcome::NotFound
+        );
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceMonitor {
+                    id: a,
+                    monitor: Some(crate::monitor::MonitorId::new("missing")),
+                    monitors: monitors.clone(),
+                },
+                bounds(),
+            ),
+            CommandOutcome::Rejected
+        );
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceMonitor {
+                    id: a,
+                    monitor: Some(monitors[1].id.clone()),
+                    monitors: monitors.clone(),
+                },
+                bounds(),
+            ),
+            CommandOutcome::Applied
+        );
+        let moved = desktop.space(a).unwrap();
+        assert_eq!(moved.monitor(), Some(&monitors[1].id));
+        assert!(moved.home_rect().is_some());
+        assert!(moved.rect().x >= monitors[1].work.x);
+
+        // Clearing affinity resets monitor and home rect.
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceMonitor {
+                    id: a,
+                    monitor: None,
+                    monitors: monitors.clone(),
+                },
+                bounds(),
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(a).unwrap().monitor(), None);
+        assert_eq!(desktop.space(a).unwrap().home_rect(), None);
+
+        // Space lock rejects SetSpaceMonitor.
+        desktop.apply(Command::ToggleLock { id: b }, bounds());
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceMonitor {
+                    id: b,
+                    monitor: Some(monitors[1].id.clone()),
+                    monitors: monitors.clone(),
+                },
+                bounds(),
+            ),
+            CommandOutcome::Rejected
+        );
+
+        // Desktop lock rejects SetSpaceMonitor.
+        desktop.apply(Command::SetDesktopLocked { on: true }, bounds());
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceMonitor {
+                    id: a,
+                    monitor: Some(monitors[1].id.clone()),
+                    monitors,
+                },
+                bounds(),
+            ),
+            CommandOutcome::Rejected
+        );
+    }
+
+    #[test]
+    fn apply_monitor_topology_parks_restores_and_handles_locked_spaces() {
+        let (mut desktop, [a, _, _], _) = three_spaces();
+        let monitors = test_monitors();
+        assert!(
+            desktop
+                .apply(
+                    Command::SetSpaceMonitor {
+                        id: a,
+                        monitor: Some(monitors[1].id.clone()),
+                        monitors: monitors.clone(),
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let saved_home = desktop.space(a).unwrap().home_rect();
+        let saved_rect = desktop.space(a).unwrap().rect();
+        desktop.apply(Command::ToggleLock { id: a }, bounds());
+        desktop.apply(Command::SetDesktopLocked { on: true }, bounds());
+
+        // Disconnect secondary monitor: locked space still parks without losing home rect.
+        let only_primary = vec![monitors[0].clone()];
+        assert!(
+            desktop
+                .apply(
+                    Command::ApplyMonitorTopology {
+                        monitors: only_primary,
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let parked = desktop.space(a).unwrap();
+        assert!(parked.parked());
+        assert_eq!(parked.monitor(), Some(&monitors[1].id));
+        assert_eq!(parked.home_rect(), saved_home);
+        assert!(monitors[0].work.contains(parked.rect().center()));
+
+        // Reconnect secondary monitor: returns to exact home coordinates.
+        assert!(
+            desktop
+                .apply(Command::ApplyMonitorTopology { monitors }, bounds())
+                .is_applied()
+        );
+        let restored = desktop.space(a).unwrap();
+        assert!(!restored.parked());
+        assert_eq!(restored.rect(), saved_rect);
+        assert_eq!(restored.home_rect(), saved_home);
+    }
+
+    #[test]
+    fn space_monitor_fields_round_trip_serde_and_default_when_missing() {
+        let mut space = Space::new(SpaceId(1), "Work", Rect::new(10, 20, 300, 200));
+        let raw = toml::to_string(&space).unwrap();
+        assert!(!raw.contains("monitor"));
+        assert!(!raw.contains("home_rect"));
+        let loaded: Space = toml::from_str(&raw).unwrap();
+        assert_eq!(loaded.monitor(), None);
+        assert_eq!(loaded.home_rect(), None);
+
+        space.monitor = Some(crate::monitor::MonitorId::new("edid:1234:5678"));
+        space.home_rect = Some(Rect::new(10, 20, 300, 200));
+        let raw = toml::to_string(&space).unwrap();
+        let loaded: Space = toml::from_str(&raw).unwrap();
+        assert_eq!(loaded.monitor(), space.monitor());
+        assert_eq!(loaded.home_rect(), space.home_rect());
     }
 }

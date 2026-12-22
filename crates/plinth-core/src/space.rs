@@ -7,6 +7,7 @@ use crate::icon::SpaceIcon;
 use crate::id::{ItemId, SpaceId};
 use crate::item::Item;
 use crate::layout::GridSpec;
+use crate::monitor::MonitorId;
 use crate::source::SpaceSource;
 pub use crate::space_look::SpaceLook;
 use crate::tabs::{TabMembership, TabSettings};
@@ -118,6 +119,16 @@ pub struct Space {
     /// Quick-hide (D35) leaves this space showing while it hides the rest.
     #[serde(default)]
     pub(crate) never_hide: bool,
+    /// Home monitor affinity (ROADMAP F-19, D38).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) monitor: Option<MonitorId>,
+    /// Logical 96-DPI rect relative to the home monitor's work area origin (D38).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) home_rect: Option<Rect>,
+    /// Session-only: true while `monitor` is disconnected and `rect` is
+    /// temporarily parked on a fallback monitor (D38).
+    #[serde(skip)]
+    pub(crate) parked: bool,
     #[serde(skip)]
     pub(crate) items_revision: Revision,
 }
@@ -184,6 +195,10 @@ struct PersistedSpace<'a> {
     exclude_capture: bool,
     #[serde(skip_serializing_if = "is_false")]
     never_hide: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    monitor: Option<&'a MonitorId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    home_rect: Option<Rect>,
     /// Shown left of the title. A reference, resolved when drawn.
     #[serde(skip_serializing_if = "SpaceIcon::is_none")]
     icon: SpaceIcon,
@@ -220,6 +235,8 @@ impl Serialize for Space {
             privacy: self.privacy,
             exclude_capture: self.exclude_capture,
             never_hide: self.never_hide,
+            monitor: self.monitor.as_ref(),
+            home_rect: self.home_rect,
             icon: self.icon.clone(),
             view: self.view.clone(),
             tabs: self.tabs.clone(),
@@ -261,6 +278,9 @@ impl Space {
             privacy: false,
             exclude_capture: false,
             never_hide: false,
+            monitor: None,
+            home_rect: None,
+            parked: false,
             items_revision: Revision::default(),
         }
     }
@@ -268,6 +288,42 @@ impl Space {
     /// The tab group the space is a tab of, if any.
     pub fn tab(&self) -> Option<TabMembership> {
         self.tab
+    }
+
+    /// Home monitor affinity for this space, if recorded (ROADMAP F-19, D38).
+    pub fn monitor(&self) -> Option<&MonitorId> {
+        self.monitor.as_ref()
+    }
+
+    /// Logical 96-DPI rect relative to the home monitor's work area origin.
+    pub fn home_rect(&self) -> Option<Rect> {
+        self.home_rect
+    }
+
+    /// Whether this space is currently parked on a fallback monitor because
+    /// its home monitor is disconnected.
+    pub fn parked(&self) -> bool {
+        self.parked
+    }
+
+    /// Clears the cached home rect after a user-driven geometry change so the
+    /// next capture records the new monitor and logical position.
+    pub(crate) fn invalidate_home(&mut self) {
+        self.home_rect = None;
+        self.parked = false;
+    }
+
+    /// Clamps persisted monitor metadata loaded from disk or a snapshot.
+    pub(crate) fn clamp_monitor(&mut self) {
+        self.monitor = self.monitor.take().and_then(MonitorId::clamped);
+        if let Some(home) = self.home_rect {
+            self.home_rect = Some(Rect::new(
+                home.x,
+                home.y,
+                home.width.max(1),
+                home.height.max(1),
+            ));
+        }
     }
 
     /// Monotonic session revision bumped whenever a command changes this
@@ -360,6 +416,9 @@ impl Space {
             privacy,
             exclude_capture,
             never_hide,
+            monitor,
+            home_rect,
+            parked: _,
             items_revision: _,
         } = self;
         let Self {
@@ -388,6 +447,9 @@ impl Space {
             privacy: other_privacy,
             exclude_capture: other_exclude_capture,
             never_hide: other_never_hide,
+            monitor: other_monitor,
+            home_rect: other_home_rect,
+            parked: _,
             items_revision: _,
         } = other;
         id == other_id
@@ -414,6 +476,8 @@ impl Space {
             && privacy == other_privacy
             && exclude_capture == other_exclude_capture
             && never_hide == other_never_hide
+            && monitor == other_monitor
+            && home_rect == other_home_rect
             && items_match_ignoring_facts(items, other_items, self.keeps_sorted())
     }
 
@@ -451,6 +515,9 @@ impl Space {
             privacy: self.privacy,
             exclude_capture: self.exclude_capture,
             never_hide: self.never_hide,
+            monitor: self.monitor.clone(),
+            home_rect: self.home_rect,
+            parked: self.parked,
             items_revision: self.items_revision,
         }
     }

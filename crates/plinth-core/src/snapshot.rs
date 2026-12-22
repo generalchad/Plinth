@@ -85,6 +85,7 @@ impl LayoutSnapshot {
         desktop.clamp_looks();
         desktop.clamp_space_views();
         desktop.clamp_space_tabs();
+        desktop.clamp_monitors();
         desktop.repair_tab_groups();
         desktop.clamp_lens_views();
         desktop.clear_lens_items();

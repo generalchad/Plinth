@@ -7297,3 +7297,4 @@ takes an id listed here or used anywhere above
 - **C27b.** Layout and store snapshots: format, manifest diffing/validation, and rolling retention (junior, core, config).
 - **C27c.** Layout and store snapshots: export, import, non-destructive restore, and automatic pre-bulk-op snapshots in plinth-app (senior, app).
 - **C27.** Layout and store snapshots (ROADMAP F-20, D39; core, config, app).
+- **C26b.** Monitor descriptor types, affinity/home-rect fields, commands, and pure topology-reconciliation math (junior, core).

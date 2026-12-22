@@ -109,6 +109,7 @@ impl Desktop {
                 .min(bounds.width);
             space.rect.height = space.rect.height.min(bounds.height);
             space.rect = clamp_to_bounds(space.rect, bounds);
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }

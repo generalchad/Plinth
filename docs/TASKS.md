@@ -729,17 +729,7 @@ lands.
 
 - [ ] **C26. Monitor assignment and display-topology resilience (core,
   platform, app).** Design in `ROADMAP.md` D38.
-  - [ ] **C26b (junior, core).** Add pure monitor descriptor types
-    (`MonitorId`, `MonitorInfo`), `#[serde(default)]` monitor-affinity and
-    logical 96-DPI work-area-relative home-rect fields on `Space`,
-    `Command::SetSpaceMonitor` and `Command::ApplyMonitorTopology` (by the
-    `Command` recipe with `touched_by`), and pure topology-reconciliation math
-    in `plinth-core/src/placement.rs` (clamp to work area, DPI rescale
-    without cumulative rounding drift, park on disconnect in session state
-    without overwriting home coordinates, restore on reconnect). Unit tests
-    covering monitor add, remove, rearrange, primary swap, and mixed-DPI
-    (100 % / 125 % / 150 %) round-trips.
-  - [ ] **C26c (senior, platform).** After: C26b. Move monitor enumeration
+  - [ ] **C26c (senior, platform).** Move monitor enumeration
     out of `win32/debug_info.rs` into a shared `win32/monitors.rs` carrying
     `QueryDisplayConfig` target/EDID IDs with `MONITORINFOEXW` device-name and
     geometry fallback. Listen for `WM_DISPLAYCHANGE` (and power-resume

@@ -835,7 +835,10 @@ mod tests {
             ("General", vec!["Startup", "Settings and menus"]),
             ("Space icons", vec!["Space icons"]),
             ("Privacy", vec!["Privacy"]),
-            ("Backup & reset", vec!["Backup and reset", "Layout snapshots"]),
+            (
+                "Backup & reset",
+                vec!["Backup and reset", "Layout snapshots"],
+            ),
             ("Desktop integration", vec!["Desktop icons"]),
             ("Moving & resizing", vec!["Moving and resizing spaces"]),
             ("Zoom & filtering", vec!["Zoom", "Filtering"]),

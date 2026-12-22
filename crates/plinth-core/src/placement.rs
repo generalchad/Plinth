@@ -4,6 +4,7 @@
 //! (ROADMAP D7).
 
 use crate::geometry::{Point, Rect, Size};
+use crate::monitor::{MonitorId, MonitorInfo};
 
 /// The gutter between spaces when there are none to measure one from, in
 /// logical pixels: two default snap steps. The caller scales it for DPI.
@@ -196,6 +197,187 @@ fn is_clear(rect: Rect, spaces: &[Rect], gap: i32) -> bool {
     !spaces.iter().any(|space| space.intersects(margin))
 }
 
+/// Scales `value` by `num / den` using exact `i64` arithmetic, rounding halves
+/// away from zero.
+fn scale_round(value: i32, num: u32, den: u32) -> i32 {
+    let den = i64::from(den.max(1));
+    let scaled = i64::from(value) * i64::from(num);
+    let rounded = if scaled >= 0 {
+        (scaled + den / 2) / den
+    } else {
+        (scaled - den / 2) / den
+    };
+    rounded.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
+/// Clamps `rect` to stay wholly inside `work`, shrinking dimensions when
+/// `rect` is larger than `work`.
+fn clamp_rect_to_work(rect: Rect, work: Rect) -> Rect {
+    let width = rect.width.max(1).min(work.width.max(1));
+    let height = rect.height.max(1).min(work.height.max(1));
+    let max_x = work.x + (work.width - width).max(0);
+    let max_y = work.y + (work.height - height).max(0);
+    Rect::new(
+        rect.x.clamp(work.x, max_x),
+        rect.y.clamp(work.y, max_y),
+        width,
+        height,
+    )
+}
+
+/// Converts a physical-pixel `rect` into logical 96-DPI coordinates relative
+/// to `monitor.work`'s origin (ROADMAP F-19, D38).
+pub fn physical_to_logical_home(rect: Rect, monitor: &MonitorInfo) -> Rect {
+    let dpi = monitor.effective_dpi();
+    Rect::new(
+        scale_round(rect.x - monitor.work.x, 96, dpi),
+        scale_round(rect.y - monitor.work.y, 96, dpi),
+        scale_round(rect.width.max(1), 96, dpi).max(1),
+        scale_round(rect.height.max(1), 96, dpi).max(1),
+    )
+}
+
+/// Converts a logical 96-DPI work-area-relative `home` rect back into physical
+/// pixels on `monitor`, clamped inside `monitor.work` (ROADMAP F-19, D38).
+pub fn logical_home_to_physical(home: Rect, monitor: &MonitorInfo) -> Rect {
+    let dpi = monitor.effective_dpi();
+    let physical = Rect::new(
+        monitor.work.x + scale_round(home.x, dpi, 96),
+        monitor.work.y + scale_round(home.y, dpi, 96),
+        scale_round(home.width.max(1), dpi, 96).max(1),
+        scale_round(home.height.max(1), dpi, 96).max(1),
+    );
+    clamp_rect_to_work(physical, monitor.work)
+}
+
+/// Returns the preferred fallback monitor: primary if present, else the first.
+fn fallback_monitor(monitors: &[MonitorInfo]) -> Option<&MonitorInfo> {
+    monitors
+        .iter()
+        .find(|monitor| monitor.primary)
+        .or_else(|| monitors.first())
+}
+
+fn intersection_area(a: Rect, b: Rect) -> i64 {
+    let x0 = a.x.max(b.x);
+    let y0 = a.y.max(b.y);
+    let x1 = a.right().min(b.right());
+    let y1 = a.bottom().min(b.bottom());
+    if x1 <= x0 || y1 <= y0 {
+        0
+    } else {
+        i64::from(x1 - x0) * i64::from(y1 - y0)
+    }
+}
+
+fn center_distance_sq(a: Point, b: Point) -> i64 {
+    let dx = i64::from(a.x - b.x);
+    let dy = i64::from(a.y - b.y);
+    dx * dx + dy * dy
+}
+
+/// Picks the monitor that best holds `rect`: work area containing its center,
+/// full bounds containing its center, largest overlap area, nearest work-area
+/// center, primary, or first monitor.
+pub fn find_monitor_for_rect(rect: Rect, monitors: &[MonitorInfo]) -> Option<&MonitorInfo> {
+    if monitors.is_empty() {
+        return None;
+    }
+    let center = rect.center();
+    if let Some(found) = monitors
+        .iter()
+        .find(|monitor| monitor.work.contains(center))
+    {
+        return Some(found);
+    }
+    if let Some(found) = monitors
+        .iter()
+        .find(|monitor| monitor.rect.contains(center))
+    {
+        return Some(found);
+    }
+    if let Some((found, _)) = monitors
+        .iter()
+        .map(|monitor| (monitor, intersection_area(rect, monitor.rect)))
+        .filter(|(_, area)| *area > 0)
+        .max_by_key(|(_, area)| *area)
+    {
+        return Some(found);
+    }
+    monitors
+        .iter()
+        .min_by_key(|monitor| center_distance_sq(center, monitor.work.center()))
+        .or_else(|| fallback_monitor(monitors))
+}
+
+/// Result of reconciling one space against the currently connected monitors
+/// (ROADMAP F-19, D38).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReconciledSpace {
+    pub rect: Rect,
+    pub monitor: Option<MonitorId>,
+    pub home_rect: Option<Rect>,
+    pub parked: bool,
+}
+
+/// Reconciles a space's placement against `monitors` without overwriting the
+/// saved home coordinates of a space whose home monitor is disconnected, and
+/// without accumulating mixed-DPI rounding drift on reconnect (ROADMAP F-19,
+/// D38).
+pub fn reconcile_space_monitor(
+    rect: Rect,
+    monitor: Option<&MonitorId>,
+    home_rect: Option<Rect>,
+    monitors: &[MonitorInfo],
+) -> ReconciledSpace {
+    if monitors.is_empty() {
+        return ReconciledSpace {
+            rect,
+            monitor: monitor.cloned(),
+            home_rect,
+            parked: false,
+        };
+    }
+    match monitor {
+        Some(saved_id) => {
+            if let Some(home_mon) = monitors.iter().find(|candidate| candidate.id == *saved_id) {
+                let home = home_rect.unwrap_or_else(|| physical_to_logical_home(rect, home_mon));
+                let physical = logical_home_to_physical(home, home_mon);
+                ReconciledSpace {
+                    rect: physical,
+                    monitor: Some(saved_id.clone()),
+                    home_rect: Some(home),
+                    parked: false,
+                }
+            } else {
+                let fallback = fallback_monitor(monitors).expect("non-empty monitors");
+                let parked_rect = match home_rect {
+                    Some(home) => logical_home_to_physical(home, fallback),
+                    None => clamp_rect_to_work(rect, fallback.work),
+                };
+                ReconciledSpace {
+                    rect: parked_rect,
+                    monitor: Some(saved_id.clone()),
+                    home_rect,
+                    parked: true,
+                }
+            }
+        }
+        None => {
+            let mon = find_monitor_for_rect(rect, monitors).expect("non-empty monitors");
+            let clamped = clamp_rect_to_work(rect, mon.work);
+            let home = home_rect.unwrap_or_else(|| physical_to_logical_home(clamped, mon));
+            let physical = logical_home_to_physical(home, mon);
+            ReconciledSpace {
+                rect: physical,
+                monitor: Some(mon.id.clone()),
+                home_rect: Some(home),
+                parked: false,
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -358,5 +540,132 @@ mod tests {
             drop_space_origin(Point::new(0, 0), &[], SIZE, tiny, DEFAULT_SPACE_GAP),
             None
         );
+    }
+
+    fn mon(id: &str, rect: Rect, work: Rect, dpi: u32, primary: bool) -> MonitorInfo {
+        MonitorInfo {
+            id: MonitorId::new(id),
+            name: id.into(),
+            device_name: format!(r"\\.\DISPLAY-{id}"),
+            rect,
+            work,
+            dpi,
+            primary,
+        }
+    }
+
+    #[test]
+    fn mixed_dpi_round_trips_keep_zero_cumulative_drift() {
+        let m100 = mon(
+            "a",
+            Rect::new(0, 0, 1920, 1080),
+            Rect::new(0, 0, 1920, 1040),
+            96,
+            true,
+        );
+        let m125 = mon(
+            "b",
+            Rect::new(1920, 0, 1920, 1080),
+            Rect::new(1920, 0, 1920, 1040),
+            120,
+            false,
+        );
+        let m150 = mon(
+            "c",
+            Rect::new(3840, 0, 2560, 1440),
+            Rect::new(3840, 0, 2560, 1400),
+            144,
+            false,
+        );
+
+        let initial_home = Rect::new(100, 60, 320, 200);
+        let mut rect = logical_home_to_physical(initial_home, &m150);
+        let mut home = Some(initial_home);
+        let mut monitor = Some(m150.id.clone());
+
+        for _ in 0..10 {
+            let parked =
+                reconcile_space_monitor(rect, monitor.as_ref(), home, std::slice::from_ref(&m125));
+            assert!(parked.parked);
+            assert_eq!(parked.home_rect, Some(initial_home));
+            assert_eq!(parked.monitor, Some(m150.id.clone()));
+
+            let back = reconcile_space_monitor(
+                parked.rect,
+                parked.monitor.as_ref(),
+                parked.home_rect,
+                &[m100.clone(), m125.clone(), m150.clone()],
+            );
+            assert!(!back.parked);
+            assert_eq!(back.home_rect, Some(initial_home));
+            assert_eq!(back.rect, logical_home_to_physical(initial_home, &m150));
+            rect = back.rect;
+            home = back.home_rect;
+            monitor = back.monitor;
+        }
+    }
+
+    #[test]
+    fn rearrange_and_primary_swap_follow_home_monitor_work_area() {
+        let m1_right = mon(
+            "left",
+            Rect::new(1920, 0, 1920, 1080),
+            Rect::new(1920, 40, 1920, 1040),
+            96,
+            false,
+        );
+        let m1_left = mon(
+            "left",
+            Rect::new(-1920, 0, 1920, 1080),
+            Rect::new(-1920, 0, 1920, 1040),
+            96,
+            true,
+        );
+        let home = Rect::new(50, 30, 300, 200);
+        let before = logical_home_to_physical(home, &m1_right);
+        assert_eq!(before, Rect::new(1970, 70, 300, 200));
+
+        let after = reconcile_space_monitor(
+            before,
+            Some(&m1_right.id),
+            Some(home),
+            std::slice::from_ref(&m1_left),
+        );
+        assert!(!after.parked);
+        assert_eq!(after.rect, Rect::new(-1870, 30, 300, 200));
+        assert_eq!(after.home_rect, Some(home));
+    }
+
+    #[test]
+    fn find_monitor_prefers_work_then_bounds_then_overlap_then_nearest() {
+        let a = mon(
+            "a",
+            Rect::new(0, 0, 1920, 1080),
+            Rect::new(0, 0, 1920, 1040),
+            96,
+            true,
+        );
+        let b = mon(
+            "b",
+            Rect::new(1920, 0, 1920, 1080),
+            Rect::new(1920, 0, 1920, 1040),
+            96,
+            false,
+        );
+        let list = [a.clone(), b.clone()];
+        assert_eq!(
+            find_monitor_for_rect(Rect::new(100, 100, 200, 150), &list),
+            Some(&a)
+        );
+        assert_eq!(
+            find_monitor_for_rect(Rect::new(2000, 100, 200, 150), &list),
+            Some(&b)
+        );
+        // Far off the right edge: nearest is b.
+        assert_eq!(
+            find_monitor_for_rect(Rect::new(5000, 200, 200, 150), &list),
+            Some(&b)
+        );
+        assert_eq!(find_monitor_for_rect(Rect::new(0, 0, 100, 100), &[]), None);
     }
 }

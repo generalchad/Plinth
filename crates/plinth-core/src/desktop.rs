@@ -401,6 +401,37 @@ impl Desktop {
         }
         changed
     }
+
+    /// Whether any space has no recorded logical home rect yet.
+    pub fn has_missing_space_homes(&self) -> bool {
+        self.spaces.iter().any(|space| space.home_rect.is_none())
+    }
+
+    /// Records monitor affinity and logical 96-DPI work-area-relative home
+    /// coordinates for every non-parked space missing a `home_rect`.
+    pub fn record_missing_homes(&mut self, monitors: &[crate::monitor::MonitorInfo]) {
+        if monitors.is_empty() {
+            return;
+        }
+        for space in &mut self.spaces {
+            if space.home_rect.is_some() || space.parked {
+                continue;
+            }
+            if let Some(monitor) = crate::placement::find_monitor_for_rect(space.rect, monitors) {
+                space.monitor = Some(monitor.id.clone());
+                space.home_rect = Some(crate::placement::physical_to_logical_home(
+                    space.rect, monitor,
+                ));
+            }
+        }
+    }
+
+    /// Clamps persisted monitor identifiers and home rects on every space.
+    pub fn clamp_monitors(&mut self) {
+        for space in &mut self.spaces {
+            space.clamp_monitor();
+        }
+    }
 }
 
 fn component_eq_ignore_ascii_case(
@@ -576,6 +607,31 @@ mod tests {
             desktop.space(id).unwrap().tabs().size,
             crate::TAB_SIZE_RANGE.1
         );
+    }
+
+    #[test]
+    fn record_missing_homes_fills_only_non_parked_spaces_without_home_rect() {
+        let mut desktop = Desktop::new();
+        let a = desktop.add_space("A", Rect::new(100, 100, 300, 200));
+        let b = desktop.add_space("B", Rect::new(2000, 100, 300, 200));
+        desktop.space_mut(b).unwrap().parked = true;
+        assert!(desktop.has_missing_space_homes());
+
+        let monitors = [crate::monitor::MonitorInfo {
+            id: crate::monitor::MonitorId::new("mon-a"),
+            name: "Primary".into(),
+            device_name: r"\\.\DISPLAY1".into(),
+            rect: Rect::new(0, 0, 1920, 1080),
+            work: Rect::new(0, 0, 1920, 1040),
+            dpi: 96,
+            primary: true,
+        }];
+        desktop.record_missing_homes(&monitors);
+        let sa = desktop.space(a).unwrap();
+        assert_eq!(sa.monitor(), Some(&monitors[0].id));
+        assert_eq!(sa.home_rect(), Some(Rect::new(100, 100, 300, 200)));
+        assert_eq!(desktop.space(b).unwrap().home_rect(), None);
+        assert!(desktop.has_missing_space_homes());
     }
 
     #[test]

@@ -9,6 +9,7 @@ use crate::desktop::Desktop;
 use crate::geometry::Rect;
 use crate::id::{GroupId, SpaceId};
 use crate::layout::{GridSpec, position_items};
+use crate::monitor::MonitorId;
 use crate::space::Space;
 use crate::tabs::TabMembership;
 
@@ -200,13 +201,16 @@ impl Space {
 
 /// What the members of a group share: one window frame, so switching tabs
 /// never moves, resizes, unfolds, or unlocks it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Frame {
     rect: Rect,
     folded: bool,
     locked: bool,
     user_sized: bool,
     title_height: i32,
+    monitor: Option<MonitorId>,
+    home_rect: Option<Rect>,
+    parked: bool,
 }
 
 impl Frame {
@@ -217,6 +221,9 @@ impl Frame {
             locked: space.locked,
             user_sized: space.user_sized,
             title_height: space.title_height,
+            monitor: space.monitor.clone(),
+            home_rect: space.home_rect,
+            parked: space.parked,
         }
     }
 
@@ -230,8 +237,8 @@ impl Frame {
 
     /// Puts `space` in this frame. With a `layout`, a space whose size
     /// changed places its items again, since its columns follow its width.
-    pub(crate) fn apply_to(self, space: &mut Space, layout: Option<GridSpec>) {
-        if Self::of(space) == self {
+    pub(crate) fn apply_to(&self, space: &mut Space, layout: Option<GridSpec>) {
+        if Self::of(space) == *self {
             return;
         }
         let resized = space.rect.size() != self.rect.size();
@@ -240,6 +247,9 @@ impl Frame {
         space.locked = self.locked;
         space.user_sized = self.user_sized;
         space.title_height = self.title_height;
+        space.monitor = self.monitor.clone();
+        space.home_rect = self.home_rect;
+        space.parked = self.parked;
         if let (true, Some(layout)) = (resized, layout) {
             position_items(space, layout);
         }

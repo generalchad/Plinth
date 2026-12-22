@@ -70,6 +70,7 @@ impl Desktop {
             if resized {
                 position_items(space, layout);
             }
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }

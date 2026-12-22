@@ -201,6 +201,7 @@ impl Desktop {
             }
             let moved = space.rect.offset(delta.x, delta.y);
             space.rect = clamp_to_bounds(snap_rect(moved, layout.snap), bounds);
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }
@@ -217,6 +218,7 @@ impl Desktop {
                 return CommandOutcome::Rejected;
             }
             space.rect = clamp_to_bounds(snap_rect(rect, layout.snap), bounds);
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }
@@ -243,6 +245,7 @@ impl Desktop {
                 space.user_sized = true;
                 position_items(space, layout);
             }
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }
@@ -269,6 +272,7 @@ impl Desktop {
             };
             space.user_sized = true;
             position_items(space, layout);
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }
@@ -295,6 +299,7 @@ impl Desktop {
                 && (size.height > bounds.height
                     || space.rect.width < grid_size(space, layout).width);
             position_items(space, layout);
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }
@@ -312,6 +317,7 @@ impl Desktop {
             space.user_sized = false;
             arrange_space(space, layout);
             cap_to_bounds(space, layout, bounds);
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }
@@ -446,6 +452,7 @@ impl Desktop {
             if !space.locked {
                 cap_to_bounds(space, layout, bounds);
             }
+            space.invalidate_home();
             CommandOutcome::Applied
         })
     }
@@ -453,8 +460,65 @@ impl Desktop {
     pub(super) fn apply_snap_all(&mut self, layout: GridSpec, bounds: Rect) -> CommandOutcome {
         for space in self.spaces.iter_mut().filter(|space| !space.locked) {
             space.rect = clamp_to_bounds(snap_rect(space.rect, layout.snap), bounds);
+            space.invalidate_home();
         }
         resolve_collisions(&mut self.spaces, layout.gap, bounds);
+        CommandOutcome::Applied
+    }
+
+    pub(super) fn apply_set_space_monitor(
+        &mut self,
+        id: SpaceId,
+        monitor: Option<crate::monitor::MonitorId>,
+        monitors: &[crate::monitor::MonitorInfo],
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            if space.locked {
+                return CommandOutcome::Rejected;
+            }
+            let Some(target_id) = monitor else {
+                space.monitor = None;
+                space.home_rect = None;
+                space.parked = false;
+                return CommandOutcome::Applied;
+            };
+            let Some(target) = monitors.iter().find(|candidate| candidate.id == target_id) else {
+                return CommandOutcome::Rejected;
+            };
+            let home = space.home_rect.unwrap_or_else(|| {
+                crate::placement::find_monitor_for_rect(space.rect, monitors).map_or_else(
+                    || Rect::new(0, 0, space.rect.width.max(1), space.rect.height.max(1)),
+                    |current| crate::placement::physical_to_logical_home(space.rect, current),
+                )
+            });
+            let new_rect = crate::placement::logical_home_to_physical(home, target);
+            space.rect = new_rect;
+            space.monitor = Some(target.id.clone());
+            space.home_rect = Some(crate::placement::physical_to_logical_home(new_rect, target));
+            space.parked = false;
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_monitor_topology(
+        &mut self,
+        monitors: &[crate::monitor::MonitorInfo],
+    ) -> CommandOutcome {
+        if monitors.is_empty() {
+            return CommandOutcome::Applied;
+        }
+        for space in &mut self.spaces {
+            let reconciled = crate::placement::reconcile_space_monitor(
+                space.rect,
+                space.monitor.as_ref(),
+                space.home_rect,
+                monitors,
+            );
+            space.rect = reconciled.rect;
+            space.monitor = reconciled.monitor;
+            space.home_rect = reconciled.home_rect;
+            space.parked = reconciled.parked;
+        }
         CommandOutcome::Applied
     }
 }

@@ -90,7 +90,8 @@ impl Desktop {
             | Command::SetLensTitle { id, .. }
             | Command::SetLensView { id, .. }
             | Command::SyncLens { id, .. }
-            | Command::AutoArrange { id } => Touched::spaces([*id]),
+            | Command::AutoArrange { id }
+            | Command::SetSpaceMonitor { id, .. } => Touched::spaces([*id]),
             Command::MergeSpaces { source, target, .. } => Touched::spaces([*target, *source]),
             Command::RestoreSpaces { spaces } => Touched::spaces(spaces.iter().map(|(id, _)| *id)),
             Command::AddItem { space, .. } => Touched::spaces([*space]),
@@ -108,8 +109,10 @@ impl Desktop {
                     .into_iter()
                     .flatten(),
             ),
-            // Snapping pushes overlapping spaces apart, so any space can move.
-            Command::SnapAll => Touched::spaces(self.spaces.iter().map(|space| space.id)),
+            // Snapping or topology reconciliation can move any space.
+            Command::SnapAll | Command::ApplyMonitorTopology { .. } => {
+                Touched::spaces(self.spaces.iter().map(|space| space.id))
+            }
             Command::SyncDesktop { .. } | Command::SetDesktopItemPosition { .. } => {
                 Touched::layer()
             }
