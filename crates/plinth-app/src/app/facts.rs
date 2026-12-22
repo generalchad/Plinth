@@ -5,20 +5,43 @@
 //! what it hands back is applied here: fresh facts, and the items whose
 //! files are gone. A lens needs none of this: every listing brings its items.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use plinth_core::{Command, Desktop, ItemId, SpaceId, Touched};
-use plinth_platform::FactBatch;
+use plinth_core::{Command, Desktop, ItemFacts, ItemId, SpaceId, Touched};
+use plinth_platform::{FactBatch, FolderListing};
 
 use super::App;
 use super::effect::Effect;
 use crate::storage::ItemStore;
 
 impl App {
+    /// Whether any normal space currently lists an item directly inside the
+    /// managed storage folder, without touching the disk.
+    pub(super) fn has_stored_items(&self) -> bool {
+        self.config.desktop.spaces().iter().any(|space| {
+            !space.is_lens()
+                && space
+                    .items()
+                    .iter()
+                    .any(|item| self.storage.matches_refresh_path(&item.path))
+        })
+    }
+
     /// Asks the worker to read every normal space's items again.
     /// `Event::ItemFactsRead` brings each space's batch back.
     pub(super) fn request_item_facts(&mut self) {
         for (space, items) in fact_requests(&self.config.desktop, None) {
+            self.icons.read_item_facts(space, items);
+        }
+    }
+
+    /// Handles a settled watch event for the managed storage folder. Only a
+    /// live notification for the store root queues a fact refresh; an
+    /// unavailable or refused folder never drops listed items (ROADMAP D3).
+    pub(super) fn on_store_listing(&mut self, folder: &Path, listing: FolderListing) {
+        for (space, items) in
+            store_refresh_requests(&self.config.desktop, &self.storage, folder, &listing)
+        {
             self.icons.read_item_facts(space, items);
         }
     }
@@ -44,14 +67,30 @@ impl App {
     }
 
     /// Drops the items of one batch whose files are gone, then writes the
-    /// facts read for the rest as one `RefreshItemFacts`.
+    /// facts read for the rest as one `RefreshItemFacts`. Any entry whose item
+    /// moved, was removed, or now holds a different path is dropped before
+    /// `remove_gone` or `RefreshItemFacts` runs.
     fn apply_fact_batch(&mut self, batch: FactBatch) -> Vec<Effect> {
         let FactBatch { space, facts, gone } = batch;
-        let pruned = self.remove_gone(space, &gone);
-        let read = facts.len();
+        let Some(CurrentBatch {
+            facts: current_facts,
+            gone: current_gone,
+        }) = filter_current_batch(&self.config.desktop, space, facts, gone)
+        else {
+            return Vec::new();
+        };
+        let had_stored = self.has_stored_items();
+        let pruned = self.remove_gone(space, &current_gone);
+        let read = current_facts.len();
         let at = self.space_center(space);
         let refreshed = self
-            .dispatch(Command::RefreshItemFacts { space, facts }, at)
+            .dispatch(
+                Command::RefreshItemFacts {
+                    space,
+                    facts: current_facts,
+                },
+                at,
+            )
             .is_applied();
         tracing::debug!(%space, read, pruned, refreshed, "read a space's items again");
         let mut effects = Vec::new();
@@ -63,11 +102,86 @@ impl App {
         }
         if pruned > 0 {
             effects.push(Effect::RefreshTray);
+            if had_stored && !self.has_stored_items() {
+                effects.push(Effect::SyncWatches);
+            }
         }
         if !effects.is_empty() {
             effects.push(Effect::ScheduleSave);
         }
         effects
+    }
+}
+
+struct CurrentBatch {
+    facts: Vec<(ItemId, ItemFacts)>,
+    gone: Vec<ItemId>,
+}
+
+/// Keeps only the entries of a worker batch whose item still lives in `space`
+/// at the exact path the worker read, rejecting stale results after a rename,
+/// move, or deletion before any removal or fact update runs.
+fn filter_current_batch(
+    desktop: &Desktop,
+    space_id: SpaceId,
+    facts: Vec<(ItemId, PathBuf, ItemFacts)>,
+    gone: Vec<(ItemId, PathBuf)>,
+) -> Option<CurrentBatch> {
+    let space = desktop.space(space_id)?;
+    if space.is_lens() {
+        return None;
+    }
+    let matches_now = |id: ItemId, path: &Path| {
+        space
+            .item(id)
+            .is_some_and(|item| item.path.as_path() == path)
+    };
+    let facts = facts
+        .into_iter()
+        .filter(|(id, path, _)| matches_now(*id, path))
+        .map(|(id, _, facts)| (id, facts))
+        .collect();
+    let gone = gone
+        .into_iter()
+        .filter(|(id, path)| matches_now(*id, path))
+        .map(|(id, _)| id)
+        .collect();
+    Some(CurrentBatch { facts, gone })
+}
+
+/// What a store-watch event asks the fact worker to read. Unavailable, refused,
+/// moved, or mismatched-folder notifications queue nothing.
+fn store_refresh_requests(
+    desktop: &Desktop,
+    store: &ItemStore,
+    folder: &Path,
+    listing: &FolderListing,
+) -> Vec<(SpaceId, Vec<(ItemId, PathBuf)>)> {
+    if !store.is_store_root(folder) {
+        tracing::debug!(
+            listed = %folder.display(),
+            "dropped a store watch event for another folder"
+        );
+        return Vec::new();
+    }
+    match listing {
+        FolderListing::Listed(_) => fact_requests(desktop, Some(store)),
+        FolderListing::Unavailable(reason) => {
+            tracing::debug!(
+                ?reason,
+                folder = %folder.display(),
+                "storage folder is unavailable; keeping stored items"
+            );
+            Vec::new()
+        }
+        FolderListing::Refused | FolderListing::Moved { .. } => {
+            tracing::debug!(
+                folder = %folder.display(),
+                ?listing,
+                "ignoring non-store listing for managed storage"
+            );
+            Vec::new()
+        }
     }
 }
 
@@ -124,7 +238,7 @@ mod tests {
     }
 
     /// A batch that read `facts` and found no file gone.
-    fn read(space: SpaceId, facts: Vec<(ItemId, ItemFacts)>) -> FactBatch {
+    fn read(space: SpaceId, facts: Vec<(ItemId, PathBuf, ItemFacts)>) -> FactBatch {
         FactBatch {
             space,
             facts,
@@ -133,12 +247,16 @@ mod tests {
     }
 
     /// A batch that read nothing and found `gone`'s files gone.
-    fn gone(space: SpaceId, gone: Vec<ItemId>) -> FactBatch {
+    fn gone(space: SpaceId, gone: Vec<(ItemId, PathBuf)>) -> FactBatch {
         FactBatch {
             space,
             facts: Vec::new(),
             gone,
         }
+    }
+
+    fn path_of(app: &App, item: ItemId) -> PathBuf {
+        app.config.desktop.item(item).unwrap().path.clone()
     }
 
     fn repaint(space: SpaceId) -> Effect {
@@ -171,7 +289,8 @@ mod tests {
         let mut app = test_app();
         let id = create_space(&mut app.config.desktop, "Work", Rect::new(16, 32, 320, 208));
         let item = add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
-        app.held_facts.push(read(id, vec![(item, sized(42))]));
+        let path = path_of(&app, item);
+        app.held_facts.push(read(id, vec![(item, path, sized(42))]));
 
         let effects = app.apply_item_facts();
 
@@ -186,6 +305,7 @@ mod tests {
         let mut app = test_app();
         let id = create_space(&mut app.config.desktop, "Work", Rect::new(16, 32, 320, 208));
         let item = add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
+        let path = path_of(&app, item);
         app.record_effects(
             "Rename space",
             Command::RenameSpace {
@@ -197,7 +317,7 @@ mod tests {
         );
         assert_eq!(app.undo.undo_label(), Some("Rename space"));
 
-        app.held_facts.push(read(id, vec![(item, sized(42))]));
+        app.held_facts.push(read(id, vec![(item, path, sized(42))]));
         assert!(!app.apply_item_facts().is_empty());
 
         assert_eq!(app.undo.undo_label(), Some("Rename space"));
@@ -212,10 +332,11 @@ mod tests {
         let mut app = test_app();
         let id = create_space(&mut app.config.desktop, "Work", Rect::new(16, 32, 320, 208));
         let item = add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
+        let path = path_of(&app, item);
 
         // A drag in progress holds an entry open between events.
         app.undo.begin("Move space");
-        app.held_facts.push(read(id, vec![(item, sized(42))]));
+        app.held_facts.push(read(id, vec![(item, path, sized(42))]));
         assert_eq!(app.apply_item_facts(), vec![]);
         assert_eq!(size_of(&app, item), None, "nothing is applied yet");
         assert_eq!(app.held_facts.len(), 1, "and nothing is lost");
@@ -231,6 +352,7 @@ mod tests {
         let mut app = test_app();
         let id = create_space(&mut app.config.desktop, "Work", Rect::new(16, 32, 320, 208));
         let item = add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
+        let path = path_of(&app, item);
         let lens = create_lens(
             &mut app.config.desktop,
             "Lens",
@@ -238,11 +360,11 @@ mod tests {
             "C:/missing/folder",
         );
         app.held_facts = vec![
-            read(id, vec![(item, ItemFacts::default())]),
-            read(lens, vec![(ItemId(900), sized(1))]),
-            read(SpaceId(900), vec![(item, sized(1))]),
-            gone(id, vec![ItemId(900)]),
-            gone(SpaceId(900), vec![item]),
+            read(id, vec![(item, path.clone(), ItemFacts::default())]),
+            read(lens, vec![(ItemId(900), path.clone(), sized(1))]),
+            read(SpaceId(900), vec![(item, path.clone(), sized(1))]),
+            gone(id, vec![(ItemId(900), path.clone())]),
+            gone(SpaceId(900), vec![(item, path)]),
         ];
 
         assert_eq!(app.apply_item_facts(), vec![]);
@@ -261,8 +383,8 @@ mod tests {
         let deleted = add_item(&mut app.config.desktop, id, "C:/missing/a.txt");
         app.held_facts.push(FactBatch {
             space: id,
-            facts: vec![(kept, sized(42))],
-            gone: vec![deleted],
+            facts: vec![(kept, path_of(&app, kept), sized(42))],
+            gone: vec![(deleted, path_of(&app, deleted))],
         });
 
         let effects = app.apply_item_facts();
@@ -284,11 +406,80 @@ mod tests {
         let there = add_item(&mut app.config.desktop, id, &there_file.0.to_string_lossy());
         // No drive or share answers for a path without one.
         let out_of_reach = add_item(&mut app.config.desktop, id, "no-root/a.txt");
-        app.held_facts.push(gone(id, vec![there, out_of_reach]));
+        app.held_facts.push(gone(
+            id,
+            vec![
+                (there, path_of(&app, there)),
+                (out_of_reach, path_of(&app, out_of_reach)),
+            ],
+        ));
 
         assert_eq!(app.apply_item_facts(), vec![]);
         assert!(app.config.desktop.item(there).is_some());
         assert!(app.config.desktop.item(out_of_reach).is_some());
+    }
+
+    #[test]
+    fn stale_paths_are_rejected_before_removal_or_refresh() {
+        let mut app = test_app();
+        let id = create_space(&mut app.config.desktop, "Work", Rect::new(16, 32, 320, 208));
+        // Even when the current path is missing on disk, a stale batch from an
+        // earlier path must not remove or update the renamed item.
+        let renamed = add_item(&mut app.config.desktop, id, "C:/missing/new-name.lnk");
+        app.held_facts.push(FactBatch {
+            space: id,
+            facts: vec![(renamed, PathBuf::from("C:/missing/old-name.lnk"), sized(99))],
+            gone: vec![(renamed, PathBuf::from("C:/missing/old-name.lnk"))],
+        });
+
+        assert_eq!(app.apply_item_facts(), vec![]);
+        assert!(app.config.desktop.item(renamed).is_some());
+        assert_eq!(size_of(&app, renamed), None);
+    }
+
+    #[test]
+    fn store_watch_refreshes_only_on_a_listed_store_root() {
+        let store = ItemStore::new("C:/missing/storage");
+        let mut desktop = Desktop::default();
+        let work = create_space(&mut desktop, "Work", Rect::new(16, 32, 320, 208));
+        let stored = add_item(&mut desktop, work, "C:/missing/storage/a.lnk");
+        add_item(&mut desktop, work, "C:/outside/b.lnk");
+
+        assert_eq!(
+            store_refresh_requests(
+                &desktop,
+                &store,
+                Path::new("C:/missing/storage"),
+                &FolderListing::Listed(Default::default()),
+            ),
+            [(
+                work,
+                vec![(stored, PathBuf::from("C:/missing/storage/a.lnk"))]
+            )]
+        );
+        for listing in [
+            FolderListing::Unavailable(plinth_core::UnavailableReason::Missing),
+            FolderListing::Unavailable(plinth_core::UnavailableReason::Network),
+            FolderListing::Refused,
+            FolderListing::Moved {
+                to: PathBuf::from("C:/missing/elsewhere"),
+            },
+        ] {
+            assert!(
+                store_refresh_requests(&desktop, &store, Path::new("C:/missing/storage"), &listing)
+                    .is_empty(),
+                "{listing:?} must not trigger a refresh or removal"
+            );
+        }
+        assert!(
+            store_refresh_requests(
+                &desktop,
+                &store,
+                Path::new("C:/missing/other"),
+                &FolderListing::Listed(Default::default()),
+            )
+            .is_empty()
+        );
     }
 
     #[test]

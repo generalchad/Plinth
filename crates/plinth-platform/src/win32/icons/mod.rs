@@ -954,8 +954,8 @@ mod tests {
             cache.take_item_facts(),
             [FactBatch {
                 space: SpaceId(7),
-                facts: vec![(ItemId(1), facts)],
-                gone: vec![ItemId(2)],
+                facts: vec![(ItemId(1), PathBuf::from("a"), facts)],
+                gone: vec![(ItemId(2), PathBuf::from("deleted"))],
             }]
         );
         assert!(cache.take_item_facts().is_empty(), "each is taken once");

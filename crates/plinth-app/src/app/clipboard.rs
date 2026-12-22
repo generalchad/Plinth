@@ -177,6 +177,7 @@ impl App {
         for id in &touched {
             self.refresh_space(ui, *id);
         }
+        self.sync_watches(ui);
         self.refresh_tray(ui);
         self.save(ui);
     }

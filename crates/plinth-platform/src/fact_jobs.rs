@@ -19,16 +19,17 @@ pub(crate) enum FileState {
     Unreachable,
 }
 
-/// What reading one space's items again found. An item whose file could not
-/// be reached is in neither list, so it keeps its place and the facts it has.
+/// What reading one space's items again found. Each entry carries the path
+/// that was read so the app can reject stale results after a rename, move, or
+/// undo before touching the model. An item whose file could not be reached is
+/// in neither list, so it keeps its place and the facts it has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FactBatch {
     pub space: SpaceId,
-    /// The facts of each file that was read, as `Command::RefreshItemFacts`
-    /// takes them.
-    pub facts: Vec<(ItemId, ItemFacts)>,
-    /// The items whose files are gone for certain.
-    pub gone: Vec<ItemId>,
+    /// The facts of each file that was read, paired with the path read.
+    pub facts: Vec<(ItemId, PathBuf, ItemFacts)>,
+    /// The items whose files are gone for certain, paired with the path read.
+    pub gone: Vec<(ItemId, PathBuf)>,
 }
 
 struct Job {
@@ -42,8 +43,8 @@ struct Job {
 #[derive(Default)]
 pub(crate) struct FactJobs {
     jobs: VecDeque<Job>,
-    /// The item of the oldest batch whose file is being read now.
-    reading: Option<ItemId>,
+    /// The item and path of the oldest batch whose file is being read now.
+    reading: Option<(ItemId, PathBuf)>,
     done: Vec<FactBatch>,
 }
 
@@ -67,19 +68,19 @@ impl FactJobs {
     /// answer before this is called again.
     pub(crate) fn next(&mut self) -> Option<PathBuf> {
         let (item, path) = self.jobs.front_mut()?.waiting.pop_front()?;
-        self.reading = Some(item);
+        self.reading = Some((item, path.clone()));
         Some(path)
     }
 
     /// Notes what reading the file `next` named found. Returns whether that
     /// finished a batch with something to hand over.
     pub(crate) fn record(&mut self, state: FileState) -> bool {
-        let (Some(item), Some(job)) = (self.reading.take(), self.jobs.front_mut()) else {
+        let (Some((item, path)), Some(job)) = (self.reading.take(), self.jobs.front_mut()) else {
             return false;
         };
         match state {
-            FileState::Present(facts) => job.found.facts.push((item, facts)),
-            FileState::Gone => job.found.gone.push(item),
+            FileState::Present(facts) => job.found.facts.push((item, path, facts)),
+            FileState::Gone => job.found.gone.push((item, path)),
             FileState::Unreachable => {}
         }
         if !job.waiting.is_empty() {
@@ -126,14 +127,17 @@ mod tests {
         FileState::Present(sized(size))
     }
 
-    fn batch(space: SpaceId, facts: &[(u64, u64)], gone: &[u64]) -> FactBatch {
+    fn batch(space: SpaceId, facts: &[(u64, &str, u64)], gone: &[(u64, &str)]) -> FactBatch {
         FactBatch {
             space,
             facts: facts
                 .iter()
-                .map(|(id, size)| (ItemId(*id), sized(*size)))
+                .map(|(id, path, size)| (ItemId(*id), PathBuf::from(path), sized(*size)))
                 .collect(),
-            gone: gone.iter().map(|id| ItemId(*id)).collect(),
+            gone: gone
+                .iter()
+                .map(|(id, path)| (ItemId(*id), PathBuf::from(path)))
+                .collect(),
         }
     }
 
@@ -146,7 +150,10 @@ mod tests {
         assert!(jobs.take_done().is_empty());
         assert_eq!(jobs.next(), Some(PathBuf::from("b")));
         assert!(jobs.record(present(20)));
-        assert_eq!(jobs.take_done(), [batch(WORK, &[(1, 10), (2, 20)], &[])]);
+        assert_eq!(
+            jobs.take_done(),
+            [batch(WORK, &[(1, "a", 10), (2, "b", 20)], &[])]
+        );
         assert_eq!(jobs.next(), None);
         assert!(jobs.take_done().is_empty(), "each batch is taken once");
     }
@@ -174,7 +181,10 @@ mod tests {
         assert!(!jobs.record(FileState::Unreachable));
         jobs.next();
         assert!(jobs.record(present(30)));
-        assert_eq!(jobs.take_done(), [batch(WORK, &[(3, 30)], &[1])]);
+        assert_eq!(
+            jobs.take_done(),
+            [batch(WORK, &[(3, "c", 30)], &[(1, "deleted")])]
+        );
     }
 
     #[test]
@@ -183,7 +193,7 @@ mod tests {
         jobs.push(WORK, items(&[(1, "deleted")]));
         jobs.next();
         assert!(jobs.record(FileState::Gone));
-        assert_eq!(jobs.take_done(), [batch(WORK, &[], &[1])]);
+        assert_eq!(jobs.take_done(), [batch(WORK, &[], &[(1, "deleted")])]);
     }
 
     #[test]

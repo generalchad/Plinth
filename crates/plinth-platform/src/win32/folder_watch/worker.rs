@@ -106,6 +106,7 @@ impl Worker {
         let Some(PendingWatch {
             path,
             store,
+            scope,
             root,
             listing,
             builder,
@@ -117,6 +118,7 @@ impl Worker {
         let mut folder = Folder {
             path,
             store,
+            scope,
             root,
             listing,
             builder,
@@ -838,7 +840,13 @@ mod tests {
         let finished = finishes(move || {
             let mut watch = FolderWatch::start(HWND::default(), 0).unwrap();
             watch
-                .watch(WatchKey::Desktop, &link, &final_store, None, None)
+                .watch(
+                    WatchKey::Space(plinth_core::SpaceId(9)),
+                    &link,
+                    &final_store,
+                    None,
+                    None,
+                )
                 .unwrap();
             *seen.lock().unwrap() = first_listing(&watch, FIRST_SLOT);
             watch.stop();
@@ -846,5 +854,118 @@ mod tests {
         let _ = std::fs::remove_dir_all(&scratch);
         assert!(finished, "the watch did not finish");
         assert_eq!(listed.lock().unwrap().take(), Some(FolderListing::Refused));
+    }
+
+    /// A missing store directory starts unavailable, retries until created,
+    /// coalesces a burst of edits into one notification, and shuts down
+    /// cleanly without listing files or watching subdirectories.
+    #[test]
+    fn a_missing_store_directory_retries_coalesces_bursts_and_stops_cleanly() {
+        let scratch = scratch_folder("store-lifecycle");
+        let store = scratch.join("storage");
+        let final_store = std::fs::canonicalize(&scratch).unwrap().join("storage");
+        let store_path = store.clone();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&events);
+        let finished = finishes(move || {
+            let mut watch = FolderWatch::start(HWND::default(), 0).unwrap();
+            watch
+                .watch(WatchKey::Store, &store_path, &final_store, None, None)
+                .unwrap();
+            let initial = first_listing(&watch, FIRST_SLOT);
+            std::fs::create_dir(&store_path).unwrap();
+            let created = first_listing(&watch, FIRST_SLOT);
+            // A burst of writes within the debounce window settles into one
+            // notification.
+            for index in 0..4 {
+                std::fs::write(store_path.join(format!("item-{index}.lnk")), "first").unwrap();
+            }
+            let burst = first_listing(&watch, FIRST_SLOT);
+            let extra = first_change_within(&watch, FIRST_SLOT, 250);
+            // Modifying an existing stored file in place also notifies.
+            std::fs::write(store_path.join("item-0.lnk"), "updated-target").unwrap();
+            let edited = first_listing(&watch, FIRST_SLOT);
+            // Subtree changes under a nested folder are ignored by the store
+            // watch (`bWatchSubtree = false`); use a grandchild directory so
+            // NTFS does not update a direct child directory's LastWriteTime.
+            let deep = store_path.join("nested").join("deep");
+            std::fs::create_dir_all(&deep).unwrap();
+            let _ = first_listing(&watch, FIRST_SLOT);
+            let _ = first_change_within(&watch, FIRST_SLOT, 200);
+            std::fs::write(deep.join("inner.lnk"), "x").unwrap();
+            let subtree = first_change_within(&watch, FIRST_SLOT, 250);
+            watch.stop();
+            *seen.lock().unwrap() = vec![initial, created, burst, extra, edited, subtree];
+        });
+        let _ = std::fs::remove_dir_all(&scratch);
+        assert!(finished, "the store watch did not finish");
+        let events = events.lock().unwrap();
+        assert_eq!(
+            events[0],
+            Some(FolderListing::Unavailable(UnavailableReason::Missing))
+        );
+        assert_eq!(events[1], Some(FolderListing::Listed(Default::default())));
+        assert_eq!(events[2], Some(FolderListing::Listed(Default::default())));
+        assert_eq!(events[3], None, "burst coalesced into a single change");
+        assert_eq!(events[4], Some(FolderListing::Listed(Default::default())));
+        assert_eq!(events[5], None, "subtree edits are not watched");
+    }
+
+    /// Only `WatchKey::Store` may watch the exact store root, and even it
+    /// refuses any subfolder or outside path.
+    #[test]
+    fn only_store_key_may_watch_the_exact_store_root() {
+        let scratch = scratch_folder("store-scope");
+        let store = scratch.join("storage");
+        let nested = store.join("sub");
+        let outside = scratch.join("outside");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let final_store = std::fs::canonicalize(&store).unwrap();
+        let results = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&results);
+        let finished = finishes(move || {
+            let mut watch = FolderWatch::start(HWND::default(), 0).unwrap();
+            watch
+                .watch(
+                    WatchKey::Space(plinth_core::SpaceId(3)),
+                    &store,
+                    &final_store,
+                    None,
+                    None,
+                )
+                .unwrap();
+            let lens_on_store = first_listing(&watch, FIRST_SLOT);
+
+            watch
+                .watch(WatchKey::Store, &nested, &final_store, None, None)
+                .unwrap();
+            let store_on_nested = first_listing(&watch, FIRST_SLOT + 1);
+
+            watch
+                .watch(WatchKey::Store, &outside, &final_store, None, None)
+                .unwrap();
+            let store_on_outside = first_listing(&watch, FIRST_SLOT + 2);
+
+            watch
+                .watch(WatchKey::Store, &store, &final_store, None, None)
+                .unwrap();
+            let store_on_root = first_listing(&watch, FIRST_SLOT + 3);
+
+            watch.stop();
+            *seen.lock().unwrap() = vec![
+                lens_on_store,
+                store_on_nested,
+                store_on_outside,
+                store_on_root,
+            ];
+        });
+        let _ = std::fs::remove_dir_all(&scratch);
+        assert!(finished, "the watch did not finish");
+        let results = results.lock().unwrap();
+        assert_eq!(results[0], Some(FolderListing::Refused));
+        assert_eq!(results[1], Some(FolderListing::Refused));
+        assert_eq!(results[2], Some(FolderListing::Refused));
+        assert_eq!(results[3], Some(FolderListing::Listed(Default::default())));
     }
 }

@@ -37,6 +37,7 @@ impl App {
             return;
         }
         self.refresh_space(ui, target);
+        self.sync_watches(ui);
         self.refresh_tray(ui);
         self.save(ui);
         self.refresh_settings(ui);

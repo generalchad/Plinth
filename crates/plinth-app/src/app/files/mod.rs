@@ -198,6 +198,7 @@ impl App {
         if self.layer_active() {
             self.resync_desktop_layer(ui);
         }
+        self.sync_watches(ui);
         self.refresh_tray(ui);
         self.save(ui);
     }

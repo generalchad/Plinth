@@ -35,8 +35,8 @@ explain the order. Skip a blocked task and take the next independent one.
    alongside the Z and V checks, including C21. With a screen take B49 or
    O11. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
-2. **Finish M2 and prepare cleanup.** Connect the stored-file watch in
-   C60b and check delayed results in C60c. For cleanup,
+2. **Finish M2 and prepare cleanup.** Reconcile delayed store refreshes and
+   icon invalidation in C60c. For cleanup,
    C27b and C29b can proceed independently. C61a needs maintainer input
    before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C36e (Quick-hide gesture), C39 (icon tint) or
@@ -595,21 +595,7 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
 
 ### Watch stored files (M2, F-105, D3)
 
-- [ ] **C60b (senior, platform and app). Watch the managed directory.**
-  Trace `WatchKey` in `input.rs`, `App::desired_watches`,
-  `sync_watches` and `win32/folder_watch/`. Give the managed directory
-  its own watch identity. Only that identity may watch the exact store
-  root, with no lens builder or subtree listing. Preserve the handle-based
-  checks for lenses and junctions in `folder.rs`. Route settled changes
-  through `Event::FolderChanged` to the fact worker using
-  `fact_requests` with the store in `app/facts.rs`.
-  Transport the original path with each id in `FactBatch` and reject
-  stale results before any removal. Never treat an unavailable directory
-  as proof of deletion.
-  Test a missing directory created later, burst coalescing, retry and
-  shutdown with the worker fixtures. Check a lens still cannot follow
-  a junction into storage. No polling, file moves or adoption of new files.
-- [ ] **C60c (senior, app). Reconcile a late store refresh.** After C60b.
+- [ ] **C60c (senior, app). Reconcile a late store refresh.**
   Exercise `apply_item_facts`, `remove_gone` and icon invalidation with
   delayed worker results. Verify C60b rejects results after rename,
   move or Undo. Keep unreadable

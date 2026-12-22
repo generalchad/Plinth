@@ -32,8 +32,9 @@ impl Ui {
     /// `path` is a subfolder below it: its handle is opened there, so renaming
     /// it stays possible. Calling it again with the same key and path does
     /// nothing; another path replaces that key's watch. Call `unwatch_folder`
-    /// to stop. A folder whose final path is `store` or inside it is never
-    /// watched; it reports `FolderListing::Refused`.
+    /// to stop. Lenses and the Desktop watch refuse `store` and anything
+    /// inside it with `FolderListing::Refused`; only `WatchKey::Store` may
+    /// watch the exact `store` root, with no subtree watching or lens builder.
     pub fn watch_folder(
         &mut self,
         key: WatchKey,

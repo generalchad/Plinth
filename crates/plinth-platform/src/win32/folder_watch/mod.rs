@@ -26,7 +26,7 @@ use plinth_core::{ItemId, LensBuilder, LensRules};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE};
 use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE, FILE_NOTIFY_CHANGE_ATTRIBUTES, FILE_NOTIFY_CHANGE_DIR_NAME,
-    FILE_NOTIFY_CHANGE_FILE_NAME,
+    FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE,
 };
 use windows::Win32::System::IO::{CreateIoCompletionPort, PostQueuedCompletionStatus};
 
@@ -42,8 +42,9 @@ use crate::input::{FolderListing, WatchKey};
 const DEBOUNCE_MS: u64 = 150;
 
 /// How often the worker tries a folder that is missing or cannot be read.
-/// The app sets no timer for it; the worker owns the retry.
-const RETRY_MS: u64 = 5_000;
+/// The app sets no timer for it; the worker owns the retry. Tests get a short
+/// interval so retry fixtures stay fast and deterministic.
+const RETRY_MS: u64 = if cfg!(test) { 200 } else { 5_000 };
 
 /// How often the worker checks that an open watch's path still names a folder.
 /// Renaming a watched folder moves its handle with it, so the pending read may
@@ -56,10 +57,33 @@ const CHECK_MS: u64 = if cfg!(test) { 200 } else { 5_000 };
 /// and stays well under the console's ~5 s close deadline.
 const DRAIN_MS: u64 = 1_000;
 
-/// The change notifications the watch reports: files and folders added,
-/// removed, or renamed, and attribute changes such as a hidden flag.
-fn filter() -> FILE_NOTIFY_CHANGE {
-    FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES
+/// Which folder a watch is allowed to open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WatchScope {
+    /// Desktop or lens: refuses `store` and anything inside it.
+    OutsideStore,
+    /// Managed storage root only (`WatchKey::Store`): opens only the exact
+    /// `store` root, with no subtree watching, lens builder, or listing.
+    ExactStoreRoot,
+}
+
+/// The change notifications the watch reports. Lenses and the Desktop watch
+/// names and attributes; the managed store also watches size and last-write
+/// updates so in-place shortcut edits trigger a fact refresh.
+pub(super) fn filter(scope: WatchScope) -> FILE_NOTIFY_CHANGE {
+    match scope {
+        WatchScope::OutsideStore => {
+            FILE_NOTIFY_CHANGE_FILE_NAME
+                | FILE_NOTIFY_CHANGE_DIR_NAME
+                | FILE_NOTIFY_CHANGE_ATTRIBUTES
+        }
+        WatchScope::ExactStoreRoot => {
+            FILE_NOTIFY_CHANGE_FILE_NAME
+                | FILE_NOTIFY_CHANGE_ATTRIBUTES
+                | FILE_NOTIFY_CHANGE_SIZE
+                | FILE_NOTIFY_CHANGE_LAST_WRITE
+        }
+    }
 }
 
 /// The change-record buffer size. The records themselves are ignored (only the
@@ -135,6 +159,7 @@ pub(crate) struct FolderWatch {
 struct PendingWatch {
     path: PathBuf,
     store: PathBuf,
+    scope: WatchScope,
     root: Option<PathBuf>,
     listing: SharedListing,
     builder: Option<LensBuilder>,
@@ -218,12 +243,14 @@ impl FolderWatch {
             .is_some_and(|active| active.path == path)
     }
 
-    /// Watches `path` for `key`, refusing it when it resolves to `store` or
-    /// inside it. `root` is the lens's own folder when `path` is a subfolder
-    /// below it: its handle is opened there and reads below it, while `path` is
-    /// what gets listed, so renaming that folder stays possible. `builder`
-    /// turns a lens's listings into its item list; a watch without one posts
-    /// empty lists. Does nothing when that key already watches the same path;
+    /// Watches `path` for `key`. Lenses and the Desktop watch refuse any path
+    /// that resolves to `store` or inside it; only `WatchKey::Store` may watch
+    /// the exact `store` root, and it never watches subtrees or builds a lens
+    /// list. `root` is the lens's own folder when `path` is a subfolder below
+    /// it: its handle is opened there and reads below it, while `path` is what
+    /// gets listed, so renaming that folder stays possible. `builder` turns a
+    /// lens's listings into its item list; a watch without one posts empty
+    /// lists. Does nothing when that key already watches the same path;
     /// another path replaces the key's watch.
     pub(crate) fn watch(
         &mut self,
@@ -236,6 +263,14 @@ impl FolderWatch {
         if self.is_watching(key, path) {
             return Ok(());
         }
+        let scope = match key {
+            WatchKey::Store => WatchScope::ExactStoreRoot,
+            WatchKey::Desktop | WatchKey::Space(_) => WatchScope::OutsideStore,
+        };
+        let (root, builder) = match scope {
+            WatchScope::ExactStoreRoot => (None, None),
+            WatchScope::OutsideStore => (root.map(Path::to_path_buf), builder),
+        };
         self.unwatch(key);
         let slot = self.next_slot;
         self.next_slot += 1;
@@ -258,7 +293,8 @@ impl FolderWatch {
                 PendingWatch {
                     path: path.to_path_buf(),
                     store: store.to_path_buf(),
-                    root: root.map(Path::to_path_buf),
+                    scope,
+                    root,
                     listing,
                     builder,
                 },

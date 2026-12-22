@@ -1987,7 +1987,7 @@ preferences are built. Verify takeover on both Windows versions next. O12
 coordinates the clean profile checks in section V. Measure pickers (B49)
 and attribute idle wake-ups (O11) before tuning them.
 
-Finish M2's stored-file watch (C60b–C60c). Build assisted organization
+Finish M2's stored-file watch reconciliation (C60c). Build assisted organization
 (C61a–C61f) once the cleanup decisions, matching and snapshots are ready.
 Then return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
 tint (C50). See [the task order](TASKS.md#tasks) for independent work.
@@ -2023,10 +2023,11 @@ desktop takeover (D7, D8), non-file shell drags (F-50), and the right
 drag's G5a-G5c (check pending).
 
 Remaining:
-1. **Watch stored files (F-105, C60b–C60c).** Changes made outside Plinth
-   should reach the normal space without waiting for a restart. Reuse the
-   folder worker and item facts path. Keep the store private to Plinth and
-   preserve the refusal of lenses that resolve into it (D3).
+1. **Watch stored files (F-105, C60c).** Changes made outside Plinth
+   reach normal spaces through the folder worker (`WatchKey::Store`) and
+   item facts path; delayed reconciliation and icon invalidation remain in
+   C60c. Keep the store private to Plinth and preserve the refusal of lenses
+   that resolve into it (D3).
 2. **[done]** **Sleep/wake z-order and takeover resilience.** `WM_POWERBROADCAST`
    (`PBT_APMRESUMEAUTOMATIC` / `PBT_APMRESUMESUSPEND`) on the controller
    re-anchors top-level spaces, shadows, and the takeover layer above
@@ -2526,7 +2527,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
 | F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61a–C61f). Depends on matching (C29b) and snapshots (C27c). |
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
-| F-105 | Refresh stored items after outside changes | M2 | Partial (D3). Startup refresh and stored-item selection are built. Live watching and reconciliation remain (C60b–C60c). |
+| F-105 | Refresh stored items after outside changes | M2 | Partial (D3). Startup refresh, stored-item selection, and managed-store watching (`WatchKey::Store`) are built. Delayed reconciliation and icon invalidation remain (C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
 
 

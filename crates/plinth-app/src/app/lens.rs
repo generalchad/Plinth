@@ -279,11 +279,11 @@ impl App {
                 continue;
             }
             let root = match key {
-                WatchKey::Desktop => None,
+                WatchKey::Desktop | WatchKey::Store => None,
                 WatchKey::Space(id) => self.browsed_root(id),
             };
             let builder = match key {
-                WatchKey::Desktop => None,
+                WatchKey::Desktop | WatchKey::Store => None,
                 WatchKey::Space(id) => self.new_lens_builder(id),
             };
             ui.watch_folder(
@@ -333,6 +333,9 @@ impl App {
         let mut wanted = HashMap::new();
         if let Some(directory) = desktop.filter(|_| self.layer_active()) {
             wanted.insert(WatchKey::Desktop, directory);
+        }
+        if self.has_stored_items() {
+            wanted.insert(WatchKey::Store, self.storage.root().to_path_buf());
         }
         for space in self.config.desktop.spaces() {
             if let Some(folder) = self.lens_folder(space.id) {
@@ -697,6 +700,26 @@ mod tests {
         );
         app.config.window.take_over_desktop = false;
         assert!(app.desired_watches(Some(desktop)).is_empty());
+    }
+
+    #[test]
+    fn stored_items_watch_the_store_root_even_with_takeover_off() {
+        let mut app = app();
+        app.config.window.take_over_desktop = false;
+        let work =
+            fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 120));
+        fixtures::add_item(&mut app.config.desktop, work, "C:/outside/note.txt");
+        assert!(
+            !app.desired_watches(None).contains_key(&WatchKey::Store),
+            "items listed in place do not watch storage"
+        );
+
+        let stored = app.storage.root().join("app.lnk");
+        fixtures::add_item(&mut app.config.desktop, work, &stored.to_string_lossy());
+        assert_eq!(
+            app.desired_watches(None).get(&WatchKey::Store),
+            Some(&app.storage.root().to_path_buf())
+        );
     }
 
     #[test]

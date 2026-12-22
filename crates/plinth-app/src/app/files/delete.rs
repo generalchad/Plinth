@@ -102,6 +102,7 @@ impl App {
                     ui.delete_files(paths, permanent);
                 });
                 self.refresh_space(ui, space);
+                self.sync_watches(ui);
                 self.refresh_tray(ui);
                 self.save(ui);
             }
@@ -212,6 +213,7 @@ impl App {
             return;
         }
         self.refresh_space(ui, space);
+        self.sync_watches(ui);
         self.refresh_tray(ui);
         self.save(ui);
         self.refresh_settings(ui);
@@ -290,6 +292,7 @@ impl App {
             return;
         }
         self.refresh_space(ui, id);
+        self.sync_watches(ui);
         self.refresh_tray(ui);
         self.save(ui);
     }

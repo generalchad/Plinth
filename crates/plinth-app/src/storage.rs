@@ -71,9 +71,15 @@ impl ItemStore {
     /// and file operations use `contains` to check ownership.
     pub(crate) fn matches_refresh_path(&self, path: &Path) -> bool {
         path.file_name().is_some()
-            && path.parent().is_some_and(|parent| {
-                same_folder(parent, &self.root) || same_folder(parent, &self.final_root)
-            })
+            && path
+                .parent()
+                .is_some_and(|parent| self.is_store_root(parent))
+    }
+
+    /// Whether `folder` names this store's configured or resolved root, without
+    /// touching the disk.
+    pub(crate) fn is_store_root(&self, folder: &Path) -> bool {
+        same_folder(folder, &self.root) || same_folder(folder, &self.final_root)
     }
 
     /// Whether a lens may watch `folder`. Every space shares the store, and
@@ -346,6 +352,10 @@ mod tests {
             root: "C:/Profile/storage".into(),
             final_root: r"\\?\D:\Redirected\Storage".into(),
         };
+        assert!(store.is_store_root(Path::new("c:/profile/STORAGE")));
+        assert!(store.is_store_root(Path::new("D:/redirected/storage")));
+        assert!(!store.is_store_root(Path::new("C:/Profile/storage/sub")));
+        assert!(!store.is_store_root(Path::new("C:/Profile")));
         assert!(store.matches_refresh_path(Path::new("c:/profile/STORAGE/a.lnk")));
         assert!(store.matches_refresh_path(Path::new("D:/redirected/storage/b.lnk")));
         assert!(!store.matches_refresh_path(Path::new("D:/Alias/c.lnk")));

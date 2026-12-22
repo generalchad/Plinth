@@ -14,14 +14,14 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OVERLAPPED, FILE_LIST_DIRECTORY,
-    FILE_NAME_NORMALIZED, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FILE_NAME_NORMALIZED, FILE_NOTIFY_CHANGE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     GETFINALPATHNAMEBYHANDLE_FLAGS, GetFinalPathNameByHandleW, OPEN_EXISTING,
     ReadDirectoryChangesW, VOLUME_NAME_DOS,
 };
 use windows::Win32::System::IO::{CancelIoEx, CreateIoCompletionPort, OVERLAPPED};
 use windows::core::{HRESULT, PCWSTR};
 
-use super::{BUFFER_BYTES, SharedListing, filter};
+use super::{BUFFER_BYTES, SharedListing, WatchScope, filter};
 use crate::error::PlatformError;
 use crate::input::FolderListing;
 use crate::win32::folder_list::list_folder;
@@ -42,9 +42,13 @@ pub(super) struct Folder {
     /// The folder whose contents are listed: a lens's own folder, or the
     /// subfolder it shows while browsed.
     pub(super) path: PathBuf,
-    /// Plinth's storage folder as a final path. A folder is refused when
-    /// its own final path is this or inside it.
+    /// Plinth's storage folder as a final path. `OutsideStore` watches refuse
+    /// this folder and anything inside it; `ExactStoreRoot` accepts only this
+    /// exact folder.
     pub(super) store: PathBuf,
+    /// Whether this watch is restricted to the exact store root or must stay
+    /// outside the store.
+    pub(super) scope: WatchScope,
     /// The lens's own folder whose handle is watched, when `path` is a
     /// subfolder below it. `None` for a watch on the folder it lists and for
     /// the Desktop.
@@ -73,18 +77,19 @@ impl Folder {
     }
 
     /// Opens the watched folder if it is not open and starts its read under
-    /// `read_key`, watching below it when it lists a subfolder. A folder that
-    /// resolves to the store or inside it is closed again before any read
-    /// starts. The final path comes from the handle just opened, on this
+    /// `read_key`, watching below it when it lists a subfolder. `OutsideStore`
+    /// watches close and refuse any folder that resolves to the store or inside
+    /// it; `ExactStoreRoot` closes and refuses anything other than the exact
+    /// store root. The final path comes from the handle just opened, on this
     /// worker, so the UI thread never waits on it.
     pub(super) fn open(&mut self, port: HANDLE, read_key: usize) -> Result<(), OpenFailure> {
         if self.open.is_some() {
             return Ok(());
         }
         let watch_path = self.watch_path();
-        let subtree = self.root.is_some();
-        let mut open =
-            open_folder(watch_path, port, read_key, subtree).map_err(OpenFailure::Failed)?;
+        let subtree = self.scope == WatchScope::OutsideStore && self.root.is_some();
+        let mut open = open_folder(watch_path, port, read_key, subtree, filter(self.scope))
+            .map_err(OpenFailure::Failed)?;
         // Some file systems cannot name a final path; `canonicalize` fails
         // there too, and the store check has always fallen back to the path
         // as given, with its `..` steps taken (no IO).
@@ -92,20 +97,30 @@ impl Folder {
             tracing::debug!(%error, path = %watch_path.display(), "no final path; checking the path as given");
             std::path::absolute(watch_path).unwrap_or_else(|_| watch_path.to_path_buf())
         });
-        if is_inside(&resolved, &self.store) {
-            // No read started, so nothing is left to wait for.
-            let _ = open.close();
-            return Err(OpenFailure::Refused(resolved));
-        }
-        // The subfolder a browsed lens lists is a path inside the watched
-        // root, so it is checked on its own too: it may be a junction into
-        // the store even when the root is not.
-        if subtree
-            && let Ok(resolved) = std::fs::canonicalize(&self.path)
-            && is_inside(&resolved, &self.store)
-        {
-            let _ = open.close();
-            return Err(OpenFailure::Refused(resolved));
+        match self.scope {
+            WatchScope::OutsideStore => {
+                if is_inside(&resolved, &self.store) {
+                    // No read started, so nothing is left to wait for.
+                    let _ = open.close();
+                    return Err(OpenFailure::Refused(resolved));
+                }
+                // The subfolder a browsed lens lists is a path inside the
+                // watched root, so it is checked on its own too: it may be a
+                // junction into the store even when the root is not.
+                if subtree
+                    && let Ok(resolved) = std::fs::canonicalize(&self.path)
+                    && is_inside(&resolved, &self.store)
+                {
+                    let _ = open.close();
+                    return Err(OpenFailure::Refused(resolved));
+                }
+            }
+            WatchScope::ExactStoreRoot => {
+                if !same_folder(&resolved, &self.store) {
+                    let _ = open.close();
+                    return Err(OpenFailure::Refused(resolved));
+                }
+            }
         }
         if let Err(error) = open.read_changes() {
             let _ = open.close();
@@ -113,7 +128,7 @@ impl Folder {
         }
         // Check OneDrive roots on this worker thread when the folder opens,
         // never per paint or per file.
-        if self.builder.is_some() {
+        if self.scope == WatchScope::OutsideStore && self.builder.is_some() {
             let in_onedrive = is_onedrive_folder(&self.path, Some(&resolved));
             self.in_onedrive = in_onedrive;
             if let Some(builder) = self.builder.as_mut() {
@@ -126,16 +141,18 @@ impl Folder {
 
     /// What the watched folder's path names now, when that is no longer a
     /// folder: `Unavailable` when it is gone, or `Refused` when the watched or
-    /// listed folder resolves into the store. The open handle follows a
-    /// renamed folder, but a listing reads the path, so a junction into the
-    /// store put in the old folder's place would be listed.
-    /// A folder renamed or moved where a lens may follow it (`follows_to`)
+    /// listed folder violates its scope against the store. The open handle
+    /// follows a renamed folder, but a listing reads the path, so a junction
+    /// into the store put in the old folder's place would be listed.
+    /// A lens folder renamed or moved where it may follow (`follows_to`)
     /// is `Moved` instead of `Unavailable`; the open handle names where it
-    /// went. A browsed lens's own folder is the one watched, so its new path
-    /// is reported to the app, which follows it and drops the subfolder.
+    /// went. The managed store watch never follows a rename.
     pub(super) fn moved(&self) -> Option<FolderListing> {
         let watch_path = self.watch_path();
         if !watch_path.is_dir() {
+            if self.scope == WatchScope::ExactStoreRoot {
+                return Some(FolderListing::Unavailable(reason_for_path(watch_path)));
+            }
             let to = self
                 .open
                 .as_ref()
@@ -147,11 +164,20 @@ impl Folder {
                 None => FolderListing::Unavailable(reason_for_path(watch_path)),
             });
         }
-        let into_store = |path: &Path| {
-            std::fs::canonicalize(path).is_ok_and(|resolved| is_inside(&resolved, &self.store))
-        };
-        (into_store(watch_path) || (self.root.is_some() && into_store(&self.path)))
-            .then_some(FolderListing::Refused)
+        match self.scope {
+            WatchScope::OutsideStore => {
+                let into_store = |path: &Path| {
+                    std::fs::canonicalize(path)
+                        .is_ok_and(|resolved| is_inside(&resolved, &self.store))
+                };
+                (into_store(watch_path) || (self.root.is_some() && into_store(&self.path)))
+                    .then_some(FolderListing::Refused)
+            }
+            WatchScope::ExactStoreRoot => std::fs::canonicalize(watch_path)
+                .ok()
+                .is_some_and(|resolved| !same_folder(&resolved, &self.store))
+                .then_some(FolderListing::Refused),
+        }
     }
 
     /// The listing to report for `listing`, preferring a moved root to a
@@ -167,8 +193,23 @@ impl Folder {
     }
 
     /// The folder's current contents as a finished list, or `Unavailable` with
-    /// the reason logged.
+    /// the reason logged. The managed store watch does not enumerate directory
+    /// entries: it only confirms the store directory is still readable.
     pub(super) fn list(&mut self) -> FolderListing {
+        if self.scope == WatchScope::ExactStoreRoot {
+            return match std::fs::metadata(&self.path) {
+                Ok(meta) if meta.is_dir() => FolderListing::Listed(LensList::default()),
+                Ok(_) => FolderListing::Unavailable(UnavailableReason::Other),
+                Err(error) => {
+                    tracing::debug!(
+                        %error,
+                        path = %self.path.display(),
+                        "could not read the storage folder"
+                    );
+                    FolderListing::Unavailable(reason_for_platform_error(&error.into()))
+                }
+            };
+        }
         match list_folder(&self.path, self.in_onedrive) {
             Ok(entries) => {
                 let Some(builder) = self.builder.as_mut() else {
@@ -207,6 +248,7 @@ pub(super) struct OpenFolder {
     /// watches its own folder, so changes inside the subfolder it shows are
     /// only reported with this set.
     subtree: bool,
+    notify_filter: FILE_NOTIFY_CHANGE,
 }
 
 impl OpenFolder {
@@ -224,7 +266,7 @@ impl OpenFolder {
                 self.buffer.as_mut_ptr().cast(),
                 self.buffer.len() as u32,
                 self.subtree,
-                filter(),
+                self.notify_filter,
                 None,
                 Some(&mut *self.overlapped),
                 None,
@@ -275,6 +317,7 @@ fn open_folder(
     port: HANDLE,
     read_key: usize,
     subtree: bool,
+    notify_filter: FILE_NOTIFY_CHANGE,
 ) -> Result<OpenFolder, PlatformError> {
     let name = wide(&path.to_string_lossy());
     // SAFETY: `name` is NUL-terminated. The directory is opened for overlapped
@@ -306,7 +349,13 @@ fn open_folder(
         overlapped: Box::default(),
         pending: false,
         subtree,
+        notify_filter,
     })
+}
+
+/// Whether `a` and `b` name the same folder under Windows component matching.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    is_inside(a, b) && is_inside(b, a)
 }
 
 /// Whether a lens on `from` follows its folder to `to` (ROADMAP D19): only on
@@ -440,6 +489,7 @@ mod tests {
         let folder = |path: &Path| Folder {
             path: path.to_path_buf(),
             store: final_store.clone(),
+            scope: WatchScope::OutsideStore,
             root: None,
             listing: Arc::new(Mutex::new(None)),
             builder: None,
@@ -468,6 +518,7 @@ mod tests {
         let folder = Folder {
             path: link,
             store: final_store,
+            scope: WatchScope::OutsideStore,
             root: Some(scratch.clone()),
             listing: Arc::new(Mutex::new(None)),
             builder: None,

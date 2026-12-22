@@ -147,11 +147,14 @@ read with `plinth_platform::item_facts` (to `Item::new` or
 `Command::AddItem`): `kind`, `size`, `modified`, `compressed`, `encrypted`, and
 `cloud_status`; tests pass `ItemFacts::default()`. A lens's listing brings
 them again each time. A normal space's files are read again at each startup
-(`app/facts.rs`): the icon worker reads them once no icon is waiting, a
-file at a time, and hands back one batch per space: the facts of each file
-it read, and the items whose files are gone. The app applies each batch
-outside every undo entry, waiting for an open one to finish first: it
-drops the gone items, then writes the facts as one `RefreshItemFacts`.
+(`app/facts.rs`) and whenever the managed storage watch (`WatchKey::Store`)
+reports a settled change to the store root: the icon worker reads them once
+no icon is waiting, a file at a time, and hands back one `FactBatch` per
+space carrying the original path with each id. The app drops stale entries
+whose item moved, was removed, or now holds another path before touching the
+model, applies each batch outside every undo entry (waiting for an open one
+to finish first), drops the gone items, and writes the facts as one
+`RefreshItemFacts`. An unavailable storage directory never drops listed items.
 
 An item is dropped for its file only when the file is gone for certain
 (`file_is_gone`): the read says "not found" and the path's drive or share
@@ -1357,9 +1360,11 @@ in `ui.rs`. What spans them:
 ### Desktop shell, shell items, DPI, hotkeys
 
 - `folder_watch/` is the one watcher: one worker on an I/O completion
-  port serves every watch, lists the folder, and builds a lens's list, so
-  the UI thread does no IO. Its module doc and the `FolderListing` variants
-  own the debounce, the retries, the store refusal, and the D19 follow rule.
+  port serves every watch (the Desktop, each lens, and `WatchKey::Store` for
+  the exact managed store root without a lens builder or subtree listing),
+  so the UI thread does no IO. Its module doc and the `FolderListing` variants
+  own the debounce, the retries, the store refusal for lenses and junctions,
+  and the D19 follow rule.
   The app watches the Desktop only while the layer is drawn and each lens's
   own folder while the lens exists (`App::sync_watches`); a browsed lens
   lists the subfolder it shows but keeps its handle on the lens's own

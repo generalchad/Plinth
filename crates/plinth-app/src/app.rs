@@ -663,6 +663,11 @@ impl EventHandler for App {
                 ..
             } => self.on_desktop_listing(ui, &folder),
             Event::FolderChanged {
+                key: WatchKey::Store,
+                folder,
+                listing,
+            } => self.on_store_listing(&folder, listing),
+            Event::FolderChanged {
                 key: WatchKey::Space(id),
                 folder,
                 listing,

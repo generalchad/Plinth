@@ -72,6 +72,9 @@ pub enum DropAction {
 pub enum WatchKey {
     /// The user's Desktop folder, watched for the desktop layer.
     Desktop,
+    /// Plinth's managed storage directory, watched to refresh stored items
+    /// after outside changes (ROADMAP D3).
+    Store,
     /// A lens's bound folder.
     Space(SpaceId),
 }
