@@ -2514,7 +2514,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-86 | Managed install: a machine-wide silent installer and a deployment guide (Intune, Group Policy) | M10, M8 | Open; decided in D6 (`TASKS.md` C45) |
 | F-87 | Find anything: global hotkey search pop-up across all spaces and lenses | M7 | Open; approved from idea Y1 (`TASKS.md` C46) |
 | F-88 | What's new in a lens: fading dot on newly arrived items and count on folded title | M5 | Open; approved from idea Y3 (`TASKS.md` C47) |
-| F-89 | Step aside while presenting: auto-hide spaces during full-screen apps or presentation mode | M5 | Open; approved from idea Y5 (`TASKS.md` C48) |
+| F-89 | Step aside while presenting: auto-hide spaces during full-screen apps or presentation mode | M5 | Built: `step_aside_while_presenting` polls `user_is_presenting()` via `Timer::PresentationCheck` and hides/restores spaces with Startup Out/In; check pending (`TASKS.md` V: C48) |
 | F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Open; approved from idea Y6 (`TASKS.md` C49) |
 | F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Open; decided in D37, approved from idea Y7 (`TASKS.md` C50) |
 | F-92 | Undo history submenu: "Undo ▸" lists recent entries to roll back to | M5 | Open; approved from idea Y9 (`TASKS.md` C51) |

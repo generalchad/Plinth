@@ -328,4 +328,9 @@ pub mod field {
     pub const SPACE_MONITOR_HEADING: u32 = 338;
     pub const SPACE_MONITOR: u32 = 339;
     pub const SPACE_MONITOR_NOTE: u32 = 340;
+
+    // Step aside while presenting on the General page (F-89).
+    pub const VISIBILITY_HEADING: u32 = 341;
+    pub const STEP_ASIDE_WHILE_PRESENTING: u32 = 342;
+    pub const STEP_ASIDE_NOTE: u32 = 343;
 }

@@ -609,6 +609,21 @@ mod tests {
     }
 
     #[test]
+    fn step_aside_while_presenting_is_pending() {
+        let (mut config, mut session) = setup();
+        assert!(!config.window.step_aside_while_presenting);
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::STEP_ASIDE_WHILE_PRESENTING,
+            FieldValue::Toggle(true),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(config.window.step_aside_while_presenting);
+    }
+
+    #[test]
     fn each_privacy_choice_shows_at_once_and_cancel_puts_it_back() {
         let (mut config, mut session) = setup();
         for (id, on) in [

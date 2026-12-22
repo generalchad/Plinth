@@ -20,6 +20,13 @@ pub(super) fn general_page(config: &Config, env: &Env) -> SettingsPage {
             Field::heading(field::BEHAVIOR_HEADING, "Startup"),
             START_WITH_WINDOWS.field(config, env),
             START_HIDDEN.field(config, env),
+            Field::heading(field::VISIBILITY_HEADING, "Visibility"),
+            STEP_ASIDE_WHILE_PRESENTING.field(config, env),
+            Field::note(
+                field::STEP_ASIDE_NOTE,
+                "Hides spaces automatically during full-screen apps or presentations, \
+                 and brings them back when you leave.",
+            ),
             Field::heading(field::LOOK_HEADING, "Settings and menus"),
             UI_MODE.field(config, env),
         ],
@@ -413,6 +420,7 @@ const STAGGER: Setting<Animations> = Setting {
 pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     START_WITH_WINDOWS,
     START_HIDDEN,
+    STEP_ASIDE_WHILE_PRESENTING,
     UI_MODE,
     ICON_DOWNLOADS,
     TAKE_OVER_DESKTOP,
@@ -483,6 +491,17 @@ const PRIVACY_REVEAL_ON_HOVER: Setting<Config> = Setting {
     control: Control::Toggle {
         get: |config, _| config.window.privacy.reveal_on_hover,
         set: |config, on, _| config.window.privacy.reveal_on_hover = on,
+    },
+};
+
+const STEP_ASIDE_WHILE_PRESENTING: Setting<Config> = Setting {
+    id: field::STEP_ASIDE_WHILE_PRESENTING,
+    label: "Hide spaces while presenting",
+    effect: FieldEffect::Pending,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.step_aside_while_presenting,
+        set: |config, on, _| config.window.step_aside_while_presenting = on,
     },
 };
 

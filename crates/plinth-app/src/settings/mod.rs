@@ -833,7 +833,10 @@ mod tests {
             ("Background", vec!["Material", "Scroll bar", "Corners"]),
             ("Border & shadow", vec!["Border", "Shadow"]),
             ("Icons & labels", vec!["Icons", "Labels", "Corner badge"]),
-            ("General", vec!["Startup", "Settings and menus"]),
+            (
+                "General",
+                vec!["Startup", "Visibility", "Settings and menus"],
+            ),
             ("Space icons", vec!["Space icons"]),
             ("Privacy", vec!["Privacy"]),
             (

@@ -38,18 +38,47 @@ pub(super) struct VisibilityPlan {
     pub(super) hide_loose_icons: bool,
 }
 
-/// Pure visibility plan from `hide_mode`, active `peeking`, and the user's
+/// How often Plinth checks `user_is_presenting` while step-aside is enabled.
+const PRESENTATION_POLL_MS: u32 = 2_000;
+
+/// Pure visibility plan from `hide_mode`, active `peeking`,
+/// `presenting_hidden` (ROADMAP F-89), and the user's
 /// `keep_loose_icons_visible` setting. Peek reveals spaces temporarily without
 /// restoring desktop icons hidden by Quick-hide (D32, D35).
 pub(super) fn visibility_plan(
     hide_mode: HideMode,
     peeking: bool,
+    presenting_hidden: bool,
     keep_loose_icons_visible: bool,
 ) -> VisibilityPlan {
+    let hide_loose_icons = hide_mode == HideMode::QuickHide && !keep_loose_icons_visible;
+    if presenting_hidden && !peeking {
+        return VisibilityPlan {
+            spaces_visible: false,
+            keep_never_hide: false,
+            hide_loose_icons,
+        };
+    }
     VisibilityPlan {
         spaces_visible: peeking || hide_mode == HideMode::None,
         keep_never_hide: !peeking && hide_mode == HideMode::QuickHide,
-        hide_loose_icons: hide_mode == HideMode::QuickHide && !keep_loose_icons_visible,
+        hide_loose_icons,
+    }
+}
+
+/// Pure transition for presentation auto-hide (ROADMAP F-89).
+pub(super) fn presentation_transition(
+    enabled: bool,
+    presenting: bool,
+    was_hidden: bool,
+) -> (bool, Option<Way>) {
+    let now_hidden = enabled && presenting;
+    if now_hidden == was_hidden {
+        (now_hidden, None)
+    } else if now_hidden {
+        (true, Some(Way::Out))
+    } else {
+        (false, Some(Way::In))
     }
 }
 
@@ -135,8 +164,50 @@ impl App {
         visibility_plan(
             self.hide_mode,
             self.peek.is_active(),
+            self.presenting_hidden,
             self.committed_window().keep_loose_icons_visible,
         )
+    }
+
+    /// Starts or stops the presentation-mode poll timer to match the saved
+    /// `step_aside_while_presenting` setting (ROADMAP F-89).
+    pub(super) fn sync_presentation_watch(&mut self, ui: &mut Ui) {
+        if self.committed_window().step_aside_while_presenting {
+            Self::set_timer(ui, super::Timer::PresentationCheck, PRESENTATION_POLL_MS);
+            self.update_presentation_state(ui, plinth_platform::user_is_presenting());
+        } else {
+            Self::clear_timer(ui, super::Timer::PresentationCheck);
+            self.update_presentation_state(ui, false);
+        }
+    }
+
+    pub(super) fn on_presentation_timer(&mut self, ui: &mut Ui) {
+        self.update_presentation_state(ui, plinth_platform::user_is_presenting());
+    }
+
+    fn update_presentation_state(&mut self, ui: &mut Ui, presenting: bool) {
+        let (next, way) = presentation_transition(
+            self.committed_window().step_aside_while_presenting,
+            presenting,
+            self.presenting_hidden,
+        );
+        let before = self.visibility_plan();
+        self.presenting_hidden = next;
+        let after = self.visibility_plan();
+        if let Some(way) = way
+            && (before.spaces_visible, before.keep_never_hide)
+                != (after.spaces_visible, after.keep_never_hide)
+        {
+            if way == Way::Out {
+                self.dismiss_info_tip(ui);
+                self.clear_hidden_interaction(ui);
+            }
+            self.apply_space_visibility(ui, way);
+            tracing::info!(
+                presenting = next,
+                "stepped spaces aside for presentation state"
+            );
+        }
     }
 
     /// Whether `space` should be on screen now (visible, not a hidden tab,
@@ -534,7 +605,7 @@ mod tests {
         assert_eq!(toggle_quick_hide_mode(HideMode::QuickHide), HideMode::None);
 
         assert_eq!(
-            visibility_plan(HideMode::None, false, false),
+            visibility_plan(HideMode::None, false, false, false),
             VisibilityPlan {
                 spaces_visible: true,
                 keep_never_hide: false,
@@ -542,7 +613,7 @@ mod tests {
             }
         );
         assert_eq!(
-            visibility_plan(HideMode::SpacesOnly, false, false),
+            visibility_plan(HideMode::SpacesOnly, false, false, false),
             VisibilityPlan {
                 spaces_visible: false,
                 keep_never_hide: false,
@@ -550,7 +621,7 @@ mod tests {
             }
         );
         assert_eq!(
-            visibility_plan(HideMode::QuickHide, false, false),
+            visibility_plan(HideMode::QuickHide, false, false, false),
             VisibilityPlan {
                 spaces_visible: false,
                 keep_never_hide: true,
@@ -558,7 +629,7 @@ mod tests {
             }
         );
         assert_eq!(
-            visibility_plan(HideMode::QuickHide, false, true),
+            visibility_plan(HideMode::QuickHide, false, false, true),
             VisibilityPlan {
                 spaces_visible: false,
                 keep_never_hide: true,
@@ -567,12 +638,56 @@ mod tests {
         );
         // Peeking while Quick-hidden shows spaces without showing desktop icons.
         assert_eq!(
-            visibility_plan(HideMode::QuickHide, true, false),
+            visibility_plan(HideMode::QuickHide, true, false, false),
             VisibilityPlan {
                 spaces_visible: true,
                 keep_never_hide: false,
                 hide_loose_icons: true,
             }
+        );
+        // Presenting hides even never-hide spaces unless Peeking.
+        assert_eq!(
+            visibility_plan(HideMode::None, false, true, false),
+            VisibilityPlan {
+                spaces_visible: false,
+                keep_never_hide: false,
+                hide_loose_icons: false,
+            }
+        );
+        assert_eq!(
+            visibility_plan(HideMode::QuickHide, false, true, false),
+            VisibilityPlan {
+                spaces_visible: false,
+                keep_never_hide: false,
+                hide_loose_icons: true,
+            }
+        );
+        assert_eq!(
+            visibility_plan(HideMode::None, true, true, false),
+            VisibilityPlan {
+                spaces_visible: true,
+                keep_never_hide: false,
+                hide_loose_icons: false,
+            }
+        );
+    }
+
+    #[test]
+    fn presentation_transitions_only_animate_on_state_change() {
+        assert_eq!(presentation_transition(false, true, false), (false, None));
+        assert_eq!(
+            presentation_transition(true, true, false),
+            (true, Some(Way::Out))
+        );
+        assert_eq!(presentation_transition(true, true, true), (true, None));
+        assert_eq!(
+            presentation_transition(true, false, true),
+            (false, Some(Way::In))
+        );
+        // Turning the setting off while hidden brings spaces back.
+        assert_eq!(
+            presentation_transition(false, true, true),
+            (false, Some(Way::In))
         );
     }
 

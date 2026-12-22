@@ -43,6 +43,8 @@ pub(in crate::app) struct PostApply {
     /// Checks read another feed now.
     pub update_channel: bool,
     pub icon_consent: Option<IconDownloads>,
+    /// Presentation auto-hide toggle changed (ROADMAP F-89).
+    pub presentation: bool,
 }
 
 impl PostApply {
@@ -58,6 +60,7 @@ impl PostApply {
             || saved.install_updates != current.install_updates;
         let icon_consent =
             (saved.icon_downloads != current.icon_downloads).then_some(current.icon_downloads);
+        let presentation = saved.step_aside_while_presenting != current.step_aside_while_presenting;
         Self {
             start_with_windows,
             takeover,
@@ -65,6 +68,7 @@ impl PostApply {
             updates,
             update_channel,
             icon_consent,
+            presentation,
         }
     }
 }
@@ -130,6 +134,9 @@ impl App {
         }
         if post.updates {
             self.sync_updates(ui, post.update_channel);
+        }
+        if post.presentation {
+            self.sync_presentation_watch(ui);
         }
         if let Some(consent) = post.icon_consent {
             self.space_icons.clear_pending_consent();

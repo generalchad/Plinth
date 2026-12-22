@@ -54,10 +54,12 @@ pub(crate) enum Timer {
     StartupIcons = 21,
     /// Ending the lock glyph's flash on the titles (`app/desktop_lock.rs`).
     LockFlash = 22,
+    /// Polling presentation / full-screen state (`app/visibility.rs`, F-89).
+    PresentationCheck = 23,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 21] = [
+    pub(crate) const ALL: [Self; 22] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -79,6 +81,7 @@ impl Timer {
         Self::FitColumns,
         Self::StartupIcons,
         Self::LockFlash,
+        Self::PresentationCheck,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

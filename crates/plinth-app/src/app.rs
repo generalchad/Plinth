@@ -294,6 +294,8 @@ pub struct App {
     hide_mode: visibility::HideMode,
     /// Temporary Peek overlay session state (`app/visibility.rs`, D32).
     peek: visibility::PeekState,
+    /// Session-only: hidden automatically while presenting (ROADMAP F-89).
+    presenting_hidden: bool,
     /// The registered global hotkeys, indexed by `hotkey_id`'s index.
     hotkeys: Hotkeys,
     settings_ui: SettingsUi,
@@ -370,6 +372,7 @@ impl App {
                 visibility::HideMode::None
             },
             peek: visibility::PeekState::default(),
+            presenting_hidden: false,
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
             verbs_on_start: Vec::new(),
@@ -521,6 +524,7 @@ impl App {
             Timer::FitColumns => self.continue_fit(ui),
             Timer::StartupIcons => self.reveal_startup(ui, true),
             Timer::LockFlash => self.clear_lock_flash(ui),
+            Timer::PresentationCheck => self.on_presentation_timer(ui),
         }
     }
 
@@ -602,6 +606,7 @@ impl App {
         }
         self.sync_updates(ui, false);
         self.sync_seasonal_icon(ui);
+        self.sync_presentation_watch(ui);
         // Read the title icons' sets off this thread; a missing set
         // asks or downloads, and the wake repaints the spaces.
         for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {

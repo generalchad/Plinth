@@ -127,6 +127,9 @@ pub struct WindowSettings {
     /// Typing in a space or lens opens the inline filter bar instead of jumping
     /// to a matching item (D33). Off by default.
     pub type_to_filter: bool,
+    /// Hide spaces automatically during full-screen apps or presentations and
+    /// restore them when done (ROADMAP F-89). Off by default.
+    pub step_aside_while_presenting: bool,
 }
 
 /// What Privacy mode hides in a space it masks, and whether pointing at the
@@ -269,6 +272,7 @@ impl Default for WindowSettings {
             show_measuring_guides: true,
             privacy: PrivacyChoices::default(),
             type_to_filter: false,
+            step_aside_while_presenting: false,
         }
     }
 }
@@ -1397,6 +1401,18 @@ show_border = true
         let text = toml::to_string_pretty(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert!(!back.window.snap_to_spaces);
+    }
+
+    #[test]
+    fn step_aside_while_presenting_defaults_false_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(!parsed.window.step_aside_while_presenting);
+
+        let mut config = Config::new();
+        config.window.step_aside_while_presenting = true;
+        let saved = toml::to_string(&config).unwrap();
+        let reloaded: Config = toml::from_str(&saved).unwrap();
+        assert!(reloaded.window.step_aside_while_presenting);
     }
 
     #[test]

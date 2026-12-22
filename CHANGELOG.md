@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- Automatically hide spaces during full-screen apps or presentations and bring them back when you leave with **Hide spaces while presenting** in **Settings → Plinth → General** (off by default).
+
 - Double-click an empty spot of the desktop to toggle **Quick-hide** (with desktop takeover on or off). Double-clicking an icon still opens it.
 
 - Keep spaces on their home monitor across mixed-DPI display changes, monitor unplug/replug, primary swaps, and sleep/wake cycles. Spaces on a disconnected monitor park cleanly without losing their saved position and return when reconnected. Move a space to another display from its **Monitor** submenu or **Settings → This space → View → Monitor**.

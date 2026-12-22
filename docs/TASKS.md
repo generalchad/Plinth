@@ -928,13 +928,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   folded lens titles. **[needs human]** check: drop a file into a lens's
   folder while folded and unfolded.
 
-- [ ] **C48. Step aside while presenting (ROADMAP F-89; platform, app).** From
-  idea Y5. Add a `WindowSettings` toggle and check
-  `SHQueryUserNotificationState` / full-screen state in `app/visibility.rs` to
-  hide spaces with Startup Out and restore with Startup In when done.
-  **[needs human]** check: start a full-screen presentation or game and verify
-  spaces hide and return cleanly.
-
 - [ ] **C49. Light and dark theme-file pairs (ROADMAP F-90; config, app).**
   After: C10c, N3. From idea Y6. Allow a scope to name light and dark theme
   files and switch automatically on `Event::SystemThemeChanged`.
@@ -2214,6 +2207,7 @@ that has it.
 | C27c (F-20, D39) | **[needs human]** With a scratch `--config`: (1) export a snapshot and a full backup from both the tray **Snapshots** submenu and **Settings > Plinth > Backup & reset** — verify dialogs default to `<scratch>\snapshots` and open single-select; (2) move, delete, and create spaces, then restore the snapshot — verify confirmation shows the layout diff and any missing-item warnings, the layout returns cleanly, and `Ctrl+Z` / **Undo Restore snapshot** restores the prior layout in one step; (3) delete a stored file before restore and confirm restore reports and omits it without deleting or overwriting any files on disk; (4) verify **Lock desktop** leaves Export enabled and greys Restore in both the tray submenu and Settings; (5) verify automatic `auto-*.plinth-snapshot.toml` snapshots are created before restore and bulk debug deletes, keeping at most 10 automatic snapshots without removing manual ones. |
 | C26 (F-19, D38) | **[needs human]** On a mixed-DPI multi-monitor setup (e.g. 100 % + 150 %): unplug/replug a monitor, change primary monitor, rearrange monitors in Display Settings, and sleep/wake with takeover off and on — verify spaces stay crisp, never drift or scatter, park cleanly with "Disconnected monitor" shown while unplugged, return to their home monitor on reconnect without adding undo steps, move via both the space menu **Monitor** submenu and **Settings > This space > View > Monitor**, and that the takeover layer covers the exact virtual screen. Also test `--debug` **Simulate > Display topology changed** and the expanded **Monitors** table. |
 | C36e (F-10, D35, D27) | **[needs human]** Double-click an empty spot of the desktop with takeover off and with takeover on to toggle Quick-hide off and back on; confirm double-clicking a desktop icon still opens it, double-clicking empty space inside a space does nothing, and double-clicking while Quick-hidden restores spaces and icons cleanly. |
+| C48 (F-89) | **[needs human]** Enable **Settings > Plinth > General > Hide spaces while presenting** and click Apply. Start a full-screen presentation or game and verify spaces hide with the Startup Out animation and return with Startup In when leaving; turning the setting off while presenting restores spaces immediately. |
 
 ## Found while working
 
