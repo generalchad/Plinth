@@ -7,6 +7,13 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
+### Known issues
+
+- The builds are not code-signed yet, so Windows SmartScreen warns before the
+  first run.
+
 ### Added
 
 - Automatically hide spaces during full-screen apps or presentations and bring them back when you leave with **Hide spaces while presenting** in **Settings → Plinth → General** (off by default).
@@ -766,7 +773,8 @@ The first public release (preceded by `0.2.0-alpha.1` the same day).
   settings window with live preview.
 - A portable zip and an NSIS installer.
 
-[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/generalchad/Plinth/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/generalchad/Plinth/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/generalchad/DeskSpace/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/generalchad/DeskSpace/compare/v0.3.2...v0.4.0
