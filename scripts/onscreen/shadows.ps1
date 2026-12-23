@@ -371,6 +371,7 @@ try {
     Start-Plinth -Config (New-ShadowConfig -Body $one) -AppArgs @('--takeover-layer') | Out-Null
     Start-Sleep -Milliseconds 400
     $windows = @(Get-PlinthWindows)
+    $spaces = @($windows | Where-Object { $_.Class -eq $SPACE_CLASS -and $_.Visible })
     $shadows = @($windows | Where-Object { $_.Class -eq $SHADOW_CLASS -and $_.Visible })
     $virtualWidth = [PlinthOnScreen]::GetSystemMetrics(78)
     $virtualHeight = [PlinthOnScreen]::GetSystemMetrics(79)
@@ -382,7 +383,7 @@ try {
     } else {
         "no $($virtualWidth)x$($virtualHeight) layer, $($shadows.Count) shadows"
     }
-    $others = if ($layer) { @($spaces | Where-Object { $_.Handle -ne $layer.Handle }) } else { @() }
+    $others = @(if ($layer) { $spaces | Where-Object { $_.Handle -ne $layer.Handle } })
     $expected = if (Test-Casts 'solid' 8) { $others.Count } else { 0 }
     $layerBelow = if ($layer) {
         [PlinthOnScreen]::ClassOf([PlinthOnScreen]::GetWindow($layer.Handle, $GW_HWNDNEXT))
