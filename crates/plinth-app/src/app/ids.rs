@@ -1,6 +1,6 @@
 //! Timer and popup-menu ids and the menu preset tables.
 
-use plinth_core::{Column, SortKey, ViewMode};
+use plinth_core::{Column, SortKey, ViewMode, file_types};
 
 /// The app's timers, delivered back as `Event::Timer` with the variant's
 /// value as the id. Never renumber one; a new timer takes the highest value
@@ -431,36 +431,14 @@ pub(crate) const OPACITY_PRESETS: [(MenuId, &str, u8); 5] = [
 /// menu id, the new tab's title, and its "Show only" patterns. Matching
 /// ignores case.
 pub(crate) const FILTER_PRESETS: [(MenuId, &str, &[&str]); 6] = [
-    (
-        MenuId::FilterTabPictures,
-        "Pictures",
-        &[
-            "*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.webp", "*.heic", "*.heif", "*.tif",
-            "*.tiff", "*.svg", "*.ico",
-        ],
-    ),
+    (MenuId::FilterTabPictures, "Pictures", file_types::PICTURES),
     (
         MenuId::FilterTabDocuments,
         "Documents",
-        &[
-            "*.pdf", "*.doc", "*.docx", "*.xls", "*.xlsx", "*.ppt", "*.pptx", "*.odt", "*.ods",
-            "*.odp", "*.rtf", "*.txt", "*.md", "*.csv",
-        ],
+        file_types::DOCUMENTS,
     ),
-    (
-        MenuId::FilterTabVideos,
-        "Videos",
-        &[
-            "*.mp4", "*.m4v", "*.mov", "*.mkv", "*.avi", "*.wmv", "*.webm", "*.mpg", "*.mpeg",
-        ],
-    ),
-    (
-        MenuId::FilterTabMusic,
-        "Music",
-        &[
-            "*.mp3", "*.m4a", "*.aac", "*.flac", "*.wav", "*.ogg", "*.opus", "*.wma",
-        ],
-    ),
+    (MenuId::FilterTabVideos, "Videos", file_types::VIDEOS),
+    (MenuId::FilterTabMusic, "Music", file_types::MUSIC),
     (
         MenuId::FilterTabArchives,
         "Archives",

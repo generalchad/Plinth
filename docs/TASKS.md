@@ -38,7 +38,7 @@ explain the order. Skip a blocked task and take the next independent one.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
    section V), and `C27c` (layout snapshot export, restore, and automatic
    safety snapshots) is built (check in section V). For cleanup,
-   take C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
+   take C61c–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C39 (icon tint) or C50 (wallpaper tint) when the
    higher priorities are complete or blocked. Keep using shared settings rows
    (D47) and the pack loader (D46).
@@ -95,6 +95,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | The model (spaces, items, views, the desktop layer) | `plinth-core/src/{space,view,item,desktop,desktop_layer}.rs`; a space's title bar, tab strip, status bar, and resize edges in `space_chrome.rs` |
 | A lens's list: filter, sort, ids, built on the watch worker | `plinth-core/src/lens_build.rs` (`LensBuilder`, `LensRules`), `App::sync_watches` in `app/lens.rs` |
 | Rules that sort desktop files by type, name, or age | `plinth-core/src/consolidate.rs` (`ConsolidateRule`, `evaluate_rules`) |
+| The desktop cleanup: what moves where, the layouts, the preview | `plinth-core/src/cleanup/` (`CleanupPlan`, `CleanupLayout`, `CleanupReview`) |
 | Item ordering, both kinds | `plinth-core/src/sort.rs` (`SortRule`) |
 | A model mutation | `plinth-core/src/command/` (`Command` and the dispatch in `mod.rs`; one `apply_<variant>` method each in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`, `layer_ops.rs`, `tab_ops.rs`) |
 | Tab groups: membership and what keeps a group whole | `plinth-core/src/tab_group.rs`, `tabs.rs` (`TabMembership`) |
@@ -600,14 +601,6 @@ These tasks cover a single reviewed operation. Keep incoming rules (C29)
 and shared-device cleanup separate. D54 settles what counts, what moves,
 where it goes and when the offer shows.
 
-- [ ] **C61b (junior, core). Produce a review plan.**
-  Reuse the matcher (`RuleCondition`) with supplied desktop entries and destination paths.
-  Group proposed paths by destination and keep the original path for
-  confirmation. Test pictures, documents, unmatched files, duplicates,
-  exclusions and existing lenses. No disk access or side effects.
-  Example: `trip.jpg`, `song.mp3`, `notes.txt`, `setup.exe` and
-  `Work.lnk` propose Pictures, Music and Documents\Plinth Bin for the first
-  three and leave the last two in place.
 - [ ] **C61c (junior, platform). Resolve cleanup destinations.** Follow `downloads_directory` and `known_folder` in
   `win32/desktop_items.rs`. Resolve known folders without creating them.
   Test redirected paths, unavailable destinations and a missing subfolder
@@ -617,17 +610,19 @@ where it goes and when the offer shows.
   whether or not that subfolder exists; an unavailable Music leaves audio
   on the desktop.
 - [ ] **C61d (senior, app and platform). Build read-only review.** After
-  C61b and C61c. Keep selection in the app and render it with the native
-  dialog controls. Show source, full destination, file selection and
+  C61c. The selection and the picture are `CleanupReview` in
+  `plinth-core/src/cleanup/`; render them with the native dialog controls
+  and a tab per `CleanupLayout`. Show source, full destination, file selection and
   optional lens per group. Test deselection, empty plans, close and Cancel.
   All leave the filesystem, layout and rules unchanged. Wire the manual
   entry as a preview with Close as its only action until C61e.
-  Example: files start checked and lens offers unchecked. Unchecking a
-  destination unchecks its files. With a lens on Pictures already, the
+  Example: files and lens offers start checked. Unchecking a destination
+  unchecks its files and brings their icons back in the preview. With a lens on Pictures already, the
   Pictures group names that lens and offers none.
 - [ ] **C61e (senior, app). Execute and undo confirmed selections.**
   After C61d and C27c. Add explicit confirmation to manual review.
-  Use the snapshot path, no-replace moves and
+  Create the lenses at `CleanupReview::lens_rects`. Use the snapshot path,
+  no-replace moves and
   `app/undo/files.rs`. Stop before any change if the snapshot fails.
   Recheck sources and destinations, skip conflicts and report failures.
   Record successful moves and newly created lenses in one Undo entry.

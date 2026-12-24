@@ -7305,3 +7305,4 @@ takes an id listed here or used anywhere above
 - **C48.** Step aside while presenting: auto-hide spaces during full-screen apps or presentations (ROADMAP F-89; config, app).
 - **C61a.** Settle the cleanup scope (maintainer).
 - **C29b.** Rule matching for incoming desktop files, and where the rules are saved (junior, core, config).
+- **C61b.** Produce a review plan (junior, core).

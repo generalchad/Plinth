@@ -2,10 +2,12 @@
 
 pub mod animation;
 pub mod app_icon;
+pub mod cleanup;
 pub mod command;
 pub mod consolidate;
 pub mod desktop;
 pub mod desktop_layer;
+pub mod file_types;
 pub mod filter;
 pub mod fold;
 pub mod geometry;
