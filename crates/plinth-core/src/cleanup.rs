@@ -8,12 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::consolidate::{RuleCondition, RuleEntry};
 use crate::file_types;
-
-mod layouts;
-mod preview;
-
-pub use layouts::CleanupLayout;
-pub use preview::{CleanupReview, DesktopScene, PreviewShape};
+use crate::review::{Review, ReviewRow, ReviewStage, counted, counted_as, folded};
 
 /// A kind of file the cleanup files away.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -254,11 +249,104 @@ impl CleanupPlan {
     }
 }
 
-/// A path folded for comparing by text: Windows ignores case, and `/` and `\`
-/// are alike. Core cannot resolve links or short names.
-fn folded(path: &Path) -> String {
-    let text = path.to_string_lossy().replace('/', "\\").to_lowercase();
-    text.trim_end_matches('\\').to_owned()
+/// The cleanup's review: the plan with its selection, over the desktop it
+/// would change.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CleanupReview {
+    pub plan: CleanupPlan,
+    pub stage: ReviewStage,
+}
+
+impl Review for CleanupReview {
+    fn stage(&self) -> &ReviewStage {
+        &self.stage
+    }
+
+    fn stage_mut(&mut self) -> &mut ReviewStage {
+        &mut self.stage
+    }
+
+    fn rows(&self) -> Vec<ReviewRow> {
+        let row = |row: CleanupRow| {
+            let checked = self.plan.is_checked(row);
+            match row {
+                CleanupRow::Group(index) => {
+                    let group = &self.plan.groups[index];
+                    let files = counted(group.files.len(), "file");
+                    let text = match &group.lens {
+                        LensOffer::Shown(title) => {
+                            format!(
+                                "{} ({files}, already in lens \u{201C}{title}\u{201D})",
+                                group.name
+                            )
+                        }
+                        LensOffer::Offered { .. } => format!("{} ({files})", group.name),
+                    };
+                    ReviewRow {
+                        text,
+                        detail: group.folder.display().to_string(),
+                        checked,
+                        heading: true,
+                    }
+                }
+                CleanupRow::File { group, file } => {
+                    let file = &self.plan.groups[group].files[file];
+                    let name = file.from.file_name().unwrap_or_default();
+                    ReviewRow {
+                        text: name.to_string_lossy().into_owned(),
+                        detail: file.to.display().to_string(),
+                        checked,
+                        heading: false,
+                    }
+                }
+                CleanupRow::Lens(index) => {
+                    let group = &self.plan.groups[index];
+                    ReviewRow {
+                        text: format!("Create lens \u{201C}{}\u{201D} based on folder", group.name),
+                        detail: "Shows the whole folder".into(),
+                        checked,
+                        heading: false,
+                    }
+                }
+            }
+        };
+        self.plan.rows().into_iter().map(row).collect()
+    }
+
+    fn set_checked(&mut self, row: usize, checked: bool) {
+        if let Some(&row) = self.plan.rows().get(row) {
+            self.plan.set_checked(row, checked);
+        }
+    }
+
+    fn titles(&self) -> Vec<String> {
+        self.plan
+            .selected_lenses()
+            .map(|group| group.name.to_owned())
+            .collect()
+    }
+
+    fn leaving(&self) -> Vec<&Path> {
+        self.plan
+            .selected_files()
+            .map(|file| file.from.as_path())
+            .collect()
+    }
+
+    fn summary(&self) -> String {
+        let files = self.plan.selected_files().count();
+        let lenses = self.plan.selected_lenses().count();
+        match (files, lenses) {
+            (0, 0) => "Nothing is selected".into(),
+            (files, 0) => format!("{} will move", counted(files, "file")),
+            (0, lenses) => format!("{} will open", counted_as(lenses, "new lens", "new lenses")),
+            (files, lenses) => format!(
+                "{} will move and {} will open",
+                counted(files, "file"),
+                counted_as(lenses, "new lens", "new lenses")
+            ),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -337,6 +425,55 @@ mod tests {
             Path::new(DESKTOP).join("trip.JPG")
         );
         assert_eq!(plan.file_count(), 4);
+    }
+
+    #[test]
+    fn the_review_shows_the_source_the_destination_and_what_will_happen() {
+        let mut destinations = destinations();
+        destinations[1].lens = Some("Papers".into());
+        let mut review = CleanupReview {
+            plan: CleanupPlan::new(&on_desktop(&["a.png", "b.txt"]), &destinations, |_| false),
+            stage: ReviewStage::default(),
+        };
+        let rows: Vec<(String, String)> = review
+            .rows()
+            .into_iter()
+            .map(|row| (row.text, row.detail))
+            .collect();
+        let expected = [
+            ("Pictures (1 file)", r"D:\Pictures"),
+            ("a.png", r"D:\Pictures\a.png"),
+            (
+                "Create lens \u{201C}Pictures\u{201D} based on folder",
+                "Shows the whole folder",
+            ),
+            (
+                "Documents (1 file, already in lens \u{201C}Papers\u{201D})",
+                r"C:\Users\me\Documents\Plinth Bin",
+            ),
+            ("b.txt", r"C:\Users\me\Documents\Plinth Bin\b.txt"),
+        ];
+        assert_eq!(
+            rows,
+            expected.map(|(text, detail)| (text.to_owned(), detail.to_owned()))
+        );
+        assert_eq!(review.titles(), ["Pictures"]);
+        assert_eq!(
+            review.summary(),
+            "2 files will move and 1 new lens will open"
+        );
+
+        review.set_checked(2, false);
+        review.set_checked(0, false);
+        assert_eq!(review.summary(), "1 file will move");
+        assert_eq!(review.leaving(), [Path::new(DESKTOP).join("b.txt")]);
+        review.set_checked(4, false);
+        review.set_checked(99, true);
+        assert!(review.is_empty());
+        assert_eq!(review.summary(), "Nothing is selected");
+        review.set_checked(2, true);
+        assert_eq!(review.summary(), "1 new lens will open");
+        assert!(!review.is_empty());
     }
 
     #[test]

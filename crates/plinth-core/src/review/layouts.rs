@@ -1,12 +1,12 @@
-//! The ready-made layouts a cleanup can open its new lenses in (ROADMAP D54).
+//! The ready-made layouts a review can open its new spaces in (ROADMAP D54).
 
 use crate::geometry::{Point, Rect, Size};
 use crate::placement::{DEFAULT_SPACE_GAP, new_space_origin};
 
-/// A way to place the new lenses. Every one keeps clear of the spaces that
-/// are already there; none moves them.
+/// A way to place the new spaces and lenses. Every one keeps clear of the
+/// spaces that are already there; none moves them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum CleanupLayout {
+pub enum ReviewLayout {
     /// A row along the top.
     #[default]
     Shelf,
@@ -14,14 +14,14 @@ pub enum CleanupLayout {
     Sidebar,
     /// Two columns in the middle.
     Grid,
-    /// The first lens large, the others stacked beside it.
+    /// The first space large, the others stacked beside it.
     Spotlight,
 }
 
-/// The smallest lens a layout makes, and the size of one placed on its own,
+/// The smallest space a layout makes, and the size of one placed on its own,
 /// at 96 DPI.
-const MIN_LENS: Size = Size::new(180, 120);
-const FALLBACK_LENS: Size = Size::new(280, 180);
+const MIN_SPACE: Size = Size::new(180, 120);
+const FALLBACK_SPACE: Size = Size::new(280, 180);
 
 /// The place a layout has to work with, in virtual-desktop pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -45,7 +45,7 @@ impl Ground<'_> {
     }
 }
 
-impl CleanupLayout {
+impl ReviewLayout {
     /// Every layout, in tab order.
     pub const ALL: [Self; 4] = [Self::Shelf, Self::Sidebar, Self::Grid, Self::Spotlight];
 
@@ -58,7 +58,7 @@ impl CleanupLayout {
         }
     }
 
-    /// Where `count` new lenses go: in the largest area clear of spaces and
+    /// Where `count` new spaces go: in the largest area clear of spaces and
     /// icons, else in the largest clear of spaces, else one by one where New
     /// space would put them.
     pub(super) fn place(self, count: usize, ground: Ground<'_>) -> Vec<Rect> {
@@ -67,7 +67,7 @@ impl CleanupLayout {
         }
         let gap = ground.px(DEFAULT_SPACE_GAP);
         let everything: Vec<Rect> = ground.spaces.iter().chain(ground.icons).copied().collect();
-        let least = ground.size(MIN_LENS);
+        let least = ground.size(MIN_SPACE);
         for obstacles in [&everything[..], ground.spaces] {
             let area = largest_clear(ground.work.inset(gap), obstacles, gap);
             let rects = self.arrange(count, area, gap, ground);
@@ -78,7 +78,7 @@ impl CleanupLayout {
                 return rects;
             }
         }
-        let size = ground.size(FALLBACK_LENS);
+        let size = ground.size(FALLBACK_SPACE);
         let mut taken = ground.spaces.to_vec();
         for _ in 0..count {
             let at = new_space_origin(&taken, size, ground.work, gap)
@@ -88,7 +88,7 @@ impl CleanupLayout {
         taken.split_off(ground.spaces.len())
     }
 
-    /// The layout inside `area`, however small that makes a lens.
+    /// The layout inside `area`, however small that makes a space.
     fn arrange(self, count: usize, area: Rect, gap: i32, ground: Ground<'_>) -> Vec<Rect> {
         let n = count as i32;
         // The length each of `parts` gets when they share `length`.
@@ -130,7 +130,7 @@ impl CleanupLayout {
                 (0..n)
                     .map(|i| {
                         let (column, row) = (i % columns, i / columns);
-                        // A last lens alone in its row fills the row.
+                        // A last space alone in its row fills the row.
                         let alone = column == 0 && i == n - 1;
                         Rect::new(
                             origin.x + column * (width + gap),
@@ -234,11 +234,11 @@ mod tests {
     }
 
     #[test]
-    fn every_layout_places_every_lens_on_screen_without_overlap() {
+    fn every_layout_places_every_space_on_screen_without_overlap() {
         let spaces = [Rect::new(1500, 20, 400, 300)];
         let icons = [Rect::new(0, 0, 80, 100), Rect::new(0, 100, 80, 100)];
         let desktops: [(&[Rect], &[Rect]); 3] = [(&[], &[]), (&spaces, &[]), (&spaces, &icons)];
-        for layout in CleanupLayout::ALL {
+        for layout in ReviewLayout::ALL {
             for scale in [1.0, 1.5] {
                 for (spaces, icons) in desktops {
                     for count in 0..=4 {
@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn the_layouts_look_different() {
-        let placed: Vec<Vec<Rect>> = CleanupLayout::ALL
+        let placed: Vec<Vec<Rect>> = ReviewLayout::ALL
             .iter()
             .map(|layout| layout.place(3, ground(&[], &[])))
             .collect();
@@ -276,7 +276,7 @@ mod tests {
         };
         assert!(shelf.iter().all(|rect| rect.y == shelf[0].y));
         assert!(sidebar.iter().all(|rect| rect.x == sidebar[0].x));
-        // The third lens fills the grid's second row.
+        // The third space fills the grid's second row.
         assert_eq!(grid[2].width, grid[1].right() - grid[0].x);
         assert_eq!(spotlight[0].bottom(), spotlight[2].bottom());
         assert!(spotlight[0].width > spotlight[1].width);
@@ -288,7 +288,7 @@ mod tests {
             .flat_map(|column| (0..10).map(move |row| Rect::new(column * 80, row * 104, 76, 100)))
             .collect();
         let spaces = [Rect::new(0, 0, 900, 1040)];
-        for layout in CleanupLayout::ALL {
+        for layout in ReviewLayout::ALL {
             let rects = layout.place(2, ground(&spaces, &icons));
             assert!(
                 rects.iter().all(|rect| !rect.intersects(spaces[0])),
@@ -298,9 +298,9 @@ mod tests {
     }
 
     #[test]
-    fn a_full_desktop_still_gives_every_lens_a_place() {
+    fn a_full_desktop_still_gives_every_space_a_place() {
         let spaces = [WORK];
-        for layout in CleanupLayout::ALL {
+        for layout in ReviewLayout::ALL {
             let rects = layout.place(3, ground(&spaces, &[]));
             assert_eq!(rects.len(), 3);
             assert!(rects.iter().all(|rect| !rect.is_empty()));

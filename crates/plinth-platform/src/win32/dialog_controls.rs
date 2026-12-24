@@ -11,9 +11,10 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::{
     BP_PUSHBUTTON, CDDS_PREPAINT, CDIS_DISABLED, CDRF_SKIPDEFAULT, CloseThemeData,
-    DrawThemeBackground, HIMAGELIST, ILC_COLOR32, ImageList_Add, ImageList_Create, LVM_SETBKCOLOR,
-    LVM_SETTEXTBKCOLOR, LVM_SETTEXTCOLOR, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, OpenThemeData,
-    PBS_DISABLED,
+    DrawThemeBackground, HIMAGELIST, ILC_COLOR32, ImageList_Add, ImageList_Create,
+    LIST_VIEW_ITEM_STATE_FLAGS, LVHITTESTINFO, LVHT_ONITEMSTATEICON, LVIS_STATEIMAGEMASK, LVITEMW,
+    LVM_GETITEMSTATE, LVM_HITTEST, LVM_SETBKCOLOR, LVM_SETITEMSTATE, LVM_SETTEXTBKCOLOR,
+    LVM_SETTEXTCOLOR, NM_CUSTOMDRAW, NMCUSTOMDRAW, NMHDR, OpenThemeData, PBS_DISABLED,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, IsWindowEnabled, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -240,6 +241,72 @@ pub(crate) unsafe fn focus_edit_at(point: POINT, frames: &[(Option<HWND>, RECT)]
         }
     }
     false
+}
+
+/// A list view's check state: its state image index, in bits 12-15 of the item
+/// state. With `LVS_EX_CHECKBOXES` image 1 is unchecked and 2 is checked.
+/// https://learn.microsoft.com/en-us/windows/win32/controls/extended-list-view-styles
+const LIST_UNCHECKED: u32 = 1 << 12;
+pub(crate) const LIST_CHECKED: u32 = 2 << 12;
+
+pub(crate) unsafe fn is_row_checked(list: HWND, row: usize) -> bool {
+    // SAFETY: `list` is a live list view of ours.
+    let state = unsafe {
+        SendMessageW(
+            list,
+            LVM_GETITEMSTATE,
+            Some(WPARAM(row)),
+            Some(LPARAM(LVIS_STATEIMAGEMASK.0 as isize)),
+        )
+    };
+    state.0 as u32 & LVIS_STATEIMAGEMASK.0 == LIST_CHECKED
+}
+
+/// Checks or clears a row, which raises `LVN_ITEMCHANGED` when it changes.
+pub(crate) unsafe fn set_row_checked(list: HWND, row: usize, checked: bool) {
+    let state = if checked {
+        LIST_CHECKED
+    } else {
+        LIST_UNCHECKED
+    };
+    let item = LVITEMW {
+        stateMask: LVIS_STATEIMAGEMASK,
+        state: LIST_VIEW_ITEM_STATE_FLAGS(state),
+        ..Default::default()
+    };
+    // SAFETY: `list` is a live list view of ours, and `item` outlives the
+    // message that copies it.
+    unsafe {
+        SendMessageW(
+            list,
+            LVM_SETITEMSTATE,
+            Some(WPARAM(row)),
+            Some(LPARAM(&item as *const LVITEMW as isize)),
+        );
+    }
+}
+
+/// Toggles the check box of the row clicked at `point` when the click lands
+/// on its text or icon; one on the check box itself has toggled it already.
+pub(crate) unsafe fn toggle_clicked_row(list: HWND, point: POINT) {
+    let mut hit = LVHITTESTINFO {
+        pt: point,
+        ..Default::default()
+    };
+    // SAFETY: `list` is a live list view of ours; `hit` is filled in place.
+    unsafe {
+        SendMessageW(
+            list,
+            LVM_HITTEST,
+            None,
+            Some(LPARAM(&mut hit as *mut LVHITTESTINFO as isize)),
+        );
+        if hit.iItem < 0 || (hit.flags & LVHT_ONITEMSTATEICON).0 != 0 {
+            return;
+        }
+        let row = hit.iItem as usize;
+        set_row_checked(list, row, !is_row_checked(list, row));
+    }
 }
 
 /// Applies dark/light background and text colors to a `SysListView32`.

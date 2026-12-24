@@ -884,7 +884,7 @@ Everything with `unsafe` is under `win32/`:
 | Area | Modules |
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
-| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `message_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
+| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
 | Input | `keyboard` (the low-level hook), `key_char` (the character a key types), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
@@ -1239,6 +1239,14 @@ in `ui.rs`. What spans them:
   the focus. In Settings and Debug, each wheel notch over a closed drop-down
   steps its selection by one. An open list scrolls itself. Sliders pass the
   wheel to the page (`win32/wheel_to_page.rs`).
+- **Review window (`win32/review_dialog/`, `Ui::review`, D54).** A check
+  list beside a picture of the desktop as it would look, a tab per
+  `ReviewLayout`, and Apply. The content and choices are a `Review`
+  (`plinth-core/src/review/`), which the window draws and passes clicks to;
+  `Review::new_rects` gives both the picture and the caller the same places.
+  A layout takes the largest area clear of the spaces and staying icons, then
+  of the spaces alone, then New space's own spots. Enter in the list never
+  applies.
 - **Modal windows.** The color picker, the installed-apps picker, the icon
   picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
   `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save

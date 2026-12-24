@@ -23,6 +23,7 @@ pub mod lens_build;
 pub mod monitor;
 pub mod placement;
 pub mod restack;
+pub mod review;
 pub mod snap;
 pub mod snapshot;
 pub mod source;

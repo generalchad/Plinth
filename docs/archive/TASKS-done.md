@@ -7307,3 +7307,4 @@ takes an id listed here or used anywhere above
 - **C29b.** Rule matching for incoming desktop files, and where the rules are saved (junior, core, config).
 - **C61b.** Produce a review plan (junior, core).
 - **C61c.** Resolve cleanup destinations (junior, platform).
+- **C61d.** Build read-only review (senior, app and platform).
