@@ -484,7 +484,7 @@ pub(super) fn space_position_menu(space: &Space, monitors: &[MonitorInfo]) -> Me
         vec![
             menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
             space_monitor_menu(space, monitors),
-            menu_item(MenuId::NeverHide, "Never hide").checked(space.never_hide()),
+            menu_item(MenuId::NeverHide, "Keep visible in Quick-hide").checked(space.never_hide()),
         ],
     )
 }

@@ -268,7 +268,7 @@ pub mod field {
     pub const PRIVACY_CHOICES_NOTE: u32 = 293;
 
     // Quick-hide (D35): Keep loose icons visible on Desktop, its hotkey, and
-    // a space's Never hide switch on View.
+    // a space's "Keep visible in Quick-hide" switch on View.
     pub const KEEP_LOOSE_ICONS_VISIBLE: u32 = 294;
     pub const KEEP_LOOSE_ICONS_NOTE: u32 = 295;
     pub const HOTKEY_QUICK_HIDE: u32 = 296;

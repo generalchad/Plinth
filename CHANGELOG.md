@@ -15,7 +15,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
-- A space's right-click menu is shorter. New space, New lens, Settings, Hide spaces, and Exit are under **Plinth**; Lock position, Monitor, and Never hide are under **Position**; and Add to group and Detach tab are under **Tabs**. **Space settings…** is now in the menu itself, and **Icon size** is under **View**.
+- A space's right-click menu is shorter. New space, New lens, Settings, Hide spaces, and Exit are under **Plinth**; Lock position, Monitor, and **Keep visible in Quick-hide** (it was **Never hide**) are under **Position**; and Add to group and Detach tab are under **Tabs**. **Space settings…** is now in the menu itself, and **Icon size** is under **View**.
 
 - The desktop's right-click menu now offers **Undo** and **Redo** when Plinth has something to undo or redo, so you can undo **Organize desktop…** where you started it.
 

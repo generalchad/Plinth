@@ -1662,7 +1662,7 @@ exact steps, ranges, edge cases, and the code behind them.
 - The space menu's Privacy submenu, after Position, and the View
   page's Privacy card set the space's own switches (`SetSpacePrivacy`,
   `SetSpaceExcludeCapture`), each one undo step from the menu. Beside them,
-  the Position submenu's "Never hide" check and the View page's Quick-hide card set
+  the Position submenu's "Keep visible in Quick-hide" check and the View page's Quick-hide card set
   `Space::never_hide` (`SetSpaceNeverHide`, D35), and Desktop's "Keep loose
   icons visible" keeps Quick-hide from hiding desktop icons. The tray's
   "Quick-hide" entry (beside "Hide spaces") and its hotkey toggle Quick-hide

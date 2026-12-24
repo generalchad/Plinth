@@ -7317,3 +7317,4 @@ takes an id listed here or used anywhere above
 - **G15.** Keep spaces lined up through restarts, resizes, and monitors (core, app, needs human).
 - **C63a.** Regroup the space menu (app).
 - **C63b.** Undo and Redo in the desktop menu (app).
+- **C63c.** Rename "Never hide" (app).

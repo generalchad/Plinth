@@ -233,8 +233,7 @@ pub(crate) enum MenuId {
     GlobalPrivacy = 112,
     /// The tray's "Quick-hide" toggle, hiding spaces and desktop icons (D35).
     QuickHide = 113,
-    /// The space menu's "Never hide" check, keeping the space visible during
-    /// Quick-hide (D35).
+    /// The Position submenu's "Keep visible in Quick-hide" check (D35, D59).
     NeverHide = 114,
     /// The tray's "Lock desktop" check, keeping every space and item where
     /// it is (D57).

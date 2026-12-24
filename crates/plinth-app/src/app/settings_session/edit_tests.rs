@@ -61,7 +61,7 @@ impl Edit {
             .edit_space_field(field::PRIVACY_MODE, FieldValue::Toggle(true))
     }
 
-    /// Never hide from the space's menu.
+    /// "Keep visible in Quick-hide" from the space's menu.
     fn menu_never_hide(&mut self) -> Vec<Effect> {
         self.app.toggle_space_never_hide(self.id, AT)
     }
@@ -71,12 +71,12 @@ impl Edit {
             .apply_settings_with(&mut self.host, App::back_up_store, write_config_to)
     }
 
-    /// Privacy mode and Never hide, as the desktop shows them.
+    /// Privacy mode and "Keep visible in Quick-hide", as the desktop shows them.
     fn shown(&self) -> (bool, bool) {
         both(self.app.config.desktop.space(self.id).unwrap())
     }
 
-    /// Privacy mode and Never hide, as the next start would load them.
+    /// Privacy mode and "Keep visible in Quick-hide", as the next start would load them.
     fn on_disk(&self) -> (bool, bool) {
         let config = self.app.store.load().unwrap();
         both(config.desktop.space(self.id).unwrap())
