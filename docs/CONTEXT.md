@@ -1612,7 +1612,7 @@ exact steps, ranges, edge cases, and the code behind them.
   puts back all it did (`App::revert_open_entry`); a lost capture ends it
   without merging. The wheel over the bar steps one tab per notch and
   stops at the ends; it never scrolls the body. A lens's folder tip arms only over its
-  own tab. The space menu's "Add to group" lists every space outside the
+  own tab. The Tabs submenu's "Add to group" lists every space outside the
   space's group (one `ADD_TO_GROUP_MENU` id each) and merges the whole
   group the menu belongs to after the chosen space's last tab, in that
   space's frame ("Merge tabs"); "Detach tab", on a tab only, moves it one
@@ -1641,6 +1641,8 @@ exact steps, ranges, edge cases, and the code behind them.
 **Menus**
 
 - The space and tray menus are listed in README and built in `app/menus/`.
+  The space menu's top level is about that space, in D59's order; what
+  concerns the whole app is in its Plinth submenu (`plinth_menu`).
   Rules README leaves out: Undo and Redo are named for the top entry and
   greyed when empty; `Space::can_fit` governs Fit to contents on both menus.
   Delete space asks first unless
@@ -1657,10 +1659,10 @@ exact steps, ranges, edge cases, and the code behind them.
   dismissing on the hotkey, `Esc`, a click outside spaces (including the
   takeover desktop layer), opening a non-folder item, or finishing a drag out
   (D32).
-- The space menu's Privacy submenu, after Lock position, and the View
+- The space menu's Privacy submenu, after Position, and the View
   page's Privacy card set the space's own switches (`SetSpacePrivacy`,
   `SetSpaceExcludeCapture`), each one undo step from the menu. Beside them,
-  the space menu's "Never hide" check and the View page's Quick-hide card set
+  the Position submenu's "Never hide" check and the View page's Quick-hide card set
   `Space::never_hide` (`SetSpaceNeverHide`, D35), and Desktop's "Keep loose
   icons visible" keeps Quick-hide from hiding desktop icons. The tray's
   "Quick-hide" entry (beside "Hide spaces") and its hotkey toggle Quick-hide

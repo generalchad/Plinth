@@ -15,6 +15,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
+- A space's right-click menu is shorter. New space, New lens, Settings, Hide spaces, and Exit are under **Plinth**; Lock position, Monitor, and Never hide are under **Position**; and Add to group and Detach tab are under **Tabs**. **Space settings…** is now in the menu itself, and **Icon size** is under **View**.
+
 - **Add files…** is now only in a lens's menu, where it moves files into the folder. On a space, use **New shortcut** or drop files on it.
 
 - The Settings window now fits your screen. It opens at a sensible size on any display, and you can resize or maximize it. In a small window the lists stack and labels move above their controls, and in a large one the page stays easy to read. It keeps the size you give it until Plinth closes. Moving it to a display with another scale now resizes its text and controls too.

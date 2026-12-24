@@ -377,6 +377,22 @@ mod tests {
     }
 
     #[test]
+    fn the_space_menu_s_position_and_plinth_stay_open_while_locked() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 240, 200));
+        let entries = greyed(app.space_menu_entries(id, false).unwrap());
+        for name in ["Position", "Plinth"] {
+            assert!(
+                entries.iter().any(|entry| matches!(
+                    entry, MenuEntry::Submenu { label, enabled: true, .. } if label == name
+                )),
+                "{name} holds entries the lock allows"
+            );
+        }
+    }
+
+    #[test]
     fn a_blocked_entry_is_greyed_and_keeps_its_check() {
         let entries = greyed(vec![
             item(MenuId::KeepSorted).checked(true),

@@ -7315,3 +7315,4 @@ takes an id listed here or used anywhere above
 - **C62d.** Group collections by theme and know many more apps (core, platform, app).
 - **G14.** Size the settings window for its screen and let it be resized (platform, needs human).
 - **G15.** Keep spaces lined up through restarts, resizes, and monitors (core, app, needs human).
+- **C63a.** Regroup the space menu (app).

@@ -14,14 +14,19 @@ use super::super::{
 };
 use super::entries::{
     filter_tab_menu, group_after, keep_sorted_after, lens_folder_entries, lens_view_after,
-    menu_item, new_entries, new_shortcut_choice, new_shortcut_menu, privacy_menu, sort_rule_after,
-    space_appearance_menu, space_group_menu, space_monitor_menu, space_sort_menu, space_tabs_menu,
-    space_view_menu, tab_group_entries, view_after,
+    menu_item, new_shortcut_choice, new_shortcut_menu, plinth_menu, privacy_menu, sort_rule_after,
+    space_appearance_menu, space_group_menu, space_position_menu, space_sort_menu, space_tabs_menu,
+    space_view_menu, view_after,
 };
 
 impl App {
-    /// The space menu entries for `id`, or `None` when the space is gone.
-    fn space_menu_entries(&self, id: SpaceId, can_paste_shortcut: bool) -> Option<Vec<MenuEntry>> {
+    /// The space menu entries for `id`, or `None` when the space is gone. The
+    /// top level is about this space alone, in the order D59 sets.
+    pub(in crate::app) fn space_menu_entries(
+        &self,
+        id: SpaceId,
+        can_paste_shortcut: bool,
+    ) -> Option<Vec<MenuEntry>> {
         let space = self.config.desktop.space(id)?;
         let [undo, redo] = self.undo_entries();
         let temp_open = self.fold.is_temp_unfolded(id);
@@ -43,10 +48,6 @@ impl App {
             menu_item(MenuId::Rename, "Rename"),
             menu_item(MenuId::FilterItems, "Filter items\u{2026}")
                 .enabled(!self.is_effectively_folded(id)),
-            menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
-            space_monitor_menu(space, &self.monitors),
-            menu_item(MenuId::NeverHide, "Never hide").checked(space.never_hide()),
-            privacy_menu(space),
         ]);
         if space.is_lens() || space.can_fit() {
             entries.push(menu_item(MenuId::Fit, "Fit to contents").enabled(space.can_fit()));
@@ -55,52 +56,44 @@ impl App {
         if space.is_lens() {
             entries.extend(lens_folder_entries(self.is_browsed(id)));
             entries.push(filter_tab_menu(!space.locked()));
-            entries.push(MenuEntry::Separator);
+            // Only a lens takes the files themselves; a normal space holds
+            // shortcuts, which New shortcut makes.
+            entries.push(menu_item(MenuId::AddFiles, "Add files\u{2026}"));
         }
         // Locking fixes a space's position, not its contents, so a locked
         // space still takes new shortcuts.
         entries.push(new_shortcut_menu(can_paste_shortcut));
-        // Only a lens takes the files themselves; a normal space holds
-        // shortcuts, which New shortcut makes.
-        if space.is_lens() {
-            entries.push(menu_item(MenuId::AddFiles, "Add files\u{2026}"));
-        }
-        entries.push(space_appearance_menu(
-            space,
-            space.theme(&self.config.theme),
-        ));
-        entries.push(space_view_menu(
-            space,
-            self.shows_extensions(Surface::Space(space.id)),
-            self.shows_thumbnails(Surface::Space(space.id)),
-        ));
+        let is_onedrive = self.is_onedrive_lens(id);
         let pages = self.space_page_info(id);
         let (labels, current) = pages
             .as_ref()
             .map_or((&[][..], 0), |info| (info.labels(), info.current_page));
-        entries.push(space_tabs_menu(space, labels, current));
-        entries.extend(tab_group_entries(space, &self.group_targets(id)));
-        let is_onedrive = self.is_onedrive_lens(id);
-        entries.push(space_sort_menu(
-            space.view(),
-            space.folder_view(),
-            is_onedrive,
-        ));
-        entries.push(space_group_menu(space.view(), is_onedrive));
-        entries.push(MenuEntry::Separator);
+        entries.extend([
+            MenuEntry::Separator,
+            space_view_menu(
+                space,
+                self.shows_extensions(Surface::Space(space.id)),
+                self.shows_thumbnails(Surface::Space(space.id)),
+            ),
+            space_sort_menu(space.view(), space.folder_view(), is_onedrive),
+            space_group_menu(space.view(), is_onedrive),
+            space_appearance_menu(space, space.theme(&self.config.theme)),
+            space_tabs_menu(space, labels, current, &self.group_targets(id)),
+            space_position_menu(space, &self.monitors),
+            privacy_menu(space),
+            MenuEntry::Separator,
+            menu_item(MenuId::SpaceSettings, "Space settings\u{2026}"),
+        ]);
         // The ellipsis promises a dialog, which only non-empty spaces show.
         let delete = if delete_needs_confirmation(space) {
             "Delete space\u{2026}"
         } else {
             "Delete space"
         };
-        entries.extend([menu_item(MenuId::Delete, delete), MenuEntry::Separator]);
-        entries.extend(new_entries());
         entries.extend([
+            menu_item(MenuId::Delete, delete),
             MenuEntry::Separator,
-            menu_item(MenuId::Settings, "Settings\u{2026}"),
-            self.visibility_entry(),
-            menu_item(MenuId::Exit, "Exit Plinth"),
+            plinth_menu(self.visibility_entry()),
         ]);
         Some(entries)
     }
@@ -306,6 +299,121 @@ mod tests {
     use plinth_config::{Config, ConfigStore};
     use plinth_core::{ItemId, Rect};
 
+    /// The labels of `entries`, without the separators or what submenus hold.
+    fn labels(entries: &[MenuEntry]) -> Vec<&str> {
+        let label = |entry| match entry {
+            &MenuEntry::Separator => None,
+            MenuEntry::Item { label, .. } | MenuEntry::Submenu { label, .. } => {
+                Some(label.as_str())
+            }
+        };
+        entries.iter().filter_map(label).collect()
+    }
+
+    /// Every id in `entries`, submenus included.
+    fn all_ids(entries: &[MenuEntry]) -> Vec<u32> {
+        let ids = |entry: &MenuEntry| match entry {
+            MenuEntry::Separator => Vec::new(),
+            MenuEntry::Item { id, .. } => vec![*id],
+            MenuEntry::Submenu { entries, .. } => all_ids(entries),
+        };
+        entries.iter().flat_map(ids).collect()
+    }
+
+    #[test]
+    fn the_top_level_is_about_the_space_in_a_set_order() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let space =
+            fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        fixtures::apply(&mut app.config.desktop, Command::KeepSize { id: space });
+        let lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Docs",
+            Rect::new(300, 0, 240, 200),
+            "C:/Docs",
+        );
+        let first = [
+            "Undo",
+            "Redo",
+            "Fold",
+            "Rename",
+            "Filter items\u{2026}",
+            "Fit to contents",
+        ];
+        let folder = [
+            "Open folder",
+            "Change folder\u{2026}",
+            "New filter tab",
+            "Add files\u{2026}",
+        ];
+        let rest = |delete| {
+            [
+                "New shortcut",
+                "View",
+                "Sort by",
+                "Group by",
+                "Appearance",
+                "Tabs",
+                "Position",
+                "Privacy",
+                "Space settings\u{2026}",
+                delete,
+                "Plinth",
+            ]
+        };
+        let entries = app.space_menu_entries(space, false).unwrap();
+        assert_eq!(
+            labels(&entries),
+            [&first[..], &rest("Delete space")].concat()
+        );
+        let entries = app.space_menu_entries(lens, false).unwrap();
+        assert_eq!(
+            labels(&entries),
+            [&first[..], &folder, &rest("Delete space\u{2026}")].concat()
+        );
+    }
+
+    #[test]
+    fn an_entry_moved_to_a_submenu_is_still_in_the_menu_once() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let other =
+            fixtures::create_space(&mut app.config.desktop, "B", Rect::new(300, 0, 240, 200));
+        fixtures::create_space(&mut app.config.desktop, "C", Rect::new(600, 0, 240, 200));
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: id,
+                target: other,
+                index: 1,
+            },
+        );
+        let mut ids = all_ids(&app.space_menu_entries(id, false).unwrap());
+        let moved = [
+            MenuId::Lock,
+            MenuId::NeverHide,
+            MenuId::DetachTab,
+            MenuId::IconSizeSmall,
+            MenuId::IconSizeXLarge,
+            MenuId::SpaceSettings,
+            MenuId::NewSpace,
+            MenuId::NewLens,
+            MenuId::Settings,
+            MenuId::ToggleVisible,
+            MenuId::Exit,
+        ];
+        for moved in moved {
+            assert!(ids.contains(&(moved as u32)), "{moved:?}");
+        }
+        assert!(ids.contains(&ADD_TO_GROUP_MENU.id(0).unwrap()));
+        let count = ids.len();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), count, "no entry is listed twice");
+    }
+
     #[test]
     fn a_lens_menu_enables_fit_only_in_details() {
         let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
@@ -497,6 +605,13 @@ mod tests {
         let is_checked = |app: &App| {
             app.space_menu_entries(id, false)
                 .unwrap()
+                .into_iter()
+                .find_map(|entry| match entry {
+                    MenuEntry::Submenu { label, entries, .. } if label == "Position" => {
+                        Some(entries)
+                    }
+                    _ => None,
+                })?
                 .into_iter()
                 .find_map(|entry| match entry {
                     MenuEntry::Item {

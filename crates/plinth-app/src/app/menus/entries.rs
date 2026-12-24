@@ -21,32 +21,17 @@ pub(in crate::app) fn menu_item(id: MenuId, label: impl Into<String>) -> MenuEnt
 }
 
 /// The "Appearance" submenu for a space drawn with `theme`: tint-opacity
-/// presets, the icon size, custom tint and text colors, a way back to the
-/// global appearance, and the space's settings page. Every edit customizes
-/// the space.
+/// presets, custom tint and text colors, and a way back to the global
+/// appearance. Every edit customizes the space.
 pub(super) fn space_appearance_menu(space: &Space, theme: &Theme) -> MenuEntry {
     let mut entries: Vec<MenuEntry> = OPACITY_PRESETS
         .iter()
         .map(|(id, label, value)| menu_item(*id, *label).checked(theme.tint_opacity == *value))
         .collect();
     entries.push(MenuEntry::Separator);
-    entries.push(MenuEntry::submenu(
-        "Icon size",
-        ICON_SIZE_PRESETS
-            .iter()
-            .map(|(id, label, value)| {
-                let checked = space.view().mode == ViewMode::Icons
-                    && space.view().icon_size == Some(icon_size_preset_px(*value));
-                menu_item(*id, *label).checked(checked)
-            })
-            .collect(),
-    ));
-    entries.push(MenuEntry::Separator);
     entries.push(menu_item(MenuId::SpaceTint, "Custom tint\u{2026}").checked(theme.custom_colors));
     entries.push(menu_item(MenuId::SpaceText, "Custom text\u{2026}").checked(theme.custom_colors));
     entries.push(menu_item(MenuId::ResetAppearance, "Follow All spaces").enabled(space.custom()));
-    entries.push(MenuEntry::Separator);
-    entries.push(menu_item(MenuId::SpaceSettings, "Space settings\u{2026}"));
     MenuEntry::submenu("Appearance", entries)
 }
 
@@ -79,7 +64,8 @@ pub(super) fn new_shortcut_choice(choice: MenuId) -> Option<NewShortcut> {
 }
 
 /// The "View" submenu: one radio item per icon view, checking the space's
-/// current mode, then the status bar, file-extension, and thumbnail checks.
+/// current mode, then the icon size, and the compact, status bar,
+/// file-extension, and thumbnail checks.
 /// The extension and thumbnail entries check what the space shows now, which
 /// `Automatic` decides with Explorer's own option.
 pub(super) fn space_view_menu(
@@ -97,8 +83,17 @@ pub(super) fn space_view_menu(
             menu_item(*id, label).checked(space.view().mode == *mode)
         })
         .collect();
+    let icon_sizes = ICON_SIZE_PRESETS
+        .iter()
+        .map(|(id, label, value)| {
+            let checked = space.view().mode == ViewMode::Icons
+                && space.view().icon_size == Some(icon_size_preset_px(*value));
+            menu_item(*id, *label).checked(checked)
+        })
+        .collect();
     entries.extend([
         MenuEntry::Separator,
+        MenuEntry::submenu("Icon size", icon_sizes),
         menu_item(MenuId::CompactView, "Compact view").checked(space.view().compact),
         menu_item(MenuId::StatusBar, "Status bar").checked(space.view().status_bar),
         menu_item(MenuId::FileExtensions, "File name extensions").checked(shows_extensions),
@@ -108,8 +103,14 @@ pub(super) fn space_view_menu(
 }
 
 /// The "Tabs" submenu: Show tabs toggle, Previous/Next page navigation, and
-/// a checked list of up to `TAB_PAGE_MENU`'s limit of pages while enabled.
-pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: usize) -> MenuEntry {
+/// a checked list of up to `TAB_PAGE_MENU`'s limit of pages while enabled,
+/// then the tab group entries for `targets`.
+pub(super) fn space_tabs_menu(
+    space: &Space,
+    labels: &[String],
+    current_page: usize,
+    targets: &[GroupTarget],
+) -> MenuEntry {
     let enabled = space.tabs().enabled;
     let mut entries = vec![menu_item(MenuId::TabsToggle, "Show tabs").checked(enabled)];
     if enabled {
@@ -133,6 +134,8 @@ pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: us
             }
         }
     }
+    entries.push(MenuEntry::Separator);
+    entries.extend(tab_group_entries(space, targets));
     MenuEntry::submenu("Tabs", entries)
 }
 
@@ -146,7 +149,7 @@ pub(in crate::app) struct GroupTarget {
 /// The tab group entries of `space`'s menu: "Add to group" with one entry
 /// per `targets` (up to `ADD_TO_GROUP_MENU`'s limit), and "Detach tab" for a
 /// tab of a group. A locked space can do neither.
-pub(super) fn tab_group_entries(space: &Space, targets: &[GroupTarget]) -> Vec<MenuEntry> {
+fn tab_group_entries(space: &Space, targets: &[GroupTarget]) -> Vec<MenuEntry> {
     let unlocked = !space.locked();
     let joinable: Vec<MenuEntry> = targets
         .iter()
@@ -473,10 +476,36 @@ pub(super) struct TrayToggles {
     pub(super) lock: MenuEntry,
 }
 
+/// A space's "Position" submenu (D59): what keeps it where it is, the monitor
+/// it is on, and whether Quick-hide leaves it showing.
+pub(super) fn space_position_menu(space: &Space, monitors: &[MonitorInfo]) -> MenuEntry {
+    MenuEntry::submenu(
+        "Position",
+        vec![
+            menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
+            space_monitor_menu(space, monitors),
+            menu_item(MenuId::NeverHide, "Never hide").checked(space.never_hide()),
+        ],
+    )
+}
+
+/// The space menu's "Plinth" submenu (D59): the entries about the whole app
+/// rather than the space. `visibility` hides or shows every space.
+pub(super) fn plinth_menu(visibility: MenuEntry) -> MenuEntry {
+    let mut entries = Vec::from(new_entries());
+    entries.extend([
+        MenuEntry::Separator,
+        menu_item(MenuId::Settings, "Settings\u{2026}"),
+        visibility,
+        menu_item(MenuId::Exit, "Exit Plinth"),
+    ]);
+    MenuEntry::submenu("Plinth", entries)
+}
+
 /// The "Monitor" submenu for assigning a space to a display (ROADMAP F-19,
 /// D38). Shows a disabled checked sentinel when the saved home monitor is
 /// currently disconnected.
-pub(super) fn space_monitor_menu(space: &Space, monitors: &[MonitorInfo]) -> MenuEntry {
+fn space_monitor_menu(space: &Space, monitors: &[MonitorInfo]) -> MenuEntry {
     let active_id = space
         .monitor()
         .or_else(|| find_monitor_for_rect(space.rect(), monitors).map(|m| &m.id));
@@ -1253,19 +1282,14 @@ mod tests {
     }
 
     #[test]
-    fn appearance_icon_size_checks_the_per_space_view_override() {
+    fn view_icon_size_checks_the_per_space_view_override() {
         use crate::fixtures::{apply, create_space};
         use plinth_core::{Command, Desktop};
 
         let mut desktop = Desktop::new();
         let id = create_space(&mut desktop, "Work", Rect::new(0, 0, 100, 100));
         let icon_size_checks = |space: &Space| {
-            let MenuEntry::Submenu { entries, .. } =
-                space_appearance_menu(space, &Theme::default())
-            else {
-                panic!("expected Appearance submenu");
-            };
-            let MenuEntry::Submenu { entries, .. } = entries
+            let MenuEntry::Submenu { entries, .. } = view_entries(space, false)
                 .into_iter()
                 .find(|entry| matches!(entry, MenuEntry::Submenu { label, .. } if label == "Icon size"))
                 .expect("Icon size submenu")
@@ -1309,7 +1333,7 @@ mod tests {
         let id = create_space(&mut desktop, "Work", Rect::new(0, 0, 200, 200));
 
         let MenuEntry::Submenu { entries, .. } =
-            space_tabs_menu(desktop.space(id).unwrap(), &[], 0)
+            space_tabs_menu(desktop.space(id).unwrap(), &[], 0, &[])
         else {
             panic!("expected submenu");
         };
@@ -1327,7 +1351,7 @@ mod tests {
         );
         let labels = vec!["1".into(), "2".into(), "3".into()];
         let MenuEntry::Submenu { entries, .. } =
-            space_tabs_menu(desktop.space(id).unwrap(), &labels, 1)
+            space_tabs_menu(desktop.space(id).unwrap(), &labels, 1, &[])
         else {
             panic!("expected submenu");
         };

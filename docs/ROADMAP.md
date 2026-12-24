@@ -1927,8 +1927,7 @@ A native, lightweight, offline Windows desktop organizer that:
     is never known by its program. Web pages, manuals, and uninstallers are
     left out. Nothing is looked up online.
 
-- **D59. A shorter space menu (proposed 2026-12-24, awaiting the
-  maintainer)** (F-14, M3).
+- **D59. A shorter space menu (2026-12-24, maintainer)** (F-14, M3).
   The space menu grew one entry per feature: up to 23 at the top level for a
   space, and at least 27 for a lens. It is regrouped so the top level is about
   the space that was clicked. Every action stays, at most one submenu deeper.
@@ -2567,7 +2566,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-11 | Auto-hide | M5 | Open; decided in D35 (`TASKS.md` C36d) |
 | F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open; decided in D40 (`TASKS.md` C28; after C26, C27) |
 | F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); opt-in `Win+Space` (`C56`) decided; check pending (`TASKS.md` section V: C24) |
-| F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu (for the whole selection, with merged Properties, per D53), and the takeover desktop menu done (desktop menu and selection menu checks pending); lens and arrange entries open |
+| F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu (for the whole selection, with merged Properties, per D53), and the takeover desktop menu done; the space menu is regrouped per D59 (desktop, selection and space menu checks pending); lens and arrange entries open |
 | F-15 | Snap to grid / auto-arrange | Core | Done |
 | F-16 | System tray | M3 | Done; snapshot entries built (`F-20`), pause-takeover entry open |
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |
