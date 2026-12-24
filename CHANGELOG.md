@@ -13,6 +13,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Resizing a space now lines it up with a nearby space even when **Snap resized spaces to whole columns and rows** is on. It used to jump back to a whole row, a few pixels off its neighbor. A short drag is enough to correct it.
+
 - Ticked apps in **New shortcut → From installed apps…** show their check marks again.
 
 ## [0.5.0] - 2026-12-22

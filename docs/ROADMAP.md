@@ -967,6 +967,12 @@ A native, lightweight, offline Windows desktop organizer that:
     one cell high below the title, status bar, and any header, and one cell
     wide when the view has columns. Details and Content keep the icon grid's
     minimum width.
+  - Amended 2026-12-23 (maintainer): an edge that lines up with another space
+    (its edge, the gutter beside it, or its size, D21) stays there and is not
+    fitted to whole cells, so the last row or column may show a remainder.
+    Every other edge still fits, the work area's margins included. Such an
+    alignment needs only half `snap` of movement; whole cells keep the longer
+    dead zone.
   - Work items: `TASKS.md` C11.
 
 - **D23. Fit to contents on an item's menu (2026-10-31, maintainer).**

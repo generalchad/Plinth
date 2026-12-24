@@ -60,8 +60,8 @@ pub use placement::{
     reconcile_space_monitor,
 };
 pub use snap::{
-    AlignmentGuide, GapGuide, GuideAxis, SnapGuides, SnapOptions, SnapResult, auto_gap_axes,
-    fit_resized_rect, measure_guides, resize_min_size, snap_move, snap_resize,
+    AlignmentGuide, GapGuide, GuideAxis, ResizeSnap, SnapGuides, SnapOptions, SnapResult,
+    auto_gap_axes, fit_resized_rect, measure_guides, resize_min_size, snap_move, snap_resize,
 };
 pub use snapshot::{
     LayoutDiff, LayoutSnapshot, MAX_ENTRY_NAME_CHARS, MAX_MANIFEST_ENTRIES, MAX_REASON_CHARS,

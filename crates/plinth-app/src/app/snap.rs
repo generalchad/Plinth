@@ -4,8 +4,8 @@
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::layout::clamp_to_bounds;
 use plinth_core::{
-    ResizeEdges, SnapGuides, SnapOptions, Space, SpaceId, ViewMetrics, fit_resized_rect,
-    measure_guides, resize_min_size, snap_move, snap_resize,
+    ResizeEdges, ResizeSnap, SnapGuides, SnapOptions, Space, SpaceId, ViewMetrics,
+    fit_resized_rect, measure_guides, resize_min_size, snap_move, snap_resize,
 };
 use plinth_platform::{monitor_dpi_at, scale_for, work_area_at};
 
@@ -14,6 +14,8 @@ use super::App;
 pub(super) struct SnappedPlacement {
     pub(super) rect: Rect,
     pub(super) guides: SnapGuides,
+    /// The resized edges that line up with another space.
+    pub(super) held_edges: ResizeEdges,
     pub(super) bounds: Rect,
     pub(super) dpi: u32,
 }
@@ -106,6 +108,7 @@ impl App {
             return Some(SnappedPlacement {
                 rect,
                 guides: SnapGuides::default(),
+                held_edges: ResizeEdges::NONE,
                 bounds: monitor.bounds,
                 dpi: monitor.dpi,
             });
@@ -124,6 +127,7 @@ impl App {
         Some(SnappedPlacement {
             rect,
             guides: result.guides,
+            held_edges: ResizeEdges::NONE,
             bounds: monitor.bounds,
             dpi: monitor.dpi,
         })
@@ -164,6 +168,7 @@ impl App {
             return Some(SnappedPlacement {
                 rect,
                 guides: SnapGuides::default(),
+                held_edges: ResizeEdges::NONE,
                 bounds: monitor.bounds,
                 dpi: monitor.dpi,
             });
@@ -171,9 +176,18 @@ impl App {
 
         let others = self.other_space_rects(id);
         let opts = self.snap_options_for(id, monitor.dpi, false);
-        let result = snap_resize(space.rect(), edges, to, min, &others, monitor.bounds, opts);
+        let ResizeSnap {
+            snap: result,
+            held_edges,
+        } = snap_resize(space.rect(), edges, to, min, &others, monitor.bounds, opts);
         let (rect, guides) = if layout.fit_to_grid {
-            let fitted = fit_resized_rect(space, result.rect, edges, metrics, monitor.bounds);
+            let fitted = fit_resized_rect(
+                space,
+                result.rect,
+                edges.without(held_edges),
+                metrics,
+                monitor.bounds,
+            );
             let guides = measure_guides(
                 fitted,
                 &others,
@@ -188,6 +202,7 @@ impl App {
         Some(SnappedPlacement {
             rect,
             guides,
+            held_edges,
             bounds: monitor.bounds,
             dpi: monitor.dpi,
         })
@@ -304,6 +319,58 @@ mod tests {
             Some(GroupId(1))
         );
         let _ = Desktop::default();
+    }
+
+    #[test]
+    fn a_resize_with_whole_cells_on_still_meets_a_neighbor_between_rows() {
+        let grid = Config::new().desktop.layout;
+        assert!(grid.fit_to_grid);
+        let two_rows = grid.height_for_rows(2);
+        let bottom = 100 + two_rows;
+        let (app, ids) = app_with_spaces(&[
+            Rect::new(100, 100, 200, two_rows + 4),
+            Rect::new(400, 100, grid.width_for_columns(3), two_rows),
+        ]);
+        let resize_to = |y| {
+            app.snap_resize_space_in(
+                ids[1],
+                ResizeEdges {
+                    bottom: true,
+                    ..ResizeEdges::NONE
+                },
+                Point::new(500, y),
+                app.metrics_of(ids[1]),
+                false,
+                MonitorFrame {
+                    bounds: BOUNDS,
+                    dpi: 96,
+                },
+            )
+            .unwrap()
+        };
+
+        let beside = resize_to(bottom + 9);
+        assert_eq!(beside.rect.bottom(), bottom + 4, "level with the neighbor");
+        assert!(beside.held_edges.bottom);
+        assert!(
+            beside
+                .guides
+                .alignments
+                .iter()
+                .any(|a| a.axis == GuideAxis::Horizontal && a.position == bottom + 4)
+        );
+
+        let away = resize_to(bottom + 60);
+        assert!(!away.held_edges.bottom);
+        let metrics = app.metrics_of(ids[1]);
+        assert_eq!(
+            away.rect.height,
+            metrics.fit_height(
+                away.rect.height,
+                app.config.desktop.space(ids[1]).unwrap().title_height
+            ),
+            "whole rows away from any neighbor"
+        );
     }
 
     #[test]

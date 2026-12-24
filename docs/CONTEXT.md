@@ -482,7 +482,8 @@ every space lays out on.
   the icon views; Small icons, List, and Tiles' own cells; Details and Content
   rows only, with the width left at `snap` (`ViewMode::rows_fill_width`). The
   height fit counts the title bar, the status bar, and Details' header as
-  chrome, so no row is cut off by them. `scroll_step()` is one icon row per
+  chrome, so no row is cut off by them. An edge that lines up with another
+  space (`ResizeSnap::held_edges`) is not rounded (D22). `scroll_step()` is one icon row per
   wheel notch.
 - `snap_to_grid` / `snap_rect` snap to the grid, `clamp_to_bounds` keeps
   rects in the work area, and `resolve_collisions` pushes overlapping spaces

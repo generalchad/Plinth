@@ -16,7 +16,8 @@ use crate::scene::{SurfaceLook, desktop_layer_drag_scene, drag_scene};
 use super::columns::{ColumnResize, HeaderPress};
 use super::desktop_lock::{LockedAt, quiet_while_locked};
 use super::pointer::{
-    PendingClickOutcome, resize_dead_zone, resize_edges_now, resolve_pending_click,
+    PendingClickOutcome, alignment_dead_zone, resize_dead_zone, resize_edges_now,
+    resolve_pending_click,
 };
 use super::snap::SnappedPlacement;
 use super::undo::move_items_label;
@@ -272,15 +273,29 @@ impl App {
             active_x: active.0,
             active_y: active.1,
         };
-        if !active.0 && !active.1 {
+        let bypass = alt_key_down();
+        // Inside the dead zone an edge may still move to line up with another
+        // space, but the axis does not join: whole cells wait for the zone.
+        let fine_zone = alignment_dead_zone(layout.snap);
+        let (near_edges, _) = resize_edges_now(edges, origin, point, fine_zone, active);
+        let active_edges = if near_edges == active_edges {
+            active_edges
+        } else {
+            self.snap_resize_space(id, near_edges, point, metrics, bypass)
+                .map_or(active_edges, |near| active_edges.union(near.held_edges))
+        };
+        if !active_edges.any() {
             return (false, None);
         }
         let before = self.config.desktop.space(id).map(Space::rect);
-        let Some(snapped) =
-            self.snap_resize_space(id, active_edges, point, metrics, alt_key_down())
-        else {
+        let Some(snapped) = self.snap_resize_space(id, active_edges, point, metrics, bypass) else {
             return (false, None);
         };
+        // Already level with its neighbor, so a nudge must not make the space
+        // user-sized or add an undo step.
+        if active == (false, false) && before == Some(snapped.rect) {
+            return (false, Some(snapped));
+        }
         self.undo.begin_if_none("Resize space");
         // Not `commit`: runs on every pointer move; `end_drag` saves once.
         let applied = self
