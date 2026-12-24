@@ -1790,6 +1790,23 @@ A native, lightweight, offline Windows desktop organizer that:
     alone cannot reverse file moves.
   - *Scope.* Each request covers the reviewed items once. It never enables
     incoming-file rules (D41) or shared-device cleanup (D48).
+  - *What counts and what moves (2026-12-23, maintainer).* Only visible
+    files directly in the user's own Desktop folder that match a file type
+    below. Folders, shortcuts, Public Desktop items, hidden and system
+    files, virtual items (This PC, Recycle Bin), and anything already in a
+    space or shown by a lens stay where they are. The same eligible files
+    are what "more than ten" counts.
+  - *Destinations (2026-12-23, maintainer).* Images go to Pictures,
+    documents to the `Plinth Bin` subfolder of Documents, audio to Music,
+    and video to Videos. Installers, archives and unknown types stay on the
+    desktop. A destination Windows cannot resolve is left out.
+  - *Existing lens (2026-12-23, maintainer).* A lens that already shows the
+    destination folder is reused: the review names it and offers no second
+    one.
+  - *Entry points (2026-12-23, maintainer).* The offer is its own question,
+    asked once after welcome closes, when Plinth has started and the spaces
+    are showing. "Organize desktop…" in the tray menu, and in the desktop
+    menu while Plinth has taken over the desktop, starts a review by hand.
 
 - **D55. Standardized theming engine and Windows OS-era presets (2026-12-16, maintainer)** (`F-24`, `F-58`, M3).
   - *Composable primitives.* Every visual aspect of a space is expressed as
@@ -2006,7 +2023,8 @@ and attribute idle wake-ups (O11) before tuning them.
 
 M2's stored-file watch (F-105) is built and awaiting its on-screen check in
 section V. Build assisted organization
-(C61a–C61f) once the cleanup decisions, matching and snapshots are ready.
+(C61b–C61f) next: its decisions (D54) and snapshots are ready, and it needs
+the matching from C29b.
 Then return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
 tint (C50). See [the task order](TASKS.md#tasks) for independent work.
 
@@ -2255,9 +2273,8 @@ Remaining:
    visible items live as you type, complementing the Folder page's
    persistent glob filters (F-22) and Y1 global search.
 8. Auto desktop cleanup (F-103, D54). Reuse the file matching from C29b
-   and the snapshot from C27c. C61a records the outstanding decisions on
-   counting, move eligibility and existing lenses before implementation.
-   C61b–C61f cover preview, confirmation, moves, Undo and the welcome entry.
+   and the snapshot from C27c. C61b–C61f cover preview, confirmation, moves,
+   Undo and the welcome entry.
    - Check first launch with 10 and 11 items, then launch again. Check
      manual cleanup below the threshold and after declining the offer.
    - Preview images and documents together. Cancel before creating the
@@ -2549,7 +2566,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
-| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61a–C61f). Depends on matching (C29b) and snapshots (C27c). |
+| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61b–C61f). Depends on matching (C29b) and snapshots (C27c). |
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |

@@ -7303,3 +7303,4 @@ takes an id listed here or used anywhere above
 - **C26.** Monitor assignment and display-topology resilience (ROADMAP F-19, D38; core, platform, app).
 - **C36e.** Toggle Quick-hide by double-clicking an empty spot of the desktop (senior, platform, app).
 - **C48.** Step aside while presenting: auto-hide spaces during full-screen apps or presentations (ROADMAP F-89; config, app).
+- **C61a.** Settle the cleanup scope (maintainer).

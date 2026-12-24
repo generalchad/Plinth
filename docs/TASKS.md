@@ -38,8 +38,7 @@ explain the order. Skip a blocked task and take the next independent one.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
    section V), and `C27c` (layout snapshot export, restore, and automatic
    safety snapshots) is built (check in section V). For cleanup,
-   C29b can proceed independently. C61a needs maintainer input
-   before C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
+   take C29b, then C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C39 (icon tint) or C50 (wallpaper tint) when the
    higher priorities are complete or blocked. Keep using shared settings rows
    (D47) and the pack loader (D46).
@@ -597,31 +596,34 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
 ### Assisted desktop organization (M7, F-103, D54, D56)
 
 These tasks cover a single reviewed operation. Keep incoming rules (C29)
-and shared-device cleanup separate. C61b–C61f wait for C61a.
+and shared-device cleanup separate. D54 settles what counts, what moves,
+where it goes and when the offer shows.
 
-- [ ] **C61a (maintainer, needs decision). Settle the cleanup scope.**
-  **[needs decision]** Record in D54 which items count toward the offer,
-  which can move, and how to handle an existing destination lens. Cover
-  public, hidden, virtual, already grouped and redirected items. Decide
-  the manual entry point and when to show the offer within welcome.
-  Add concrete examples to the tasks below before handing them off.
-- [ ] **C61b (junior, core). Produce a review plan.** After C61a and C29b.
+- [ ] **C61b (junior, core). Produce a review plan.** After C29b.
   Reuse the matcher with supplied desktop entries and destination paths.
   Group proposed paths by destination and keep the original path for
   confirmation. Test pictures, documents, unmatched files, duplicates,
   exclusions and existing lenses. No disk access or side effects.
-- [ ] **C61c (junior, platform). Resolve cleanup destinations.** After
-  C61a. Follow `downloads_directory` and `known_folder` in
+  Example: `trip.jpg`, `song.mp3`, `notes.txt`, `setup.exe` and
+  `Work.lnk` propose Pictures, Music and Documents\Plinth Bin for the first
+  three and leave the last two in place.
+- [ ] **C61c (junior, platform). Resolve cleanup destinations.** Follow `downloads_directory` and `known_folder` in
   `win32/desktop_items.rs`. Resolve known folders without creating them.
   Test redirected paths, unavailable destinations and a missing subfolder
   with supplied results. Never guess a path from the user's name.
   Exercise the public entry points in the tests without writing user files.
+  Example: Documents redirected to `D:\Docs` gives `D:\Docs\Plinth Bin`,
+  whether or not that subfolder exists; an unavailable Music leaves audio
+  on the desktop.
 - [ ] **C61d (senior, app and platform). Build read-only review.** After
   C61b and C61c. Keep selection in the app and render it with the native
   dialog controls. Show source, full destination, file selection and
   optional lens per group. Test deselection, empty plans, close and Cancel.
   All leave the filesystem, layout and rules unchanged. Wire the manual
   entry as a preview with Close as its only action until C61e.
+  Example: files start checked and lens offers unchecked. Unchecking a
+  destination unchecks its files. With a lens on Pictures already, the
+  Pictures group names that lens and offers none.
 - [ ] **C61e (senior, app). Execute and undo confirmed selections.**
   After C61d and C27c. Add explicit confirmation to manual review.
   Use the snapshot path, no-replace moves and
@@ -630,6 +632,9 @@ and shared-device cleanup separate. C61b–C61f wait for C61a.
   Record successful moves and newly created lenses in one Undo entry.
   Test cancellation, a collision after preview, partial success, failure
   creating a lens and a blocked return path. Use scratch files only.
+  Example: `trip.jpg` and `cat.jpg` are confirmed, but Pictures gained its
+  own `cat.jpg` meanwhile: `trip.jpg` moves, `cat.jpg` stays and is
+  reported, and one Undo returns `trip.jpg`.
 - [ ] **C61f (app, needs human). Connect welcome and manual cleanup.**
   After C61e. Reuse manual review from welcome. In `bootstrap.rs`
   use the missing-profile decision, independent of saved space count.
