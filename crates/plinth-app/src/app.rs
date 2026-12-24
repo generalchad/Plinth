@@ -303,6 +303,9 @@ pub struct App {
     /// The verbs this launch asked for that no running instance took, so
     /// this process does them once its spaces exist. `Started` consumes them.
     pub(crate) verbs_on_start: Vec<Verb>,
+    /// Whether this launch showed welcome, so Plinth may offer once to
+    /// organize the desktop (ROADMAP D54). The offer clears it.
+    pub(crate) welcomed: bool,
     /// The desktop layer's flags and the shell entries it draws.
     pub(crate) layer: LayerState,
     /// Whether the per-user registry entries are Plinth's to write. False
@@ -377,6 +380,7 @@ impl App {
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
             verbs_on_start: Vec::new(),
+            welcomed: false,
             layer: LayerState::default(),
             shell_entries: false,
             update: UpdateState::default(),
@@ -526,6 +530,7 @@ impl App {
             Timer::StartupIcons => self.reveal_startup(ui, true),
             Timer::LockFlash => self.clear_lock_flash(ui),
             Timer::PresentationCheck => self.on_presentation_timer(ui),
+            Timer::OrganizeOffer => self.offer_organizing(ui),
         }
     }
 

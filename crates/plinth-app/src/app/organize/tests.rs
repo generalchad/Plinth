@@ -280,3 +280,21 @@ fn a_long_report_is_cut_short() {
     assert!(text.ends_with("and 2 more"), "{text}");
     assert_eq!(text.lines().count(), 12);
 }
+
+#[test]
+fn welcome_leads_to_one_offer_and_only_on_a_crowded_desktop() {
+    let names: Vec<String> = (0..11).map(|n| format!("{n}.jpg")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    for (count, asks) in [(10, false), (11, true)] {
+        // What stays on the desktop does not count toward the offer.
+        let files = [&names[..count], &["setup.exe", "Tool.lnk"]].concat();
+        let scratch = Scratch::new(&format!("offer-{count}"), &files);
+        let mut app = scratch.app();
+        let files = scratch.review(&app).plan.file_count();
+        assert_eq!(files, count);
+        assert!(!app.take_offer(files), "a launch without welcome");
+        app.welcomed = true;
+        assert_eq!(app.take_offer(files), asks);
+        assert!(!app.take_offer(files), "the offer comes once");
+    }
+}

@@ -36,9 +36,8 @@ explain the order. Skip a blocked task and take the next independent one.
    O11. Investigate P52 when a live share is
    available. Keep O10 alongside the reserved R19 and R20 designs.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
-   section V), and `C27c` (layout snapshot export, restore, and automatic
-   safety snapshots) is built (check in section V). For cleanup,
-   take C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
+   section V), and so are `C27c` (layout snapshot export, restore, and
+   automatic safety snapshots) and the desktop cleanup (`C61e`, `C61f`).
 3. **Continue M5.** Take C39 (icon tint) or C50 (wallpaper tint) when the
    higher priorities are complete or blocked. Keep using shared settings rows
    (D47) and the pack loader (D46).
@@ -598,19 +597,7 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
 
 ## C. Features (ROADMAP M2, M3, M5-M7)
 
-### Assisted desktop organization (M7, F-103, D54, D56)
-
-These tasks cover a single reviewed operation. Keep incoming rules (C29)
-and shared-device cleanup separate. D54 settles what counts, what moves,
-where it goes and when the offer shows.
-
-- [ ] **C61f (app, needs human). Connect welcome and manual cleanup.**
-  Reuse the manual review (`App::organize_desktop`). In `bootstrap.rs`
-  use the missing-profile decision, independent of saved space count.
-  Test first launch with 10 and 11 eligible items, decline by default,
-  dismissal, restart, upgrade and manual use below the threshold.
-  **[needs human]** Verify D54's mixed-file scenario in the M7 checklist
-  on a disposable desktop. Add the reviewed workflow to the README.
+### Item presets (F-48, D47)
 
 - [ ] **C6. More item presets (F-48).** Design in `ROADMAP.md` D47. Scope decided
   by the maintainer, 2026-10-29 & 2026-12-07: sharing is C10's theme files, so
@@ -1988,6 +1975,7 @@ that has it.
 | Takeover default (D8, F-01) | **[needs human]** On a clean Windows profile, launch with no config. Check that desktop items appear once, the taskbar takes clicks and exiting restores Explorer. Clear Take over the desktop on Settings > Plinth > Desktop integration and Apply. Verify Explorer takes over immediately and stays in control after relaunch. Check an upgrade with the setting already off. |
 | Welcome (D56, F-104) | **[needs human]** On clean Windows 10 and 11 profiles check light and dark at 100% and 150%. Both options start unchecked. Enter keeps icons in place, once each. Escape and close discard checks. Try each opt-in separately and verify the Run entry and update setting. With a redirected Downloads folder, create the starter layout and check Apps is empty, Downloads is live, and no files move. Delete both spaces, relaunch and verify no welcome or spaces return. Check a saved DeskSpace profile skips setup. |
 | C61e (D54, F-103) | **[needs human]** On a disposable desktop with pictures, documents, a song, a video, an installer, a shortcut and a folder, choose **Organize desktop…** in the tray menu, and with takeover on in the desktop menu. Check the window in light and dark at 100% and 150%: each layout's picture matches where the lenses open, and staying icons sit where they are on the desktop, also with a second monitor left of the primary one. Cancel changes nothing, not even a Plinth Bin folder. Apply with one file and one lens cleared. Put a file of the same name in Pictures first: it stays on the desktop and is listed. One Undo brings the files back and removes only the new lenses, and Redo repeats it. With Documents on another drive, moving and Undo both work, and cancelling the copy leaves the original. |
+| C61f (D54, F-103) | **[needs human]** On a disposable first-run profile (`./scripts/dev.ps1 -Isolated` reads your real desktop, so choose No there or use a VM), with 11 pictures and documents loose on the desktop: once welcome closes and the spaces show, Plinth asks once, with No as the default. Enter, Escape, and closing it all decline. Yes opens the review. A relaunch never asks again, nor does an upgrade from an older version. With 10 such files, beside shortcuts and installers, there is no question, and **Organize desktop…** still works. |
 | Fresh appearance (D56) | **[needs human]** On the starter layout and a new space check room for drops, compact folding with Roll, Fade on show, hide and delete, no motion with Windows animation disabled, and a scroll bar revealed by hover or focus in an overflowing lens. Compare a saved profile before and after upgrade. |
 | P31 (part script) | With the installed Plinth running, run `./scripts/dev.ps1` and exit it. The desktop menu still shows the installed build's entries, and they still work. |
 | P36 (v0.3) (part script) (one instance) | Start Plinth, hide its spaces, and start it again from the Start menu: the spaces show and no second tray icon appears; Task Manager lists one Plinth process. With the installed build running, `./scripts/dev.ps1` still starts beside it, and each one's Show spaces reaches only its own spaces. Installing an update over a running instance still relaunches it (with R12). |

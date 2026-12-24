@@ -82,6 +82,20 @@ the screen and scroll through any overflow.
 
 ![Ctrl and the mouse wheel zoom a Projects lens from large icons down to small icons, then through List, Details, Tiles, and Content views.](docs/media/zoom.gif)
 
+### Organize your desktop
+
+Choose **Organize desktop…** in the tray menu to clear loose files off your
+desktop. Plinth suggests moving pictures to **Pictures**, documents to a
+**Plinth Bin** folder in **Documents**, music to **Music**, and videos to
+**Videos**, with a lens on each folder. Folders, shortcuts, installers, and
+other files stay where they are, and so does anything already in a space or
+lens.
+
+Uncheck what you want to keep on the desktop, pick one of four layouts, and see
+the result in a preview. Nothing changes until you choose **Apply**. Plinth
+never deletes or replaces a file, tells you about any it could not move, and
+puts everything back with one **Undo**.
+
 ### Privacy mode
 
 Blur icons and turn names into bars before you share your screen or step away.
@@ -214,6 +228,10 @@ On first launch, **Keep my layout** leaves your desktop icons in place.
 **Downloads**. Neither choice moves files. Starting with Windows and checking
 for updates are optional. Closing the welcome window keeps your layout and
 leaves both options off.
+
+If more than ten loose files could go to folders of their own, Plinth then asks
+once whether to review suggestions for organizing your desktop. See
+[Organize your desktop](#organize-your-desktop).
 
 1. If you chose **Keep my layout**, right-click the tray icon and choose **New space**. Right-click its title bar, choose **Rename**, and call it **Apps**.
 2. Right-click inside **Apps** and choose **New shortcut → From installed apps…**. Pick the apps you use most.

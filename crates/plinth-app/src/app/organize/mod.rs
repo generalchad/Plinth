@@ -16,14 +16,15 @@ use plinth_core::geometry::{Point, Rect};
 use plinth_core::review::{Review, counted};
 use plinth_core::{Command, LensTitle, SpaceId};
 use plinth_platform::{
-    OnCollision, PlatformError, ReviewText, Ui, cleanup_folder, loose_desktop_files, notify_moved,
+    OnCollision, PlatformError, ReviewText, Ui, cleanup_folder, cursor_pos, loose_desktop_files,
+    notify_moved,
 };
 
 use crate::storage::{StoreError, move_exact, path_key, same_folder};
 
-use super::App;
 use super::desktop_lock::LockedAt;
 use super::undo::FileChange;
+use super::{App, Timer};
 
 const TITLE: &str = "Organize desktop";
 const INTRO: &str = "Choose which files to move off your desktop, and a layout for the new \
@@ -34,6 +35,11 @@ const NOTHING_TO_ORGANIZE: &str = "There is nothing to organize. Plinth suggests
                                    your desktop. Folders, shortcuts, and other files stay \
                                    where they are.";
 const MAX_REPORTED: usize = 10;
+/// Welcome leads to the offer only on a desktop with more files than this
+/// to organize.
+const TIDY_ENOUGH: usize = 10;
+/// Time for the spaces to appear before the offer covers them.
+const OFFER_DELAY_MS: u32 = 1_500;
 
 /// Why a confirmed file is still on the desktop.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +67,44 @@ struct Organized {
 }
 
 impl App {
+    /// After welcome, arms the offer to organize the desktop.
+    pub(super) fn schedule_organize_offer(&self, ui: &mut Ui) {
+        if self.welcomed {
+            Self::set_timer(ui, Timer::OrganizeOffer, OFFER_DELAY_MS);
+        }
+    }
+
+    /// Asks once, after welcome, whether to review a cleanup. Declining or
+    /// closing the question ends the offer: the profile welcome saved means
+    /// no later launch welcomes, and so none asks.
+    pub(super) fn offer_organizing(&mut self, ui: &mut Ui) {
+        // The spaces are still about to appear; the timer comes round again.
+        if self.startup.is_some() {
+            return;
+        }
+        Self::clear_timer(ui, Timer::OrganizeOffer);
+        let files = match self.suggested_cleanup() {
+            Ok(plan) => plan.file_count(),
+            Err(error) => {
+                tracing::warn!(%error, "no offer: could not list the desktop's files");
+                0
+            }
+        };
+        if self.take_offer(files)
+            && ui.confirm(
+                "Review suggestions for organizing your desktop?",
+                &offer_text(files),
+            )
+        {
+            self.organize_desktop(ui, cursor_pos());
+        }
+    }
+
+    /// Whether to ask now, with `files` to organize. Never true twice.
+    fn take_offer(&mut self, files: usize) -> bool {
+        std::mem::take(&mut self.welcomed) && files > TIDY_ENOUGH
+    }
+
     /// Shows the suggestions for the loose desktop files and carries out what
     /// the user confirms, with new lenses on the monitor at `at`.
     pub(super) fn organize_desktop(&mut self, ui: &mut Ui, at: Point) {
@@ -294,6 +338,14 @@ fn file_on_other_drive(ui: &mut Option<&mut Ui>, file: &PlannedMove) -> Result<P
         return Err(Stayed::Copied(landed));
     }
     Ok(landed)
+}
+
+fn offer_text(files: usize) -> String {
+    format!(
+        "{files} pictures, documents, and other files on your desktop could go to folders of \
+         their own. You see a preview first, and nothing moves until you choose Apply.\n\n\
+         You can do this later with Organize desktop\u{2026} in the tray menu."
+    )
 }
 
 /// What to tell the user, or `None` when everything they chose was done.

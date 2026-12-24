@@ -1675,7 +1675,9 @@ exact steps, ranges, edge cases, and the code behind them.
   listed afterwards. Moves are recorded as `FileChange::Filed`, since neither
   end is in the store, with the new lenses in one undo entry. Undo leaves a
   folder the cleanup created. After one move to another drive fails, the
-  other files bound for another drive stay too.
+  other files bound for another drive stay too. Welcome leads to one
+  question (`App::offer_organizing`), asked once the spaces show and only
+  when more than ten files could move.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
   Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,

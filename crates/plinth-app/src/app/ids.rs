@@ -56,10 +56,13 @@ pub(crate) enum Timer {
     LockFlash = 22,
     /// Polling presentation / full-screen state (`app/visibility.rs`, F-89).
     PresentationCheck = 23,
+    /// The question that follows welcome, once the spaces show
+    /// (`app/organize/`).
+    OrganizeOffer = 24,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 22] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -82,6 +85,7 @@ impl Timer {
         Self::StartupIcons,
         Self::LockFlash,
         Self::PresentationCheck,
+        Self::OrganizeOffer,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

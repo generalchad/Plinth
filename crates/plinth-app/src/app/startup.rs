@@ -70,5 +70,6 @@ impl App {
         // Warm the installed-apps list, so "New shortcut ▸ From
         // installed apps…" opens at once.
         ui.prefetch_apps();
+        self.schedule_organize_offer(ui);
     }
 }
