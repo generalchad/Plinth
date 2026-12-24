@@ -2346,7 +2346,7 @@ Remaining:
    Within a space it is done: arrows, type-to-select, Home/End/Page, Enter,
    F2, Delete, and the Menu key.
 4. Accessibility: keyboard focus, a high-contrast theme, and screen-reader
-   labels.
+   labels (`TASKS.md` R22, R23, P17, P48).
 5. Performance pass: idle CPU near zero, and large spaces handled well. Scenes
    already carry only the visible items, and the icon cache is already
    LRU-bounded.
@@ -2468,7 +2468,7 @@ Remaining:
      settings window, and the pop-ups; a project of its own.
    - Locale-aware natural sort of item names (`CompareStringEx`).
    - Full East Asian use also needs IME composition in inline rename
-     (`CONTEXT.md` section 10).
+     (`CONTEXT.md` section 10; `TASKS.md` R21).
 
 Not planned for now: translating the docs, and a hosted translation platform
 (Weblate, for example) before there are several translators.

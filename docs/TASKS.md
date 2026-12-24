@@ -1396,7 +1396,7 @@ The **Found while working** list, triaged on 2026-11-02 against the code,
 P28-P39 from the code review of 2026-11-04, P40-P45 from SonarCloud's
 analysis of the same day, and P47-P48 from the list's triage on 2026-11-05.
 The 2026-12-13 review of `36b7ca8` added P57–P64, and the follow-up review
-added P65. “Reproduced” means a
+added P65. The 2026-12-24 peer review added P66-P68. “Reproduced” means a
 scratch test demonstrated the behavior. For a finding from inspection,
 first pin it with a test. Keep each regression test with its fix. Use
 temporary files, simulated shell outcomes and local test doubles. A task
@@ -1462,6 +1462,116 @@ Logs, tooling, readability, docs, and checks that may close a task.
 
 Each part lands alone. Paths starting with `app/` or `settings/` are
 relative to `crates/plinth-app/src/`.
+
+- [ ] **P66. [urgent] Let AltGr type (fix; key hook).** Found by reading,
+  2026-12-24 (peer review). Windows sends AltGr as Ctrl plus right Alt, and
+  the hook takes that for a shortcut. Read from the code and from the layout
+  files in `System32`; not yet reproduced on screen.
+  - *In a rename or the filter bar,* pressing AltGr cancels the rename or
+    leaves the bar: `handle_editing` counts any Alt, and `is_system_key` the
+    right Alt key itself, before the character's key is even pressed.
+  - *With a space current,* AltGr runs Ctrl shortcuts: `watched_ctrl_key`
+    never looks at Alt. On Polish (Programmers), typing ż undoes, ź cuts the
+    selection, ć copies it, and ą selects all. On German, } resets the zoom
+    and ~ zooms in. On US-International, ü redoes and æ undoes.
+  - *The character is never found.* `char_for` (`win32/key_char.rs`) sets
+    `VK_LMENU` and `VK_RMENU` but not `VK_MENU`, and the layouts map only
+    `VK_SHIFT`, `VK_CONTROL`, and `VK_MENU` to their columns. So correct
+    routing alone still types nothing. Land both in one commit.
+  - The rule: with AltGr held, a press types its character or passes through.
+    It is never a shortcut and never ends an edit.
+  - `Mods` gets `altgr`, from a pure constructor over the live keys (Ctrl,
+    Shift, left Alt, right Alt, Windows). It is true for Ctrl and right Alt
+    without left Alt or Windows, and then `ctrl` and `alt` are false. Left Alt
+    with Ctrl stays a shortcut, though Windows types with it too.
+  - `watched_key` and `peek_escape_key` return `None` with `altgr`;
+    `types_ahead` then lets the press through to `typeahead_char`.
+  - `editing_route` gets a route for `altgr` that posts `typeahead_char`'s
+    character as `KIND_CHAR` and consumes the press, or passes it when there is
+    none. Do not reuse `Classify`: it would take AltGr+Enter or an arrow.
+  - A press of `VK_RMENU` with Ctrl down is AltGr going down, so it is no
+    system key. Move the `system` decision out of `handle_editing` into a pure
+    function to test it. Right Alt alone, as on a US keyboard, still cancels.
+  - `char_for` reads `VK_MENU` with the other modifiers.
+  - Accepted: on a layout without AltGr, Ctrl with right Alt no longer cancels
+    a rename. Not covered: the right Ctrl layer of Canadian Multilingual, which
+    is a modifier of its own (`VK_OEM_8`).
+  - Tests, all pure: the constructor's cases; every key of the watch tests
+    gives nothing with `altgr`; AltGr going down and a held AltGr keep a rename
+    and the filter bar; right Alt alone, left Alt, Ctrl+left Alt, and Windows
+    still cancel or blur. Do not load a keyboard layout in a test: since
+    Windows 8 that changes the whole session.
+  - Update the Keys table and its lead-in in `ENGINEERING.md`, and add a
+    `CHANGELOG.md` line.
+  - **[needs human]** check, with the Polish (Programmers), German, and US
+    layouts: first, on the old build, that AltGr ends a rename. Then AltGr
+    characters type in a space's name, an item's name, and the filter bar, and
+    in type-to-select. With a file selected, ź and ż on Polish cut and undo
+    nothing. Alt+Tab and Win+D still cancel a rename, and Ctrl+C, X, V, and Z
+    still work.
+
+- [ ] **P67. Type accents made with a dead key (fix; key hook).** After: P66.
+  Found by reading, 2026-12-24 (peer review). `char_for` calls `ToUnicodeEx`
+  with flags 0, which changes Windows' own dead-key state, from a hook that
+  sees keys meant for others. A dead key returns no character, so the hook
+  lets it pass to the desktop as well. Only the first character of a result
+  is kept, so ^ then k loses the k.
+  - **[needs human]** first: on German, in a rename, type ^ then e, ^ then k,
+    and ^ twice. Do the same in Notepad after a dead key typed on the desktop
+    with a space current. Record what each gives here.
+  - Do not only pass flag `0x4` (leave the state alone; Windows 10 1607 and
+    later). Then nothing remembers the dead key, and accents that work today
+    could stop.
+  - Look up every key with `0x4`. When the count is negative, keep the dead
+    key's code, key state, and layout in a `thread_local` of the hook thread,
+    and consume the press.
+  - On the next character key, call `ToUnicodeEx` with flags 0 for the kept
+    key and then for this one, back to back, so Windows' state ends as it
+    began. If the second is a dead key too, translate Space until the count is
+    not negative. Take every character of the result.
+  - Forget the kept key when the layout changed, when a named key, a shortcut,
+    or a system key is pressed, and when the modes change. A modifier alone
+    keeps it: Shift may come between the two.
+  - Post one message per character. `EDIT_KEY` and `TYPE_KEY` each carry one
+    and arrive in order, so neither the ids nor the events change.
+  - Keep "what to do with this press" (keep, combine, forget) a pure function
+    with tests; only the lookup touches Windows. The hook must not allocate or
+    block (`ENGINEERING.md` section 6, Keys).
+  - If R21 moves text entry off the hook first, only type-to-select needs this.
+  - **[needs human]** check: the three sequences above give what Notepad gives,
+    in a rename, the filter bar, and type-to-select; Notepad is unaffected.
+
+- [ ] **P68. Copy, cut, and paste text in a rename and the filter bar (key
+  hook).** After: P66. `editing_route` passes Ctrl+C, X, V, Z, and Y on. The
+  desktop usually has the focus then, so they may act on Explorer's desktop:
+  Ctrl+V could paste files and Ctrl+Z undo a file operation while a name is
+  being typed. This is inferred, not seen.
+  - **[needs human]** first, with scratch files: copy a file, start a rename,
+    press Ctrl+V, then Ctrl+Z. Record here what the desktop did, with takeover
+    on and off. If it acts on files, this task is **[urgent]**.
+  - `win32/keyboard.rs`: three `KIND_*` codes after the highest, for
+    `EditKey::Copy`, `Cut`, and `Paste`, consumed. Ctrl+Z and Ctrl+Y are
+    consumed and do nothing, since `TextEdit` keeps no history. Other Ctrl
+    keys pass, as now.
+  - `edit.rs`: `TextEdit` gets its selected text and an insert that replaces
+    the selection. `apply` ignores the three keys, as it does `Blur`; the
+    clipboard is not its business.
+  - `Ui` gets a reader over `clipboard::text`, beside `Ui::set_clipboard_text`
+    and like it outside the runtime borrow.
+  - The app does the three keys in one helper that `App::apply_edit_key` and
+    the filter bar's key path share. The bar's paste goes through
+    `apply_filter_text_state`, so the items filter at once.
+  - A pure function cleans pasted text: up to the first line break, without
+    control characters, and at most 255 characters, a file name's limit.
+    Nothing selected leaves the clipboard alone.
+  - Tests: the routes with and without `FILTERING`; the cleaning; copy, cut,
+    and paste over a selection holding characters of several bytes.
+  - Update the Keys table, `README.md` Controls, `CHANGELOG.md`, and "Inline
+    rename has no IME or clipboard support" in `CONTEXT.md` section 10.
+  - **[needs human]** check: the three keys in a space's name, an item's name,
+    and the bar, with text from Notepad, several lines of it, and a copied
+    file, which pastes nothing. Outside an edit, Ctrl+C and Ctrl+V still copy
+    and paste files.
 
 - [ ] **P52. Stay responsive when a lens's network share drops (fix;
   thread).** Found 2026-11-15 (maintainer, Z5a's W25 sitting).
@@ -1756,8 +1866,14 @@ the ROADMAP decision ids (`D1`-`D9`).
   catalogs live are decided (ROADMAP D20: Fluent, embedded, and a test that
   every key the code uses has English text). Settle:
   - how the platform's own strings (color picker, installed-apps picker,
-    custom shortcut dialog, right-drop menu, info tip) reach it without the
-    platform holding catalogs;
+    custom shortcut dialog, right-drop menu, info tip, the Settings search box
+    and preview) reach it without the platform holding catalogs, and how
+    `plinth-core`'s do (cloud states, unavailable lenses, font roles,
+    collection headings);
+  - what follows the language besides strings: the empty locale in
+    `make_format` (`render/d2d/graphics.rs`), which leaves DirectWrite to guess
+    between Chinese, Japanese, and Korean shapes, and `NAME_GROUPS` in the
+    app's `grouping.rs`, which puts every name outside A-Z under Other;
   - the fallback chain (region, language, English) and plural rules;
   - how the settings window fits longer labels (`settings_window/place.rs`
     already measures, wraps, and stacks them; the lists' widths in
@@ -1808,6 +1924,70 @@ the ROADMAP decision ids (`D1`-`D9`).
     one-commit tasks. Keep pure moves separate from behavior changes.
     At each step preserve the public paths used by callers and run the
     gates. Use the section K recipe when a file needs splitting.
+
+- **R21. Text entry that works with input methods (design, M9).** Chinese,
+  Japanese, and Korean cannot be typed in a rename or the filter bar: keys
+  come from the hook, so no composition starts (`CONTEXT.md` section 10). P66
+  to P68 do not wait for this. Proposed 2026-12-24 (peer review): while text
+  is edited, show a real Windows edit control over the name, in a small window
+  of its own that takes the focus. It would bring composition, the clipboard,
+  dead keys, whole-character caret moves, and a name for screen readers. The
+  other way is a text store for Windows' Text Services Framework, much more
+  COM to own. Before choosing, build a throwaway example, as
+  `examples/own_blur_spike` is, and settle:
+  - whether it can take the focus. Plinth never holds the foreground
+    (`ENGINEERING.md` section 6), and `SetForegroundWindow` can fail, above
+    all for F2, which the hook swallows. Say what happens when it does;
+  - what gets the focus back, and what `desktop_is_foreground` and the watched
+    keys do meanwhile;
+  - the z-order: a space must not rise, and Win+D, Peek, a full-screen app,
+    folding, and a moving space must each end or carry the edit;
+  - the look: an edit control paints an opaque box, over blur, themes,
+    centered titles, and wrapped item labels;
+  - whether the filter bar uses it too, with Up and Down still moving through
+    the matches.
+
+  Bring the example and a recommendation to the maintainer.
+- **R22. Screen readers on spaces and the taken-over desktop (design, M7
+  item 4).** Nothing answers `WM_GETOBJECT`, so a reader finds windows named
+  "Plinth space" and none of their items. Takeover is on by default and hides
+  Explorer's icons, which readers can read, so those users lose their desktop
+  icons until they turn it off. Proposed 2026-12-24 (peer review): UI
+  Automation providers on the space window. Settle:
+  - where the tree comes from. A scene holds only the items in view, and the
+    app owns `ViewLayout`, so the scene alone cannot list a scrolled lens.
+    Decide what the app hands over, and what that costs when no reader runs;
+  - identity by item id, not by position, so a refresh does not move a
+    reader's place;
+  - privacy mode (`app/privacy.rs`): a masked space must not
+    give its names away here;
+  - threads and re-entrancy: a call can arrive while a window's state is
+    borrowed (`window_state.rs`), and actions go through `Event`s, so locks
+    and confirmations still hold;
+  - the first step. Suggested: names, roles, bounds, selection, and focus,
+    read-only; then open and select; then scrolling and folding. Reading needs
+    F-23 too, since only a click makes a space current today;
+  - what to tell people until it lands. Suggested: a line in `README.md` that
+    clearing **Take over the desktop** gives readers Explorer's icons back.
+
+  The Settings window is not part of this: packet 7 of
+  [SETTINGS-UX-SPEC](SETTINGS-UX-SPEC.md) covers its names and roles.
+- **R23. Contrast themes and text size (design, M7 item 4).** Plinth reads
+  neither. Spaces keep their own colors under a Windows contrast theme, and
+  `font_for` (`win32/system.rs`) sets sizes from the type scale and the DPI
+  alone. Found 2026-12-24 (peer review). Settle:
+  - *Contrast.* Read `SPI_GETHIGHCONTRAST` into `SystemLook`, and notice a
+    switch in the controller's `WM_SETTINGCHANGE`, beside
+    `is_animation_change`. Suggested: while it is on, every space is opaque in
+    Windows' colors, whatever its look, with no blur, tint, or shadow, and
+    saved settings are untouched. Settle what icon tints, themed frames, and
+    Explorer's compressed and encrypted label colors do.
+  - *Text size.* `UISettings` has `TextScaleFactor`, 1 to 2.25. Settle where it
+    multiplies the type scale, once, and what follows: cell sizes, title
+    heights, `settings_layout.rs`'s fixed widths. Measure first whether
+    Explorer's desktop labels follow it, since Match Explorer's display must.
+  - Dialogs and menus share `UiColors` with Settings, so agree with packet 7 of
+    [SETTINGS-UX-SPEC](SETTINGS-UX-SPEC.md) on one source of colors.
 
 ## O. On-screen checks a script can do
 
