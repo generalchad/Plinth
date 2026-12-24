@@ -1,6 +1,7 @@
 use plinth_config::{Config, ConfigStore};
 use plinth_core::cleanup::CleanupRow;
 use plinth_core::review::{DesktopScene, ReviewStage};
+use plinth_platform::work_area_at;
 
 use crate::app::undo::StepOutcome;
 use crate::fixtures;
@@ -58,7 +59,8 @@ impl Scratch {
             .map(|entry| entry.unwrap().path())
             .collect();
         files.sort();
-        let work = Rect::new(0, 0, 1536, 816);
+        // This machine's own screen, as in the app: applying clamps to it.
+        let work = work_area_at(Point::ZERO);
         CleanupReview {
             plan: app.plan_cleanup(&files, |kind| self.folder(kind)),
             stage: ReviewStage {
