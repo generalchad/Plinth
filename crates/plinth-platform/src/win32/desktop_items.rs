@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use plinth_core::cleanup::CleanupKind;
 use plinth_core::geometry::Point;
 use plinth_core::grouping::LocalDay;
 use plinth_core::item::{ItemFacts, ItemKind};
@@ -27,12 +28,12 @@ use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Time::FileTimeToSystemTime;
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Downloads, FOLDERID_Profile, IFolderView, IShellFolder, IShellItem,
-    KF_FLAG_DEFAULT, SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT, SHCNE_CREATE, SHCNE_DELETE,
-    SHCNF_FLUSHNOWAIT, SHCNF_PATHW, SHChangeNotify, SHCreateItemFromParsingName,
-    SHCreateItemWithParent, SHFILEINFOW, SHGFI_TYPENAME, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW,
-    SHGetKnownFolderPath, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW,
-    StrFormatByteSizeEx, StrFormatKBSizeW,
+    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
+    FOLDERID_Profile, FOLDERID_Videos, IFolderView, IShellFolder, IShellItem, KF_FLAG_DEFAULT,
+    SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT, SHCNE_CREATE, SHCNE_DELETE, SHCNF_FLUSHNOWAIT,
+    SHCNF_PATHW, SHChangeNotify, SHCreateItemFromParsingName, SHCreateItemWithParent, SHFILEINFOW,
+    SHGFI_TYPENAME, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW, SHGetKnownFolderPath,
+    SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, StrFormatByteSizeEx, StrFormatKBSizeW,
 };
 use windows::core::{GUID, Interface, PCWSTR};
 
@@ -65,6 +66,22 @@ pub fn enumerate_desktop_items() -> Result<Vec<DesktopEntry>, PlatformError> {
     let directory = desktop_directory()?;
     let display = desktop_display();
     enumerate_via_folder(&directory, &display)
+}
+
+/// The files directly in the user's own Desktop folder that the desktop
+/// cleanup may suggest moving (ROADMAP D54): no folders, no hidden or system
+/// files, whatever Explorer shows, and nothing from the public desktop.
+pub fn loose_desktop_files() -> Result<Vec<PathBuf>, PlatformError> {
+    visible_files(&desktop_directory()?)
+}
+
+fn visible_files(directory: &Path) -> Result<Vec<PathBuf>, PlatformError> {
+    let entries = enumerate_via_folder(directory, &ShellDisplay::default())?;
+    Ok(entries
+        .into_iter()
+        .filter(|entry| !entry.facts.is_folder)
+        .map(|entry| entry.path)
+        .collect())
 }
 
 /// The items Explorer's desktop view is showing, with positions, or `None` when
@@ -510,6 +527,35 @@ pub fn downloads_directory() -> Result<PathBuf, PlatformError> {
     known_folder(&FOLDERID_Downloads, "downloads path")
 }
 
+/// The subfolder of Documents that the desktop cleanup files documents in, so
+/// they stay together and apart from the user's own folders there.
+const DOCUMENTS_SUBFOLDER: &str = "Plinth Bin";
+
+/// Where the desktop cleanup puts files of `kind`: the shell's current
+/// location of the known folder, wherever the user redirected it. Nothing is
+/// created, so the folder may not exist yet. `None` when Windows cannot give
+/// a location, which leaves files of that kind on the desktop.
+pub fn cleanup_folder(kind: CleanupKind) -> Option<PathBuf> {
+    let (id, name) = match kind {
+        CleanupKind::Pictures => (&FOLDERID_Pictures, "pictures path"),
+        CleanupKind::Documents => (&FOLDERID_Documents, "documents path"),
+        CleanupKind::Music => (&FOLDERID_Music, "music path"),
+        CleanupKind::Videos => (&FOLDERID_Videos, "videos path"),
+    };
+    cleanup_folder_in(kind, known_folder(id, name))
+}
+
+fn cleanup_folder_in(kind: CleanupKind, known: Result<PathBuf, PlatformError>) -> Option<PathBuf> {
+    let folder = known
+        .inspect_err(|error| tracing::warn!(%error, ?kind, "no cleanup destination"))
+        .ok()
+        .filter(|folder| folder.is_absolute())?;
+    Some(match kind {
+        CleanupKind::Documents => folder.join(DOCUMENTS_SUBFOLDER),
+        CleanupKind::Pictures | CleanupKind::Music | CleanupKind::Videos => folder,
+    })
+}
+
 fn known_folder(id: &GUID, name: &'static str) -> Result<PathBuf, PlatformError> {
     // SAFETY: the returned string is copied before it is freed with the
     // allocator the shell documents for it (CoTaskMemFree).
@@ -554,6 +600,8 @@ pub fn notify_moved(from: &Path, to: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::Storage::FileSystem::SetFileAttributesW;
+
     use super::*;
 
     #[test]
@@ -574,6 +622,63 @@ mod tests {
         assert!(keep_attributes("h.txt", hidden, &shown));
         assert!(!keep_attributes("s.txt", system, &hidden_off));
         assert!(keep_attributes("s.txt", system, &shown));
+    }
+
+    #[test]
+    fn a_cleanup_folder_follows_a_redirected_known_folder() {
+        let folder = |kind, path: &str| cleanup_folder_in(kind, Ok(path.into()));
+        assert_eq!(
+            folder(CleanupKind::Documents, r"D:\Docs"),
+            Some(PathBuf::from(r"D:\Docs\Plinth Bin"))
+        );
+        assert_eq!(
+            folder(CleanupKind::Pictures, r"\\server\me\Pictures"),
+            Some(PathBuf::from(r"\\server\me\Pictures"))
+        );
+        assert_eq!(folder(CleanupKind::Music, ""), None);
+        assert_eq!(
+            cleanup_folder_in(
+                CleanupKind::Music,
+                Err(PlatformError::InvalidFormat("music path"))
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn resolving_the_cleanup_folders_creates_nothing() {
+        for kind in CleanupKind::ALL {
+            let Some(folder) = cleanup_folder(kind) else {
+                continue;
+            };
+            assert!(folder.is_absolute(), "{}", folder.display());
+            let existed = folder.exists();
+            assert_eq!(cleanup_folder(kind).as_deref(), Some(folder.as_path()));
+            assert_eq!(folder.exists(), existed, "{}", folder.display());
+        }
+    }
+
+    #[test]
+    fn only_visible_files_are_offered_for_cleanup() {
+        let folder = std::env::temp_dir().join(format!("plinth-loose-{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("inner")).unwrap();
+        for name in ["a.txt", "hidden.txt", "desktop.ini", "inner/deep.txt"] {
+            std::fs::write(folder.join(name), "x").unwrap();
+        }
+        let hidden = wide(&folder.join("hidden.txt").to_string_lossy());
+        // SAFETY: `hidden` is NUL-terminated and outlives the call.
+        unsafe { SetFileAttributesW(PCWSTR(hidden.as_ptr()), FILE_ATTRIBUTE_HIDDEN) }.unwrap();
+        let files = visible_files(&folder);
+        let _ = std::fs::remove_dir_all(&folder);
+        assert_eq!(files.unwrap(), [folder.join("a.txt")]);
+    }
+
+    #[test]
+    fn the_desktop_s_loose_files_are_listed() {
+        let desktop = desktop_directory().unwrap();
+        for file in loose_desktop_files().unwrap() {
+            assert_eq!(file.parent(), Some(desktop.as_path()));
+        }
     }
 
     #[test]

@@ -2033,7 +2033,7 @@ and attribute idle wake-ups (O11) before tuning them.
 
 M2's stored-file watch (F-105) is built and awaiting its on-screen check in
 section V. Build assisted organization
-(C61c–C61f) next: its decisions (D54) and snapshots are ready.
+(C61d–C61f) next: its decisions (D54) and snapshots are ready.
 Then return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
 tint (C50). See [the task order](TASKS.md#tasks) for independent work.
 
@@ -2282,7 +2282,7 @@ Remaining:
    visible items live as you type, complementing the Folder page's
    persistent glob filters (F-22) and Y1 global search.
 8. Auto desktop cleanup (F-103, D54). Reuse the file matching in
-   `consolidate.rs` and the snapshot from C27c. C61c–C61f cover preview, confirmation, moves,
+   `consolidate.rs` and the snapshot from C27c. C61d–C61f cover preview, confirmation, moves,
    Undo and the welcome entry.
    - Check first launch with 10 and 11 items, then launch again. Check
      manual cleanup below the threshold and after declining the offer.
@@ -2575,7 +2575,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
-| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61c–C61f). |
+| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61d–C61f). |
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |

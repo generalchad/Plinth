@@ -38,7 +38,7 @@ explain the order. Skip a blocked task and take the next independent one.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
    section V), and `C27c` (layout snapshot export, restore, and automatic
    safety snapshots) is built (check in section V). For cleanup,
-   take C61c–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
+   take C61d–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C39 (icon tint) or C50 (wallpaper tint) when the
    higher priorities are complete or blocked. Keep using shared settings rows
    (D47) and the pack loader (D46).
@@ -601,16 +601,9 @@ These tasks cover a single reviewed operation. Keep incoming rules (C29)
 and shared-device cleanup separate. D54 settles what counts, what moves,
 where it goes and when the offer shows.
 
-- [ ] **C61c (junior, platform). Resolve cleanup destinations.** Follow `downloads_directory` and `known_folder` in
-  `win32/desktop_items.rs`. Resolve known folders without creating them.
-  Test redirected paths, unavailable destinations and a missing subfolder
-  with supplied results. Never guess a path from the user's name.
-  Exercise the public entry points in the tests without writing user files.
-  Example: Documents redirected to `D:\Docs` gives `D:\Docs\Plinth Bin`,
-  whether or not that subfolder exists; an unavailable Music leaves audio
-  on the desktop.
-- [ ] **C61d (senior, app and platform). Build read-only review.** After
-  C61c. The selection and the picture are `CleanupReview` in
+- [ ] **C61d (senior, app and platform). Build read-only review.** The files
+  come from `loose_desktop_files` and the folders from `cleanup_folder`
+  (`win32/desktop_items.rs`). The selection and the picture are `CleanupReview` in
   `plinth-core/src/cleanup/`; render them with the native dialog controls
   and a tab per `CleanupLayout`. Show source, full destination, file selection and
   optional lens per group. Test deselection, empty plans, close and Cancel.
