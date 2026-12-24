@@ -7316,3 +7316,4 @@ takes an id listed here or used anywhere above
 - **G14.** Size the settings window for its screen and let it be resized (platform, needs human).
 - **G15.** Keep spaces lined up through restarts, resizes, and monitors (core, app, needs human).
 - **C63a.** Regroup the space menu (app).
+- **C63b.** Undo and Redo in the desktop menu (app).

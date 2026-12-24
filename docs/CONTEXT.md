@@ -1778,7 +1778,8 @@ exact steps, ranges, edge cases, and the code behind them.
 - Delete has no prompt and is undoable; Shift+Delete is permanent and records
   no undo. A stored file leaves only by dragging it to the desktop (not with
   takeover on) or deleting its space.
-- The desktop layer's menu has Plinth's entries above Explorer's; a shell
+- The desktop layer's menu has Plinth's entries above Explorer's, led by
+  Undo and Redo when they have something to do; a shell
   command re-syncs the layer, and `take_explorer_rename` hands New › Folder's
   rename to Plinth. If the view's menu adds nothing, the Desktop folder's
   own menu stands in, so the menu never ends after Plinth's entries.

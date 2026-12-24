@@ -348,7 +348,7 @@ pub(super) fn sort_rule_after(rule: SortRule, choice: MenuId) -> Option<SortRule
 
 /// "New space" and "New lens…", in that order, for every menu that creates
 /// spaces: the space menu, the tray, and the desktop layer's menu.
-pub(super) fn new_entries() -> [MenuEntry; 2] {
+fn new_entries() -> [MenuEntry; 2] {
     [
         menu_item(MenuId::NewSpace, "New space"),
         menu_item(MenuId::NewLens, "New lens\u{2026}"),
@@ -397,7 +397,7 @@ pub(super) fn collection_choice(id: u32) -> Option<Collection> {
 
 /// "Organize desktop…", for the menus about the whole desktop: the tray and
 /// the desktop layer's menu.
-pub(super) fn organize_entry() -> MenuEntry {
+fn organize_entry() -> MenuEntry {
     menu_item(MenuId::OrganizeDesktop, "Organize desktop\u{2026}")
 }
 
@@ -545,6 +545,29 @@ pub(in crate::app) fn snapshots_menu() -> MenuEntry {
             menu_item(MenuId::RestoreSnapshot, "Restore snapshot\u{2026}"),
         ],
     )
+}
+
+/// Plinth's part of the desktop layer's menu, above Explorer's. Undo and Redo
+/// show only with something to do, since Explorer's part may list its own
+/// Undo (D59).
+pub(super) fn desktop_menu_entries(
+    undo: [MenuEntry; 2],
+    collections: MenuEntry,
+    visibility: MenuEntry,
+) -> Vec<MenuEntry> {
+    let usable = |entry: &MenuEntry| matches!(entry, MenuEntry::Item { enabled: true, .. });
+    let mut entries: Vec<MenuEntry> = undo.into_iter().filter(usable).collect();
+    if !entries.is_empty() {
+        entries.push(MenuEntry::Separator);
+    }
+    entries.extend(new_entries());
+    entries.extend([
+        collections,
+        organize_entry(),
+        menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
+        visibility,
+    ]);
+    entries
 }
 
 /// The tray popup menu entries.
@@ -1557,6 +1580,34 @@ mod tests {
         );
         let none = collection_menu(Some(&InstalledKinds::of([])));
         assert!(matches!(none, MenuEntry::Submenu { enabled: false, .. }));
+    }
+
+    #[test]
+    fn the_desktop_menu_lists_undo_and_redo_only_with_something_to_do() {
+        let entries = |undo, redo| {
+            desktop_menu_entries(
+                undo_menu_entries(undo, redo),
+                collection_menu(None),
+                menu_item(MenuId::ToggleVisible, "Hide spaces"),
+            )
+        };
+        let plain = entries(None, None);
+        assert_eq!(plain[0], menu_item(MenuId::NewSpace, "New space"));
+        let undo = menu_item(MenuId::Undo, "Undo Organize desktop");
+        let redo = menu_item(MenuId::Redo, "Redo Rename space");
+        let below = |first: &[MenuEntry]| [first, &[MenuEntry::Separator], &plain].concat();
+        assert_eq!(
+            entries(Some("Organize desktop"), None),
+            below(std::slice::from_ref(&undo))
+        );
+        assert_eq!(
+            entries(None, Some("Rename space")),
+            below(std::slice::from_ref(&redo))
+        );
+        assert_eq!(
+            entries(Some("Organize desktop"), Some("Rename space")),
+            below(&[undo, redo])
+        );
     }
 
     #[test]

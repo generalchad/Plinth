@@ -17,8 +17,8 @@ use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
 use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
 use entries::{
-    TrayToggles, collection_choice, collection_menu, column_choice, details_header_menu,
-    new_entries, new_shortcut_choice, new_shortcut_entries, organize_entry, tray_menu_entries,
+    TrayToggles, collection_choice, collection_menu, column_choice, desktop_menu_entries,
+    details_header_menu, new_shortcut_choice, new_shortcut_entries, tray_menu_entries,
     undo_menu_entries,
 };
 
@@ -398,15 +398,11 @@ impl App {
     /// entries, then Explorer's desktop background menu, which takeover would
     /// otherwise leave unreachable under the layer.
     fn show_desktop_menu(&mut self, ui: &mut Ui, at: Point) {
-        let [new_space, new_lens] = new_entries();
-        let entries = vec![
-            new_space,
-            new_lens,
+        let entries = desktop_menu_entries(
+            self.undo_entries(),
             collection_menu(installed_kinds(ui).as_ref()),
-            organize_entry(),
-            menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
             self.visibility_entry(),
-        ];
+        );
         match self.desktop_menu(ui, entries, at) {
             Some(ItemMenuChoice::App(choice)) => {
                 if let Some(collection) = collection_choice(choice) {
