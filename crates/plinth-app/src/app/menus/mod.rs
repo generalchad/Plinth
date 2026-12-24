@@ -483,10 +483,9 @@ impl App {
         }
     }
 
-    /// "Add files…" (F-55): picks files in the standard Open dialog and adds
-    /// them to space `id` through the drop path (ROADMAP D3). A lens's folder
-    /// takes the files; a normal space keeps every original and gets a
-    /// shortcut to each. Cancelling adds nothing.
+    /// "Add files…" (F-55): picks files in the standard Open dialog and moves
+    /// them into lens `id`'s folder through the drop path (ROADMAP D3).
+    /// Cancelling adds nothing.
     pub(super) fn add_files(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
         if self.lock_refuses(ui, LockedAt::Space(id)) {
             return;
@@ -500,13 +499,8 @@ impl App {
             return;
         };
         let paths = ui.pick_files(&format!("Add files to \u{201C}{title}\u{201D}"), &[]);
-        let action = if self.lens_folder(id).is_some() {
-            DropAction::Move
-        } else {
-            DropAction::KeepInPlace
-        };
         if !paths.is_empty() {
-            self.add_dropped(ui, id, at, paths, action);
+            self.add_dropped(ui, id, at, paths, DropAction::Move);
         }
     }
 

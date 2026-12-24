@@ -95,6 +95,10 @@ A native, lightweight, offline Windows desktop organizer that:
     Paste and "Add files…" on a normal space keep every original, as Shift
     does (`C21b`). A cut still moves an item Plinth lists between spaces;
     a pasted copy leaves it where it is and links to its file.
+
+    Amended 2026-12-23 (maintainer): "Add files…" is only in a lens's menu,
+    where it moves the picked files into the folder. A normal space holds
+    shortcuts, so its menu offers New shortcut alone.
   - *Normal spaces* hold individual items. Dropping an item into a normal
     space puts that one item in a managed store: a shortcut file moves there
     (an atomic rename on the same volume, so nothing is duplicated), and the
@@ -2491,7 +2495,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-52 | Spaces entries on the desktop background context menu (New space, Plinth Settings, ...) | M3 | Done: New space, Plinth Settings, and Show spaces (only while hidden) on the desktop background menu, each handing off to the running instance; check pending (`TASKS.md` section V: C9). M8 item 4 may move them into the Windows 11 top-level menu |
 | F-53 | "New shortcut ▸": pick installed apps (Store apps included), or describe a custom target, to add as shortcuts | M3 | Done: the space menu's submenu and a space's Settings page "Shortcuts" (a preview with an X per item and a + tile); checked on screen 2026-10-13 |
 | F-54 | "Paste shortcut" into a space, as in Explorer | M3 | Done; check pending (`TASKS.md` L5) |
-| F-55 | "Add files…": pick files to add to a space | M3 | Done; check pending (`TASKS.md` V: L6) |
+| F-55 | "Add files…": pick files to add to a lens (on every space until 2026-12-23, D3) | M3 | Done; check pending (`TASKS.md` V: L6) |
 | F-56 | Explorer "Send to" / "Add to a Plinth space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
 | F-57 | Zoom pop-up: icon percentage or view name with zoom out, zoom in, and Reset (space-anchored for spaces, top-center for desktop) | M3 | Built (space-anchored update per D52 / F-101); check pending (`TASKS.md` V: C59) |
 | F-58 | Theme files: save, load, and share a look | M3 | Done: the `.plinth-theme.toml` format (with optional space fonts, animations, and `ThemeDefaults`, D55), save/load dialogs, built-in OS and modern themes (`BUILTIN_THEMES`) listed in Settings, and `ThemeFile::resolve` for `--verb apply-theme`; checks pending (`TASKS.md` section V: C10c, "Windows OS-era themes (D55)") |

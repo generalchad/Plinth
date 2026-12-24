@@ -1674,10 +1674,9 @@ exact steps, ranges, edge cases, and the code behind them.
   its name with a move that never replaces (`storage::write_new`), so a
   file that appears there meanwhile keeps its contents and the shortcut
   takes the next numbered name.
-- Add files… uses `Ui::pick_files` (multi-select, starting on the Desktop)
-  and adds through the drop path (`App::add_dropped`): a lens's folder takes
-  the files, and a normal space keeps every original and gets a shortcut to
-  each. Cancel adds nothing.
+- Add files…, in a lens's menu only, uses `Ui::pick_files` (multi-select,
+  starting on the Desktop) and moves the files into the lens's folder through
+  the drop path (`App::add_dropped`). Cancel adds nothing.
 
 **Settings**
 

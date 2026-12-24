@@ -7,6 +7,10 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Add files…** is now only in a lens's menu, where it moves files into the folder. On a space, use **New shortcut** or drop files on it.
+
 ### Fixed
 
 - Ticked apps in **New shortcut → From installed apps…** show their check marks again.
