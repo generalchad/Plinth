@@ -1230,10 +1230,22 @@ in `ui.rs`. What spans them:
   field's grey description; the platform draws each card's rounded fill and
   the hairlines between its rows, so a page's grouping is read from the
   `Heading` fields it already had.
-- **Scrolling.** Every page area is as tall as the tallest page unless the
-  monitor's work area is shorter (`page_scroll::view_height`), so the
-  command bar stays on screen; a taller page shows a scroll bar and is
-  widened by it. A page scrolls with `ScrollWindowEx(SW_SCROLLCHILDREN)`, so
+- **Size and layout.** The settings window opens centered on the pointer's
+  monitor at a size taken from its work area, and can be resized and
+  maximized (D26). `settings_layout` is the pure plan: the opening and
+  smallest sizes, and a rect for each part. A narrow window stacks the
+  scopes above the categories, and a wide one centers the page in a column
+  of limited width. `settings_window/frame.rs` applies the plan on a resize,
+  a change of DPI, or a banner of another height, without rebuilding a
+  control, so the focus, typed text, and scroll position stay.
+  `settings_window/place.rs` places a page's fields: labels go above their
+  controls in a narrow row, long texts wrap, and an empty note takes no
+  room. It places a page when it is first shown and again only when its
+  room, the DPI, or a text on it changed. The runtime keeps a size the user
+  dragged the window to until Plinth exits.
+- **Scrolling.** A page taller than the window shows a scroll bar, whose
+  room is always left free beside the fields, so pages do not shift against
+  each other. A page scrolls with `ScrollWindowEx(SW_SCROLLCHILDREN)`, so
   its controls keep their layout coordinates, and `cards::erase_page` draws
   the cards at the page's offset (`settings_window/scroll.rs`). A page newly
   shown starts at its top. Tab and Shift+Tab bring the newly focused control
@@ -1842,9 +1854,8 @@ section numbers stable.
   Explorer's dark control styles. The confirmation message box stays light;
   it has no dark mode.
 - **Per-monitor DPI is scaled, with caveats.** Layout, icons, and hit tests
-  scale to each monitor's DPI, and `WM_DPICHANGED` re-flows a moved space. The
-  settings window is laid out for the DPI at creation, and an item moved
-  between monitors of different DPI is positioned from the destination
+  scale to each monitor's DPI, and `WM_DPICHANGED` re-flows a moved space. An
+  item moved between monitors of different DPI is positioned from the destination
   space's grid (correct, but not verified on screen).
 - **Start-menu and taskbar drags are undocumented.** What they carry was found
   by observation (`TASKS.md` L1): Start offered `MOVE` and a `CF_HDROP`

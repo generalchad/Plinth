@@ -1085,6 +1085,16 @@ A native, lightweight, offline Windows desktop organizer that:
     need to change how Settings and the dialogs look, so only the spaces'
     text roles are offered, loaded, and saved. The debug window's session-only
     box still lists every role.
+  - *Sized for the screen (amended 2026-12-24, maintainer).* The window was
+    a fixed width and as tall as its tallest page, so it filled a laptop's
+    screen and wasted most of a large one. It now opens at a fixed width,
+    enough for both lists beside a page, and three quarters of the screen's
+    height within limits, always inside the work area. It can be resized and
+    maximized. A smaller window stacks the two lists and puts labels above
+    their controls; a larger one keeps lines short enough to read. A size
+    the user drags it to lasts until Plinth exits; saving it is not worth a
+    setting. The geometry in `SETTINGS-UX-SPEC.md` that goes further, such
+    as a navigation panel for very narrow windows, stays proposed.
   - Work items: `TASKS.md` section G, and S11 and S12 (amended the same day).
 
 - **D27. Draw a space on the desktop (2026-11-13, maintainer).** Decides

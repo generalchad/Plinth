@@ -108,13 +108,6 @@ impl PageScroll {
     }
 }
 
-/// The height of the area that shows a page: the tallest page's, unless that
-/// leaves no room on the screen, in which case what the screen leaves, but
-/// never under `minimum`.
-pub(crate) fn view_height(tallest: i32, available: i32, minimum: i32) -> i32 {
-    tallest.min(available.max(minimum))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,18 +160,6 @@ mod tests {
         assert_eq!(scroll.apply(ScrollInput::Wheel(WHEEL_DELTA), LINE), -120);
         // A precision touchpad sends parts of a notch.
         assert_eq!(scroll.apply(ScrollInput::Wheel(-40), LINE), 40);
-    }
-
-    #[test]
-    fn the_view_is_the_tallest_page_unless_the_screen_is_shorter() {
-        assert_eq!(view_height(800, 1000, 200), 800);
-        assert_eq!(view_height(800, 600, 200), 600);
-        assert_eq!(view_height(800, 100, 200), 200, "never under the minimum");
-        assert_eq!(
-            view_height(150, 100, 200),
-            150,
-            "never taller than the page"
-        );
     }
 
     #[test]

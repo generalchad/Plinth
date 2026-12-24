@@ -1,8 +1,9 @@
 //! The settings window's navigation rail and scopes pane: rows, selection,
 //! and the events they report.
 
-use super::build::Builder;
+use super::build::{Builder, scaled};
 use super::commands::show_page;
+use super::field::unplaced;
 use super::paint::scope_label_clipped;
 use super::*;
 use crate::win32::dialog::ControlSpec;
@@ -105,34 +106,34 @@ fn toggled(collapsed: &[String], title: &str) -> Vec<String> {
 }
 
 /// Creates an owner-drawn list box for a rail pane (scopes or categories).
-pub(super) unsafe fn rail_list(
-    builder: &Builder,
-    parent: HWND,
-    bounds: (i32, i32, i32, i32),
-    id: usize,
-) -> Option<HWND> {
+pub(super) unsafe fn rail_list(builder: &Builder, parent: HWND, id: usize) -> Option<HWND> {
+    let style = (LBS_OWNERDRAWFIXED | LBS_NOTIFY | LBS_HASSTRINGS) as u32;
+    let style = style | WS_VSCROLL.0 | WS_TABSTOP.0;
     // SAFETY: creating and configuring a child list box of our own window.
     unsafe {
-        let list = builder.control(
-            parent,
-            ControlSpec {
-                class: WC_LISTBOXW,
-                text: "",
-                style: (LBS_OWNERDRAWFIXED | LBS_NOTIFY | LBS_HASSTRINGS) as u32
-                    | WS_VSCROLL.0
-                    | WS_TABSTOP.0,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds,
-                id,
-            },
-        )?;
-        SendMessageW(
-            list,
-            LB_SETITEMHEIGHT,
-            Some(WPARAM(0)),
-            Some(LPARAM(builder.s(NAV_ROW_HEIGHT) as isize)),
-        );
+        let list = builder.control(parent, unplaced(WC_LISTBOXW, "", style, id))?;
+        set_row_height(list, builder.dpi);
         Some(list)
+    }
+}
+
+/// Makes `list`'s rows as high as they are at `dpi`.
+pub(super) unsafe fn set_row_height(list: HWND, dpi: u32) {
+    let height = LPARAM(scaled(NAV_ROW_HEIGHT, dpi) as isize);
+    // SAFETY: a live list box of ours.
+    unsafe {
+        SendMessageW(list, LB_SETITEMHEIGHT, Some(WPARAM(0)), Some(height));
+    }
+}
+
+/// Scrolls `list` to its top, or only as far down as its selected row needs.
+pub(super) unsafe fn show_selected_from_top(list: HWND) {
+    // SAFETY: a live list box of ours. Selecting a row scrolls to it and
+    // sends no notification.
+    unsafe {
+        let selected = SendMessageW(list, LB_GETCURSEL, None, None).0;
+        SendMessageW(list, LB_SETTOPINDEX, Some(WPARAM(0)), None);
+        SendMessageW(list, LB_SETCURSEL, Some(WPARAM(selected as usize)), None);
     }
 }
 
@@ -315,8 +316,8 @@ pub(super) unsafe fn on_nav_changed(window: HWND) {
         with_state(window, |state| state.form.nav.selected = entry);
         if let Some(page) = nav.page_of(entry) {
             let started = std::time::Instant::now();
+            super::frame::relayout(window);
             show_page(window, &pages, page);
-            super::header::sync_header(window);
             tracing::debug!(
                 page,
                 elapsed_us = started.elapsed().as_micros(),
@@ -441,8 +442,8 @@ pub(super) unsafe fn on_scope_tip_notify(window: HWND, lparam: LPARAM) -> Option
             let list = state.scopes_list?;
             (info.hdr.idFrom == list.0 as usize).then_some((
                 list,
-                state.font,
-                state.glyph_font,
+                state.fonts.body,
+                state.fonts.glyph,
                 state.dpi,
             ))
         })
@@ -568,24 +569,19 @@ pub(super) struct Search {
 }
 
 impl Search {
-    pub(super) unsafe fn create(
-        builder: &Builder,
-        window: HWND,
-        margin: i32,
-        height: i32,
-    ) -> Option<Self> {
+    pub(super) unsafe fn create(builder: &Builder, window: HWND) -> Option<Self> {
         // SAFETY: both controls belong to this settings window. The cue is copied synchronously.
         unsafe {
-            let width = builder.s(SCOPE_WIDTH) + builder.s(6) + builder.s(NAV_WIDTH);
             let edit = builder.control(
                 window,
                 ControlSpec {
-                    class: WC_EDITW,
-                    text: "",
-                    style: ES_AUTOHSCROLL as u32 | WS_TABSTOP.0,
                     ex_style: WS_EX_CLIENTEDGE,
-                    bounds: (margin, margin, width, builder.s(28)),
-                    id: ID_SEARCH,
+                    ..unplaced(
+                        WC_EDITW,
+                        "",
+                        ES_AUTOHSCROLL as u32 | WS_TABSTOP.0,
+                        ID_SEARCH,
+                    )
                 },
             )?;
             SendMessageW(
@@ -594,9 +590,7 @@ impl Search {
                 Some(WPARAM(1)),
                 Some(LPARAM(w!("Search settings (Ctrl+F)").as_ptr() as isize)),
             );
-            let offset = builder.s(36);
-            let bounds = (margin, margin + offset, width, height - offset);
-            let Some(results) = rail_list(builder, window, bounds, ID_RESULTS) else {
+            let Some(results) = rail_list(builder, window, ID_RESULTS) else {
                 let _ = DestroyWindow(edit);
                 return None;
             };

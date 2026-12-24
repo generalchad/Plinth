@@ -7313,3 +7313,4 @@ takes an id listed here or used anywhere above
 - **C62a.** Make a space from the installed apps of a kind (core, platform, app).
 - **C62b.** Find Steam games without a Start menu entry (platform, app).
 - **C62d.** Group collections by theme and know many more apps (core, platform, app).
+- **G14.** Size the settings window for its screen and let it be resized (platform, needs human).

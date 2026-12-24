@@ -17,14 +17,17 @@ use windows::core::PWSTR;
 
 use super::build::{Builder, scaled};
 use super::commands::window_text;
+use super::field::{set_font, unplaced};
 use super::paint::{blend, blit_icon};
 use super::*;
+use crate::settings_layout::SettingsLayout;
 use crate::ui::{HeaderIcon, SettingsButton};
 use crate::win32::dialog::ControlSpec;
 
-/// The icon slot's side and the gap after it, at 96 DPI.
+/// The icon slot's side, at 96 DPI.
 const ICON_SIDE: i32 = 20;
-const ICON_GAP: i32 = 8;
+/// Between the parts of a line: after the slot and before a button.
+const GAP: i32 = 8;
 /// Segoe Fluent Icons / Segoe MDL2 Assets "Add": the placeholder's "+".
 const GLYPH_ADD: u16 = 0xE710;
 /// SS_OWNERDRAW | SS_NOTIFY (WinUser.h): the slot is drawn on WM_DRAWITEM and
@@ -38,10 +41,11 @@ const SS_NOTIFY: u32 = 0x0100;
 /// STN_DBLCLK (WinUser.h): a static with SS_NOTIFY was double-clicked.
 /// https://learn.microsoft.com/en-us/windows/win32/controls/stn-dblclk
 const STN_DBLCLK: u32 = 1;
-/// The header button's height, at 96 DPI, centred on the title's line.
-const BUTTON_HEIGHT: i32 = 28;
-/// The banner's text: one line, cut with an ellipsis where it runs out of room.
-const BANNER_STYLE: u32 = SS_LEFT | SS_NOPREFIX | SS_CENTERIMAGE | 0x4000;
+/// The size, at 96 DPI, of the title's button (for example "Delete space")
+/// and the banner's, each centred on its line.
+const BUTTON: (i32, i32) = (132, 28);
+/// The banner's text, which wraps.
+const BANNER_STYLE: u32 = SS_LEFT | SS_NOPREFIX;
 /// The name's edit, at 96 DPI: its height, centred on the title's line.
 const EDIT_HEIGHT: i32 = 28;
 /// The subclass's id on the name's edit (`SetWindowSubclass`).
@@ -61,64 +65,74 @@ pub(super) struct HeaderControls {
     pub(super) tooltip: Option<HWND>,
 }
 
-/// Where the icon slot, the title, and the banner's text go, in client
-/// pixels: the title line's left edge, top, and height, where the title must
-/// end without and with a button, the slot's side and the gap after it, and
-/// the banner's height and where its text must end without and with a button.
+/// Where the header's controls go, in client pixels: the title's line and the
+/// banner under it, and what they are divided into.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct HeaderLayout {
-    left: i32,
-    top: i32,
-    height: i32,
-    right: (i32, i32),
+    title: Rect,
+    banner: Rect,
+    /// The height of the banner's text, which is centred beside its button.
+    text_height: i32,
+    button: (i32, i32),
     icon: i32,
     gap: i32,
-    banner_height: i32,
-    banner_right: (i32, i32),
 }
 
 impl HeaderLayout {
+    pub(super) fn new(layout: &SettingsLayout, dpi: u32, text_height: i32) -> Self {
+        Self {
+            title: layout.title,
+            banner: layout.banner,
+            text_height,
+            button: (scaled(BUTTON.0, dpi), scaled(BUTTON.1, dpi)),
+            icon: scaled(ICON_SIDE, dpi),
+            gap: scaled(GAP, dpi),
+        }
+    }
+
+    /// The button at the end of `line`.
+    fn button(self, line: Rect) -> Rect {
+        let (width, height) = self.button;
+        let x = line.x + line.width - width;
+        Rect::new(x, line.y + (line.height - height) / 2, width, height)
+    }
+
+    /// The width of `line` left of its button, if it has one.
+    fn room(self, line: Rect, has_button: bool) -> i32 {
+        let taken = if has_button {
+            self.button.0 + self.gap
+        } else {
+            0
+        };
+        (line.width - taken).max(0)
+    }
+
     /// The slot's square, centred on the title's line, and the title's rect,
     /// which starts after the slot and ends before the button when `nav`
     /// shows them.
     pub(super) fn place(self, nav: &SettingsNav) -> (Rect, Rect) {
-        let has_icon = nav
-            .header
-            .as_ref()
-            .is_some_and(|header| header.icon.is_some());
-        let right = if nav.header_button().is_some() {
-            self.right.1
-        } else {
-            self.right.0
-        };
-        let slot = Rect::new(
-            self.left,
-            self.top + (self.height - self.icon) / 2,
-            self.icon,
-            self.icon,
-        );
-        let title_x = if has_icon {
-            self.left + self.icon + self.gap
-        } else {
-            self.left
-        };
-        let width = (right - title_x).max(0);
-        (slot, Rect::new(title_x, self.top, width, self.height))
+        let line = self.title;
+        let slot_y = line.y + (line.height - self.icon) / 2;
+        let slot = Rect::new(line.x, slot_y, self.icon, self.icon);
+        let has_icon = nav.header.as_ref().is_some_and(|each| each.icon.is_some());
+        let taken = if has_icon { self.icon + self.gap } else { 0 };
+        let width = (self.room(line, nav.header_button().is_some()) - taken).max(0);
+        (slot, Rect::new(line.x + taken, line.y, width, line.height))
     }
 
     /// The banner's text, under the title's line.
-    fn banner(self, has_button: bool) -> Rect {
-        let right = if has_button {
-            self.banner_right.1
-        } else {
-            self.banner_right.0
-        };
-        Rect::new(
-            self.left,
-            self.top + self.height,
-            (right - self.left).max(0),
-            self.banner_height,
-        )
+    pub(super) fn banner(self, has_button: bool) -> Rect {
+        let line = self.banner;
+        let y = line.y + (line.height - self.text_height).max(0) / 2;
+        Rect::new(line.x, y, self.room(line, has_button), self.text_height)
+    }
+
+    /// The name's edit, centred on the title.
+    fn edit(self, nav: &SettingsNav, dpi: u32) -> Rect {
+        let (_, title) = self.place(nav);
+        let height = scaled(EDIT_HEIGHT, dpi).min(title.height);
+        let y = title.y + (title.height - height) / 2;
+        Rect::new(title.x, y, title.width, height)
     }
 }
 
@@ -128,141 +142,31 @@ pub(super) unsafe fn build_header(
     builder: &Builder,
     hwnd: HWND,
     nav: &SettingsNav,
-    pages_x: i32,
-    page_width: i32,
-    margin: i32,
     scopes: Option<HWND>,
-) -> (HeaderControls, HeaderLayout) {
+) -> HeaderControls {
     // SAFETY: every control is a child of our live window.
     unsafe {
-        let header_height = builder.s(HEADER_HEIGHT);
-        let button_width = builder.s(HEADER_BUTTON_WIDTH);
-        let button_height = builder.s(BUTTON_HEIGHT);
-        let gap = builder.s(8);
-        let left = pages_x + builder.s(16);
-        let right = pages_x + page_width - builder.s(16);
-        let button_x = right - button_width;
-        let banner_button_width = builder.s(BANNER_BUTTON_WIDTH);
-        let banner_button_x = right - banner_button_width;
-        let layout = HeaderLayout {
-            left,
-            top: margin,
-            height: header_height,
-            right: (right, button_x - gap),
-            icon: builder.s(ICON_SIDE),
-            gap: builder.s(ICON_GAP),
-            banner_height: builder.s(BANNER_HEIGHT),
-            banner_right: (right, banner_button_x - gap),
+        let make = |class: PCWSTR, style: u32, id: usize| {
+            builder.control(hwnd, unplaced(class, "", style, id))
         };
-        let (slot, title_rect) = layout.place(nav);
-        let title = builder.control(
-            hwnd,
-            ControlSpec {
-                class: WC_STATICW,
-                text: "",
-                style: TITLE_STYLE,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: (
-                    title_rect.x,
-                    title_rect.y,
-                    title_rect.width,
-                    title_rect.height,
-                ),
-                id: ID_HEADER_TITLE,
-            },
-        );
-        if let Some(title) = title {
-            SendMessageW(
-                title,
-                WM_SETFONT,
-                Some(WPARAM(builder.heading_font.0 as usize)),
-                Some(LPARAM(1)),
-            );
-        }
-        let icon = builder.control(
-            hwnd,
-            ControlSpec {
-                class: WC_STATICW,
-                text: "",
-                style: SLOT_STYLE,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: (slot.x, slot.y, slot.width, slot.height),
-                id: ID_HEADER_ICON,
-            },
-        );
-        let button = builder.control(
-            hwnd,
-            ControlSpec {
-                class: WC_BUTTONW,
-                text: "",
-                style: BS_OWNERDRAW as u32 | WS_TABSTOP.0,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: (
-                    button_x,
-                    margin + (header_height - button_height) / 2,
-                    button_width,
-                    button_height,
-                ),
-                id: ID_HEADER_BUTTON,
-            },
-        );
-        let banner_rect = layout.banner(false);
-        let banner = builder.control(
-            hwnd,
-            ControlSpec {
-                class: WC_STATICW,
-                text: "",
-                style: BANNER_STYLE,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: (
-                    banner_rect.x,
-                    banner_rect.y,
-                    banner_rect.width,
-                    banner_rect.height,
-                ),
-                id: ID_BANNER,
-            },
-        );
-        let banner_button = builder.control(
-            hwnd,
-            ControlSpec {
-                class: WC_BUTTONW,
-                text: "",
-                style: BS_PUSHBUTTON as u32 | WS_TABSTOP.0,
-                ex_style: WINDOW_EX_STYLE(0),
-                bounds: (
-                    banner_button_x,
-                    banner_rect.y + (banner_rect.height - button_height) / 2,
-                    banner_button_width,
-                    button_height,
-                ),
-                id: ID_BANNER_BUTTON,
-            },
-        );
+        let tab = WS_TABSTOP.0;
+        let title = make(WC_STATICW, TITLE_STYLE, ID_HEADER_TITLE);
+        let icon = make(WC_STATICW, SLOT_STYLE, ID_HEADER_ICON);
+        let button = make(WC_BUTTONW, BS_OWNERDRAW as u32 | tab, ID_HEADER_BUTTON);
+        let banner = make(WC_STATICW, BANNER_STYLE, ID_BANNER);
+        let banner_button = make(WC_BUTTONW, BS_PUSHBUTTON as u32 | tab, ID_BANNER_BUTTON);
         let edit = builder.control(
             hwnd,
             ControlSpec {
-                class: WC_EDITW,
-                text: "",
-                style: ES_AUTOHSCROLL as u32,
                 ex_style: WS_EX_CLIENTEDGE,
-                bounds: (
-                    title_rect.x,
-                    title_rect.y,
-                    title_rect.width,
-                    title_rect.height,
-                ),
-                id: ID_HEADER_EDIT,
+                ..unplaced(WC_EDITW, "", ES_AUTOHSCROLL as u32, ID_HEADER_EDIT)
             },
         );
+        for heading in [title, edit].into_iter().flatten() {
+            set_font(heading, builder.fonts.heading);
+        }
         if let Some(edit) = edit {
             let _ = ShowWindow(edit, SW_HIDE);
-            SendMessageW(
-                edit,
-                WM_SETFONT,
-                Some(WPARAM(builder.heading_font.0 as usize)),
-                Some(LPARAM(1)),
-            );
             let _ = SetWindowSubclass(edit, Some(edit_subclass), EDIT_SUBCLASS, 0);
         }
         let button_tip = nav.header.as_ref().map_or("", |header| &header.button_tip);
@@ -273,7 +177,7 @@ pub(super) unsafe fn build_header(
             button.map(|each| (each, button_tip)),
             scopes,
         );
-        let controls = HeaderControls {
+        HeaderControls {
             title,
             button,
             banner,
@@ -281,9 +185,7 @@ pub(super) unsafe fn build_header(
             icon,
             edit,
             tooltip,
-        };
-        apply_header(controls, layout, nav);
-        (controls, layout)
+        }
     }
 }
 
@@ -317,8 +219,16 @@ pub(super) unsafe fn apply_header(
             place(title, title_rect);
             set_text(title, &nav.heading());
         }
-        show_button(controls.button, nav.header_button());
         let banner_button = banner.and_then(|banner| banner.button.as_ref());
+        for (button, line) in [
+            (controls.button, layout.title),
+            (controls.banner_button, layout.banner),
+        ] {
+            if let Some(button) = button {
+                place(button, layout.button(line));
+            }
+        }
+        show_button(controls.button, nav.header_button());
         show_button(controls.banner_button, banner_button);
         if let Some(control) = controls.banner {
             place(control, layout.banner(banner_button.is_some()));
@@ -328,19 +238,16 @@ pub(super) unsafe fn apply_header(
     }
 }
 
-/// Shows the selected page's header and banner in an open window, after its
-/// page or form changed.
-pub(super) unsafe fn sync_header(window: HWND) {
-    // SAFETY: the borrow copies handles and the navigation out; the controls
-    // are changed after it.
+/// Keeps the name's edit, while it is open, over the title.
+pub(super) unsafe fn place_rename(window: HWND) {
+    // SAFETY: the borrow copies the handle and its place out.
     unsafe {
-        if let Some((controls, layout, nav)) = with_state(window, |state| {
-            (state.header, state.header_layout, state.form.nav.clone())
-        }) {
-            // `controls.title` is owner-drawn from `state.title_motion`, and
-            // `SetWindowTextW` can paint synchronously, so sync the motion first.
-            super::title::sync_title(window);
-            apply_header(controls, layout, &nav);
+        let open = with_state(window, |state| {
+            let rect = state.header_layout.edit(&state.form.nav, state.dpi);
+            state.header.edit.filter(|_| state.renaming).zip(Some(rect))
+        });
+        if let Some(Some((edit, rect))) = open {
+            place(edit, rect);
         }
     }
 }
@@ -527,14 +434,9 @@ pub(super) unsafe fn on_title_command(window: HWND, code: u32) {
     }
     // SAFETY: the borrow copies handles out; the edit is shown after it.
     unsafe {
-        let Some((controls, layout, nav, dpi)) = with_state(window, |state| {
-            (
-                state.header,
-                state.header_layout,
-                state.form.nav.clone(),
-                state.dpi,
-            )
-        }) else {
+        let Some((controls, nav)) =
+            with_state(window, |state| (state.header, state.form.nav.clone()))
+        else {
             return;
         };
         let Some(header) = nav.header.as_ref().filter(|header| header.renamable) else {
@@ -543,19 +445,11 @@ pub(super) unsafe fn on_title_command(window: HWND, code: u32) {
         let (Some(edit), Some(title)) = (controls.edit, controls.title) else {
             return;
         };
-        let (_, title_rect) = layout.place(&nav);
-        let height = scaled(EDIT_HEIGHT, dpi).min(title_rect.height);
-        let rect = Rect::new(
-            title_rect.x,
-            title_rect.y + (title_rect.height - height) / 2,
-            title_rect.width,
-            height,
-        );
         with_state(window, |state| state.renaming = true);
         super::title::stop_title(window);
         let text = wide(&header.title);
         let _ = SetWindowTextW(edit, PCWSTR(text.as_ptr()));
-        place(edit, rect);
+        place_rename(window);
         let _ = ShowWindow(title, SW_HIDE);
         let _ = ShowWindow(edit, SW_SHOW);
         let _ = SetFocus(Some(edit));
@@ -689,7 +583,7 @@ unsafe fn keeps_edit_open(window: HWND, to: HWND) -> bool {
     }
 }
 
-fn place(window: HWND, rect: Rect) {
+pub(super) fn place(window: HWND, rect: Rect) {
     // SAFETY: `window` is a live child of the settings window.
     unsafe {
         let _ = SetWindowPos(
@@ -726,7 +620,13 @@ pub(super) unsafe fn on_draw_header_icon(window: HWND, item: &DRAWITEMSTRUCT) {
                 HeaderIcon::Image(icon) => Some(Some(icon.clone())),
                 HeaderIcon::Placeholder => None,
             };
-            Some((colors, state.body_brush, state.glyph_font, state.dpi, shown))
+            Some((
+                colors,
+                state.body_brush,
+                state.fonts.glyph,
+                state.dpi,
+                shown,
+            ))
         })
         .flatten() else {
             return;
@@ -767,14 +667,12 @@ mod tests {
 
     fn layout() -> HeaderLayout {
         HeaderLayout {
-            left: 100,
-            top: 12,
-            height: 44,
-            right: (400, 260),
+            title: Rect::new(100, 12, 300, 44),
+            banner: Rect::new(100, 56, 300, 36),
+            text_height: 16,
+            button: (132, 28),
             icon: 20,
             gap: 8,
-            banner_height: 36,
-            banner_right: (400, 212),
         }
     }
 
@@ -808,7 +706,9 @@ mod tests {
 
     #[test]
     fn the_banner_is_under_the_title_and_leaves_room_for_its_button() {
-        assert_eq!(layout().banner(false), Rect::new(100, 56, 300, 36));
-        assert_eq!(layout().banner(true), Rect::new(100, 56, 112, 36));
+        assert_eq!(layout().banner(false), Rect::new(100, 66, 300, 16));
+        assert_eq!(layout().banner(true), Rect::new(100, 66, 160, 16));
+        let button = layout().button(layout().banner);
+        assert_eq!(button, Rect::new(268, 60, 132, 28));
     }
 }

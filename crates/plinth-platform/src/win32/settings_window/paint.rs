@@ -109,8 +109,8 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
                     state.colors,
                     state.body_brush,
                     state.accent_brush,
-                    state.font,
-                    state.glyph_font,
+                    state.fonts.body,
+                    state.fonts.glyph,
                     state.dpi,
                     state.scope_rows.get(item.itemID as usize).cloned(),
                 )
@@ -229,9 +229,9 @@ pub(super) unsafe fn on_draw_item(window: HWND, item: &DRAWITEMSTRUCT) {
                     state.colors,
                     state.body_brush,
                     state.accent_brush,
-                    state.font,
-                    state.strong_font,
-                    state.glyph_font,
+                    state.fonts.body,
+                    state.fonts.strong,
+                    state.fonts.glyph,
                     state.dpi,
                     if item.CtlID as usize == ID_RESULTS {
                         state.search.as_ref()?.row(item.itemID as usize)
@@ -311,9 +311,9 @@ pub(super) unsafe fn on_paint(window: HWND) {
         let dc = BeginPaint(window, &mut ps);
         if let Some((top, brush, dividers, divider)) = with_state(window, |state| {
             (
-                state.command_bar_top,
+                state.layout.command_bar_top,
                 state.command_bar_brush,
-                state.dividers.clone(),
+                state.layout.dividers.clone(),
                 state.colors.divider,
             )
         }) {
@@ -327,12 +327,12 @@ pub(super) unsafe fn on_paint(window: HWND) {
             // page.
             if !dividers.is_empty() {
                 let line_brush = CreateSolidBrush(colorref(divider));
-                for (x, top, bottom) in dividers {
+                for line in dividers {
                     let line = RECT {
-                        left: x,
-                        top,
-                        right: x + 1,
-                        bottom,
+                        left: line.x,
+                        top: line.y,
+                        right: line.right(),
+                        bottom: line.bottom(),
                     };
                     FillRect(dc, &line, line_brush);
                 }
@@ -340,6 +340,79 @@ pub(super) unsafe fn on_paint(window: HWND) {
             }
         }
         let _ = EndPaint(window, &ps);
+    }
+}
+
+/// Colors a control for the window's theme: returns the background brush, or
+/// `None` to leave the control to the default (light-mode input fields).
+pub(super) unsafe fn on_ctl_color(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> Option<LRESULT> {
+    let control = HWND(lparam.0 as *mut core::ffi::c_void);
+    let dc = HDC(wparam.0 as *mut core::ffi::c_void);
+    // SAFETY: `window` is the live settings window and `dc` the control's
+    // device context for this message; the state borrow is short.
+    unsafe {
+        let (colors, body, field, disabled, rail, background, secondary) =
+            with_state(window, |state| {
+                let index = state.field_of_control(control);
+                let background = index.map(|index| state.field_background(index));
+                let description =
+                    index.is_some_and(|index| state.roles.get(index) == Some(&Role::Description));
+                let secondary = description || state.header.banner == Some(control);
+                (
+                    state.colors,
+                    state.body_brush,
+                    state.command_bar_brush,
+                    state.is_disabled_label(control),
+                    [
+                        state.list,
+                        state.scopes_list,
+                        state.search.as_ref().map(|s| s.results),
+                    ]
+                    .contains(&Some(control)),
+                    background,
+                    secondary,
+                )
+            })?;
+        let text = if disabled {
+            colors.disabled_text
+        } else if secondary {
+            colors.secondary_text
+        } else {
+            colors.text
+        };
+        // The rail panes are part of the window body, not input fields: below
+        // their rows they show the body color too.
+        if rail {
+            SetBkColor(dc, colorref(colors.body));
+            return Some(LRESULT(body.0 as isize));
+        }
+        // A field on a card sits on the card's fill, whatever its kind, so a
+        // label or a check box never shows a body-colored box.
+        if let Some((color, brush)) = background {
+            SetTextColor(dc, colorref(text));
+            SetBkColor(dc, colorref(color));
+            return Some(LRESULT(brush.0 as isize));
+        }
+        let editable = matches!(message, WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX);
+        if editable && !colors.dark {
+            return None;
+        }
+        // Labels, checkboxes, trackbars, and read-only edits sit on the page
+        // body; in dark mode, editable fields and drop-down lists use the
+        // slightly darker field color.
+        let (background, brush) = if editable {
+            (colors.command_bar, field)
+        } else {
+            (colors.body, body)
+        };
+        SetTextColor(dc, colorref(text));
+        SetBkColor(dc, colorref(background));
+        Some(LRESULT(brush.0 as isize))
     }
 }
 
@@ -366,7 +439,7 @@ pub(super) unsafe fn on_draw_header_button(window: HWND, item: &DRAWITEMSTRUCT) 
     // the borrowed state is copied out before any GDI call.
     unsafe {
         let Some((colors, body, font, dpi)) = with_state(window, |state| {
-            (state.colors, state.body_brush, state.font, state.dpi)
+            (state.colors, state.body_brush, state.fonts.body, state.dpi)
         }) else {
             return;
         };
@@ -450,7 +523,7 @@ pub(super) unsafe fn on_draw_swatch(window: HWND, item: &DRAWITEMSTRUCT) {
                 state.colors,
                 state.field_background(index).1,
                 state.dpi,
-                state.glyph_font,
+                state.fonts.glyph,
             ))
         })
         .flatten() else {

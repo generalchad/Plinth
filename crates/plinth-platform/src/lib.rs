@@ -7,6 +7,7 @@ mod input;
 mod page_scroll;
 mod render;
 mod settings_cards;
+mod settings_layout;
 mod startup;
 mod title_scroll;
 mod ui;

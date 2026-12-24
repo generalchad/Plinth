@@ -268,8 +268,9 @@ impl Ui {
             settings_window::bring_to_front(existing);
             return;
         }
-        let dark = with_runtime(|runtime| runtime.ui_dark).unwrap_or(false);
-        match settings_window::create(form, dark) {
+        let (dark, size) =
+            with_runtime(|runtime| (runtime.ui_dark, runtime.settings_size)).unwrap_or_default();
+        match settings_window::create(form, dark, size) {
             Ok(hwnd) => {
                 with_runtime(|runtime| runtime.settings = Some(hwnd));
             }

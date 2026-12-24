@@ -1,408 +1,157 @@
-//! Builds the controls for each settings field kind.
+//! Creates the controls for each settings field kind. `place.rs` gives them
+//! their places, so they are made without any here.
 
 use crate::win32::dialog::ControlSpec;
 use crate::win32::wheel_to_page::pass_wheel_to_page;
 
-use super::build::{
-    BUTTON_ADVANCE, BUTTON_HEIGHT, BUTTON_WIDTH, Builder, CHOICE_ADVANCE, COLOR_ADVANCE,
-    COLOR_VALUE_WIDTH, COMBO_HEIGHT, EDGE, FieldRow, HEADING_ADVANCE, HEADING_GAP, HEADING_HEIGHT,
-    MARKS_GAP, NOTE_GAP, PREVIEW_GAP, SLIDER_ADVANCE, SLIDER_INSET, SWATCH_GAP, SWATCH_SIZE,
-    TEXT_ADVANCE, TEXT_EDIT_HEIGHT, TEXT_EDIT_TOP, TOGGLE_ADVANCE, VALUE_EDIT_HEIGHT,
-    VALUE_EDIT_TOP, VALUE_GAP, VALUE_WIDTH,
-};
+use super::build::Builder;
 use super::*;
 
+/// Makes a check box's or button's text wrap (BS_MULTILINE, WinUser.h).
+/// https://learn.microsoft.com/en-us/windows/win32/controls/button-styles
+const BS_MULTILINE: u32 = 0x2000;
+
 impl Builder {
-    pub(super) unsafe fn heading_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        // SAFETY: the control is a child of the row's page.
+    /// Creates the controls of `field`, the form's field number `index`, in
+    /// `page`. Tab moves through them in the order they are made here.
+    pub(super) unsafe fn field(&self, page: HWND, index: usize, field: &Field) -> FieldControls {
+        let id_main = CONTROL_BASE + index * 4 + PART_MAIN;
+        let id_secondary = CONTROL_BASE + index * 4 + PART_SECONDARY;
+        let tab = WS_TABSTOP.0;
+        let mut controls = FieldControls::default();
+        // SAFETY: every control is a child of our page window.
         unsafe {
-            let top = if row.y > self.s(EDGE) {
-                self.s(HEADING_GAP)
-            } else {
-                0
+            let make = |class: PCWSTR, text: &str, style: u32, id: usize| {
+                self.control(page, unplaced(class, text, style, id))
             };
-            let label = self.label(
-                row.page,
-                &row.field.label,
-                (row.x, row.y + top, row.full, self.s(HEADING_HEIGHT)),
-            );
-            if let Some(label) = label {
-                SendMessageW(
-                    label,
-                    WM_SETFONT,
-                    Some(WPARAM(self.heading_font.0 as usize)),
-                    Some(LPARAM(1)),
-                );
-            }
-            row.controls.label = label;
-            top + self.s(HEADING_ADVANCE)
-        }
-    }
-
-    pub(super) unsafe fn note_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        // SAFETY: the control is a child of the row's page.
-        unsafe {
-            // A note that is empty for now, such as a hotkey's error, keeps
-            // a line to appear on.
-            let text = if row.field.label.is_empty() {
-                " "
-            } else {
-                &row.field.label
-            };
-            let text_height = self.text_height(row.page, text, row.full);
-            row.controls.label = self.control(
-                row.page,
-                ControlSpec {
-                    class: WC_STATICW,
-                    text: &row.field.label,
-                    style: SS_NOPREFIX,
-                    ex_style: WINDOW_EX_STYLE(0),
-                    bounds: (row.x, row.y, row.full, text_height),
-                    id: 0,
-                },
-            );
-            text_height + self.s(NOTE_GAP)
-        }
-    }
-
-    pub(super) unsafe fn choice_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        let FieldKind::Choice { options, selected } = &row.field.kind else {
-            return 0;
-        };
-        // SAFETY: the controls are children of the row's page.
-        unsafe {
-            row.controls.label = self.label(
-                row.page,
-                &row.field.label,
-                (row.x, row.y, row.label_width, row.row_height),
-            );
-            // A drop-down list's height includes the open list.
-            let combo = self.control(
-                row.page,
-                ControlSpec {
-                    class: WC_COMBOBOXW,
-                    text: "",
-                    style: CBS_DROPDOWNLIST as u32 | WS_VSCROLL.0 | row.tab,
-                    ex_style: WINDOW_EX_STYLE(0),
-                    bounds: (
-                        row.control_x,
-                        row.y,
-                        row.control_width,
-                        self.s(COMBO_HEIGHT),
-                    ),
-                    id: row.id_main,
-                },
-            );
-            if let Some(combo) = combo {
-                for option in options {
-                    let text = wide(option);
-                    SendMessageW(
-                        combo,
-                        CB_ADDSTRING,
-                        None,
-                        Some(LPARAM(text.as_ptr() as isize)),
+            match &field.kind {
+                FieldKind::Heading => {
+                    controls.label = self.label(page, &field.label);
+                    if let Some(label) = controls.label {
+                        set_font(label, self.fonts.heading);
+                    }
+                }
+                FieldKind::Note => {
+                    controls.label = make(WC_STATICW, &field.label, SS_NOPREFIX, 0);
+                }
+                FieldKind::Choice { options, selected } => {
+                    controls.label = self.label(page, &field.label);
+                    let style = CBS_DROPDOWNLIST as u32 | WS_VSCROLL.0 | tab;
+                    controls.main = make(WC_COMBOBOXW, "", style, id_main);
+                    if let Some(combo) = controls.main {
+                        for option in options {
+                            let text = wide(option);
+                            let text = LPARAM(text.as_ptr() as isize);
+                            SendMessageW(combo, CB_ADDSTRING, None, Some(text));
+                        }
+                        SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(*selected)), None);
+                    }
+                }
+                FieldKind::Toggle { on } => {
+                    let style = BS_AUTOCHECKBOX as u32 | BS_MULTILINE | tab;
+                    controls.main = make(WC_BUTTONW, &field.label, style, id_main);
+                    if let Some(check) = controls.main {
+                        SendMessageW(check, BM_SETCHECK, Some(WPARAM(*on as usize)), None);
+                    }
+                }
+                FieldKind::Slider {
+                    min,
+                    max,
+                    value,
+                    suffix,
+                    editable,
+                    marks,
+                } => {
+                    controls.label = self.label(page, &field.label);
+                    let ticks = if marks.is_empty() { TBS_NOTICKS } else { 0 };
+                    let style = TBS_HORZ | ticks | tab;
+                    controls.main = make(TRACKBAR_CLASSW, "", style, id_main);
+                    if let Some(slider) = controls.main {
+                        pass_wheel_to_page(slider);
+                        let send = |message: u32, redraw: usize, value: i32| {
+                            let value = LPARAM(value as isize);
+                            SendMessageW(slider, message, Some(WPARAM(redraw)), Some(value));
+                        };
+                        send(TBM_SETRANGEMIN, 0, *min);
+                        send(TBM_SETRANGEMAX, 0, *max);
+                        for mark in marks {
+                            send(TBM_SETTIC, 0, mark.value);
+                            let style = SS_NOPREFIX | SS_LEFT;
+                            controls
+                                .marks
+                                .extend(make(WC_STATICW, &mark.label, style, 0));
+                        }
+                        send(TBM_SETPOS, 1, *value);
+                    }
+                    if *editable {
+                        let style = (ES_RIGHT | ES_NUMBER | ES_AUTOHSCROLL) as u32 | tab;
+                        let spec = unplaced(WC_EDITW, "", style, id_secondary);
+                        controls.value_edit = self.control(
+                            page,
+                            ControlSpec {
+                                text: &value.to_string(),
+                                ex_style: WS_EX_CLIENTEDGE,
+                                ..spec
+                            },
+                        );
+                    } else {
+                        controls.value_text = self.label(page, &format!("{value}{suffix}"));
+                    }
+                }
+                FieldKind::Color { color } => {
+                    controls.label = self.label(page, &field.label);
+                    // The swatch is the button: an owner-draw control that
+                    // draws the color box and an eyedropper glyph.
+                    controls.main = make(WC_BUTTONW, "", BS_OWNERDRAW as u32 | tab, id_main);
+                    controls.swatch = controls.main;
+                    controls.value_text = self.label(page, &color.to_rgb_hex());
+                }
+                FieldKind::Text { value, read_only } => {
+                    controls.label = self.label(page, &field.label);
+                    let read_only = if *read_only { ES_READONLY as u32 } else { 0 };
+                    let style = ES_AUTOHSCROLL as u32 | read_only | tab;
+                    controls.main = self.control(
+                        page,
+                        ControlSpec {
+                            ex_style: WS_EX_CLIENTEDGE,
+                            ..unplaced(WC_EDITW, value, style, id_main)
+                        },
                     );
                 }
-                SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(*selected)), None);
-            }
-            row.controls.main = combo;
-            self.s(CHOICE_ADVANCE)
-        }
-    }
-
-    pub(super) unsafe fn toggle_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        let FieldKind::Toggle { on } = &row.field.kind else {
-            return 0;
-        };
-        // SAFETY: the control is a child of the row's page.
-        unsafe {
-            let check = self.control(
-                row.page,
-                ControlSpec {
-                    class: WC_BUTTONW,
-                    text: &row.field.label,
-                    style: BS_AUTOCHECKBOX as u32 | row.tab,
-                    ex_style: WINDOW_EX_STYLE(0),
-                    bounds: (row.x, row.y, row.full, row.row_height),
-                    id: row.id_main,
-                },
-            );
-            if let Some(check) = check {
-                SendMessageW(check, BM_SETCHECK, Some(WPARAM(*on as usize)), None);
-            }
-            row.controls.main = check;
-            self.s(TOGGLE_ADVANCE)
-        }
-    }
-
-    pub(super) unsafe fn slider_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        let FieldKind::Slider {
-            min,
-            max,
-            value,
-            editable,
-            marks,
-            ..
-        } = &row.field.kind
-        else {
-            return 0;
-        };
-        let (min, max, value) = (*min, *max, *value);
-        let (editable, has_marks) = (*editable, !marks.is_empty());
-        // SAFETY: the controls are children of the row's page.
-        unsafe {
-            row.controls.label = self.label(
-                row.page,
-                &row.field.label,
-                (row.x, row.y, row.label_width, row.row_height),
-            );
-            self.slider_track(row, min, max, value);
-            self.slider_value(row, value, editable);
-            if has_marks {
-                row.row_height + self.s(MARK_LABEL_HEIGHT + MARKS_GAP)
-            } else {
-                self.s(SLIDER_ADVANCE)
-            }
-        }
-    }
-
-    pub(super) unsafe fn slider_track(
-        &self,
-        row: &mut FieldRow<'_>,
-        min: i32,
-        max: i32,
-        value: i32,
-    ) {
-        let FieldKind::Slider { marks, .. } = &row.field.kind else {
-            return;
-        };
-        // SAFETY: the control is a child of the row's page.
-        unsafe {
-            let ticks = if marks.is_empty() { TBS_NOTICKS } else { 0 };
-            let value_width = self.s(VALUE_WIDTH);
-            let slider_x = row.control_x - self.s(SLIDER_INSET);
-            let slider = self.control(
-                row.page,
-                ControlSpec {
-                    class: TRACKBAR_CLASSW,
-                    text: "",
-                    style: TBS_HORZ | ticks | row.tab,
-                    ex_style: WINDOW_EX_STYLE(0),
-                    bounds: (
-                        slider_x,
-                        row.y,
-                        row.control_width - value_width,
-                        row.row_height,
-                    ),
-                    id: row.id_main,
-                },
-            );
-            if let Some(slider) = slider {
-                pass_wheel_to_page(slider);
-                SendMessageW(
-                    slider,
-                    TBM_SETRANGEMIN,
-                    Some(WPARAM(0)),
-                    Some(LPARAM(min as isize)),
-                );
-                SendMessageW(
-                    slider,
-                    TBM_SETRANGEMAX,
-                    Some(WPARAM(0)),
-                    Some(LPARAM(max as isize)),
-                );
-                if !marks.is_empty() {
-                    row.controls.marks = self.slider_marks(
-                        row.page,
-                        slider,
-                        slider_x,
-                        row.y + row.row_height,
-                        (min, max),
-                        marks,
-                    );
+                FieldKind::Button { caption } => {
+                    if !field.label.is_empty() {
+                        controls.label = self.label(page, &field.label);
+                    }
+                    controls.main = make(WC_BUTTONW, caption, BS_PUSHBUTTON as u32 | tab, id_main);
                 }
-                SendMessageW(
-                    slider,
-                    TBM_SETPOS,
-                    Some(WPARAM(1)),
-                    Some(LPARAM(value as isize)),
-                );
-            }
-            row.controls.main = slider;
-        }
-    }
-
-    pub(super) unsafe fn slider_value(&self, row: &mut FieldRow<'_>, value: i32, editable: bool) {
-        let FieldKind::Slider { suffix, .. } = &row.field.kind else {
-            return;
-        };
-        let value_width = self.s(VALUE_WIDTH);
-        let value_bounds = (
-            row.control_x + row.control_width - value_width + self.s(VALUE_GAP),
-            row.y,
-            value_width,
-            row.row_height,
-        );
-        // SAFETY: the control is a child of the row's page.
-        unsafe {
-            if editable {
-                row.controls.value_edit = self.control(
-                    row.page,
-                    ControlSpec {
-                        class: WC_EDITW,
-                        text: &value.to_string(),
-                        style: ES_RIGHT as u32 | ES_NUMBER as u32 | ES_AUTOHSCROLL as u32 | row.tab,
-                        ex_style: WS_EX_CLIENTEDGE,
-                        bounds: (
-                            value_bounds.0,
-                            row.y + self.s(VALUE_EDIT_TOP),
-                            value_bounds.2,
-                            self.s(VALUE_EDIT_HEIGHT),
-                        ),
-                        id: row.id_secondary,
-                    },
-                );
-            } else {
-                row.controls.value_text =
-                    self.label(row.page, &format!("{value}{suffix}"), value_bounds);
+                // The preview reads its data from this field in the window's
+                // state, found through the control id.
+                FieldKind::SpacePreview(_) => {
+                    controls.main = make(PREVIEW_CLASS, "", 0, id_main);
+                }
             }
         }
+        controls
     }
+}
 
-    pub(super) unsafe fn color_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        let FieldKind::Color { color } = &row.field.kind else {
-            return 0;
-        };
-        // SAFETY: the controls are children of the row's page.
-        unsafe {
-            row.controls.label = self.label(
-                row.page,
-                &row.field.label,
-                (row.x, row.y, row.label_width, row.row_height),
-            );
-            let swatch_size = self.s(SWATCH_SIZE);
-            // The swatch is the button: an owner-draw control that draws the
-            // color box and an eyedropper glyph.
-            let swatch = self.control(
-                row.page,
-                ControlSpec {
-                    class: WC_BUTTONW,
-                    text: "",
-                    style: BS_OWNERDRAW as u32 | row.tab,
-                    ex_style: WINDOW_EX_STYLE(0),
-                    bounds: (
-                        row.control_x,
-                        row.y + (row.row_height - swatch_size) / 2,
-                        swatch_size,
-                        swatch_size,
-                    ),
-                    id: row.id_main,
-                },
-            );
-            row.controls.main = swatch;
-            row.controls.swatch = swatch;
-            row.controls.value_text = self.label(
-                row.page,
-                &color.to_rgb_hex(),
-                (
-                    row.control_x + swatch_size + self.s(SWATCH_GAP),
-                    row.y,
-                    self.s(COLOR_VALUE_WIDTH),
-                    row.row_height,
-                ),
-            );
-            self.s(COLOR_ADVANCE)
-        }
+/// A control that `place.rs` has yet to give a place.
+pub(super) fn unplaced(class: PCWSTR, text: &str, style: u32, id: usize) -> ControlSpec<'_> {
+    ControlSpec {
+        class,
+        text,
+        style,
+        ex_style: WINDOW_EX_STYLE(0),
+        bounds: (0, 0, 0, 0),
+        id,
     }
+}
 
-    pub(super) unsafe fn text_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        let FieldKind::Text { value, read_only } = &row.field.kind else {
-            return 0;
-        };
-        // SAFETY: the control is a child of the row's page.
-        unsafe {
-            row.controls.label = self.label(
-                row.page,
-                &row.field.label,
-                (row.x, row.y, row.label_width, row.row_height),
-            );
-            let mut style = ES_AUTOHSCROLL as u32 | row.tab;
-            if *read_only {
-                style |= ES_READONLY as u32;
-            }
-            row.controls.main = self.control(
-                row.page,
-                ControlSpec {
-                    class: WC_EDITW,
-                    text: value,
-                    style,
-                    ex_style: WS_EX_CLIENTEDGE,
-                    bounds: (
-                        row.control_x,
-                        row.y + self.s(TEXT_EDIT_TOP),
-                        row.control_width,
-                        self.s(TEXT_EDIT_HEIGHT),
-                    ),
-                    id: row.id_main,
-                },
-            );
-            self.s(TEXT_ADVANCE)
-        }
-    }
-
-    pub(super) unsafe fn button_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        let FieldKind::Button { caption } = &row.field.kind else {
-            return 0;
-        };
-        // SAFETY: the control is a child of the row's page.
-        unsafe {
-            let left = if row.field.label.is_empty() {
-                row.x
-            } else {
-                row.controls.label = self.label(
-                    row.page,
-                    &row.field.label,
-                    (row.x, row.y, row.label_width, row.row_height),
-                );
-                row.control_x
-            };
-            row.controls.main = self.control(
-                row.page,
-                ControlSpec {
-                    class: WC_BUTTONW,
-                    text: caption,
-                    style: BS_PUSHBUTTON as u32 | row.tab,
-                    ex_style: WINDOW_EX_STYLE(0),
-                    bounds: (left, row.y, self.s(BUTTON_WIDTH), self.s(BUTTON_HEIGHT)),
-                    id: row.id_main,
-                },
-            );
-            self.s(BUTTON_ADVANCE)
-        }
-    }
-
-    pub(super) unsafe fn space_preview_field(&self, row: &mut FieldRow<'_>) -> i32 {
-        // SAFETY: the control is a child of the row's page.
-        unsafe {
-            // The preview reads its data from this field in the window's
-            // state, found through the control id.
-            row.controls.main = self.control(
-                row.page,
-                ControlSpec {
-                    class: PREVIEW_CLASS,
-                    text: "",
-                    style: 0,
-                    ex_style: WINDOW_EX_STYLE(0),
-                    bounds: (
-                        row.x,
-                        row.y,
-                        row.full,
-                        self.s(super::preview::PREVIEW_HEIGHT),
-                    ),
-                    id: row.id_main,
-                },
-            );
-            self.s(super::preview::PREVIEW_HEIGHT + PREVIEW_GAP)
-        }
+/// Makes `control` draw its text in `font`.
+pub(super) unsafe fn set_font(control: HWND, font: HFONT) {
+    // SAFETY: a live control of ours; the font outlives it.
+    unsafe {
+        let font = WPARAM(font.0 as usize);
+        SendMessageW(control, WM_SETFONT, Some(font), Some(LPARAM(1)));
     }
 }

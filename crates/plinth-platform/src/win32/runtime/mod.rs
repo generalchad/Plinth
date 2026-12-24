@@ -101,6 +101,9 @@ struct Runtime {
     /// any left.
     dying: Vec<HWND>,
     settings: Option<HWND>,
+    /// The client size, at 96 DPI, the user last resized the settings window
+    /// to, for the next time it opens in this run.
+    settings_size: Option<plinth_core::geometry::Size>,
     /// The debug window (`--debug`, ROADMAP D14), while it is open.
     debug: Option<HWND>,
     /// The desktop layer window (ROADMAP D7), chrome-less and behind the
@@ -358,8 +361,10 @@ pub fn layer_dpi() -> f32 {
     })
 }
 
-pub(crate) fn settings_closed(window: HWND) {
+/// The settings window is gone; `size` is the one the user gave it.
+pub(crate) fn settings_closed(window: HWND, size: Option<plinth_core::geometry::Size>) {
     with_runtime(|runtime| {
+        runtime.settings_size = size;
         if runtime.settings == Some(window) {
             runtime.settings = None;
         }
@@ -530,6 +535,7 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
             hidden_tabs: HashSet::new(),
             dying: Vec::new(),
             settings: None,
+            settings_size: None,
             debug: None,
             layer: None,
             layer_visible: true,

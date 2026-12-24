@@ -158,6 +158,10 @@ Settings window, with the shared drawing components reused where appropriate.
 
 ### Responsive geometry
 
+A first version is built (ROADMAP D26, amended 2026-12-24), with its own
+numbers in `plinth-platform/src/settings_layout.rs`. The rest of this section
+is still a proposal.
+
 All sizes below are logical pixels (DIPs at 96 DPI), then scaled through the
 existing DPI helpers. The following values are design targets for the pure
 layout calculation. Track the actual client area excluding the window frame.
