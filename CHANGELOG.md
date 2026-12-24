@@ -25,6 +25,14 @@ Notable changes to Plinth, newest first. The format follows
 
 - Resizing a space now lines it up with a nearby space even when **Snap resized spaces to whole columns and rows** is on. It used to jump back to a whole row, a few pixels off its neighbor. A short drag is enough to correct it.
 
+- Spaces that line up stay lined up. At 125 %, 150 %, and similar display scales, restarting Plinth could move an edge by a pixel.
+
+- Dragging a space's edge now goes to the nearest whole column or row instead of always the smaller one, so a small slip no longer costs a row. Dragging back to where you started restores the size.
+
+- Pulling a space's edge past the end of a screen no longer moves the space to the next monitor.
+
+- Spaces hidden by **Quick-hide** no longer attract the ones you move or resize.
+
 - Ticked apps in **New shortcut → From installed apps…** show their check marks again.
 
 ## [0.5.0] - 2026-12-22

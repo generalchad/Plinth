@@ -53,6 +53,9 @@ pub(super) enum Drag {
         /// Where the button went down. The resize ignores small movements, so
         /// grabbing a border (to move or click the space) never resizes it.
         origin: Point,
+        /// The rect the space had then, which it gets back when the pointer
+        /// returns there.
+        start: Rect,
         /// Whether the horizontal/vertical axes have passed the dead zone.
         /// Set once and kept, so the edge then tracks the pointer back.
         active_x: bool,
@@ -189,11 +192,13 @@ impl App {
                 id,
                 edges,
                 origin,
+                start,
                 active_x,
                 active_y,
             } => {
+                let grab = (origin, start);
                 let (changed, snapped) =
-                    self.resize_space_to(id, edges, origin, (active_x, active_y), point);
+                    self.resize_space_to(id, edges, grab, (active_x, active_y), point);
                 if changed {
                     self.refresh_space(ui, id);
                 }
@@ -250,7 +255,7 @@ impl App {
         &mut self,
         id: SpaceId,
         edges: ResizeEdges,
-        origin: Point,
+        (origin, start): (Point, Rect),
         active: (bool, bool),
         point: Point,
     ) -> (bool, Option<SnappedPlacement>) {
@@ -270,13 +275,20 @@ impl App {
             id,
             edges,
             origin,
+            start,
             active_x: active.0,
             active_y: active.1,
         };
         let bypass = alt_key_down();
+        let before = self.config.desktop.space(id).map(Space::rect);
         // Inside the dead zone an edge may still move to line up with another
         // space, but the axis does not join: whole cells wait for the zone.
         let fine_zone = alignment_dead_zone(layout.snap);
+        let (away, _) = resize_edges_now(edges, origin, point, fine_zone, (false, false));
+        if !away.any() {
+            let changed = before != Some(start) && self.resize_to_rect(id, start);
+            return (changed, None);
+        }
         let (near_edges, _) = resize_edges_now(edges, origin, point, fine_zone, active);
         let active_edges = if near_edges == active_edges {
             active_edges
@@ -287,7 +299,6 @@ impl App {
         if !active_edges.any() {
             return (false, None);
         }
-        let before = self.config.desktop.space(id).map(Space::rect);
         let Some(snapped) = self.snap_resize_space(id, active_edges, point, metrics, bypass) else {
             return (false, None);
         };
@@ -296,20 +307,22 @@ impl App {
         if active == (false, false) && before == Some(snapped.rect) {
             return (false, Some(snapped));
         }
-        self.undo.begin_if_none("Resize space");
-        // Not `commit`: runs on every pointer move; `end_drag` saves once.
-        let applied = self
-            .dispatch(
-                Command::PlaceSpace {
-                    id,
-                    rect: snapped.rect,
-                    resized: true,
-                },
-                point,
-            )
-            .is_applied();
+        let applied = self.resize_to_rect(id, snapped.rect);
         let changed = applied && self.config.desktop.space(id).map(Space::rect) != before;
         (changed, applied.then_some(snapped))
+    }
+
+    /// One step of a resize drag. The space's own monitor bounds it, wherever
+    /// the pointer is.
+    fn resize_to_rect(&mut self, id: SpaceId, rect: Rect) -> bool {
+        self.undo.begin_if_none("Resize space");
+        let place = Command::PlaceSpace {
+            id,
+            rect,
+            resized: true,
+        };
+        // Not `commit`: runs on every pointer move; `end_drag` saves once.
+        self.dispatch(place, self.space_center(id)).is_applied()
     }
 
     fn update_snap_guides(&self, ui: &mut Ui, snapped: Option<SnappedPlacement>, suppress: bool) {

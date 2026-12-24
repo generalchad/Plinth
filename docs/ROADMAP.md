@@ -973,6 +973,10 @@ A native, lightweight, offline Windows desktop organizer that:
     Every other edge still fits, the work area's margins included. Such an
     alignment needs only half `snap` of movement; whole cells keep the longer
     dead zone.
+  - Amended 2026-12-24: a dragged edge goes to the nearest whole cell the work
+    area has room for, not the next smaller one, and bringing the pointer back
+    to where it took the edge restores the size. The space's own monitor bounds
+    a resize, so an edge pulled past the end of a screen stops there.
   - Work items: `TASKS.md` C11.
 
 - **D23. Fit to contents on an item's menu (2026-10-31, maintainer).**
@@ -1418,6 +1422,9 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Disconnect recovery:* Spaces on a disconnected monitor clamp and park onto
     an available monitor in session state without overwriting their saved home
     coordinates, and return to their home monitor when it reconnects.
+  - Amended 2026-12-24: a space already at its home keeps its exact pixels
+    through a reconcile, and each edge is scaled on its own, so spaces that
+    line up still do after a restart or at another scale.
 
 - **D39. Layout and store snapshots (2026-12-07, maintainer)** (`F-20`, `C27`):
   - *Format:* `.plinth-snapshot.toml` pack sharing `N3`'s `PackHeader` and

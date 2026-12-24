@@ -479,14 +479,17 @@ every space lays out on.
   it prepares a scene (`render/d2d/label_lines.rs`).
 - `resize_rect` moves the grabbed edges to a point, snapped to the fine
   `snap` step, keeping opposite edges fixed, at least `min_space_size()` (one
-  icon cell plus padding) and inside the work area. With `fit_to_grid` on
-  (the default), `ViewMetrics::fit_rect` then rounds the dragged axes to whole
-  cells of the space's current view, keeping the grabbed edge: icon cells for
+  icon cell plus padding) and inside the work area of the space's own monitor,
+  wherever the pointer is. With `fit_to_grid` on (the default),
+  `ViewMetrics::fit_rect` rounds the dragged axes to the nearest whole cells
+  that fit there, straight from the pointer (`SnapOptions::before_fit`),
+  keeping the opposite edge: icon cells for
   the icon views; Small icons, List, and Tiles' own cells; Details and Content
   rows only, with the width left at `snap` (`ViewMode::rows_fill_width`). The
   height fit counts the title bar, the status bar, and Details' header as
   chrome, so no row is cut off by them. An edge that lines up with another
-  space (`ResizeSnap::held_edges`) is not rounded (D22). `scroll_step()` is one icon row per
+  space (`ResizeSnap::held_edges`) is not rounded (D22). A pointer back where
+  it grabbed the edge gives the space its first size again. `scroll_step()` is one icon row per
   wheel notch.
 - `snap_to_grid` / `snap_rect` snap to the grid, `clamp_to_bounds` keeps
   rects in the work area, and `resolve_collisions` pushes overlapping spaces
@@ -495,8 +498,12 @@ every space lays out on.
   with `app/snap.rs`) aligns dragged or resized spaces to sibling edges/centers,
   workspace margins/centers, and the median gutter inferred from neighbors on
   the active monitor, falling back per axis to `GridSpec::snap`. Holding `Alt`
-  bypasses snapping; live alignment lines and gap badges draw through
+  bypasses snapping, and spaces that are not showing are left out
+  (`App::space_is_shown`); live alignment lines and gap badges draw through
   `Ui::set_snap_guides` into `win32/guide_overlay.rs`.
+- `placement` turns a space's rect into its logical home rect and back (D38).
+  It scales each edge on its own, so edges that line up still do at another
+  scale, and a space already at its home keeps its exact pixels.
 - `placement::new_space_origin` picks where a new space goes (ROADMAP D10).
   The app calls it in `App::create_space` and passes the result to
   `Command::CreateSpace`, which still only clamps, so the starter layout and tests can

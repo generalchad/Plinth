@@ -225,29 +225,50 @@ fn clamp_rect_to_work(rect: Rect, work: Rect) -> Rect {
     )
 }
 
+/// `rect` scaled by `num / den`, each edge on its own rather than the size, so
+/// spaces whose edges line up still do afterwards.
+fn scale_edges(rect: Rect, num: u32, den: u32) -> Rect {
+    let scale = |edge| scale_round(edge, num, den);
+    let (x, y) = (scale(rect.x), scale(rect.y));
+    Rect::new(
+        x,
+        y,
+        (scale(rect.x + rect.width.max(1)) - x).max(1),
+        (scale(rect.y + rect.height.max(1)) - y).max(1),
+    )
+}
+
 /// Converts a physical-pixel `rect` into logical 96-DPI coordinates relative
 /// to `monitor.work`'s origin (ROADMAP F-19, D38).
 pub fn physical_to_logical_home(rect: Rect, monitor: &MonitorInfo) -> Rect {
-    let dpi = monitor.effective_dpi();
-    Rect::new(
-        scale_round(rect.x - monitor.work.x, 96, dpi),
-        scale_round(rect.y - monitor.work.y, 96, dpi),
-        scale_round(rect.width.max(1), 96, dpi).max(1),
-        scale_round(rect.height.max(1), 96, dpi).max(1),
-    )
+    let relative = rect.offset(-monitor.work.x, -monitor.work.y);
+    scale_edges(relative, 96, monitor.effective_dpi())
 }
 
 /// Converts a logical 96-DPI work-area-relative `home` rect back into physical
 /// pixels on `monitor`, clamped inside `monitor.work` (ROADMAP F-19, D38).
 pub fn logical_home_to_physical(home: Rect, monitor: &MonitorInfo) -> Rect {
-    let dpi = monitor.effective_dpi();
-    let physical = Rect::new(
-        monitor.work.x + scale_round(home.x, dpi, 96),
-        monitor.work.y + scale_round(home.y, dpi, 96),
-        scale_round(home.width.max(1), dpi, 96).max(1),
-        scale_round(home.height.max(1), dpi, 96).max(1),
-    );
+    let physical = scale_edges(home, monitor.effective_dpi(), 96);
+    let physical = physical.offset(monitor.work.x, monitor.work.y);
     clamp_rect_to_work(physical, monitor.work)
+}
+
+/// Where a space at `rect` goes on `monitor`, its home. A space already there
+/// keeps its exact pixels: `home` is in coarser units above 96 DPI, so
+/// converting it back would move edges by a pixel or two at every start.
+fn at_home(rect: Rect, home: Rect, monitor: &MonitorInfo) -> Rect {
+    let now = physical_to_logical_home(rect, monitor);
+    // A home saved when sizes were rounded instead of edges can be one off.
+    let is_near = |a: i32, b: i32| (a - b).abs() <= 1;
+    let is_there = is_near(now.x, home.x)
+        && is_near(now.y, home.y)
+        && is_near(now.width, home.width)
+        && is_near(now.height, home.height);
+    if is_there && clamp_rect_to_work(rect, monitor.work) == rect {
+        rect
+    } else {
+        logical_home_to_physical(home, monitor)
+    }
 }
 
 /// Returns the preferred fallback monitor: primary if present, else the first.
@@ -342,7 +363,7 @@ pub fn reconcile_space_monitor(
         Some(saved_id) => {
             if let Some(home_mon) = monitors.iter().find(|candidate| candidate.id == *saved_id) {
                 let home = home_rect.unwrap_or_else(|| physical_to_logical_home(rect, home_mon));
-                let physical = logical_home_to_physical(home, home_mon);
+                let physical = at_home(rect, home, home_mon);
                 ReconciledSpace {
                     rect: physical,
                     monitor: Some(saved_id.clone()),
@@ -367,7 +388,7 @@ pub fn reconcile_space_monitor(
             let mon = find_monitor_for_rect(rect, monitors).expect("non-empty monitors");
             let clamped = clamp_rect_to_work(rect, mon.work);
             let home = home_rect.unwrap_or_else(|| physical_to_logical_home(clamped, mon));
-            let physical = logical_home_to_physical(home, mon);
+            let physical = at_home(clamped, home, mon);
             ReconciledSpace {
                 rect: physical,
                 monitor: Some(mon.id.clone()),
@@ -667,5 +688,42 @@ mod tests {
             Some(&b)
         );
         assert_eq!(find_monitor_for_rect(Rect::new(0, 0, 100, 100), &[]), None);
+    }
+
+    #[test]
+    fn a_restart_leaves_every_space_exactly_where_it_was() {
+        for dpi in [96, 120, 144, 168, 192, 240] {
+            let work = Rect::new(-1920, 37, 1920, 1003);
+            let monitor = mon("only", work, work, dpi, true);
+            for step in 0..60 {
+                let rect = Rect::new(work.x + step * 7, work.y + step * 5, 200 + step, 150 + step);
+                let home = physical_to_logical_home(rect, &monitor);
+                let monitors = std::slice::from_ref(&monitor);
+                let back = reconcile_space_monitor(rect, Some(&monitor.id), Some(home), monitors);
+                assert_eq!(back.rect, rect, "at {dpi} DPI");
+            }
+        }
+    }
+
+    #[test]
+    fn edges_that_line_up_still_do_at_another_scale() {
+        let work = Rect::new(0, 0, 3840, 2100);
+        for (from, to) in [(96, 120), (120, 96), (144, 120), (168, 144), (120, 192)] {
+            let from = mon("a", work, work, from, true);
+            let to = mon("a", work, work, to, true);
+            for top in 0..40 {
+                // Two spaces with one bottom edge, and one starting where the
+                // first ends.
+                let bottom = 600 + top;
+                let one = Rect::new(100, top, 200 + top, bottom - top);
+                let two = Rect::new(500, top * 3, 210, bottom - top * 3);
+                let three = Rect::new(one.right(), 700, 100, 100);
+                let [one, two, three] = [one, two, three].map(|rect| {
+                    logical_home_to_physical(physical_to_logical_home(rect, &from), &to)
+                });
+                assert_eq!(one.bottom(), two.bottom());
+                assert_eq!(one.right(), three.x);
+            }
+        }
     }
 }

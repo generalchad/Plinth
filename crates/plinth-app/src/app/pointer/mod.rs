@@ -390,6 +390,7 @@ impl App {
                         id,
                         edges,
                         origin: point,
+                        start: space.rect(),
                         active_x: false,
                         active_y: false,
                     };
