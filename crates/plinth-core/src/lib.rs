@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod app_icon;
 pub mod cleanup;
+pub mod collections;
 pub mod command;
 pub mod consolidate;
 pub mod desktop;

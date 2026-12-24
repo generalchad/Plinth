@@ -18,6 +18,7 @@ use files::delete_needs_confirmation;
 
 mod animation;
 mod clipboard;
+mod collections;
 mod columns;
 mod committed;
 mod debug;

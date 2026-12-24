@@ -12,13 +12,14 @@ use plinth_core::review::{Review, ReviewLayout, ReviewRow};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP, HFONT, HGDIOBJ, InvalidateRect};
 use windows::Win32::UI::Controls::{
-    BST_CHECKED, DRAWITEMSTRUCT, HIMAGELIST, ILC_COLOR32, ImageList_Create, ImageList_Destroy,
-    LVCF_WIDTH, LVCOLUMNW, LVIF_PARAM, LVIF_STATE, LVIF_TEXT, LVIS_STATEIMAGEMASK, LVITEMW,
-    LVM_GETCOLUMNWIDTH, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
-    LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST, LVM_SETITEMW, LVN_ITEMCHANGED,
-    LVS_EX_CHECKBOXES, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_NOCOLUMNHEADER, LVS_REPORT,
-    LVS_SHAREIMAGELISTS, LVS_SHOWSELALWAYS, LVS_SINGLESEL, LVSCW_AUTOSIZE, LVSIL_SMALL,
-    LVSIL_STATE, NM_CLICK, NM_CUSTOMDRAW, NMHDR, NMITEMACTIVATE, NMLISTVIEW, WC_LISTVIEWW,
+    BST_CHECKED, DRAWITEMSTRUCT, HIMAGELIST, I_IMAGENONE, ILC_COLOR32, ImageList_Add,
+    ImageList_Create, ImageList_Destroy, LVCF_WIDTH, LVCOLUMNW, LVIF_IMAGE, LVIF_PARAM, LVIF_STATE,
+    LVIF_TEXT, LVIS_STATEIMAGEMASK, LVITEMW, LVM_GETCOLUMNWIDTH, LVM_INSERTCOLUMNW,
+    LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST,
+    LVM_SETITEMW, LVN_ITEMCHANGED, LVS_EX_CHECKBOXES, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
+    LVS_NOCOLUMNHEADER, LVS_REPORT, LVS_SHAREIMAGELISTS, LVS_SHOWSELALWAYS, LVS_SINGLESEL,
+    LVSCW_AUTOSIZE, LVSIL_SMALL, LVSIL_STATE, NM_CLICK, NM_CUSTOMDRAW, NMHDR, NMITEMACTIVATE,
+    NMLISTVIEW, WC_LISTVIEWW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -30,12 +31,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{PCWSTR, PWSTR, w};
 
 use crate::error::PlatformError;
+use crate::render::Icon;
 use crate::render::d2d::{PreviewLook, render_desktop_preview};
 use crate::win32::dialog::{self, ControlSpec, DialogChrome, ID_CANCEL, window_text};
 use crate::win32::dialog_controls::{
     self, BUTTON_GAP, BUTTON_HEIGHT, BUTTON_WIDTH, COMMAND_BAR_PAD_Y, DIALOG_MARGIN, LIST_CHECKED,
 };
 use crate::win32::drag_image::dib;
+use crate::win32::icons::resample;
 use crate::win32::system::{wide, work_area_at};
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::window_state;
@@ -58,18 +61,23 @@ const FRAME_ROOM: i32 = 56;
 const INTRO_HEIGHT: i32 = 40;
 /// A list row's height.
 const ROW_HEIGHT: i32 = 22;
+/// The icon in a row, which leaves a gap to the icons above and below.
+const ROW_ICON: i32 = 18;
 const TAB_HEIGHT: i32 = 32;
 /// SS_NOPREFIX, SS_CENTERIMAGE and SS_OWNERDRAW (WinUser.h).
 const SS_NOPREFIX: u32 = 0x80;
 const SS_CENTERIMAGE: u32 = 0x200;
 const SS_OWNERDRAW: u32 = 0x0D;
 
-/// The wording around a review.
+/// The wording and pictures a review is shown with.
 #[derive(Debug, Clone, Copy)]
 pub struct ReviewText<'a> {
     pub title: &'a str,
     /// One or two lines over the list.
     pub intro: &'a str,
+    /// The icon of each line, in order. Lines past its end have none, and an
+    /// empty list leaves no room for icons.
+    pub icons: &'a [Option<Icon>],
 }
 
 struct ReviewState {
@@ -80,8 +88,9 @@ struct ReviewState {
     review: Rc<RefCell<dyn Review>>,
     headings: Vec<bool>,
     state_images: Option<HIMAGELIST>,
-    /// Holds no picture: its height is what sets the rows'.
-    row_height: HIMAGELIST,
+    /// The lines' icons. Without any it is there for its height, which sets
+    /// the rows'.
+    images: HIMAGELIST,
     list: Option<HWND>,
     list_rect: RECT,
     preview: Option<HWND>,
@@ -103,7 +112,7 @@ impl Drop for ReviewState {
         // the state is dropped (after the modal loop ends).
         unsafe {
             let _ = DeleteObject(HGDIOBJ(self.bold.0));
-            let _ = ImageList_Destroy(Some(self.row_height));
+            let _ = ImageList_Destroy(Some(self.images));
             if let Some(picture) = self.picture {
                 let _ = DeleteObject(HGDIOBJ(picture.0));
             }
@@ -174,7 +183,10 @@ unsafe fn create(
             chrome.s(CLIENT_HEIGHT).min(work.height - spare),
         );
         let dpi = chrome.dpi;
-        let row_height = ImageList_Create(1, chrome.s(ROW_HEIGHT), ILC_COLOR32, 0, 1);
+        let row_height = chrome.s(ROW_HEIGHT);
+        let icon_width = if text.icons.is_empty() { 1 } else { row_height };
+        let images = ImageList_Create(icon_width, row_height, ILC_COLOR32, 0, 8);
+        let row_images = add_icons(images, text.icons, (chrome.s(ROW_ICON), row_height));
         let headings = review.borrow().rows();
         let headings = headings.iter().map(|row| row.heading).collect();
         let mut state = Box::new(ReviewState {
@@ -184,7 +196,7 @@ unsafe fn create(
             headings,
             review,
             state_images: None,
-            row_height,
+            images,
             list: None,
             list_rect: RECT::default(),
             preview: None,
@@ -216,10 +228,10 @@ unsafe fn create(
                 list,
                 LVM_SETIMAGELIST,
                 Some(WPARAM(LVSIL_SMALL as usize)),
-                Some(LPARAM(state.row_height.0)),
+                Some(LPARAM(state.images.0)),
             );
             let rows = state.review.borrow().rows();
-            fill_list(list, &rows);
+            fill_list(list, &rows, &row_images);
         }
         refresh(window);
         Some((window, state))
@@ -396,8 +408,46 @@ struct ControlSpecOwned {
     id: usize,
 }
 
+/// Adds `icons` to `images`, each `icon` pixels wide in a cell of `cell`, and
+/// returns their places there, `I_IMAGENONE` where there is none.
+unsafe fn add_icons(
+    images: HIMAGELIST,
+    icons: &[Option<Icon>],
+    (icon_size, cell): (i32, i32),
+) -> Vec<i32> {
+    let add = |icon: &Icon| {
+        let icon = centered(&resample(icon, icon_size as u32), cell as u32);
+        let bitmap = dib(&icon, false)?;
+        // SAFETY: the list copies the bitmap, which is freed right after.
+        let image = unsafe {
+            let image = ImageList_Add(images, bitmap, None);
+            let _ = DeleteObject(HGDIOBJ(bitmap.0));
+            image
+        };
+        (image >= 0).then_some(image)
+    };
+    icons
+        .iter()
+        .map(|icon| icon.as_ref().and_then(add).unwrap_or(I_IMAGENONE))
+        .collect()
+}
+
+/// `icon` in the middle of a transparent square of `cell` pixels.
+fn centered(icon: &Icon, cell: u32) -> Icon {
+    let (width, height) = (icon.width().min(cell), icon.height().min(cell));
+    let (left, top) = ((cell - width) / 2, (cell - height) / 2);
+    let mut pixels = vec![0u8; (cell * cell * 4) as usize];
+    let row = (width * 4) as usize;
+    for y in 0..height {
+        let from = (y * icon.width() * 4) as usize;
+        let to = (((top + y) * cell + left) * 4) as usize;
+        pixels[to..to + row].copy_from_slice(&icon.pixels()[from..from + row]);
+    }
+    Icon::new(cell, cell, pixels.into_boxed_slice())
+}
+
 /// Adds the two columns and every row, unchecked; `refresh` checks them.
-unsafe fn fill_list(list: HWND, rows: &[ReviewRow]) {
+unsafe fn fill_list(list: HWND, rows: &[ReviewRow], images: &[i32]) {
     // SAFETY: `list` is our live list view, which copies each struct and
     // string before the message returns.
     unsafe {
@@ -419,7 +469,7 @@ unsafe fn fill_list(list: HWND, rows: &[ReviewRow]) {
                 let mut text = wide(text);
                 let item = LVITEMW {
                     mask: if column == 0 {
-                        LVIF_TEXT | LVIF_PARAM
+                        LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE
                     } else {
                         LVIF_TEXT
                     },
@@ -427,6 +477,7 @@ unsafe fn fill_list(list: HWND, rows: &[ReviewRow]) {
                     iSubItem: column as i32,
                     pszText: PWSTR(text.as_mut_ptr()),
                     lParam: LPARAM(index as isize),
+                    iImage: images.get(index).copied().unwrap_or(I_IMAGENONE),
                     ..Default::default()
                 };
                 let message = if column == 0 {
@@ -455,7 +506,7 @@ unsafe fn fill_list(list: HWND, rows: &[ReviewRow]) {
                 list,
                 LVM_SETCOLUMNWIDTH,
                 Some(WPARAM(column)),
-                Some(LPARAM(fitted + fitted / 10)),
+                Some(LPARAM(fitted + fitted / 5)),
             );
         }
     }
@@ -750,6 +801,7 @@ mod tests {
         let text = ReviewText {
             title: "Organize desktop",
             intro: "Nothing moves until you choose Apply.",
+            icons: &[],
         };
         // SAFETY: COM for this test thread, as WIC needs, then a window of
         // this thread without an owner.

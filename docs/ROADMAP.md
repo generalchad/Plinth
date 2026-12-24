@@ -1879,6 +1879,27 @@ A native, lightweight, offline Windows desktop organizer that:
     right of that space's title for a moment. Turning the lock on shows it
     on every title. Menus grey what is blocked.
 
+- **D58. Collections (2026-12-23, maintainer)** (F-107, M7).
+  A collection is a space filled with the installed apps of one kind, picked
+  from a menu. The maintainer asked for it beside D54's cleanup. "Template"
+  already names D48's deployed layouts, so this has a name of its own.
+  - *The set.* Games, Gaming, Productivity, Office, Web browsers, Email,
+    Communication, and Email & communication. Games holds only games; Gaming
+    adds stores, launchers, and emulators. Productivity is Office with
+    notes, tasks, calendars, and PDF readers.
+  - *Review first.* It opens in D54's review window, with every app found
+    checked and the same layouts. Nothing changes before Apply, and nothing
+    found is said plainly.
+  - *Shortcuts only.* The space holds shortcuts (D3), so no app or existing
+    shortcut is moved or changed. The space and its shortcuts are one Undo.
+    It runs once: an app installed later is not added.
+  - *What an app is.* The Start menu's own list is the source. A game is
+    known by the store library it starts from, by its link or its folder.
+    Other apps are known by a list of names, package ids, and Office's
+    program files kept in the code. A browser's web app starts the browser's
+    program, so a browser is never known by its program. Web pages, manuals,
+    and uninstallers are left out. Nothing is looked up online.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -2288,6 +2309,9 @@ Remaining:
      missing folder. Then confirm with just one lens checked. Verify a
      name collision leaves both files intact and Undo returns the moved
      files and removes only the lens created by this run.
+9. Collections (F-107, D58). A space made from the installed apps of a kind,
+   through the same review. C62b and C62c add games the Start menu does not
+   list.
 
 Exit criteria: new icons file themselves according to the rules, and a full
 workflow is possible without a mouse.
@@ -2574,9 +2598,10 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
 | F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Built (D54). Windows checks in TASKS section V. |
-| F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
+| F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. F-103 adds the cleanup offer. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
+| F-107 | Collections: a new space filled with the installed games, browsers, office, email, or chat apps, after a review | M7 | Partial (D58): installed apps are built, checks in TASKS.md section V. Store libraries are C62b and C62c. |
 
 
 ## 8. Open questions

@@ -16,11 +16,13 @@ use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
 use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
 use entries::{
-    TrayToggles, column_choice, details_header_menu, new_entries, new_shortcut_choice,
-    new_shortcut_entries, organize_entry, tray_menu_entries, undo_menu_entries,
+    TrayToggles, collection_choice, collection_menu, column_choice, details_header_menu,
+    new_entries, new_shortcut_choice, new_shortcut_entries, organize_entry, tray_menu_entries,
+    undo_menu_entries,
 };
 
 pub(super) use entries::GroupTarget;
+pub(super) use new_space::new_space_command;
 
 pub(super) use entries::menu_item;
 #[cfg(test)]
@@ -399,13 +401,16 @@ impl App {
         let entries = vec![
             new_space,
             new_lens,
+            collection_menu(),
             organize_entry(),
             menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
             self.visibility_entry(),
         ];
         match self.desktop_menu(ui, entries, at) {
             Some(ItemMenuChoice::App(choice)) => {
-                if let Some(choice) = MenuId::from_id(choice) {
+                if let Some(collection) = collection_choice(choice) {
+                    self.new_collection(ui, collection, at);
+                } else if let Some(choice) = MenuId::from_id(choice) {
                     self.run_common_menu(ui, choice, at);
                 }
             }
@@ -535,7 +540,13 @@ impl App {
             },
             self.update.ready_version(),
         );
-        if let Some(choice) = self.popup_menu(ui, entries, at).and_then(MenuId::from_id) {
+        let Some(choice) = self.popup_menu(ui, entries, at) else {
+            return;
+        };
+        if let Some(collection) = collection_choice(choice) {
+            return self.new_collection(ui, collection, work_area_at(at).center());
+        }
+        if let Some(choice) = MenuId::from_id(choice) {
             match choice {
                 MenuId::Debug => return self.open_debug(ui),
                 MenuId::GlobalPrivacy => return self.toggle_global_privacy(ui),

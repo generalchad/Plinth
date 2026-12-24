@@ -12,25 +12,40 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-use windows::Win32::UI::Shell::{
-    BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT,
-    SHGetKnownFolderItem,
+use windows::Win32::Foundation::PROPERTYKEY;
+use windows::Win32::System::Com::{
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
+use windows::Win32::UI::Shell::{
+    BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, IShellItem2, KF_FLAG_DEFAULT,
+    SHGetKnownFolderItem, SIGDN_PARENTRELATIVEPARSING,
+};
+use windows::core::{GUID, Interface};
 
 use crate::input::ShellItem;
 use crate::render::{Icon, d2d};
 use crate::win32::icons::shell_item_icon;
-use crate::win32::shortcuts::shell_item;
+use crate::win32::shortcuts::{display_name, shell_item};
 
 /// The size icons are cached at; the picker resamples them to its row size.
 /// 48 px covers its 24 px rows up to 200 % scaling.
 pub(crate) const CATALOG_ICON_SIZE: u32 = 48;
 
+/// `System.Link.TargetParsingPath`: the path or link an app starts.
+/// https://learn.microsoft.com/en-us/windows/win32/properties/props-system-link-targetparsingpath
+const PKEY_LINK_TARGET: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0xB9B4B3FC_2B51_4A42_B5D8_324146AFCF25),
+    pid: 2,
+};
+
 /// One installed app.
 #[derive(Debug, Clone)]
-pub(crate) struct CatalogApp {
+pub struct InstalledApp {
     pub item: ShellItem,
+    /// Its application id: a path, a package's id, or what it registered.
+    pub id: String,
+    /// The path or link it starts, empty when the shell gives none.
+    pub target: String,
     /// Its icon at `CATALOG_ICON_SIZE`, or `None` when it was listed without
     /// icons (the synchronous fallback) or the shell could not render one.
     pub icon: Option<Icon>,
@@ -39,21 +54,21 @@ pub(crate) struct CatalogApp {
 // Process state: the installed apps, once a background listing finishes. The
 // listing runs off the UI thread and the picker reads it from here, so it
 // cannot be passed; the worker replaces it and nothing clears it.
-static CATALOG: Mutex<Option<Arc<Vec<CatalogApp>>>> = Mutex::new(None);
+static CATALOG: Mutex<Option<Arc<Vec<InstalledApp>>>> = Mutex::new(None);
 // Process state: whether a background listing is already running, so a second
 // request does nothing. `refresh_in_background` sets it and its worker clears
 // it, including when the thread cannot be spawned.
 static REFRESHING: AtomicBool = AtomicBool::new(false);
 
 /// The cached apps, if a listing has finished.
-pub(crate) fn cached() -> Option<Arc<Vec<CatalogApp>>> {
+pub(crate) fn cached() -> Option<Arc<Vec<InstalledApp>>> {
     CATALOG.lock().ok()?.clone()
 }
 
 /// Lists the apps now, on the calling (UI) thread, without icons, for a
 /// picker opened before the background listing finished. Needs COM, which
 /// the runtime has initialized.
-pub(crate) fn list_now() -> Arc<Vec<CatalogApp>> {
+pub(crate) fn list_now() -> Arc<Vec<InstalledApp>> {
     Arc::new(list(false))
 }
 
@@ -92,11 +107,13 @@ pub(crate) fn refresh_in_background() {
 
 /// Every app in the Applications folder, sorted by name, with icons when
 /// `with_icons` is set.
-fn list(with_icons: bool) -> Vec<CatalogApp> {
+fn list(with_icons: bool) -> Vec<InstalledApp> {
     sorted_by_name(
         enumerate()
             .into_iter()
-            .map(|(item, shell)| CatalogApp {
+            .map(|(item, shell)| InstalledApp {
+                id: display_name(&shell, SIGDN_PARENTRELATIVEPARSING).unwrap_or_default(),
+                target: link_target(&shell).unwrap_or_default(),
                 icon: with_icons
                     .then(|| shell_item_icon(&shell, CATALOG_ICON_SIZE))
                     .flatten(),
@@ -107,9 +124,21 @@ fn list(with_icons: bool) -> Vec<CatalogApp> {
 }
 
 /// The apps in name order, ignoring case, as the picker lists them.
-fn sorted_by_name(mut apps: Vec<CatalogApp>) -> Vec<CatalogApp> {
+fn sorted_by_name(mut apps: Vec<InstalledApp>) -> Vec<InstalledApp> {
     apps.sort_by_cached_key(|app| app.item.name.to_lowercase());
     apps
+}
+
+fn link_target(shell: &IShellItem) -> Option<String> {
+    let item: IShellItem2 = shell.cast().ok()?;
+    // SAFETY: the returned string is copied before it is freed with the
+    // allocator the API documents.
+    unsafe {
+        let raw = item.GetString(&PKEY_LINK_TARGET).ok()?;
+        let target = raw.to_string().ok();
+        CoTaskMemFree(Some(raw.0 as *const core::ffi::c_void));
+        target
+    }
 }
 
 /// Every app in the Applications folder with its live shell item. COM must be
@@ -151,8 +180,10 @@ fn enumerate() -> Vec<(ShellItem, IShellItem)> {
 mod tests {
     use super::*;
 
-    fn app(name: &str) -> CatalogApp {
-        CatalogApp {
+    fn app(name: &str) -> InstalledApp {
+        InstalledApp {
+            id: String::new(),
+            target: String::new(),
             item: ShellItem {
                 name: name.into(),
                 path: None,

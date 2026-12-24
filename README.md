@@ -82,6 +82,18 @@ the screen and scroll through any overflow.
 
 ![Ctrl and the mouse wheel zoom a Projects lens from large icons down to small icons, then through List, Details, Tiles, and Content views.](docs/media/zoom.gif)
 
+### Make a space from your apps
+
+Choose **New collection** in the tray menu and pick a kind: **Games**,
+**Gaming**, **Productivity**, **Office**, **Web browsers**, **Email**,
+**Communication**, or **Email & communication**. Plinth finds the installed apps
+of that kind and lists them. **Games** has only games, and **Gaming** adds
+launchers such as Steam and Epic Games.
+
+Uncheck what you do not want, pick a layout, and choose **Apply** to open a
+space with shortcuts to the rest. Your apps and their own shortcuts are not
+changed, and one **Undo** removes the space.
+
 ### Organize your desktop
 
 Choose **Organize desktop…** in the tray menu to clear loose files off your
@@ -286,7 +298,7 @@ blocks, a lock appears briefly beside the title.
 | Control | Action |
 | --- | --- |
 | Click the tray icon | Open Settings. |
-| Right-click the tray icon | Open the tray menu: new spaces and lenses, Organize desktop, Snapshots, Lock desktop, Privacy mode, Quick-hide, and Peek. |
+| Right-click the tray icon | Open the tray menu: new spaces and lenses, New collection, Organize desktop, Snapshots, Lock desktop, Privacy mode, Quick-hide, and Peek. |
 | Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. |
 | Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
 | Double-click empty desktop | Toggle Quick-hide for spaces and loose desktop icons. |

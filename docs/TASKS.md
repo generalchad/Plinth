@@ -95,6 +95,8 @@ Where each kind of code lives. Paths are under `crates/`.
 | A lens's list: filter, sort, ids, built on the watch worker | `plinth-core/src/lens_build.rs` (`LensBuilder`, `LensRules`), `App::sync_watches` in `app/lens.rs` |
 | Rules that sort desktop files by type, name, or age | `plinth-core/src/consolidate.rs` (`ConsolidateRule`, `evaluate_rules`) |
 | The desktop cleanup: what moves where | `plinth-core/src/cleanup.rs` (`CleanupPlan`, `CleanupReview`) |
+| Collections: which app is of which kind | `plinth-core/src/collections.rs` (`Collection`, `CollectionReview`), the names in `collections/known.rs` |
+| Finding a collection's apps and opening its space | `plinth-app/src/app/collections.rs`, `Ui::installed_apps` |
 | Carrying out the cleanup, its report, and the desktop a review pictures | `plinth-app/src/app/organize/` (`mod.rs`, `stage.rs`) |
 | The review window: rows, layouts, and the desktop preview | `plinth-core/src/review/` (`Review`, `ReviewLayout`), drawn by `win32/review_dialog/` and `render/d2d/desktop_preview.rs` |
 | Item ordering, both kinds | `plinth-core/src/sort.rs` (`SortRule`) |
@@ -596,6 +598,20 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
   - Done when: the findings are recorded.
 
 ## C. Features (ROADMAP M2, M3, M5-M7)
+
+### Collections (M7, F-107, D58)
+
+- [ ] **C62b. Find Steam games without a Start menu entry (platform, app).**
+  Steam registers every installed game under
+  `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall` as
+  `Steam App <id>`, with its name and icon file. List those beside
+  `app_catalog`'s apps, skip entries without a name and games already listed
+  by the same `steam://rungameid/<id>` link, and make a `.url` shortcut with
+  the game's icon.
+- [ ] **C62c. Find Epic and GOG games the same way (platform).** After C62b.
+  Epic keeps a manifest per game and GOG a registry key. Check both on a
+  machine that has them before relying on either, and record the format's
+  source.
 
 ### Item presets (F-48, D47)
 
@@ -1976,6 +1992,7 @@ that has it.
 | Welcome (D56, F-104) | **[needs human]** On clean Windows 10 and 11 profiles check light and dark at 100% and 150%. Both options start unchecked. Enter keeps icons in place, once each. Escape and close discard checks. Try each opt-in separately and verify the Run entry and update setting. With a redirected Downloads folder, create the starter layout and check Apps is empty, Downloads is live, and no files move. Delete both spaces, relaunch and verify no welcome or spaces return. Check a saved DeskSpace profile skips setup. |
 | C61e (D54, F-103) | **[needs human]** On a disposable desktop with pictures, documents, a song, a video, an installer, a shortcut and a folder, choose **Organize desktop…** in the tray menu, and with takeover on in the desktop menu. Check the window in light and dark at 100% and 150%: each layout's picture matches where the lenses open, and staying icons sit where they are on the desktop, also with a second monitor left of the primary one. Cancel changes nothing, not even a Plinth Bin folder. Apply with one file and one lens cleared. Put a file of the same name in Pictures first: it stays on the desktop and is listed. One Undo brings the files back and removes only the new lenses, and Redo repeats it. With Documents on another drive, moving and Undo both work, and cancelling the copy leaves the original. |
 | C61f (D54, F-103) | **[needs human]** On a disposable first-run profile (`./scripts/dev.ps1 -Isolated` reads your real desktop, so choose No there or use a VM), with 11 pictures and documents loose on the desktop: once welcome closes and the spaces show, Plinth asks once, with No as the default. Enter, Escape, and closing it all decline. Yes opens the review. A relaunch never asks again, nor does an upgrade from an older version. With 10 such files, beside shortcuts and installers, there is no question, and **Organize desktop…** still works. |
+| C62a (D58, F-107) | **[needs human]** In the tray menu, and with takeover on in the desktop menu, choose each **New collection** entry. The apps suggested are of that kind, with their icons, and none you expected is missing; note any wrong or missing name for `collections/known.rs`. Clear a few, switch layouts, and Apply: one space opens where the picture showed it, with working shortcuts and icons. One Undo removes it. Check the list in light and dark at 100% and 150%, a kind with no apps, and the greyed submenu while the desktop is locked. |
 | Fresh appearance (D56) | **[needs human]** On the starter layout and a new space check room for drops, compact folding with Roll, Fade on show, hide and delete, no motion with Windows animation disabled, and a scroll bar revealed by hover or focus in an overflowing lens. Compare a saved profile before and after upgrade. |
 | P31 (part script) | With the installed Plinth running, run `./scripts/dev.ps1` and exit it. The desktop menu still shows the installed build's entries, and they still work. |
 | P36 (v0.3) (part script) (one instance) | Start Plinth, hide its spaces, and start it again from the Start menu: the spaces show and no second tray icon appears; Task Manager lists one Plinth process. With the installed build running, `./scripts/dev.ps1` still starts beside it, and each one's Show spaces reaches only its own spaces. Installing an update over a running instance still relaunches it (with R12). |

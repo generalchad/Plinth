@@ -130,6 +130,7 @@ impl App {
         let text = ReviewText {
             title: TITLE,
             intro: INTRO,
+            icons: &[],
         };
         let Some(review) = ui.review(text, review) else {
             return;

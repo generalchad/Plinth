@@ -39,6 +39,7 @@ pub use ui::{
     ShortcutTarget, SliderMark, SpacePreview,
 };
 pub use win32::Placement;
+pub use win32::app_catalog::InstalledApp;
 pub use win32::autostart::set_start_with_windows;
 pub use win32::debug_info::{
     HookState, MonitorRow, ProcessStats, TaskbarRow, WindowRow, foreground_window, monitors,

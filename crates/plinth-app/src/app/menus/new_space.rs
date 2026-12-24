@@ -195,7 +195,7 @@ impl App {
 /// The command a new space is made with, from the window's defaults: its
 /// title, place, size, lock, view, and the icon the New spaces page asks
 /// for.
-fn new_space_command(
+pub(in crate::app) fn new_space_command(
     window: &plinth_config::WindowSettings,
     origin: Point,
     size: Size,

@@ -106,6 +106,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
   | `clipboard` | cut / copy / paste |
+  | `collections` | "New collection": finding the installed apps of a kind and opening a space with shortcuts to them (D58) |
   | `menus` | space, item, and tray menus, `create_space` |
   | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
   | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
@@ -1248,7 +1249,7 @@ in `ui.rs`. What spans them:
   `Review::new_rects` gives both the picture and the caller the same places.
   A layout takes the largest area clear of the spaces and staying icons, then
   of the spaces alone, then New space's own spots. Enter in the list never
-  applies.
+  applies. `ReviewText::icons` puts an icon on each line, as collections do.
 - **Modal windows.** The color picker, the installed-apps picker, the icon
   picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
   `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save
@@ -1678,6 +1679,11 @@ exact steps, ranges, edge cases, and the code behind them.
   other files bound for another drive stay too. Welcome leads to one
   question (`App::offer_organizing`), asked once the spaces show and only
   when more than ten files could move.
+- New collection (`App::new_collection`, D58), beside it in both menus,
+  reviews the installed apps of a kind (`plinth-core/src/collections.rs`) and
+  opens one space with a shortcut to each app kept, in one undo entry. The
+  apps are the picker's cached list (`Ui::installed_apps`), which carries
+  each app's id and the path or link it starts.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
   Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,

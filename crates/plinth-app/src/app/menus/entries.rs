@@ -1,5 +1,6 @@
 //! Pure menu entry list builders and choice mappers over plain data.
 
+use plinth_core::collections::Collection;
 use plinth_core::source::FolderView;
 use plinth_core::{
     Column, GroupBy, MonitorInfo, SortKey, SortRule, Space, SpaceView, Theme, ViewMode,
@@ -8,9 +9,9 @@ use plinth_core::{
 use plinth_platform::MenuEntry;
 
 use super::super::{
-    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS,
-    MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS,
-    TAB_PAGE_MENU, VIEW_PRESETS, icon_size_preset_px,
+    ADD_TO_GROUP_MENU, COLLECTION_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS,
+    ICON_SIZE_PRESETS, MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS,
+    SORT_MENU_IDS, TAB_PAGE_MENU, VIEW_PRESETS, icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -351,6 +352,29 @@ pub(super) fn new_entries() -> [MenuEntry; 2] {
     ]
 }
 
+/// The "New collection" submenu: a space filled with the installed apps of a
+/// kind (F-107, D58).
+pub(super) fn collection_menu() -> MenuEntry {
+    let entries = Collection::ALL
+        .iter()
+        .enumerate()
+        .filter_map(|(index, collection)| {
+            // A menu takes a lone "&" for the letter to underline.
+            let name = collection.name().replace('&', "&&");
+            let label = match collection {
+                Collection::Gaming => format!("{name} (games and launchers)\u{2026}"),
+                _ => format!("{name}\u{2026}"),
+            };
+            Some(MenuEntry::item(COLLECTION_MENU.id(index)?, label))
+        });
+    MenuEntry::submenu("New collection", entries.collect())
+}
+
+/// The collection a "New collection" entry's id stands for.
+pub(super) fn collection_choice(id: u32) -> Option<Collection> {
+    Collection::ALL.get(COLLECTION_MENU.index(id)?).copied()
+}
+
 /// "Organize desktop…", for the menus about the whole desktop: the tray and
 /// the desktop layer's menu.
 pub(super) fn organize_entry() -> MenuEntry {
@@ -502,6 +526,7 @@ pub(super) fn tray_menu_entries(
         toggles.lock,
     ]);
     entries.extend(new_entries());
+    entries.push(collection_menu());
     entries.push(organize_entry());
     entries.push(snapshots_menu());
     entries.extend([
@@ -1425,6 +1450,22 @@ mod tests {
             privacy: menu_item(MenuId::GlobalPrivacy, "Privacy mode"),
             lock: menu_item(MenuId::LockDesktop, "Lock desktop").checked(lock_on),
         }
+    }
+
+    #[test]
+    fn each_collection_entry_stands_for_its_own_collection() {
+        let MenuEntry::Submenu { entries, .. } = collection_menu() else {
+            panic!("a submenu");
+        };
+        let choices: Vec<Collection> = entries
+            .iter()
+            .filter_map(|entry| match entry {
+                MenuEntry::Item { id, .. } => collection_choice(*id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(choices, Collection::ALL);
+        assert_eq!(collection_choice(MenuId::NewSpace as u32), None);
     }
 
     #[test]
