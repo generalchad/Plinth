@@ -27,6 +27,7 @@ fn arranges(id: MenuId) -> bool {
         | MenuId::NewShortcutCustom
         | MenuId::PasteShortcut
         | MenuId::AddFiles
+        | MenuId::OrganizeDesktop
         | MenuId::ChangeFolder => true,
         MenuId::Undo | MenuId::Redo => true,
         // The order of items.
@@ -284,6 +285,7 @@ mod tests {
             FilterTabInstallers,
             FilterTabCustom,
             RestoreSnapshot,
+            OrganizeDesktop,
         ];
         for id in MenuId::ALL {
             assert_eq!(arranges(id), blocked.contains(&id), "{id:?}");

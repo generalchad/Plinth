@@ -239,10 +239,12 @@ pub(crate) enum MenuId {
     ExportSnapshot = 116,
     ExportFullBackup = 117,
     RestoreSnapshot = 118,
+    /// "Organize desktop…" in the tray and desktop menus (F-103, D54).
+    OrganizeDesktop = 119,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 99] = [
+    pub(crate) const ALL: [Self; 100] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -342,6 +344,7 @@ impl MenuId {
         Self::ExportSnapshot,
         Self::ExportFullBackup,
         Self::RestoreSnapshot,
+        Self::OrganizeDesktop,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

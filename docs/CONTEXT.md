@@ -108,9 +108,11 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `clipboard` | cut / copy / paste |
   | `menus` | space, item, and tray menus, `create_space` |
   | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
+  | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
   | `space_icons` | `SpaceIcons`: the title icons' sets, loaded off the main thread, the automatic match memo, the glyph cache, and the download consent (D16) |
   | `title_icon` | the title icon as a button while a space's title is renamed (D16) |
   | `lens` | keeping folder watches in line with the model, swapping in a lens's list, browsing into subfolders |
+  | `organize` | "Organize desktop…": planning the cleanup, carrying out what the review confirmed, and the report (D54); `review_stage` is the desktop a review window pictures |
   | `undo` | `UndoStack`, recording an action, and undoing or redoing it (ROADMAP D11) |
   | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
   | `settings_session` | the settings window's open, preview, Apply, and Cancel |
@@ -1665,6 +1667,15 @@ exact steps, ranges, edge cases, and the code behind them.
   creating one while hidden shows the spaces. New lens… (`App::create_lens`)
   asks for a folder (`Ui::pick_folder`), refuses the store, opens where New
   space would, and starts the watch (`sync_watches`).
+- Organize desktop… (`App::organize_desktop`, D54), in the tray menu and the
+  desktop layer's menu, reviews the user's loose files and then acts on what
+  was confirmed (`carry_out`). It stops before the first change if the
+  layout snapshot fails. Each file is checked again and moved without
+  replacing (`storage::move_exact`), and one that cannot move stays and is
+  listed afterwards. Moves are recorded as `FileChange::Filed`, since neither
+  end is in the store, with the new lenses in one undo entry. Undo leaves a
+  folder the cleanup created. After one move to another drive fails, the
+  other files bound for another drive stay too.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
   Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,

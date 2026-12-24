@@ -17,7 +17,7 @@ use super::files::ShortcutSource;
 use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
 use entries::{
     TrayToggles, column_choice, details_header_menu, new_entries, new_shortcut_choice,
-    new_shortcut_entries, tray_menu_entries, undo_menu_entries,
+    new_shortcut_entries, organize_entry, tray_menu_entries, undo_menu_entries,
 };
 
 pub(super) use entries::GroupTarget;
@@ -399,6 +399,7 @@ impl App {
         let entries = vec![
             new_space,
             new_lens,
+            organize_entry(),
             menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
             self.visibility_entry(),
         ];
@@ -565,6 +566,7 @@ impl App {
             MenuId::NewLens => {
                 self.create_lens(ui, at);
             }
+            MenuId::OrganizeDesktop => self.organize_desktop(ui, at),
             MenuId::Settings => self.open_settings(ui),
             MenuId::ToggleVisible => self.set_visible(ui, !self.spaces_visible()),
             MenuId::QuickHide => self.toggle_quick_hide(ui),

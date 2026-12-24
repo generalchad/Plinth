@@ -351,6 +351,12 @@ pub(super) fn new_entries() -> [MenuEntry; 2] {
     ]
 }
 
+/// "Organize desktop…", for the menus about the whole desktop: the tray and
+/// the desktop layer's menu.
+pub(super) fn organize_entry() -> MenuEntry {
+    menu_item(MenuId::OrganizeDesktop, "Organize desktop\u{2026}")
+}
+
 /// A lens's own entries in its space menu. When browsed into a subfolder,
 /// "Go to lens folder" sits first so the user can return in one step (F-75).
 pub(super) fn lens_folder_entries(browsed: bool) -> Vec<MenuEntry> {
@@ -496,6 +502,7 @@ pub(super) fn tray_menu_entries(
         toggles.lock,
     ]);
     entries.extend(new_entries());
+    entries.push(organize_entry());
     entries.push(snapshots_menu());
     entries.extend([
         MenuEntry::Separator,

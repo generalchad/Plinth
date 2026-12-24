@@ -7,6 +7,10 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Organize desktop…** in the tray menu sorts loose files off your desktop: pictures, documents, music, and videos go to their own folders, each with a lens if you like. Pick the files, compare four layouts in a preview of your desktop, and choose **Apply**. Nothing is deleted or replaced, and one **Undo** puts it all back.
+
 ### Changed
 
 - **Add files…** is now only in a lens's menu, where it moves files into the folder. On a space, use **New shortcut** or drop files on it.

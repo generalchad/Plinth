@@ -268,7 +268,7 @@ blocks, a lock appears briefly beside the title.
 | Control | Action |
 | --- | --- |
 | Click the tray icon | Open Settings. |
-| Right-click the tray icon | Open the tray menu: new spaces and lenses, Snapshots, Lock desktop, Privacy mode, Quick-hide, and Peek. |
+| Right-click the tray icon | Open the tray menu: new spaces and lenses, Organize desktop, Snapshots, Lock desktop, Privacy mode, Quick-hide, and Peek. |
 | Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. |
 | Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
 | Double-click empty desktop | Toggle Quick-hide for spaces and loose desktop icons. |

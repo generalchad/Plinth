@@ -7308,3 +7308,4 @@ takes an id listed here or used anywhere above
 - **C61b.** Produce a review plan (junior, core).
 - **C61c.** Resolve cleanup destinations (junior, platform).
 - **C61d.** Build read-only review (senior, app and platform).
+- **C61e.** Execute and undo confirmed selections (senior, app).

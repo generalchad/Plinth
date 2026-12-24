@@ -38,7 +38,7 @@ explain the order. Skip a blocked task and take the next independent one.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
    section V), and `C27c` (layout snapshot export, restore, and automatic
    safety snapshots) is built (check in section V). For cleanup,
-   take C61e, C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
+   take C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C39 (icon tint) or C50 (wallpaper tint) when the
    higher priorities are complete or blocked. Keep using shared settings rows
    (D47) and the pack loader (D46).
@@ -96,6 +96,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | A lens's list: filter, sort, ids, built on the watch worker | `plinth-core/src/lens_build.rs` (`LensBuilder`, `LensRules`), `App::sync_watches` in `app/lens.rs` |
 | Rules that sort desktop files by type, name, or age | `plinth-core/src/consolidate.rs` (`ConsolidateRule`, `evaluate_rules`) |
 | The desktop cleanup: what moves where | `plinth-core/src/cleanup.rs` (`CleanupPlan`, `CleanupReview`) |
+| Carrying out the cleanup, its report, and the desktop a review pictures | `plinth-app/src/app/organize/` (`mod.rs`, `stage.rs`) |
 | The review window: rows, layouts, and the desktop preview | `plinth-core/src/review/` (`Review`, `ReviewLayout`), drawn by `win32/review_dialog/` and `render/d2d/desktop_preview.rs` |
 | Item ordering, both kinds | `plinth-core/src/sort.rs` (`SortRule`) |
 | A model mutation | `plinth-core/src/command/` (`Command` and the dispatch in `mod.rs`; one `apply_<variant>` method each in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`, `layer_ops.rs`, `tab_ops.rs`) |
@@ -108,6 +109,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Config file paths and atomic save | `plinth-config/src/store.rs` |
 | CLI flags | `plinth-app/src/cli.rs` |
 | Startup before the window loop | `plinth-app/src/bootstrap.rs` |
+| What happens once the window loop starts | `plinth-app/src/app/startup.rs` (`on_started`) |
 | Handling an `Event` | `plinth-app/src/app.rs` (`on_event`) |
 | Timer and menu ids, preset tables | `plinth-app/src/app/ids.rs` (`Timer`, `MenuId`, `*_PRESETS`, `SORT_MENU_IDS`) |
 | Saving, dispatching a `Command` | `plinth-app/src/app/persist.rs` |
@@ -602,21 +604,8 @@ These tasks cover a single reviewed operation. Keep incoming rules (C29)
 and shared-device cleanup separate. D54 settles what counts, what moves,
 where it goes and when the offer shows.
 
-- [ ] **C61e (senior, app). Execute and undo confirmed selections.**
-  Add the manual entry: build a `CleanupReview` from `loose_desktop_files`
-  and `cleanup_folder` (`win32/desktop_items.rs`), show it with `Ui::review`,
-  and carry it out on Apply. Create the lenses at `Review::new_rects`. Use the snapshot path,
-  no-replace moves and
-  `app/undo/files.rs`. Stop before any change if the snapshot fails.
-  Recheck sources and destinations, skip conflicts and report failures.
-  Record successful moves and newly created lenses in one Undo entry.
-  Test cancellation, a collision after preview, partial success, failure
-  creating a lens and a blocked return path. Use scratch files only.
-  Example: `trip.jpg` and `cat.jpg` are confirmed, but Pictures gained its
-  own `cat.jpg` meanwhile: `trip.jpg` moves, `cat.jpg` stays and is
-  reported, and one Undo returns `trip.jpg`.
 - [ ] **C61f (app, needs human). Connect welcome and manual cleanup.**
-  After C61e. Reuse manual review from welcome. In `bootstrap.rs`
+  Reuse the manual review (`App::organize_desktop`). In `bootstrap.rs`
   use the missing-profile decision, independent of saved space count.
   Test first launch with 10 and 11 eligible items, decline by default,
   dismissal, restart, upgrade and manual use below the threshold.
@@ -1998,6 +1987,7 @@ that has it.
 | C9 (part script) (F-52) | With the app running (not elevated; `./scripts/dev.ps1 -RealConfig` so the entries are real), right-click an empty spot of the desktop: "New space" and "Plinth Settings" sit above Explorer's entries. "New space" opens a space on the pointer's monitor; "Plinth Settings" opens the running instance's window instead of starting a second copy. With the spaces hidden, "Show Plinth spaces" appears, and hiding/showing updates the menu. After a clean exit all three are gone. |
 | Takeover default (D8, F-01) | **[needs human]** On a clean Windows profile, launch with no config. Check that desktop items appear once, the taskbar takes clicks and exiting restores Explorer. Clear Take over the desktop on Settings > Plinth > Desktop integration and Apply. Verify Explorer takes over immediately and stays in control after relaunch. Check an upgrade with the setting already off. |
 | Welcome (D56, F-104) | **[needs human]** On clean Windows 10 and 11 profiles check light and dark at 100% and 150%. Both options start unchecked. Enter keeps icons in place, once each. Escape and close discard checks. Try each opt-in separately and verify the Run entry and update setting. With a redirected Downloads folder, create the starter layout and check Apps is empty, Downloads is live, and no files move. Delete both spaces, relaunch and verify no welcome or spaces return. Check a saved DeskSpace profile skips setup. |
+| C61e (D54, F-103) | **[needs human]** On a disposable desktop with pictures, documents, a song, a video, an installer, a shortcut and a folder, choose **Organize desktop…** in the tray menu, and with takeover on in the desktop menu. Check the window in light and dark at 100% and 150%: each layout's picture matches where the lenses open, and staying icons sit where they are on the desktop, also with a second monitor left of the primary one. Cancel changes nothing, not even a Plinth Bin folder. Apply with one file and one lens cleared. Put a file of the same name in Pictures first: it stays on the desktop and is listed. One Undo brings the files back and removes only the new lenses, and Redo repeats it. With Documents on another drive, moving and Undo both work, and cancelling the copy leaves the original. |
 | Fresh appearance (D56) | **[needs human]** On the starter layout and a new space check room for drops, compact folding with Roll, Fade on show, hide and delete, no motion with Windows animation disabled, and a scroll bar revealed by hover or focus in an overflowing lens. Compare a saved profile before and after upgrade. |
 | P31 (part script) | With the installed Plinth running, run `./scripts/dev.ps1` and exit it. The desktop menu still shows the installed build's entries, and they still work. |
 | P36 (v0.3) (part script) (one instance) | Start Plinth, hide its spaces, and start it again from the Start menu: the spaces show and no second tray icon appears; Task Manager lists one Plinth process. With the installed build running, `./scripts/dev.ps1` still starts beside it, and each one's Show spaces reaches only its own spaces. Installing an update over a running instance still relaunches it (with R12). |
@@ -2243,3 +2233,4 @@ refreshed.
 - `crates/plinth-app/src/bootstrap.rs` (B57, 2026-12-06): 44.2% line coverage (92/208 lines); startup initialization, single-instance handoff, and seeding. Suggested task: unit-test pure startup/handoff helpers and cover `Ui` startup after R20.
 - `crates/plinth-app/src/app/rename.rs` (B57, 2026-12-06): 45.3% line coverage (190/419 lines); inline rename lifecycle and caret timer. Suggested task: cover `Ui::capture_text_input` / rename commit edge cases after R20.
 - `crates/plinth-app/src/app/visibility.rs` (B57, 2026-12-06): 47.1% line coverage (40/85 lines); show/hide, desktop verbs, and autostart sync. Suggested task: extract pure visibility transitions per R17 and cover registry/UI calls after R20.
+- `enumerate_desktop_items` returns Explorer's view coordinates (`IFolderView::GetItemPosition`), while the desktop layer (`desktop_layer_scene`) and the review preview (`review_stage`) take them as virtual-desktop ones. The two match unless a monitor sits left of or above the primary one; there the icons may be drawn off by that monitor's size. Not confirmed on screen. Suggested task: check with such a layout, and convert in `enumerate_via_view` if so.
