@@ -268,18 +268,21 @@ pub(crate) unsafe fn color_list(list: HWND, colors: UiColors) {
     }
 }
 
-/// Builds a 3-entry `LVSIL_STATE` image list (0: unused, 1: unchecked,
-/// 2: checked) matching the Settings window's rounded Fluent checkboxes.
+/// Builds an `LVSIL_STATE` image list (unchecked, then checked) matching the
+/// Settings window's rounded Fluent checkboxes. A list view's state image
+/// index is one-based, with 0 for no image, so state 1 draws the first image;
+/// a placeholder ahead of them made every checked row look unchecked.
+/// https://learn.microsoft.com/en-us/windows/win32/controls/list-view-item-states
 pub(crate) unsafe fn checkbox_state_images(dpi: u32, colors: UiColors) -> Option<HIMAGELIST> {
     let side = ((16 * dpi) / 96).max(16);
     // SAFETY: image list creation and addition of 32-bit DIBs; temporary
     // HBITMAPs are deleted immediately after `ImageList_Add`.
     unsafe {
-        let list = ImageList_Create(side as i32, side as i32, ILC_COLOR32, 3, 0);
+        let list = ImageList_Create(side as i32, side as i32, ILC_COLOR32, 2, 0);
         if list.is_invalid() {
             return None;
         }
-        for checked in [false, false, true] {
+        for checked in [false, true] {
             let Some(icon) = d2d::render_checkbox(side, checked, colors.dark, colors.accent) else {
                 return Some(list);
             };
@@ -352,6 +355,12 @@ pub(crate) unsafe fn draw_disabled_push_button(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use windows::Win32::Foundation::COLORREF;
+    use windows::Win32::Graphics::Gdi::{
+        CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, GetPixel,
+    };
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+    use windows::Win32::UI::Controls::{ILD_NORMAL, ImageList_Destroy, ImageList_Draw};
 
     #[test]
     fn command_bar_top_reserves_command_bar_height_scaled() {
@@ -363,5 +372,45 @@ mod tests {
             command_bar_top(600, &chrome_150),
             600 - (COMMAND_BAR_HEIGHT * 144 / 96)
         );
+    }
+
+    /// The color a list view paints near the corner of the box for a row in
+    /// one-based `state`, inside the fill and clear of the tick.
+    fn state_image_color(images: HIMAGELIST, state: i32) -> COLORREF {
+        // SAFETY: a memory DC and bitmap of this test, released before return.
+        unsafe {
+            let screen = GetDC(None);
+            let dc = CreateCompatibleDC(Some(screen));
+            let bitmap = CreateCompatibleBitmap(screen, 16, 16);
+            let previous = SelectObject(dc, HGDIOBJ(bitmap.0));
+            let drawn = ImageList_Draw(images, state - 1, dc, 0, 0, ILD_NORMAL);
+            let color = GetPixel(dc, 3, 3);
+            SelectObject(dc, previous);
+            let _ = DeleteObject(HGDIOBJ(bitmap.0));
+            let _ = DeleteDC(dc);
+            ReleaseDC(None, screen);
+            assert!(drawn.as_bool(), "state {state} has an image");
+            color
+        }
+    }
+
+    #[test]
+    fn a_checked_row_draws_the_ticked_box() {
+        // SAFETY: initialising COM for this test thread, as WIC needs.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        for dark in [true, false] {
+            let colors = UiColors::new(dark);
+            // SAFETY: the list is destroyed below, after its last use.
+            let images = unsafe { checkbox_state_images(96, colors) }.expect("state images");
+            let accent = colorref(colors.accent);
+            assert_ne!(
+                state_image_color(images, 1),
+                accent,
+                "unchecked, dark {dark}"
+            );
+            assert_eq!(state_image_color(images, 2), accent, "checked, dark {dark}");
+            // SAFETY: this test owns the list.
+            let _ = unsafe { ImageList_Destroy(Some(images)) };
+        }
     }
 }

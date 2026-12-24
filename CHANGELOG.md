@@ -7,6 +7,10 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Ticked apps in **New shortcut → From installed apps…** show their check marks again.
+
 ## [0.5.0] - 2026-12-22
 
 ### Known issues
