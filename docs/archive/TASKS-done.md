@@ -7303,3 +7303,15 @@ takes an id listed here or used anywhere above
 - **C26.** Monitor assignment and display-topology resilience (ROADMAP F-19, D38; core, platform, app).
 - **C36e.** Toggle Quick-hide by double-clicking an empty spot of the desktop (senior, platform, app).
 - **C48.** Step aside while presenting: auto-hide spaces during full-screen apps or presentations (ROADMAP F-89; config, app).
+- **C61a.** Settle the cleanup scope (maintainer).
+- **C29b.** Rule matching for incoming desktop files, and where the rules are saved (junior, core, config).
+- **C61b.** Produce a review plan (junior, core).
+- **C61c.** Resolve cleanup destinations (junior, platform).
+- **C61d.** Build read-only review (senior, app and platform).
+- **C61e.** Execute and undo confirmed selections (senior, app).
+- **C61f.** Connect welcome and manual cleanup (app, needs human).
+- **C62a.** Make a space from the installed apps of a kind (core, platform, app).
+- **C62b.** Find Steam games without a Start menu entry (platform, app).
+- **C62d.** Group collections by theme and know many more apps (core, platform, app).
+- **G14.** Size the settings window for its screen and let it be resized (platform, needs human).
+- **G15.** Keep spaces lined up through restarts, resizes, and monitors (core, app, needs human).

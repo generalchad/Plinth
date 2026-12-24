@@ -60,7 +60,11 @@ impl App {
         // Locking fixes a space's position, not its contents, so a locked
         // space still takes new shortcuts.
         entries.push(new_shortcut_menu(can_paste_shortcut));
-        entries.push(menu_item(MenuId::AddFiles, "Add files\u{2026}"));
+        // Only a lens takes the files themselves; a normal space holds
+        // shortcuts, which New shortcut makes.
+        if space.is_lens() {
+            entries.push(menu_item(MenuId::AddFiles, "Add files\u{2026}"));
+        }
         entries.push(space_appearance_menu(
             space,
             space.theme(&self.config.theme),
@@ -322,6 +326,33 @@ mod tests {
             assert!(entries.iter().any(|entry| matches!(
                 entry, MenuEntry::Item { id, enabled, .. }
                 if MenuId::from_id(*id) == Some(MenuId::Fit) && *enabled == expected
+            )));
+        }
+    }
+
+    #[test]
+    fn add_files_is_listed_on_a_lens_and_new_shortcut_on_both() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let space =
+            fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Docs",
+            Rect::new(300, 0, 240, 200),
+            "C:/Docs",
+        );
+        for (id, adds_files) in [(space, false), (lens, true)] {
+            let entries = app.space_menu_entries(id, false).unwrap();
+            assert_eq!(
+                entries.iter().any(|entry| matches!(
+                    entry, MenuEntry::Item { id, .. }
+                    if MenuId::from_id(*id) == Some(MenuId::AddFiles)
+                )),
+                adds_files
+            );
+            assert!(entries.iter().any(|entry| matches!(
+                entry, MenuEntry::Submenu { label, .. } if label == "New shortcut"
             )));
         }
     }

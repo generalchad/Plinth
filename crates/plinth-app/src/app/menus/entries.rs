@@ -1,5 +1,6 @@
 //! Pure menu entry list builders and choice mappers over plain data.
 
+use plinth_core::collections::{COLLECTIONS, Collection, InstalledKinds};
 use plinth_core::source::FolderView;
 use plinth_core::{
     Column, GroupBy, MonitorInfo, SortKey, SortRule, Space, SpaceView, Theme, ViewMode,
@@ -8,9 +9,9 @@ use plinth_core::{
 use plinth_platform::MenuEntry;
 
 use super::super::{
-    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS,
-    MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS,
-    TAB_PAGE_MENU, VIEW_PRESETS, icon_size_preset_px,
+    ADD_TO_GROUP_MENU, COLLECTION_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS,
+    ICON_SIZE_PRESETS, MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS,
+    SORT_MENU_IDS, TAB_PAGE_MENU, VIEW_PRESETS, icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -351,6 +352,52 @@ pub(super) fn new_entries() -> [MenuEntry; 2] {
     ]
 }
 
+/// The "New collection" submenu: a space filled with the installed apps of a
+/// kind (F-107, D58), by theme. It offers only the collections that
+/// `installed` fills, and all of them while that is not known yet.
+pub(super) fn collection_menu(installed: Option<&InstalledKinds>) -> MenuEntry {
+    let mut ids = (0..).map_while(|index| COLLECTION_MENU.id(index));
+    let mut entry = |collection: Collection| {
+        // Every collection takes an id, offered or not, so the id alone
+        // tells which one it is.
+        let id = ids.next()?;
+        // A menu takes a lone "&" for the letter to underline.
+        let name = collection.name().replace('&', "&&");
+        installed
+            .is_none_or(|installed| installed.fill(collection))
+            .then(|| MenuEntry::item(id, format!("{name}\u{2026}")))
+    };
+    let mut themes = Vec::new();
+    for group in COLLECTIONS {
+        let mut entries: Vec<MenuEntry> =
+            group.broad.iter().filter_map(|&one| entry(one)).collect();
+        let single: Vec<MenuEntry> = group.single().filter_map(&mut entry).collect();
+        if !entries.is_empty() && !single.is_empty() {
+            entries.push(MenuEntry::Separator);
+        }
+        entries.extend(single);
+        if !entries.is_empty() {
+            themes.push(MenuEntry::submenu(group.name, entries));
+        }
+    }
+    let any = !themes.is_empty();
+    MenuEntry::submenu("New collection", themes).enabled(any)
+}
+
+/// The collection a "New collection" entry's id stands for.
+pub(super) fn collection_choice(id: u32) -> Option<Collection> {
+    COLLECTIONS
+        .iter()
+        .flat_map(|group| group.broad.iter().copied().chain(group.single()))
+        .nth(COLLECTION_MENU.index(id)?)
+}
+
+/// "Organize desktop…", for the menus about the whole desktop: the tray and
+/// the desktop layer's menu.
+pub(super) fn organize_entry() -> MenuEntry {
+    menu_item(MenuId::OrganizeDesktop, "Organize desktop\u{2026}")
+}
+
 /// A lens's own entries in its space menu. When browsed into a subfolder,
 /// "Go to lens folder" sits first so the user can return in one step (F-75).
 pub(super) fn lens_folder_entries(browsed: bool) -> Vec<MenuEntry> {
@@ -476,6 +523,7 @@ pub(super) fn tray_menu_entries(
     undo: [MenuEntry; 2],
     has_debug: bool,
     toggles: TrayToggles,
+    collections: MenuEntry,
     ready_version: Option<&str>,
 ) -> Vec<MenuEntry> {
     let [undo_entry, redo_entry] = undo;
@@ -496,6 +544,8 @@ pub(super) fn tray_menu_entries(
         toggles.lock,
     ]);
     entries.extend(new_entries());
+    entries.push(collections);
+    entries.push(organize_entry());
     entries.push(snapshots_menu());
     entries.extend([
         MenuEntry::Separator,
@@ -1420,12 +1470,78 @@ mod tests {
         }
     }
 
+    /// Each theme of the "New collection" menu, with its entries' labels and
+    /// the collections they stand for.
+    fn collection_themes(menu: MenuEntry) -> Vec<(String, Vec<(String, Collection)>)> {
+        let MenuEntry::Submenu { entries, .. } = menu else {
+            panic!("a submenu");
+        };
+        let choice = |entry| match entry {
+            MenuEntry::Item { id, label, .. } => Some((label, collection_choice(id)?)),
+            _ => None,
+        };
+        let themes = entries.into_iter().map(|theme| match theme {
+            MenuEntry::Submenu { label, entries, .. } => {
+                (label, entries.into_iter().filter_map(choice).collect())
+            }
+            _ => panic!("only themes"),
+        });
+        themes.collect()
+    }
+
+    #[test]
+    fn each_collection_entry_stands_for_its_own_collection() {
+        let themes = collection_themes(collection_menu(None));
+        assert_eq!(themes.len(), COLLECTIONS.len());
+        for ((label, entries), group) in themes.iter().zip(COLLECTIONS) {
+            assert_eq!(label, group.name);
+            let every = group.broad.iter().copied().chain(group.single());
+            assert!(
+                every.eq(entries.iter().map(|(_, choice)| *choice)),
+                "{label}"
+            );
+            for (label, choice) in entries {
+                let name = label.trim_end_matches('\u{2026}').replace("&&", "&");
+                assert_eq!(name, choice.name());
+            }
+        }
+        assert_eq!(collection_choice(MenuId::NewSpace as u32), None);
+    }
+
+    #[test]
+    fn the_collection_menu_offers_only_what_the_installed_apps_fill() {
+        let app = |name| plinth_core::collections::AppFacts {
+            name,
+            id: "",
+            target: "",
+        };
+        let installed = InstalledKinds::of([app("Firefox"), app("Slack")]);
+        let themes = collection_themes(collection_menu(Some(&installed)));
+        let [(theme, entries)] = &themes[..] else {
+            panic!("one theme: {themes:?}");
+        };
+        assert_eq!(theme, "Internet and communication");
+        let names: Vec<&str> = entries.iter().map(|(_, choice)| choice.name()).collect();
+        assert_eq!(
+            names,
+            [
+                "Communication",
+                "Email & communication",
+                "Web browsers",
+                "Chat and messaging"
+            ]
+        );
+        let none = collection_menu(Some(&InstalledKinds::of([])));
+        assert!(matches!(none, MenuEntry::Submenu { enabled: false, .. }));
+    }
+
     #[test]
     fn tray_menu_places_quick_hide_beside_visibility() {
         let entries = tray_menu_entries(
             undo_menu_entries(None, None),
             false,
             tray_toggles(false),
+            collection_menu(None),
             None,
         );
         let checks = item_checks(&entries);
@@ -1439,8 +1555,13 @@ mod tests {
     #[test]
     fn tray_menu_lists_the_desktop_lock_after_privacy_mode_with_its_check() {
         for on in [false, true] {
-            let entries =
-                tray_menu_entries(undo_menu_entries(None, None), false, tray_toggles(on), None);
+            let entries = tray_menu_entries(
+                undo_menu_entries(None, None),
+                false,
+                tray_toggles(on),
+                collection_menu(None),
+                None,
+            );
             let checks = item_checks(&entries);
             let privacy_at = checks
                 .iter()

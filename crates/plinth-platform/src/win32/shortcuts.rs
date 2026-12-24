@@ -49,21 +49,31 @@ pub fn create_shortcut(item: &ShellItem, path: &Path) -> Result<(), PlatformErro
 /// Internet shortcut to a URL. The caller picks `path`'s extension from
 /// `ShortcutTarget::extension`.
 pub fn create_custom_shortcut(shortcut: &CustomShortcut, path: &Path) -> Result<(), PlatformError> {
+    let icon_file = shortcut.icon_file.as_deref();
     match &shortcut.target {
-        ShortcutTarget::Path(target) => create_path_shortcut(target, &shortcut.arguments, path),
+        ShortcutTarget::Path(target) => {
+            create_path_shortcut(target, &shortcut.arguments, icon_file, path)
+        }
         ShortcutTarget::Url(url) => {
-            std::fs::write(path, internet_shortcut(url)).map_err(PlatformError::from)
+            let text = internet_shortcut(url, icon_file);
+            std::fs::write(path, profile_bytes(&text)).map_err(PlatformError::from)
         }
     }
 }
 
-fn create_path_shortcut(target: &Path, arguments: &str, path: &Path) -> Result<(), PlatformError> {
+fn create_path_shortcut(
+    target: &Path,
+    arguments: &str,
+    icon_file: Option<&Path>,
+    path: &Path,
+) -> Result<(), PlatformError> {
     let target_text = wide(&target.to_string_lossy());
     let arguments = wide(arguments.trim());
     let folder = target
         .parent()
         .filter(|_| target.is_file())
         .map(|folder| wide(&folder.to_string_lossy()));
+    let icon_file = icon_file.map(|file| wide(&file.to_string_lossy()));
     // SAFETY: OLE is initialized on this thread; every string is
     // NUL-terminated and outlives the calls.
     unsafe {
@@ -72,6 +82,9 @@ fn create_path_shortcut(target: &Path, arguments: &str, path: &Path) -> Result<(
         link.SetArguments(PCWSTR(arguments.as_ptr()))?;
         if let Some(folder) = &folder {
             link.SetWorkingDirectory(PCWSTR(folder.as_ptr()))?;
+        }
+        if let Some(icon_file) = &icon_file {
+            link.SetIconLocation(PCWSTR(icon_file.as_ptr()), 0)?;
         }
         save_link(&link, path)
     }
@@ -89,9 +102,26 @@ unsafe fn save_link(link: &IShellLinkW, path: &Path) -> Result<(), PlatformError
 }
 
 /// The text of a `.url` Internet shortcut: the `[InternetShortcut]` section
-/// with its `URL` key, which is all Explorer needs to open it.
-fn internet_shortcut(url: &str) -> String {
-    format!("[InternetShortcut]\r\nURL={url}\r\n")
+/// with its `URL` key, which is all Explorer needs to open it, and the file
+/// its icon comes from.
+fn internet_shortcut(url: &str, icon_file: Option<&Path>) -> String {
+    let mut text = format!("[InternetShortcut]\r\nURL={url}\r\n");
+    if let Some(file) = icon_file {
+        text.push_str(&format!("IconFile={}\r\nIconIndex=0\r\n", file.display()));
+    }
+    text
+}
+
+/// The bytes of a profile (INI) file. Windows reads one in the system code
+/// page unless it starts with a UTF-16 byte order mark.
+fn profile_bytes(text: &str) -> Vec<u8> {
+    if text.is_ascii() {
+        return text.as_bytes().to_vec();
+    }
+    std::iter::once(0xFEFF)
+        .chain(text.encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 /// Turns a typed path into an existing file or folder, the way the Run
@@ -214,6 +244,7 @@ mod tests {
             target: ShortcutTarget::Path(target.clone()),
             arguments: String::new(),
             name: "Target".to_owned(),
+            icon_file: None,
         };
         create_custom_shortcut(&shortcut, &temp).unwrap();
         std::fs::rename(&temp, &link_path).unwrap();
@@ -283,9 +314,81 @@ mod tests {
     #[test]
     fn an_internet_shortcut_names_its_url() {
         assert_eq!(
-            internet_shortcut("https://example.com"),
+            internet_shortcut("https://example.com", None),
             "[InternetShortcut]\r\nURL=https://example.com\r\n"
         );
+        assert_eq!(
+            internet_shortcut("steam://rungameid/1", Some(Path::new(r"C:\Icons\a.ico"))),
+            "[InternetShortcut]\r\nURL=steam://rungameid/1\r\n\
+             IconFile=C:\\Icons\\a.ico\r\nIconIndex=0\r\n"
+        );
+    }
+
+    /// The shell, not this file, decides whether the shortcut's icon file is
+    /// found, also when its path is outside the system code page.
+    #[test]
+    fn a_shortcut_shows_the_icon_file_it_names() {
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+
+        use crate::win32::icons::IconCache;
+
+        let folder =
+            std::env::temp_dir().join(format!("plinth-icon-file-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        // SAFETY: this test thread enters its own apartment for the shell
+        // objects, and leaves it to the thread's end.
+        let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        let mut centers = Vec::new();
+        for name in ["plain", "\u{0416}\u{6F22}"] {
+            let icon_file = folder.join(name).with_extension("ico");
+            std::fs::write(&icon_file, magenta_icon()).unwrap();
+            let read = crate::win32::icons::icon_file_image(&icon_file, 48).expect("an image");
+            assert_eq!((read.width(), read.height()), (48, 48));
+            assert_eq!(read.pixels()[..4], [255, 0, 255, 255]);
+            for target in [
+                ShortcutTarget::Url("steam://rungameid/1".to_owned()),
+                ShortcutTarget::Path(folder.clone()),
+            ] {
+                let path = folder.join(name).with_extension(target.extension());
+                let shortcut = CustomShortcut {
+                    target,
+                    arguments: String::new(),
+                    name: name.to_owned(),
+                    icon_file: Some(icon_file.clone()),
+                };
+                create_custom_shortcut(&shortcut, &path).unwrap();
+                let icon = IconCache::new().icon_now(&path, 32, 0).expect("an icon");
+                let center = (icon.height() / 2 * icon.width() + icon.width() / 2) as usize * 4;
+                centers.push(icon.pixels()[center..center + 4].to_vec());
+            }
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(
+            centers.iter().all(|pixel| *pixel == [255, 0, 255, 255]),
+            "{centers:?}"
+        );
+    }
+
+    /// A 32 px icon file, opaque magenta all over.
+    fn magenta_icon() -> Vec<u8> {
+        const SIDE: u32 = 32;
+        let image_size = 40 + SIDE * SIDE * 4 + SIDE * 4;
+        let mut file: Vec<u8> = [0u16, 1, 1]
+            .into_iter()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        file.extend([SIDE as u8, SIDE as u8, 0, 0]);
+        file.extend([1u16, 32].into_iter().flat_map(u16::to_le_bytes));
+        file.extend([image_size, 22].into_iter().flat_map(u32::to_le_bytes));
+        file.extend([40, SIDE, SIDE * 2].into_iter().flat_map(u32::to_le_bytes));
+        file.extend([1u16, 32].into_iter().flat_map(u16::to_le_bytes));
+        file.extend([0u8; 24]);
+        for _ in 0..SIDE * SIDE {
+            file.extend([255, 0, 255, 255]);
+        }
+        file.resize(file.len() + (SIDE * 4) as usize, 0);
+        file
     }
 
     #[test]

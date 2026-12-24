@@ -7,6 +7,34 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Organize desktop…** in the tray menu sorts loose files off your desktop: pictures, documents, music, and videos go to their own folders, each with a lens if you like. Pick the files, compare four layouts in a preview of your desktop, and choose **Apply**. Nothing is deleted or replaced, and one **Undo** puts it all back. After the welcome window, Plinth offers this once if more than ten files could move.
+
+- **New collection** in the tray menu makes a space from the apps you have installed. Choose from about a hundred collections in eight themes, from Games, Productivity, and Web browsers to Photo editing, Developer tools, and Smart home. The menu shows only those you have apps for. Games in your Steam libraries are found even without a Start menu entry. Check the apps you want and preview the space before you choose **Apply**.
+
+### Changed
+
+- **Add files…** is now only in a lens's menu, where it moves files into the folder. On a space, use **New shortcut** or drop files on it.
+
+- The Settings window now fits your screen. It opens at a sensible size on any display, and you can resize or maximize it. In a small window the lists stack and labels move above their controls, and in a large one the page stays easy to read. It keeps the size you give it until Plinth closes. Moving it to a display with another scale now resizes its text and controls too.
+
+- Settings pages waste less space: related buttons share a row, long texts wrap instead of being cut off, and the Hotkeys page no longer leaves a gap under every shortcut.
+
+### Fixed
+
+- Resizing a space now lines it up with a nearby space even when **Snap resized spaces to whole columns and rows** is on. It used to jump back to a whole row, a few pixels off its neighbor. A short drag is enough to correct it.
+
+- Spaces that line up stay lined up. At 125 %, 150 %, and similar display scales, restarting Plinth could move an edge by a pixel.
+
+- Dragging a space's edge now goes to the nearest whole column or row instead of always the smaller one, so a small slip no longer costs a row. Dragging back to where you started restores the size.
+
+- Pulling a space's edge past the end of a screen no longer moves the space to the next monitor.
+
+- Spaces hidden by **Quick-hide** no longer attract the ones you move or resize.
+
+- Ticked apps in **New shortcut → From installed apps…** show their check marks again.
+
 ## [0.5.0] - 2026-12-22
 
 ### Known issues

@@ -730,6 +730,7 @@ mod tests {
                 name: "docs".into(),
                 target: ShortcutTarget::Url("https://example.com/old".into()),
                 arguments: String::new(),
+                icon_file: None,
             },
             &edited_path,
         )
@@ -739,6 +740,7 @@ mod tests {
                 name: "home".into(),
                 target: ShortcutTarget::Url("https://example.com/home".into()),
                 arguments: String::new(),
+                icon_file: None,
             },
             &untouched_path,
         )
@@ -779,6 +781,7 @@ mod tests {
                 name: "docs".into(),
                 target: ShortcutTarget::Url("https://example.com/updated-target-page".into()),
                 arguments: String::new(),
+                icon_file: None,
             },
             &edited_path,
         )

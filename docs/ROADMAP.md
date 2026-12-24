@@ -95,6 +95,10 @@ A native, lightweight, offline Windows desktop organizer that:
     Paste and "Add files…" on a normal space keep every original, as Shift
     does (`C21b`). A cut still moves an item Plinth lists between spaces;
     a pasted copy leaves it where it is and links to its file.
+
+    Amended 2026-12-23 (maintainer): "Add files…" is only in a lens's menu,
+    where it moves the picked files into the folder. A normal space holds
+    shortcuts, so its menu offers New shortcut alone.
   - *Normal spaces* hold individual items. Dropping an item into a normal
     space puts that one item in a managed store: a shortcut file moves there
     (an atomic rename on the same volume, so nothing is duplicated), and the
@@ -963,6 +967,16 @@ A native, lightweight, offline Windows desktop organizer that:
     one cell high below the title, status bar, and any header, and one cell
     wide when the view has columns. Details and Content keep the icon grid's
     minimum width.
+  - Amended 2026-12-23 (maintainer): an edge that lines up with another space
+    (its edge, the gutter beside it, or its size, D21) stays there and is not
+    fitted to whole cells, so the last row or column may show a remainder.
+    Every other edge still fits, the work area's margins included. Such an
+    alignment needs only half `snap` of movement; whole cells keep the longer
+    dead zone.
+  - Amended 2026-12-24: a dragged edge goes to the nearest whole cell the work
+    area has room for, not the next smaller one, and bringing the pointer back
+    to where it took the edge restores the size. The space's own monitor bounds
+    a resize, so an edge pulled past the end of a screen stops there.
   - Work items: `TASKS.md` C11.
 
 - **D23. Fit to contents on an item's menu (2026-10-31, maintainer).**
@@ -1075,6 +1089,16 @@ A native, lightweight, offline Windows desktop organizer that:
     need to change how Settings and the dialogs look, so only the spaces'
     text roles are offered, loaded, and saved. The debug window's session-only
     box still lists every role.
+  - *Sized for the screen (amended 2026-12-24, maintainer).* The window was
+    a fixed width and as tall as its tallest page, so it filled a laptop's
+    screen and wasted most of a large one. It now opens at a fixed width,
+    enough for both lists beside a page, and three quarters of the screen's
+    height within limits, always inside the work area. It can be resized and
+    maximized. A smaller window stacks the two lists and puts labels above
+    their controls; a larger one keeps lines short enough to read. A size
+    the user drags it to lasts until Plinth exits; saving it is not worth a
+    setting. The geometry in `SETTINGS-UX-SPEC.md` that goes further, such
+    as a navigation panel for very narrow windows, stays proposed.
   - Work items: `TASKS.md` section G, and S11 and S12 (amended the same day).
 
 - **D27. Draw a space on the desktop (2026-11-13, maintainer).** Decides
@@ -1398,6 +1422,9 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Disconnect recovery:* Spaces on a disconnected monitor clamp and park onto
     an available monitor in session state without overwriting their saved home
     coordinates, and return to their home monitor when it reconnects.
+  - Amended 2026-12-24: a space already at its home keeps its exact pixels
+    through a reconcile, and each edge is scaled on its own, so spaces that
+    line up still do after a restart or at another scale.
 
 - **D39. Layout and store snapshots (2026-12-07, maintainer)** (`F-20`, `C27`):
   - *Format:* `.plinth-snapshot.toml` pack sharing `N3`'s `PackHeader` and
@@ -1780,6 +1807,33 @@ A native, lightweight, offline Windows desktop organizer that:
     alone cannot reverse file moves.
   - *Scope.* Each request covers the reviewed items once. It never enables
     incoming-file rules (D41) or shared-device cleanup (D48).
+  - *What counts and what moves (2026-12-23, maintainer).* Only visible
+    files directly in the user's own Desktop folder that match a file type
+    below. Folders, shortcuts, Public Desktop items, hidden and system
+    files, virtual items (This PC, Recycle Bin), and anything already in a
+    space or shown by a lens stay where they are. The same eligible files
+    are what "more than ten" counts.
+  - *Destinations (2026-12-23, maintainer).* Images go to Pictures,
+    documents to the `Plinth Bin` subfolder of Documents, audio to Music,
+    and video to Videos. Installers, archives and unknown types stay on the
+    desktop. A destination Windows cannot resolve is left out.
+  - *Existing lens (2026-12-23, maintainer).* A lens that already shows the
+    destination folder is reused: the review names it and offers no second
+    one.
+  - *Entry points (2026-12-23, maintainer).* The offer is its own question,
+    asked once after welcome closes, when Plinth has started and the spaces
+    are showing. "Organize desktop…" in the tray menu, and in the desktop
+    menu while Plinth has taken over the desktop, starts a review by hand.
+  - *Preview and layouts (2026-12-23, maintainer).* The review is a window
+    with a scaled picture of the desktop as it would look afterwards, which
+    follows every check. Tabs over it switch between ready-made layouts for
+    the new lenses: Shelf (a row along the top), Sidebar (a column down the
+    right edge), Grid (two columns in the middle) and Spotlight (one large
+    lens with the others stacked beside it). Plinth asks to apply only from
+    that window. A layout places new lenses, clear of the spaces and, where
+    they fit, of the icons that stay; it never moves an existing space.
+    Files and lens offers start checked, so each layout has something to
+    show; clearing a lens files its group without one.
 
 - **D55. Standardized theming engine and Windows OS-era presets (2026-12-16, maintainer)** (`F-24`, `F-58`, M3).
   - *Composable primitives.* Every visual aspect of a space is expressed as
@@ -1841,6 +1895,37 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Show it only when it matters.* A blocked attempt shows the lock at the
     right of that space's title for a moment. Turning the lock on shows it
     on every title. Menus grey what is blocked.
+
+- **D58. Collections (2026-12-23, maintainer)** (F-107, M7).
+  A collection is a space filled with the installed apps of one kind, picked
+  from a menu. The maintainer asked for it beside D54's cleanup. "Template"
+  already names D48's deployed layouts, so this has a name of its own.
+  - *The set (2026-12-24, maintainer: as comprehensive as possible).* The
+    menu groups the collections by theme: `COLLECTIONS` in
+    `plinth-core/src/collections.rs` holds them. Each kind of app is one, such
+    as Web browsers or Photo editing, and a theme may start with broad ones
+    that gather several: Games holds only games, and Gaming adds stores,
+    launchers, emulators, and tools. An app may be of several kinds.
+  - *Only what is there.* The menu offers the collections with an installed
+    app in them, so the long list stays short. It offers all of them until
+    the apps have been listed after startup, and never waits for that.
+  - *Review first.* It opens in D54's review window, with every app found
+    checked and the same layouts. Nothing changes before Apply, and nothing
+    found is said plainly.
+  - *Shortcuts only.* The space holds shortcuts (D3), so no app or existing
+    shortcut is moved or changed. The space and its shortcuts are one Undo.
+    It runs once: an app installed later is not added.
+  - *What an app is.* The Start menu's own list is the source, with the games
+    Steam registers for removal, since Steam adds a Start menu entry only
+    when asked. A game both list is suggested once. A game is known by the
+    store library it starts from, by its link or its folder, so a game named
+    like another product stays a game; a short list names the other apps the
+    stores sell. Other apps are known by names, package ids, and program
+    files kept in the code, one table per kind. A name matches whole, with
+    its version and edition ignored, or allows more words after it when no
+    other product shares it. A browser's web app starts the browser's program, so a browser
+    is never known by its program. Web pages, manuals, and uninstallers are
+    left out. Nothing is looked up online.
 
 ## 3. Guiding principles
 
@@ -1995,9 +2080,7 @@ coordinates the clean profile checks in section V. Measure pickers (B49)
 and attribute idle wake-ups (O11) before tuning them.
 
 M2's stored-file watch (F-105) is built and awaiting its on-screen check in
-section V. Build assisted organization
-(C61a–C61f) once the cleanup decisions, matching and snapshots are ready.
-Then return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
+section V, and so is assisted organization (F-103, D54). Return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
 tint (C50). See [the task order](TASKS.md#tasks) for independent work.
 
 ## 5. Milestones
@@ -2244,16 +2327,18 @@ Remaining:
    search/filter bar inside a space or lens (for example `Ctrl+F`) to filter
    visible items live as you type, complementing the Folder page's
    persistent glob filters (F-22) and Y1 global search.
-8. Auto desktop cleanup (F-103, D54). Reuse the file matching from C29b
-   and the snapshot from C27c. C61a records the outstanding decisions on
-   counting, move eligibility and existing lenses before implementation.
-   C61b–C61f cover preview, confirmation, moves, Undo and the welcome entry.
+8. Auto desktop cleanup (F-103, D54). Reuse the file matching in
+   `consolidate.rs` and the snapshot from C27c. It is built, with
+   its offer after welcome.
    - Check first launch with 10 and 11 items, then launch again. Check
      manual cleanup below the threshold and after declining the offer.
    - Preview images and documents together. Cancel before creating the
      missing folder. Then confirm with just one lens checked. Verify a
      name collision leaves both files intact and Undo returns the moved
      files and removes only the lens created by this run.
+9. Collections (F-107, D58). A space made from the installed apps of a kind,
+   through the same review. C62c adds the Epic and GOG games the Start menu
+   does not list.
 
 Exit criteria: new icons file themselves according to the rules, and a full
 workflow is possible without a mouse.
@@ -2491,7 +2576,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-52 | Spaces entries on the desktop background context menu (New space, Plinth Settings, ...) | M3 | Done: New space, Plinth Settings, and Show spaces (only while hidden) on the desktop background menu, each handing off to the running instance; check pending (`TASKS.md` section V: C9). M8 item 4 may move them into the Windows 11 top-level menu |
 | F-53 | "New shortcut ▸": pick installed apps (Store apps included), or describe a custom target, to add as shortcuts | M3 | Done: the space menu's submenu and a space's Settings page "Shortcuts" (a preview with an X per item and a + tile); checked on screen 2026-10-13 |
 | F-54 | "Paste shortcut" into a space, as in Explorer | M3 | Done; check pending (`TASKS.md` L5) |
-| F-55 | "Add files…": pick files to add to a space | M3 | Done; check pending (`TASKS.md` V: L6) |
+| F-55 | "Add files…": pick files to add to a lens (on every space until 2026-12-23, D3) | M3 | Done; check pending (`TASKS.md` V: L6) |
 | F-56 | Explorer "Send to" / "Add to a Plinth space" entry | M3, M8 | Deferred; needs an instance hand-off and, for the Windows 11 menu, M8 item 4 |
 | F-57 | Zoom pop-up: icon percentage or view name with zoom out, zoom in, and Reset (space-anchored for spaces, top-center for desktop) | M3 | Built (space-anchored update per D52 / F-101); check pending (`TASKS.md` V: C59) |
 | F-58 | Theme files: save, load, and share a look | M3 | Done: the `.plinth-theme.toml` format (with optional space fonts, animations, and `ThemeDefaults`, D55), save/load dialogs, built-in OS and modern themes (`BUILTIN_THEMES`) listed in Settings, and `ThemeFile::resolve` for `--verb apply-theme`; checks pending (`TASKS.md` section V: C10c, "Windows OS-era themes (D55)") |
@@ -2539,10 +2624,11 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-100 | File and folder thumbnails: Explorer-style inline thumbnails across spaces, lenses, and the desktop layer via `IShellItemImageFactory` | M5 | Built; decided in D51; check pending (`TASKS.md` V: C58) |
 | F-101 | Per-space zoom: focused/hovered Ctrl+scroll across 16–256 px with toggleable Explorer-style view crossing and space-anchored zoom pop-up | M3 | Built; decided in D52; check pending (`TASKS.md` V: C59) |
 | F-102 | Filter tabs: a lens on the same folder showing only matching files (presets or custom patterns), merged as a tab or standing alone, marked with a magnifier | M6 | Built per D45; check pending (`TASKS.md` V: J15, J16) |
-| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Planned (D54, C61a–C61f). Depends on matching (C29b) and snapshots (C27c). |
-| F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. Cleanup follows F-103. |
+| F-103 | Auto desktop cleanup on request, with a first-run offer, suggested folders and optional lenses | M7 | Built (D54). Windows checks in TASKS section V. |
+| F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. F-103 adds the cleanup offer. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
+| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, after a review | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
 
 
 ## 8. Open questions

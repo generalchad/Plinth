@@ -49,7 +49,7 @@ impl App {
     /// The command a new lens on `path` is made with, from the New lenses
     /// page's defaults. Pure, so the defaults are tested without a folder
     /// dialog.
-    fn new_lens_command(&self, path: PathBuf, at: Point, size: Size) -> Command {
+    pub(in crate::app) fn new_lens_command(&self, path: PathBuf, at: Point, size: Size) -> Command {
         let window = self.committed_window();
         let defaults = window.new_lens.clone();
         let folder = defaults.folder_view(path);
@@ -195,7 +195,7 @@ impl App {
 /// The command a new space is made with, from the window's defaults: its
 /// title, place, size, lock, view, and the icon the New spaces page asks
 /// for.
-fn new_space_command(
+pub(in crate::app) fn new_space_command(
     window: &plinth_config::WindowSettings,
     origin: Point,
     size: Size,

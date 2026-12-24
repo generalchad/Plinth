@@ -153,6 +153,26 @@ impl ResizeEdges {
     pub const fn any(self) -> bool {
         self.left || self.top || self.right || self.bottom
     }
+
+    /// The edges in either set.
+    pub const fn union(self, other: Self) -> Self {
+        Self {
+            left: self.left || other.left,
+            top: self.top || other.top,
+            right: self.right || other.right,
+            bottom: self.bottom || other.bottom,
+        }
+    }
+
+    /// The edges of this set that are not in `other`.
+    pub const fn without(self, other: Self) -> Self {
+        Self {
+            left: self.left && !other.left,
+            top: self.top && !other.top,
+            right: self.right && !other.right,
+            bottom: self.bottom && !other.bottom,
+        }
+    }
 }
 
 fn default_opacity() -> u8 {

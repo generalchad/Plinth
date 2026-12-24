@@ -4,7 +4,6 @@
 use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Gdi::{DrawTextW, IntersectClipRect, ReleaseDC, RestoreDC, SaveDC};
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, KillTimer, SetTimer};
 
 use super::header::set_title_tip;
@@ -131,12 +130,13 @@ pub(super) unsafe fn sync_title(window: HWND) {
     // SAFETY: the borrow copies handles and text; measuring uses our font and
     // sends no message that re-enters the window procedure.
     unsafe {
-        let Some((controls, layout, nav, font, key, renaming)) = with_state(window, |state| {
+        let Some((controls, layout, nav, font, dpi, key, renaming)) = with_state(window, |state| {
             (
                 state.header,
                 state.header_layout,
                 state.form.nav.clone(),
-                state.heading_font,
+                state.fonts.heading,
+                state.dpi,
                 state.title_motion.as_ref().map(TitleMotion::key),
                 state.renaming,
             )
@@ -156,7 +156,6 @@ pub(super) unsafe fn sync_title(window: HWND) {
         let (_, title_rect) = layout.place(&nav);
         let heading = nav.heading();
         let width = title_rect.width.max(0);
-        let dpi = GetDpiForWindow(window).max(96);
         if key.is_some_and(|key| !key.needs_restart(&heading, width, dpi)) {
             return;
         }
@@ -350,7 +349,7 @@ pub(super) unsafe fn on_draw_title(window: HWND, item: &DRAWITEMSTRUCT) {
                 (
                     state.colors,
                     state.body_brush,
-                    state.heading_font,
+                    state.fonts.heading,
                     text,
                     len,
                     offset,

@@ -5,9 +5,8 @@ use plinth_config::{Config, ConfigStore};
 use plinth_core::geometry::Point;
 use plinth_core::{AppIcon, Command, ItemId, SpaceId, UnavailableReason};
 use plinth_platform::{
-    ClipboardAction, Event, EventHandler, FactBatch, IconCache, IconUser, Play, SelectionKey,
-    TrayEvent, Ui, Verb, WatchKey, Way, ZoomAction, cursor_pos, desktop_display_since,
-    profile_directory,
+    ClipboardAction, Event, EventHandler, FactBatch, IconCache, IconUser, SelectionKey, TrayEvent,
+    Ui, Verb, WatchKey, ZoomAction, cursor_pos, profile_directory,
 };
 
 use crate::settings::{self, HotkeyAction};
@@ -19,6 +18,7 @@ use files::delete_needs_confirmation;
 
 mod animation;
 mod clipboard;
+mod collections;
 mod columns;
 mod committed;
 mod debug;
@@ -38,6 +38,7 @@ mod info_tip;
 mod lens;
 mod menus;
 mod monitors;
+mod organize;
 mod persist;
 mod pointer;
 mod privacy;
@@ -50,6 +51,7 @@ mod settings_session;
 mod snap;
 mod snapshots;
 mod space_icons;
+mod startup;
 mod tab_drag;
 mod tab_groups;
 mod tabs;
@@ -302,6 +304,9 @@ pub struct App {
     /// The verbs this launch asked for that no running instance took, so
     /// this process does them once its spaces exist. `Started` consumes them.
     pub(crate) verbs_on_start: Vec<Verb>,
+    /// Whether this launch showed welcome, so Plinth may offer once to
+    /// organize the desktop (ROADMAP D54). The offer clears it.
+    pub(crate) welcomed: bool,
     /// The desktop layer's flags and the shell entries it draws.
     pub(crate) layer: LayerState,
     /// Whether the per-user registry entries are Plinth's to write. False
@@ -376,6 +381,7 @@ impl App {
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
             verbs_on_start: Vec::new(),
+            welcomed: false,
             layer: LayerState::default(),
             shell_entries: false,
             update: UpdateState::default(),
@@ -525,6 +531,7 @@ impl App {
             Timer::StartupIcons => self.reveal_startup(ui, true),
             Timer::LockFlash => self.clear_lock_flash(ui),
             Timer::PresentationCheck => self.on_presentation_timer(ui),
+            Timer::OrganizeOffer => self.offer_organizing(ui),
         }
     }
 
@@ -550,71 +557,6 @@ impl App {
                 ui.pause_keys(LOCK_KEY_PAUSE_MS);
             }
         }
-    }
-
-    /// The startup work behind `Event::Started`: settle the UI mode, restore
-    /// the desktop state, and create the spaces' windows.
-    fn on_started(&mut self, ui: &mut Ui) {
-        // Plinth's own menus and settings window follow the
-        // `ui_mode` setting; the spaces follow their own Color mode.
-        ui.set_ui_dark(self.ui_dark());
-        ui.set_recent_colors(self.config.recent_colors.clone());
-        self.sync_typography(ui);
-        self.hotkeys.register_all(ui, &self.config.window);
-        // The spaces appear as their windows are created, below; this
-        // only settles whether they start hidden.
-        ui.set_spaces_visible(self.spaces_visible(), &[], |_| Play::instant(Way::In));
-        self.sync_desktop_verbs();
-        // Keep the stored Run path current after an install moves.
-        if self.config.window.start_with_windows {
-            self.sync_start_with_windows(true);
-        }
-        // OLE is up by now, so the desktop view can be queried.
-        let display = desktop_display_since(self.system.shell().check_boxes);
-        self.system.set_shell(display);
-        self.refresh_desktop_entries();
-        tracing::debug!(
-            elapsed_ms = plinth_platform::startup_millis(),
-            items = self.layer.entry_count(),
-            "startup: desktop items listed"
-        );
-        self.apply_takeover(ui);
-        // Building the debug window blocks this thread for a few
-        // hundred milliseconds, so it opens before the spaces start
-        // their startup plays; opened after, they had ended unseen.
-        // Its tables fill in on the next `Timer::DebugRefresh`.
-        if self.debug.is_some() {
-            self.open_debug(ui);
-        }
-        self.reconcile_monitors_at_startup();
-        self.sync_windows_at_startup(ui);
-        // Positions are derived from the grid; recompute them so a
-        // stored layout from another icon size or DPI is refreshed.
-        self.relayout_all(ui);
-        tracing::info!(
-            spaces = self.config.desktop.spaces().len(),
-            dark = self.system.dark(),
-            "spaces created"
-        );
-        // The spaces' scenes have asked for their icons by now. Once those
-        // are loaded the worker reads the items' files, which refreshes
-        // their facts and drops the items whose files went while Plinth
-        // was closed; reading them here would stall on a slow drive.
-        self.request_item_facts();
-        for verb in std::mem::take(&mut self.verbs_on_start) {
-            self.on_verb(ui, verb);
-        }
-        self.sync_updates(ui, false);
-        self.sync_seasonal_icon(ui);
-        self.sync_presentation_watch(ui);
-        // Read the title icons' sets off this thread; a missing set
-        // asks or downloads, and the wake repaints the spaces.
-        for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {
-            self.need_icon_set(ui, spec);
-        }
-        // Warm the installed-apps list, so "New shortcut ▸ From
-        // installed apps…" opens at once.
-        ui.prefetch_apps();
     }
 }
 

@@ -16,11 +16,11 @@ use crate::win32::runtime;
 mod load;
 mod worker;
 
+pub(crate) use load::{icon_file_image, resample, shell_item_icon};
 use load::{
     load_generic_file_icon, load_generic_folder_icon, load_icon, load_missing_folder_icon,
     load_network_folder_icon,
 };
-pub(crate) use load::{resample, shell_item_icon};
 use worker::{Worker, start_thumb_worker, start_worker};
 
 /// The window a loaded icon's scene goes to.

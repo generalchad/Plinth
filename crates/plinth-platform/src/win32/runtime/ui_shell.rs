@@ -4,8 +4,25 @@
 use super::*;
 use crate::win32::file_op::OnCollision;
 use crate::win32::press_trace;
+use crate::win32::review_dialog::{self, ReviewText};
+use plinth_core::review::Review;
 
 impl Ui {
+    /// Shows `review` in the review window and returns it as the user left it
+    /// once they press Apply, or `None` when they cancel or close it. Blocks
+    /// in a modal loop; other events are queued meanwhile.
+    pub fn review<R: Review + 'static>(&mut self, text: ReviewText<'_>, review: R) -> Option<R> {
+        let (owner, dark) = with_runtime(|runtime| {
+            (
+                runtime.settings.unwrap_or(runtime.controller),
+                runtime.ui_dark,
+            )
+        })?;
+        // SAFETY: `owner` is a live window owned by this thread, and the
+        // review is modal for the duration of the call.
+        unsafe { review_dialog::show(owner, text, review, dark) }
+    }
+
     /// Opens `path` with its default verb, as a double-click in Explorer does.
     pub fn open_path(&mut self, path: &Path) {
         let owner = with_runtime(|runtime| runtime.controller);

@@ -257,6 +257,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         return hand_off(&key, &verbs);
     };
 
+    let mut welcomed = false;
     let mut config = if cli.reset {
         if store.exists() {
             match store.backup("reset") {
@@ -281,6 +282,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
                 let mut config = Config::fresh_install();
                 if migration_ok && should_welcome(&cli, &verbs) {
                     welcome(&mut config, &store)?;
+                    welcomed = true;
                 }
                 config
             }
@@ -337,6 +339,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     app.layer = LayerState::new(cli.takeover_layer, cli.takeover);
     app.shell_entries = cli.config.is_none();
     app.verbs_on_start = verbs;
+    app.welcomed = welcomed;
     app.debug = debug_log.map(|log| DebugTools::new(log, cli.config.is_none()));
     tracing::info!(
         path = %app.store.path().display(),

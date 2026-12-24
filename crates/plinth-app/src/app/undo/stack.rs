@@ -11,16 +11,35 @@ use crate::app::committed::{Committed, SpaceState};
 /// A filesystem change made by a user action, recorded in the order it happened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::app) enum FileChange {
-    Moved { from: PathBuf, to: PathBuf },
-    Renamed { from: PathBuf, to: PathBuf },
-    Created { path: PathBuf },
-    Recycled { original: PathBuf, at: SystemTime },
+    /// Into or out of Plinth's store.
+    Moved {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    /// Between two of the user's own folders, which the user confirmed.
+    Filed {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    Renamed {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    Created {
+        path: PathBuf,
+    },
+    Recycled {
+        original: PathBuf,
+        at: SystemTime,
+    },
 }
 
 impl FileChange {
     fn can_undo(&self, exists: &impl Fn(&Path) -> bool) -> bool {
         match self {
-            Self::Moved { from, to } | Self::Renamed { from, to } => exists(to) && !exists(from),
+            Self::Moved { from, to } | Self::Filed { from, to } | Self::Renamed { from, to } => {
+                exists(to) && !exists(from)
+            }
             Self::Created { path } => exists(path),
             Self::Recycled { original, .. } => !exists(original),
         }
@@ -28,7 +47,9 @@ impl FileChange {
 
     fn can_redo(&self, exists: &impl Fn(&Path) -> bool) -> bool {
         match self {
-            Self::Moved { from, to } | Self::Renamed { from, to } => exists(from) && !exists(to),
+            Self::Moved { from, to } | Self::Filed { from, to } | Self::Renamed { from, to } => {
+                exists(from) && !exists(to)
+            }
             Self::Created { path } => exists(path),
             Self::Recycled { original, .. } => !exists(original),
         }

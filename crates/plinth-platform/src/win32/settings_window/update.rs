@@ -1,8 +1,9 @@
 //! Refreshes an open settings window in place from a new SettingsForm.
 
 use super::commands::{show_page, window_text};
-use super::header::sync_header;
+use super::frame::relayout;
 use super::nav::{NavRow, entry_row, nav_rows, refill_list};
+use super::place::place_page;
 use super::*;
 use windows::Win32::UI::WindowsAndMessaging::CB_RESETCONTENT;
 
@@ -64,8 +65,8 @@ struct UpdatePlan {
     page: Option<usize>,
     pages: Vec<HWND>,
     scopes: Option<(HWND, Vec<SettingsScope>, bool, usize)>,
-    /// Whether the lines above the page changed.
-    header: bool,
+    /// Whether the lines above the page or the number of scopes changed.
+    frame: bool,
 }
 
 /// Refreshes control values, labels, and enabled state from `form`. Returns
@@ -90,9 +91,13 @@ pub(crate) fn update(hwnd: HWND, form: &SettingsForm) -> bool {
                 .as_ref()
                 .is_some_and(|(_, _, rebuild, _)| *rebuild);
         update_pages(plan.updates, plan.apply, form);
+        if plan.frame {
+            relayout(hwnd);
+        }
         update_panes(hwnd, plan.rail, plan.page, plan.pages, plan.scopes);
-        if plan.header {
-            sync_header(hwnd);
+        // Only a page with a changed text has anything to place.
+        if let Some(shown) = form.nav.page_of(form.nav.selected) {
+            place_page(hwnd, shown);
         }
         with_state(hwnd, |state| state.updating = false);
         if rebuilt
@@ -117,13 +122,15 @@ unsafe fn plan_update(hwnd: HWND, form: &SettingsForm) -> Option<UpdatePlan> {
                 return None;
             }
             let mut updates = Vec::new();
-            for ((old, controls), new) in state
-                .fields
-                .iter_mut()
-                .zip(form.pages.iter().flat_map(|page| page.fields.iter()))
-            {
-                plan_field(old, controls, new, &mut updates);
-                *old = new.clone();
+            let mut fields = state.fields.iter_mut();
+            for (page, placed) in form.pages.iter().zip(&mut state.placed) {
+                for (new, (old, controls)) in page.fields.iter().zip(&mut fields) {
+                    plan_field(old, controls, new, &mut updates);
+                    if texts(old) != texts(new) {
+                        *placed = None;
+                    }
+                    *old = new.clone();
+                }
             }
             let new_rows = nav_rows(&form.nav, &state.collapsed);
             let rebuild = state.nav_rows != new_rows;
@@ -140,7 +147,8 @@ unsafe fn plan_update(hwnd: HWND, form: &SettingsForm) -> Option<UpdatePlan> {
                 (list, new_scopes.clone(), rebuild, selected)
             });
             let old_nav = &state.form.nav;
-            let header = old_nav.header != form.nav.header
+            let frame = old_nav.header != form.nav.header
+                || state.scope_rows.len() != new_scopes.len()
                 || old_nav.selected_entry() != form.nav.selected_entry();
             state.nav_rows = new_rows.clone();
             if state.scope_rows != new_scopes {
@@ -154,12 +162,12 @@ unsafe fn plan_update(hwnd: HWND, form: &SettingsForm) -> Option<UpdatePlan> {
                 .map(|list| (list, new_rows, rebuild, selected_row));
             Some(UpdatePlan {
                 updates,
-                apply: state.apply,
+                apply: state.buttons[2],
                 rail,
                 page,
                 pages: state.pages.clone(),
                 scopes,
-                header,
+                frame,
             })
         })
         .flatten()
@@ -264,6 +272,15 @@ unsafe fn update_panes(
     }
 }
 
+/// The texts of `field` that its page is laid out around.
+fn texts(field: &Field) -> (&str, Option<&str>) {
+    let caption = match &field.kind {
+        FieldKind::Button { caption } => Some(caption.as_str()),
+        _ => None,
+    };
+    (&field.label, caption)
+}
+
 fn plan_field(old: &Field, controls: &mut FieldControls, new: &Field, updates: &mut Vec<Update>) {
     if old.enabled != new.enabled {
         updates.push(Update::Enable(
@@ -347,7 +364,7 @@ pub(super) fn set_swatch(controls: &mut FieldControls, color: Color, updates: &m
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::ui::{
         SettingsBanner, SettingsHeader, SettingsNavEntry, SettingsNavGroup, SettingsPage,
@@ -356,12 +373,12 @@ mod tests {
     use windows::Win32::Graphics::Gdi::{UpdateWindow, ValidateRect};
     use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        IsWindowVisible, LB_GETCOUNT, SW_SHOWNOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+        IsWindowVisible, LB_GETCOUNT, SW_SHOWNOACTIVATE,
     };
 
     const TEST_PAINT_WATCH: usize = 99;
 
-    struct TestWindow(HWND);
+    pub(in super::super) struct TestWindow(pub(in super::super) HWND);
 
     impl Drop for TestWindow {
         fn drop(&mut self) {
@@ -394,7 +411,7 @@ mod tests {
         }
     }
 
-    fn test_form(selected_scope: usize) -> SettingsForm {
+    pub(in super::super) fn test_form(selected_scope: usize) -> SettingsForm {
         let scopes = vec![
             SettingsScope {
                 label: "Plinth".into(),
@@ -483,77 +500,12 @@ mod tests {
     }
 
     /// Creates a real off-screen settings window without stealing focus.
-    unsafe fn create_test_window(form: &SettingsForm) -> TestWindow {
+    pub(in super::super) unsafe fn create_test_window(form: &SettingsForm) -> TestWindow {
         // SAFETY: Win32 window creation on the test thread; ownership passes to
         // `WM_NCCREATE` and `TestWindow::drop` destroys the window.
         unsafe {
-            let instance = window_class::instance().expect("module instance");
-            ensure_classes().expect("settings classes");
-            let mut state = SettingsState {
-                form: form.clone(),
-                fields: Vec::new(),
-                roles: Vec::new(),
-                cards: Vec::new(),
-                pages: Vec::new(),
-                scrolls: Vec::new(),
-                list: None,
-                nav_rows: Vec::new(),
-                collapsed: Vec::new(),
-                search: None,
-                scopes_list: None,
-                scope_rows: Vec::new(),
-                scope_tip_row: None,
-                scope_tip_text: Vec::new(),
-                header: header::HeaderControls::default(),
-                header_layout: header::HeaderLayout::default(),
-                title_motion: None,
-                glyphs: crate::win32::glyphs::GlyphCache::new(),
-                dividers: Vec::new(),
-                apply: None,
-                font: HFONT::default(),
-                heading_font: HFONT::default(),
-                strong_font: HFONT::default(),
-                glyph_font: HFONT::default(),
-                dpi: 0,
-                command_bar_top: 0,
-                updating: true,
-                last_focus: HWND::default(),
-                renaming: false,
-                colors: UiColors::for_system(false),
-                body_brush: HBRUSH::default(),
-                card_brush: HBRUSH::default(),
-                command_bar_brush: HBRUSH::default(),
-                accent_brush: HBRUSH::default(),
-                icons: WindowIcons::default(),
-            };
-            state.set_colors(UiColors::for_system(false));
-            let state = Box::into_raw(Box::new(state));
-            let title = wide(&form.title);
-            let hwnd = CreateWindowExW(
-                WS_EX_CONTROLPARENT,
-                CLASS_NAME,
-                PCWSTR(title.as_ptr()),
-                window_style(),
-                -32000,
-                -32000,
-                100,
-                100,
-                None,
-                None,
-                Some(instance),
-                Some(state as *const core::ffi::c_void),
-            )
-            .expect("settings test window");
-            build::build(hwnd, form).expect("build settings test window");
-            let _ = SetWindowPos(
-                hwnd,
-                None,
-                -32000,
-                -32000,
-                0,
-                0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
-            );
+            let work = Rect::new(-32000, -32000, 1920, 1040);
+            let hwnd = create_hidden(form, false, None, work).expect("settings test window");
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             TestWindow(hwnd)
         }

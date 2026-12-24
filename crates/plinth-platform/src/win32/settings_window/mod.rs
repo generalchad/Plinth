@@ -14,9 +14,11 @@ mod cards;
 mod commands;
 mod disabled;
 mod field;
+mod frame;
 mod header;
 mod nav;
 mod paint;
+mod place;
 mod preview;
 mod scroll;
 mod title;
@@ -26,6 +28,7 @@ pub(crate) use commands::colorref;
 pub(crate) use scroll::{focus_field, on_page_key, reveal_focus};
 pub(crate) use update::update;
 
+use plinth_core::geometry::{Point, Rect, Size};
 use plinth_core::theme::Color;
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{
@@ -51,21 +54,22 @@ use windows::Win32::UI::WindowsAndMessaging::{
     BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBN_SELCHANGE, CBS_DROPDOWNLIST,
     CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, EN_CHANGE, EN_KILLFOCUS,
     ES_AUTOHSCROLL, ES_NUMBER, ES_READONLY, ES_RIGHT, GetClientRect, GetCursorPos, GetParent,
-    GetWindowTextLengthW, GetWindowTextW, HWND_TOP, IsIconic, KillTimer, LB_ADDSTRING,
-    LB_GETCURSEL, LB_RESETCONTENT, LB_SETCURSEL, LB_SETITEMHEIGHT, LBN_SELCHANGE, LBS_HASSTRINGS,
-    LBS_NOTIFY, LBS_OWNERDRAWFIXED, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER,
-    SendMessageW, SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX,
-    WM_CTLCOLORSTATIC, WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_HSCROLL, WM_MOUSEWHEEL,
-    WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_SETFONT, WM_SIZE, WM_TIMER, WM_VSCROLL,
-    WS_CAPTION, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_MINIMIZEBOX,
-    WS_OVERLAPPED, WS_SYSMENU, WS_TABSTOP, WS_VSCROLL,
+    GetWindowTextLengthW, GetWindowTextW, IsIconic, KillTimer, LB_ADDSTRING, LB_GETCURSEL,
+    LB_RESETCONTENT, LB_SETCURSEL, LB_SETITEMHEIGHT, LBN_SELCHANGE, LBS_HASSTRINGS, LBS_NOTIFY,
+    LBS_OWNERDRAWFIXED, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW,
+    SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC,
+    WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_HSCROLL,
+    WM_MOUSEWHEEL, WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_SETFONT, WM_SIZE, WM_SIZING,
+    WM_TIMER, WM_VSCROLL, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT,
+    WS_TABSTOP, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, w};
 
 use crate::error::PlatformError;
 use crate::input::{Event, SettingsEvent};
 use crate::settings_cards::Role;
+use crate::settings_layout::SettingsLayout;
 use crate::ui::{
     Field, FieldKind, FieldValue, SettingsForm, SettingsNav, SettingsScope, SliderMark,
 };
@@ -76,11 +80,12 @@ use crate::win32::window_class::{self, WindowClass};
 use crate::win32::{frame_clock, messages, runtime, window_state};
 use windows::Win32::UI::WindowsAndMessaging::{WA_INACTIVE, WM_ACTIVATE, WM_SETCURSOR};
 
-use build::build;
+use build::{Fonts, build};
 use commands::{on_field_command, on_scroll};
 use nav::{NavRow, on_nav_changed, on_scope_changed};
 use paint::{
-    erase_body, on_draw_header_button, on_draw_item, on_draw_scope, on_draw_swatch, on_paint,
+    erase_body, on_ctl_color, on_draw_header_button, on_draw_item, on_draw_scope, on_draw_swatch,
+    on_paint,
 };
 
 const CLASS_NAME: PCWSTR = w!("PlinthSettings");
@@ -111,22 +116,10 @@ const DELETE_RED: Color = Color::rgb(0xC4, 0x2B, 0x1C);
 const GLYPH_EYEDROPPER: u16 = 0xEF3C;
 /// Height of one navigation-rail row, at 96 DPI.
 const NAV_ROW_HEIGHT: i32 = 30;
-/// Width of the navigation rail, at 96 DPI.
-const NAV_WIDTH: i32 = 168;
-/// Width of the scopes pane, at 96 DPI.
-const SCOPE_WIDTH: i32 = 176;
 /// How far an indented scope row is moved right, at 96 DPI.
 const SCOPE_INDENT: i32 = 16;
 /// The gap between a scope's glyph and its label, at 96 DPI.
 const SCOPE_GLYPH_GAP: i32 = 8;
-/// Height of the header's title line, at 96 DPI.
-const HEADER_HEIGHT: i32 = 36;
-/// Height of the banner, between the title line and the page, at 96 DPI.
-const BANNER_HEIGHT: i32 = 36;
-/// Width of the banner's button, at 96 DPI.
-const BANNER_BUTTON_WIDTH: i32 = 132;
-/// Width of the header action button (for example "Delete space"), at 96 DPI.
-const HEADER_BUTTON_WIDTH: i32 = 132;
 /// Field controls get `CONTROL_BASE + index * 4 + part`, so the field index
 /// and which of its controls fired can be recovered from the id alone.
 const CONTROL_BASE: usize = 1000;
@@ -153,7 +146,7 @@ const MARK_LABEL_HEIGHT: i32 = 16;
 const SWATCH_RADIUS: i32 = 4;
 
 /// The controls created for one field.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct FieldControls {
     label: Option<HWND>,
     main: Option<HWND>,
@@ -174,6 +167,9 @@ pub(super) struct SettingsState {
     /// Each page's cards and hairlines, by page index.
     cards: Vec<cards::PageCards>,
     pages: Vec<HWND>,
+    /// What each page was last laid out for, by page index; `None` when a text
+    /// on it changed since.
+    placed: Vec<Option<place::PlacedFor>>,
     /// How far each page is scrolled, by page index (`scroll.rs`).
     scrolls: Vec<crate::page_scroll::PageScroll>,
     /// The navigation rail's categories pane.
@@ -199,19 +195,17 @@ pub(super) struct SettingsState {
     title_motion: Option<title::TitleMotion>,
     /// Space icons drawn for the scopes pane and the header.
     glyphs: crate::win32::glyphs::GlyphCache,
-    /// Vertical lines between the panes: x, top, bottom.
-    dividers: Vec<(i32, i32, i32)>,
-    apply: Option<HWND>,
-    font: HFONT,
-    heading_font: HFONT,
-    /// Semibold body text, for the rail's group titles.
-    strong_font: HFONT,
-    /// The symbol font for glyphs such as the scope kinds and the color
-    /// field's eyedropper.
-    glyph_font: HFONT,
-    /// The layout DPI, for scaling the rail's paint metrics.
+    /// Where everything around the pages is (`frame.rs`).
+    layout: SettingsLayout,
+    /// The client size the user resized the window to, at 96 DPI.
+    chosen_size: Option<Size>,
+    /// The user is dragging an edge.
+    is_resizing: bool,
+    /// OK, Cancel, and Apply.
+    buttons: [Option<HWND>; 3],
+    fonts: Fonts,
+    /// The DPI the window is laid out for, 0 until its controls exist.
     dpi: u32,
-    command_bar_top: i32,
     /// Set while the window itself is changing control values, so the
     /// resulting notifications are not reported as user edits.
     updating: bool,
@@ -231,6 +225,77 @@ pub(super) struct SettingsState {
 }
 
 impl SettingsState {
+    /// The state of a window whose controls `build` has yet to make.
+    fn new(form: &SettingsForm, dark: bool, chosen_size: Option<Size>) -> Self {
+        let mut state = Self {
+            form: form.clone(),
+            fields: Vec::new(),
+            roles: Vec::new(),
+            cards: Vec::new(),
+            pages: Vec::new(),
+            placed: Vec::new(),
+            scrolls: Vec::new(),
+            list: None,
+            nav_rows: Vec::new(),
+            collapsed: Vec::new(),
+            scopes_list: None,
+            search: None,
+            scope_rows: Vec::new(),
+            scope_tip_row: None,
+            scope_tip_text: Vec::new(),
+            header: header::HeaderControls::default(),
+            header_layout: header::HeaderLayout::default(),
+            title_motion: None,
+            glyphs: crate::win32::glyphs::GlyphCache::new(),
+            layout: SettingsLayout::default(),
+            chosen_size,
+            is_resizing: false,
+            buttons: [None; 3],
+            fonts: Fonts::default(),
+            dpi: 0,
+            updating: true,
+            last_focus: HWND::default(),
+            renaming: false,
+            colors: UiColors::for_system(dark),
+            body_brush: HBRUSH::default(),
+            card_brush: HBRUSH::default(),
+            command_bar_brush: HBRUSH::default(),
+            accent_brush: HBRUSH::default(),
+            icons: WindowIcons::default(),
+        };
+        state.set_colors(state.colors);
+        state
+    }
+
+    /// Every control drawn in the body font, and in the heading font.
+    fn text_controls(&self) -> Vec<HWND> {
+        let lists = [
+            self.list,
+            self.scopes_list,
+            self.search.as_ref().map(|search| search.edit),
+            self.search.as_ref().map(|search| search.results),
+            self.header.button,
+            self.header.banner,
+            self.header.banner_button,
+        ];
+        let fields = self.fields.iter().flat_map(|(_, controls)| {
+            let own = [controls.main, controls.value_edit];
+            own.into_iter().flatten().chain(controls.labels())
+        });
+        let around = lists.into_iter().chain(self.buttons).flatten();
+        around.chain(fields).collect()
+    }
+
+    fn heading_controls(&self) -> Vec<HWND> {
+        let headings = self.fields.iter().filter_map(|(field, controls)| {
+            controls
+                .label
+                .filter(|_| matches!(field.kind, FieldKind::Heading))
+        });
+        let title = [self.header.title, self.header.edit];
+        title.into_iter().flatten().chain(headings).collect()
+    }
+
     /// Switches to `colors`, replacing the background brushes.
     fn set_colors(&mut self, colors: UiColors) {
         // SAFETY: the old brushes are only selected while painting, which is
@@ -315,10 +380,7 @@ impl Drop for SettingsState {
         // controls using them are already destroyed (children are destroyed
         // before the parent's WM_NCDESTROY).
         unsafe {
-            let _ = DeleteObject(HGDIOBJ(self.font.0));
-            let _ = DeleteObject(HGDIOBJ(self.heading_font.0));
-            let _ = DeleteObject(HGDIOBJ(self.strong_font.0));
-            let _ = DeleteObject(HGDIOBJ(self.glyph_font.0));
+            self.fonts.delete();
             let _ = DeleteObject(HGDIOBJ(self.body_brush.0));
             let _ = DeleteObject(HGDIOBJ(self.card_brush.0));
             let _ = DeleteObject(HGDIOBJ(self.command_bar_brush.0));
@@ -327,73 +389,24 @@ impl Drop for SettingsState {
     }
 }
 
-pub(crate) fn create(form: &SettingsForm, dark: bool) -> Result<HWND, PlatformError> {
-    // SAFETY: Win32 window creation on the UI thread. Ownership of the state
-    // passes to the window in WM_NCCREATE; it is freed in WM_NCDESTROY.
+/// Opens the settings window on the pointer's monitor, at `size` (its client
+/// area at 96 DPI) if the user chose one before.
+pub(crate) fn create(
+    form: &SettingsForm,
+    dark: bool,
+    size: Option<Size>,
+) -> Result<HWND, PlatformError> {
+    // SAFETY: the window is live and on the UI thread, with no state borrow
+    // held across the calls.
     unsafe {
-        let instance = window_class::instance()?;
-        ensure_classes()?;
-        let mut state = SettingsState {
-            form: form.clone(),
-            fields: Vec::new(),
-            roles: Vec::new(),
-            cards: Vec::new(),
-            pages: Vec::new(),
-            scrolls: Vec::new(),
-            list: None,
-            nav_rows: Vec::new(),
-            collapsed: Vec::new(),
-            scopes_list: None,
-            search: None,
-            scope_rows: Vec::new(),
-            scope_tip_row: None,
-            scope_tip_text: Vec::new(),
-            header: header::HeaderControls::default(),
-            header_layout: header::HeaderLayout::default(),
-            title_motion: None,
-            glyphs: crate::win32::glyphs::GlyphCache::new(),
-            dividers: Vec::new(),
-            apply: None,
-            font: HFONT::default(),
-            heading_font: HFONT::default(),
-            strong_font: HFONT::default(),
-            glyph_font: HFONT::default(),
-            dpi: 0,
-            command_bar_top: 0,
-            updating: true,
-            last_focus: HWND::default(),
-            renaming: false,
-            colors: UiColors::for_system(dark),
-            body_brush: HBRUSH::default(),
-            card_brush: HBRUSH::default(),
-            command_bar_brush: HBRUSH::default(),
-            accent_brush: HBRUSH::default(),
-            icons: WindowIcons::default(),
-        };
-        state.set_colors(UiColors::for_system(dark));
-        let state = Box::into_raw(Box::new(state));
-        let title = wide(&form.title);
-        let hwnd = CreateWindowExW(
-            WS_EX_CONTROLPARENT,
-            CLASS_NAME,
-            PCWSTR(title.as_ptr()),
-            window_style(),
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            100,
-            100,
-            None,
-            None,
-            Some(instance),
-            Some(state as *const core::ffi::c_void),
+        let mut cursor = Default::default();
+        let _ = GetCursorPos(&mut cursor);
+        let hwnd = create_hidden(
+            form,
+            dark,
+            size,
+            work_area_at(Point::new(cursor.x, cursor.y)),
         )?;
-
-        if let Err(error) = build(hwnd, form) {
-            // Frees the state in WM_NCDESTROY, like any other close.
-            let _ = DestroyWindow(hwnd);
-            return Err(error);
-        }
-
         let icons = WindowIcons::set(hwnd, runtime::app_icon(), Badge::None);
         with_state(hwnd, |state| state.icons = icons);
         // Mica in the caption, like other Windows 11 settings windows. The
@@ -406,14 +419,53 @@ pub(crate) fn create(form: &SettingsForm, dark: bool) -> Result<HWND, PlatformEr
             &mica as *const _ as *const core::ffi::c_void,
             std::mem::size_of_val(&mica) as u32,
         );
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+        Ok(hwnd)
+    }
+}
+
+/// Creates the window and its controls, sized for and centered on `work`.
+unsafe fn create_hidden(
+    form: &SettingsForm,
+    dark: bool,
+    size: Option<Size>,
+    work: Rect,
+) -> Result<HWND, PlatformError> {
+    // SAFETY: Win32 window creation on the calling thread. Ownership of the
+    // state passes to the window in WM_NCCREATE; it is freed in WM_NCDESTROY.
+    unsafe {
+        let instance = window_class::instance()?;
+        ensure_classes()?;
+        let state = Box::into_raw(Box::new(SettingsState::new(form, dark, size)));
+        let title = wide(&form.title);
+        // Created on its monitor, the window has that monitor's DPI from the
+        // start.
+        let hwnd = CreateWindowExW(
+            WS_EX_CONTROLPARENT,
+            CLASS_NAME,
+            PCWSTR(title.as_ptr()),
+            frame::window_style(),
+            work.x + work.width / 2,
+            work.y + work.height / 2,
+            100,
+            100,
+            None,
+            None,
+            Some(instance),
+            Some(state as *const core::ffi::c_void),
+        )?;
+        if let Err(error) = build(hwnd, form) {
+            // Frees the state in WM_NCDESTROY, like any other close.
+            let _ = DestroyWindow(hwnd);
+            return Err(error);
+        }
+        frame::open(hwnd, work);
         dark_mode::set_caption_dark(hwnd, dark);
         dark_mode::theme_children(hwnd, dark);
         if let Some(controls) = with_state(hwnd, |state| state.header) {
             header::theme_tooltip(controls, dark);
         }
-
-        let _ = ShowWindow(hwnd, SW_SHOW);
-        let _ = SetForegroundWindow(hwnd);
         Ok(hwnd)
     }
 }
@@ -474,10 +526,6 @@ pub(crate) fn bring_to_front(hwnd: HWND) {
     }
 }
 
-fn window_style() -> WINDOW_STYLE {
-    WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN
-}
-
 /// Registers the window, page, and preview classes. The window and page
 /// procedures erase with the current light or dark body color
 /// (WM_ERASEBKGND), which is why the classes have no background brush.
@@ -528,79 +576,6 @@ unsafe fn on_command(window: HWND, wparam: WPARAM, lparam: LPARAM) {
             id if id >= CONTROL_BASE => on_field_command(window, id, code, control),
             _ => {}
         }
-    }
-}
-
-/// Colors a control for the window's theme: returns the background brush, or
-/// `None` to leave the control to the default (light-mode input fields).
-unsafe fn on_ctl_color(
-    window: HWND,
-    message: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) -> Option<LRESULT> {
-    let control = HWND(lparam.0 as *mut core::ffi::c_void);
-    let dc = HDC(wparam.0 as *mut core::ffi::c_void);
-    // SAFETY: `window` is the live settings window and `dc` the control's
-    // device context for this message; the state borrow is short.
-    unsafe {
-        let (colors, body, field, disabled, rail, background, secondary) =
-            with_state(window, |state| {
-                let index = state.field_of_control(control);
-                let background = index.map(|index| state.field_background(index));
-                let description =
-                    index.is_some_and(|index| state.roles.get(index) == Some(&Role::Description));
-                let secondary = description || state.header.banner == Some(control);
-                (
-                    state.colors,
-                    state.body_brush,
-                    state.command_bar_brush,
-                    state.is_disabled_label(control),
-                    [
-                        state.list,
-                        state.scopes_list,
-                        state.search.as_ref().map(|s| s.results),
-                    ]
-                    .contains(&Some(control)),
-                    background,
-                    secondary,
-                )
-            })?;
-        let text = if disabled {
-            colors.disabled_text
-        } else if secondary {
-            colors.secondary_text
-        } else {
-            colors.text
-        };
-        // The rail panes are part of the window body, not input fields: below
-        // their rows they show the body color too.
-        if rail {
-            SetBkColor(dc, colorref(colors.body));
-            return Some(LRESULT(body.0 as isize));
-        }
-        // A field on a card sits on the card's fill, whatever its kind, so a
-        // label or a check box never shows a body-colored box.
-        if let Some((color, brush)) = background {
-            SetTextColor(dc, colorref(text));
-            SetBkColor(dc, colorref(color));
-            return Some(LRESULT(brush.0 as isize));
-        }
-        let editable = matches!(message, WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX);
-        if editable && !colors.dark {
-            return None;
-        }
-        // Labels, checkboxes, trackbars, and read-only edits sit on the page
-        // body; in dark mode, editable fields and drop-down lists use the
-        // slightly darker field color.
-        let (background, brush) = if editable {
-            (colors.command_bar, field)
-        } else {
-            (colors.body, body)
-        };
-        SetTextColor(dc, colorref(text));
-        SetBkColor(dc, colorref(background));
-        Some(LRESULT(brush.0 as isize))
     }
 }
 
@@ -693,12 +668,25 @@ unsafe extern "system" fn wndproc(
                 }
             }
             WM_SIZE => {
+                frame::relayout(window);
                 title::on_window_size(window);
                 DefWindowProcW(window, message, wparam, lparam)
             }
-            WM_DPICHANGED => {
-                title::sync_title(window);
+            WM_GETMINMAXINFO => {
+                frame::on_min_max(window, lparam);
+                LRESULT(0)
+            }
+            WM_SIZING => {
+                with_state(window, |state| state.is_resizing = true);
                 DefWindowProcW(window, message, wparam, lparam)
+            }
+            WM_EXITSIZEMOVE => {
+                frame::on_size_chosen(window);
+                LRESULT(0)
+            }
+            WM_DPICHANGED => {
+                frame::on_dpi_changed(window, wparam, lparam);
+                LRESULT(0)
             }
             WM_TIMER if wparam.0 == TITLE_TIMER => {
                 let _ = KillTimer(Some(window), TITLE_TIMER);
@@ -714,7 +702,8 @@ unsafe extern "system" fn wndproc(
                 LRESULT(0)
             }
             WM_NCDESTROY => {
-                runtime::settings_closed(window);
+                let size = with_state(window, |state| state.chosen_size).flatten();
+                runtime::settings_closed(window, size);
                 window_state::free::<SettingsState>(window);
                 DefWindowProcW(window, message, wparam, lparam)
             }

@@ -18,7 +18,7 @@ use std::sync::Arc;
 use crate::filter::FilterProjection;
 use crate::geometry::{Point, Rect, Size};
 use crate::grouping::Grouping;
-use crate::layout::{GridSpec, columns_for, fit_length};
+use crate::layout::{GridSpec, columns_for, fit_length, nearest_length};
 use crate::space::{ResizeEdges, Space};
 use crate::view::{SpaceView, ViewMode};
 
@@ -243,28 +243,35 @@ impl ViewMetrics {
         )
     }
 
-    /// `rect` rounded to whole cells along the dragged `edges`, keeping the
-    /// opposite edge fixed. `fit_columns` is false for a view whose rows fill
-    /// the width, so only its height fits (D22).
-    pub fn fit_rect(self, rect: Rect, edges: ResizeEdges, chrome: i32, fit_columns: bool) -> Rect {
-        let mut rect = rect;
+    /// `rect` rounded to the nearest whole cells along the dragged `edges`,
+    /// keeping the opposite edge fixed and no larger than `room`.
+    /// `fit_columns` is false for a view whose rows fill the width, so only
+    /// its height fits (D22).
+    pub fn fit_rect(
+        self,
+        rect: Rect,
+        edges: ResizeEdges,
+        chrome: i32,
+        fit_columns: bool,
+        room: Size,
+    ) -> Rect {
+        let nearest =
+            |length, room, cell| nearest_length(length, room, cell, self.gap, self.padding);
+        let mut fitted = rect;
         if fit_columns && (edges.left || edges.right) {
-            let width = self.fit_width(rect.width);
-            rect = if edges.left {
-                Rect::new(rect.right() - width, rect.y, width, rect.height)
-            } else {
-                Rect::new(rect.x, rect.y, width, rect.height)
-            };
+            fitted.width = nearest(rect.width, room.width, self.cell.width);
         }
         if edges.top || edges.bottom {
-            let height = self.fit_height(rect.height, chrome);
-            rect = if edges.top {
-                Rect::new(rect.x, rect.bottom() - height, rect.width, height)
-            } else {
-                Rect::new(rect.x, rect.y, rect.width, height)
-            };
+            let content = nearest(rect.height - chrome, room.height - chrome, self.cell.height);
+            fitted.height = chrome + content;
         }
-        rect
+        if edges.left {
+            fitted.x = rect.right() - fitted.width;
+        }
+        if edges.top {
+            fitted.y = rect.bottom() - fitted.height;
+        }
+        fitted
     }
 }
 
@@ -793,6 +800,28 @@ mod tests {
         assert_eq!(metrics.fit_height(300, 28), 282);
     }
 
+    const ROOM: Size = Size::new(2000, 1000);
+
+    #[test]
+    fn fitting_takes_the_nearest_cells_there_is_room_for() {
+        let metrics = metrics();
+        let bottom = ResizeEdges {
+            bottom: true,
+            ..ResizeEdges::NONE
+        };
+        let height = |height, room| {
+            let rect = Rect::new(0, 0, 480, height);
+            let room = Size::new(2000, room);
+            metrics.fit_rect(rect, bottom, 28, true, room).height
+        };
+        // Four rows are 282 px high and five are 342.
+        assert_eq!(height(311, 1000), 282);
+        assert_eq!(height(312, 1000), 342);
+        assert_eq!(height(253, 1000), 282);
+        assert_eq!(height(251, 1000), 222);
+        assert_eq!(height(330, 341), 282, "no room for the fifth");
+    }
+
     #[test]
     fn fitting_keeps_the_grabbed_edge() {
         let metrics = metrics();
@@ -803,7 +832,7 @@ mod tests {
             ..ResizeEdges::NONE
         };
         assert_eq!(
-            metrics.fit_rect(rect, right_bottom, 28, true),
+            metrics.fit_rect(rect, right_bottom, 28, true, ROOM),
             Rect::new(10, 20, 454, 282)
         );
         let left_top = ResizeEdges {
@@ -812,7 +841,7 @@ mod tests {
             ..ResizeEdges::NONE
         };
         assert_eq!(
-            metrics.fit_rect(rect, left_top, 28, true),
+            metrics.fit_rect(rect, left_top, 28, true, ROOM),
             Rect::new(36, 38, 454, 282),
             "the far edges stay put"
         );
@@ -827,7 +856,7 @@ mod tests {
             ..ResizeEdges::NONE
         };
         assert_eq!(
-            metrics.fit_rect(Rect::new(10, 20, 480, 300), corner, 28, false),
+            metrics.fit_rect(Rect::new(10, 20, 480, 300), corner, 28, false, ROOM),
             Rect::new(10, 20, 480, 282)
         );
     }

@@ -52,7 +52,7 @@ pub(super) unsafe fn set_bar(page: HWND, scroll: PageScroll) {
 }
 
 /// Moves `page` of the settings window `settings` for `input`.
-unsafe fn scroll_page(settings: HWND, page: HWND, input: ScrollInput) {
+pub(super) unsafe fn scroll_page(settings: HWND, page: HWND, input: ScrollInput) {
     // SAFETY: the borrow only updates the offset; the page is scrolled after
     // it, since scrolling sends messages.
     unsafe {

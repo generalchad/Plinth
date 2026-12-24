@@ -76,6 +76,8 @@ pub struct CustomShortcut {
     pub target: ShortcutTarget,
     pub arguments: String,
     pub name: String,
+    /// The file it takes its icon from; the target's own icon when `None`.
+    pub icon_file: Option<std::path::PathBuf>,
 }
 
 impl ShortcutTarget {

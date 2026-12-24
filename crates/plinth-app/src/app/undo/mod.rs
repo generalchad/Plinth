@@ -417,14 +417,14 @@ mod tests {
         app.resize_space_to(
             id,
             right_edge,
-            Point::new(moved_rect.right(), 100),
+            (Point::new(moved_rect.right(), 100), moved_rect),
             (true, false),
             Point::new(moved_rect.right() + 200, 100),
         );
         app.resize_space_to(
             id,
             right_edge,
-            Point::new(moved_rect.right(), 100),
+            (Point::new(moved_rect.right(), 100), moved_rect),
             (true, false),
             Point::new(moved_rect.right() + 300, 100),
         );
@@ -954,6 +954,7 @@ mod tests {
                     name: "Docs".to_string(),
                     target: ShortcutTarget::Url("https://example.com".to_string()),
                     arguments: String::new(),
+                    icon_file: None,
                 })],
             ),
             Some(1)

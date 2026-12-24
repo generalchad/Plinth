@@ -166,7 +166,7 @@ impl FolderView {
     }
 }
 
-fn clamp_patterns(patterns: Vec<String>) -> Vec<String> {
+pub(crate) fn clamp_patterns(patterns: Vec<String>) -> Vec<String> {
     let mut kept: Vec<String> = Vec::new();
     for pattern in patterns {
         let pattern: String = pattern.trim().chars().take(MAX_PATTERN_LEN).collect();

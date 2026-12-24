@@ -141,14 +141,21 @@ impl ItemStore {
         if !self.contains(from) && !self.contains(to) {
             return Err(StoreError::NotMovable(from.to_path_buf()));
         }
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).map_err(|source| StoreError::Io {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-        }
-        move_no_replace(from, to).map_err(|error| move_error(from, to, error))
+        move_exact(from, to)
     }
+}
+
+/// Moves `from` to the exact `to` path, creating its folder if needed. Fails
+/// with `Taken` rather than replace what is there, and with `OtherVolume`
+/// rather than copy.
+pub(crate) fn move_exact(from: &Path, to: &Path) -> Result<(), StoreError> {
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).map_err(|source| StoreError::Io {
+            path: parent.to_path_buf(),
+            source,
+        })?;
+    }
+    move_no_replace(from, to).map_err(|error| move_error(from, to, error))
 }
 
 /// `root` resolved to its final path. The store, and on a first run the

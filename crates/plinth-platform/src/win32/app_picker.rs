@@ -15,14 +15,13 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ, InvalidateRect};
 use windows::Win32::UI::Controls::{
     EM_SETCUEBANNER, HIMAGELIST, I_IMAGECALLBACK, ILC_COLOR32, ImageList_Add, ImageList_Create,
-    ImageList_Destroy, LIST_VIEW_ITEM_STATE_FLAGS, LVCF_WIDTH, LVCOLUMNW, LVCOLUMNW_MASK,
-    LVHITTESTINFO, LVHT_ONITEMSTATEICON, LVIF_IMAGE, LVIF_PARAM, LVIF_STATE, LVIF_TEXT,
-    LVIS_STATEIMAGEMASK, LVITEMW, LVM_DELETEALLITEMS, LVM_GETITEMSTATE, LVM_HITTEST,
-    LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE,
-    LVM_SETIMAGELIST, LVM_SETITEMSTATE, LVN_GETDISPINFOW, LVN_ITEMCHANGED, LVS_EX_CHECKBOXES,
-    LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT, LVS_NOCOLUMNHEADER, LVS_REPORT, LVS_SHAREIMAGELISTS,
-    LVS_SHOWSELALWAYS, LVS_SINGLESEL, LVSCW_AUTOSIZE_USEHEADER, LVSIL_SMALL, LVSIL_STATE, NM_CLICK,
-    NM_CUSTOMDRAW, NMHDR, NMITEMACTIVATE, NMLISTVIEW, NMLVDISPINFOW, WC_LISTVIEWW,
+    ImageList_Destroy, LVCF_WIDTH, LVCOLUMNW, LVCOLUMNW_MASK, LVIF_IMAGE, LVIF_PARAM, LVIF_STATE,
+    LVIF_TEXT, LVIS_STATEIMAGEMASK, LVITEMW, LVM_DELETEALLITEMS, LVM_INSERTCOLUMNW,
+    LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST,
+    LVN_GETDISPINFOW, LVN_ITEMCHANGED, LVS_EX_CHECKBOXES, LVS_EX_DOUBLEBUFFER,
+    LVS_EX_FULLROWSELECT, LVS_NOCOLUMNHEADER, LVS_REPORT, LVS_SHAREIMAGELISTS, LVS_SHOWSELALWAYS,
+    LVS_SINGLESEL, LVSCW_AUTOSIZE_USEHEADER, LVSIL_SMALL, LVSIL_STATE, NM_CLICK, NM_CUSTOMDRAW,
+    NMHDR, NMITEMACTIVATE, NMLISTVIEW, NMLVDISPINFOW, WC_LISTVIEWW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
@@ -41,7 +40,7 @@ use crate::render::Icon;
 use crate::win32::app_catalog;
 use crate::win32::dialog::{self, ControlSpec, DialogChrome, ID_CANCEL, ID_OK, window_text};
 use crate::win32::dialog_controls::{
-    self, BUTTON_GAP, BUTTON_HEIGHT, BUTTON_WIDTH, COMMAND_BAR_PAD_Y, DIALOG_MARGIN,
+    self, BUTTON_GAP, BUTTON_HEIGHT, BUTTON_WIDTH, COMMAND_BAR_PAD_Y, DIALOG_MARGIN, LIST_CHECKED,
 };
 use crate::win32::drag_image::dib;
 use crate::win32::icons::{resample, shell_item_icon};
@@ -57,12 +56,6 @@ const CLIENT_WIDTH: i32 = 440;
 const CLIENT_HEIGHT: i32 = 560;
 /// Row icons, at 96 DPI.
 const ICON_SIZE: i32 = 24;
-/// A list-view state image index lives in bits 12-15 of the item state; with
-/// `LVS_EX_CHECKBOXES` image 1 is unchecked and 2 is checked.
-/// https://learn.microsoft.com/en-us/windows/win32/controls/extended-list-view-styles
-const UNCHECKED: u32 = 1 << 12;
-const CHECKED: u32 = 2 << 12;
-
 /// One app in the list.
 struct AppRow {
     item: ShellItem,
@@ -356,17 +349,7 @@ unsafe fn fill_list(window: HWND) {
                 None,
                 Some(LPARAM(&item as *const LVITEMW as isize)),
             );
-            let state_item = LVITEMW {
-                stateMask: LVIS_STATEIMAGEMASK,
-                state: LIST_VIEW_ITEM_STATE_FLAGS(if checked { CHECKED } else { UNCHECKED }),
-                ..Default::default()
-            };
-            SendMessageW(
-                list,
-                LVM_SETITEMSTATE,
-                Some(WPARAM(row)),
-                Some(LPARAM(&state_item as *const LVITEMW as isize)),
-            );
+            dialog_controls::set_row_checked(list, row, checked);
         }
         SendMessageW(
             list,
@@ -450,7 +433,7 @@ unsafe fn on_item_changed(window: HWND, change: &NMLISTVIEW) {
     if change.uChanged.0 & LVIF_STATE.0 == 0 || !toggled {
         return;
     }
-    let checked = change.uNewState & LVIS_STATEIMAGEMASK.0 == CHECKED;
+    let checked = change.uNewState & LVIS_STATEIMAGEMASK.0 == LIST_CHECKED;
     let index = change.lParam.0 as usize;
     // SAFETY: the borrow ends before the button is touched.
     unsafe {
@@ -469,54 +452,6 @@ unsafe fn on_item_changed(window: HWND, change: &NMLISTVIEW) {
             let _ = SetWindowTextW(add, PCWSTR(caption.as_ptr()));
             let _ = EnableWindow(add, count > 0);
         }
-    }
-}
-
-/// Toggles the clicked row's checkbox when the click lands on the row label or
-/// icon rather than directly on the state checkbox (which toggles itself).
-unsafe fn on_list_click(window: HWND, activate: &NMITEMACTIVATE) {
-    // SAFETY: `list` is our live list view; `hit` is a stack struct filled by
-    // `LVM_HITTEST`.
-    unsafe {
-        let Some(list) = with_state(window, |state| state.list).flatten() else {
-            return;
-        };
-        let mut hit = LVHITTESTINFO {
-            pt: activate.ptAction,
-            ..Default::default()
-        };
-        SendMessageW(
-            list,
-            LVM_HITTEST,
-            None,
-            Some(LPARAM(&mut hit as *mut LVHITTESTINFO as isize)),
-        );
-        if hit.iItem < 0 || (hit.flags & LVHT_ONITEMSTATEICON).0 != 0 {
-            return;
-        }
-        let current = SendMessageW(
-            list,
-            LVM_GETITEMSTATE,
-            Some(WPARAM(hit.iItem as usize)),
-            Some(LPARAM(LVIS_STATEIMAGEMASK.0 as isize)),
-        )
-        .0 as u32;
-        let next = if (current & LVIS_STATEIMAGEMASK.0) == CHECKED {
-            UNCHECKED
-        } else {
-            CHECKED
-        };
-        let state_item = LVITEMW {
-            stateMask: LVIS_STATEIMAGEMASK,
-            state: LIST_VIEW_ITEM_STATE_FLAGS(next),
-            ..Default::default()
-        };
-        SendMessageW(
-            list,
-            LVM_SETITEMSTATE,
-            Some(WPARAM(hit.iItem as usize)),
-            Some(LPARAM(&state_item as *const LVITEMW as isize)),
-        );
     }
 }
 
@@ -595,7 +530,8 @@ unsafe extern "system" fn wndproc(
                         on_item_changed(window, &*(lparam.0 as *const NMLISTVIEW));
                     }
                     Some(NM_CLICK) if header.as_ref().is_some_and(|h| h.idFrom == ID_LIST) => {
-                        on_list_click(window, &*(lparam.0 as *const NMITEMACTIVATE));
+                        let click = &*(lparam.0 as *const NMITEMACTIVATE);
+                        dialog_controls::toggle_clicked_row(click.hdr.hwndFrom, click.ptAction);
                     }
                     Some(NM_CUSTOMDRAW) => {
                         if let Some(result) = with_state(window, |state| {

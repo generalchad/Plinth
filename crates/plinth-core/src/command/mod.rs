@@ -1470,7 +1470,7 @@ mod tests {
         let space = desktop.space(id).unwrap();
         assert_eq!(
             space.rect,
-            Rect::new(0, 0, 496, 383),
+            Rect::new(0, 0, 496, 405),
             "the width keeps the 16 px snap; the height holds whole Details rows"
         );
         assert_ne!(
@@ -1602,7 +1602,7 @@ mod tests {
         );
         assert_eq!(
             desktop.space(id).unwrap().rect,
-            Rect::new(0, 0, 402, 386),
+            Rect::new(0, 0, 402, 410),
             "whole 200 x 22 List cells, not 96 px icon cells"
         );
     }
@@ -1687,12 +1687,12 @@ mod tests {
         let space = desktop.space(id).unwrap();
         assert_eq!(space.status_bar_height(), 24);
         assert_eq!(
-            space.rect.height, 385,
+            space.rect.height, 407,
             "the bar and the header come off before the rows are fitted"
         );
         assert_ne!(
             space.rect.height,
-            metrics.fit_height(400, space.title_height + metrics.header),
+            metrics.fit_height(space.rect.height, space.title_height + metrics.header),
             "the bar is chrome, not a row"
         );
     }

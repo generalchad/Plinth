@@ -223,7 +223,7 @@ unsafe fn field_data(window: HWND) -> Option<FieldData> {
                 preview: preview.clone(),
                 colors: state.colors,
                 background: state.field_background(index).0,
-                font: state.font,
+                font: state.fonts.body,
                 dpi: state.dpi,
             })
         })

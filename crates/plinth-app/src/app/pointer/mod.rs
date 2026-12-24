@@ -390,6 +390,7 @@ impl App {
                         id,
                         edges,
                         origin: point,
+                        start: space.rect(),
                         active_x: false,
                         active_y: false,
                     };
@@ -673,7 +674,16 @@ pub(super) fn resize_dead_zone(cell: Size, snap: i32) -> Size {
         cell.height
     }
     .max(1);
-    let zone = (side / 2).max((snap / 2).max(1));
+    let fine = alignment_dead_zone(snap);
+    Size::new(fine.width.max(side / 2), fine.height.max(side / 2))
+}
+
+/// The movement after which a resize may line up with another space while it
+/// still waits out `resize_dead_zone`: half the fine `snap` step. A space a
+/// few pixels off its neighbor would otherwise not answer the short drag that
+/// corrects it.
+pub(super) fn alignment_dead_zone(snap: i32) -> Size {
+    let zone = (snap / 2).max(1);
     Size::new(zone, zone)
 }
 
@@ -798,6 +808,8 @@ mod tests {
         assert_eq!(resize_dead_zone(Size::new(1, 22), 16), Size::new(11, 11));
         assert_eq!(resize_dead_zone(Size::new(96, 104), 16), Size::new(48, 48));
         assert_eq!(resize_dead_zone(Size::new(1, 4), 16), Size::new(8, 8));
+        assert_eq!(alignment_dead_zone(16), Size::new(8, 8));
+        assert_eq!(alignment_dead_zone(0), Size::new(1, 1));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use plinth_platform::{OnCollision, Ui, WatchKey, notify_moved};
 
-use crate::storage::StoreError;
+use crate::storage::{StoreError, move_exact};
 
 use super::{App, FileChange, Reversed};
 
@@ -26,7 +26,9 @@ pub(super) fn rollback_failed_text(action: &str, label: &str, paths: &[PathBuf])
 /// reversed: where an undo or redo is trying to put it back.
 fn original_path(change: &FileChange, undo: bool) -> PathBuf {
     match change {
-        FileChange::Moved { from, to } | FileChange::Renamed { from, to } => {
+        FileChange::Moved { from, to }
+        | FileChange::Filed { from, to }
+        | FileChange::Renamed { from, to } => {
             if undo {
                 to.clone()
             } else {
@@ -106,13 +108,17 @@ impl App {
         undo: bool,
     ) -> bool {
         match &*change {
-            FileChange::Moved { from, to } => {
+            FileChange::Moved { from, to } | FileChange::Filed { from, to } => {
                 let (src, dst) = if undo {
                     (to.clone(), from.clone())
                 } else {
                     (from.clone(), to.clone())
                 };
-                let ok = self.reverse_move(ui, &src, &dst);
+                let moved = match &*change {
+                    FileChange::Filed { .. } => move_exact(&src, &dst),
+                    _ => self.storage.move_between(&src, &dst),
+                };
+                let ok = finish_move(ui, &src, &dst, moved);
                 if ok {
                     self.icons.invalidate(&src);
                     self.icons.invalidate(&dst);
@@ -199,43 +205,6 @@ impl App {
             .map(|()| original.to_path_buf())
     }
 
-    fn reverse_move(&self, ui: &mut Option<&mut Ui>, from: &Path, to: &Path) -> bool {
-        match self.storage.move_between(from, to) {
-            Ok(()) => {
-                notify_moved(from, to);
-                true
-            }
-            Err(StoreError::OtherVolume(_)) => {
-                let (Some(ui), Some(parent), Some(target_name)) = (
-                    ui.as_deref_mut(),
-                    to.parent(),
-                    to.file_name().and_then(OsStr::to_str),
-                ) else {
-                    return false;
-                };
-                let Some(moved) = ui.transfer_files(
-                    std::slice::from_ref(&from.to_path_buf()),
-                    parent,
-                    true,
-                    OnCollision::Rename,
-                ) else {
-                    return false;
-                };
-                let Some(landed) = moved.into_iter().next() else {
-                    return false;
-                };
-                if landed != to && !ui.rename_path(&landed, target_name) {
-                    return false;
-                }
-                to.exists() && !from.exists()
-            }
-            Err(error) => {
-                tracing::warn!(%error, from = %from.display(), to = %to.display(), "could not reverse file move");
-                false
-            }
-        }
-    }
-
     fn reverse_rename(&mut self, ui: &mut Option<&mut Ui>, from: &Path, to: &Path) -> bool {
         let Some(new_name) = to.file_name().and_then(OsStr::to_str) else {
             return false;
@@ -257,5 +226,49 @@ impl App {
             }
         }
         ok
+    }
+}
+
+/// Tells the shell about a reversed move, or has it carry one out that
+/// `moved` says crosses drives. True once the file is at `to` alone.
+fn finish_move(
+    ui: &mut Option<&mut Ui>,
+    from: &Path,
+    to: &Path,
+    moved: Result<(), StoreError>,
+) -> bool {
+    match moved {
+        Ok(()) => {
+            notify_moved(from, to);
+            true
+        }
+        Err(StoreError::OtherVolume(_)) => {
+            let (Some(ui), Some(parent), Some(target_name)) = (
+                ui.as_deref_mut(),
+                to.parent(),
+                to.file_name().and_then(OsStr::to_str),
+            ) else {
+                return false;
+            };
+            let Some(moved) = ui.transfer_files(
+                std::slice::from_ref(&from.to_path_buf()),
+                parent,
+                true,
+                OnCollision::Rename,
+            ) else {
+                return false;
+            };
+            let Some(landed) = moved.into_iter().next() else {
+                return false;
+            };
+            if landed != to && !ui.rename_path(&landed, target_name) {
+                return false;
+            }
+            to.exists() && !from.exists()
+        }
+        Err(error) => {
+            tracing::warn!(%error, from = %from.display(), to = %to.display(), "could not reverse file move");
+            false
+        }
     }
 }

@@ -106,11 +106,14 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
   | `clipboard` | cut / copy / paste |
+  | `collections` | "New collection": finding the installed apps of a kind and opening a space with shortcuts to them (D58) |
   | `menus` | space, item, and tray menus, `create_space` |
   | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
+  | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
   | `space_icons` | `SpaceIcons`: the title icons' sets, loaded off the main thread, the automatic match memo, the glyph cache, and the download consent (D16) |
   | `title_icon` | the title icon as a button while a space's title is renamed (D16) |
   | `lens` | keeping folder watches in line with the model, swapping in a lens's list, browsing into subfolders |
+  | `organize` | "Organize desktop…": planning the cleanup, carrying out what the review confirmed, and the report (D54); `review_stage` is the desktop a review window pictures |
   | `undo` | `UndoStack`, recording an action, and undoing or redoing it (ROADMAP D11) |
   | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
   | `settings_session` | the settings window's open, preview, Apply, and Cancel |
@@ -476,13 +479,17 @@ every space lays out on.
   it prepares a scene (`render/d2d/label_lines.rs`).
 - `resize_rect` moves the grabbed edges to a point, snapped to the fine
   `snap` step, keeping opposite edges fixed, at least `min_space_size()` (one
-  icon cell plus padding) and inside the work area. With `fit_to_grid` on
-  (the default), `ViewMetrics::fit_rect` then rounds the dragged axes to whole
-  cells of the space's current view, keeping the grabbed edge: icon cells for
+  icon cell plus padding) and inside the work area of the space's own monitor,
+  wherever the pointer is. With `fit_to_grid` on (the default),
+  `ViewMetrics::fit_rect` rounds the dragged axes to the nearest whole cells
+  that fit there, straight from the pointer (`SnapOptions::before_fit`),
+  keeping the opposite edge: icon cells for
   the icon views; Small icons, List, and Tiles' own cells; Details and Content
   rows only, with the width left at `snap` (`ViewMode::rows_fill_width`). The
   height fit counts the title bar, the status bar, and Details' header as
-  chrome, so no row is cut off by them. `scroll_step()` is one icon row per
+  chrome, so no row is cut off by them. An edge that lines up with another
+  space (`ResizeSnap::held_edges`) is not rounded (D22). A pointer back where
+  it grabbed the edge gives the space its first size again. `scroll_step()` is one icon row per
   wheel notch.
 - `snap_to_grid` / `snap_rect` snap to the grid, `clamp_to_bounds` keeps
   rects in the work area, and `resolve_collisions` pushes overlapping spaces
@@ -491,8 +498,12 @@ every space lays out on.
   with `app/snap.rs`) aligns dragged or resized spaces to sibling edges/centers,
   workspace margins/centers, and the median gutter inferred from neighbors on
   the active monitor, falling back per axis to `GridSpec::snap`. Holding `Alt`
-  bypasses snapping; live alignment lines and gap badges draw through
+  bypasses snapping, and spaces that are not showing are left out
+  (`App::space_is_shown`); live alignment lines and gap badges draw through
   `Ui::set_snap_guides` into `win32/guide_overlay.rs`.
+- `placement` turns a space's rect into its logical home rect and back (D38).
+  It scales each edge on its own, so edges that line up still do at another
+  scale, and a space already at its home keeps its exact pixels.
 - `placement::new_space_origin` picks where a new space goes (ROADMAP D10).
   The app calls it in `App::create_space` and passes the result to
   `Command::CreateSpace`, which still only clamps, so the starter layout and tests can
@@ -718,6 +729,12 @@ default in `Default`.
   `modified`, `compressed`, and `encrypted` default, so a partial table fills
   in defaults instead of failing the file. Unknown keys (for example the
   removed `background_alpha`) are ignored.
+- `WindowSettings::consolidate_rules` holds the rules for files arriving on
+  the desktop (D41, `plinth-core/src/consolidate.rs`): the first
+  `RuleCondition` that covers a file gives its `RuleAction`. Nothing runs or
+  edits them yet. A condition from a newer build covers no file and an action
+  from one leaves the file loose; `clamp_rules` caps the list. Settings
+  backups leave them out, since they name this machine's spaces by id.
 - A space saves its `source`; a lens's items are omitted because they are a
   live view of its folder (`Space`'s `Serialize`). On load `Config::migrate`
   drops any items a hand-edited file listed under a lens, and the next
@@ -877,7 +894,7 @@ Everything with `unsafe` is under `win32/`:
 | Area | Modules |
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
-| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `message_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
+| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
 | Input | `keyboard` (the low-level hook), `key_char` (the character a key types), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
@@ -1220,10 +1237,22 @@ in `ui.rs`. What spans them:
   field's grey description; the platform draws each card's rounded fill and
   the hairlines between its rows, so a page's grouping is read from the
   `Heading` fields it already had.
-- **Scrolling.** Every page area is as tall as the tallest page unless the
-  monitor's work area is shorter (`page_scroll::view_height`), so the
-  command bar stays on screen; a taller page shows a scroll bar and is
-  widened by it. A page scrolls with `ScrollWindowEx(SW_SCROLLCHILDREN)`, so
+- **Size and layout.** The settings window opens centered on the pointer's
+  monitor at a size taken from its work area, and can be resized and
+  maximized (D26). `settings_layout` is the pure plan: the opening and
+  smallest sizes, and a rect for each part. A narrow window stacks the
+  scopes above the categories, and a wide one centers the page in a column
+  of limited width. `settings_window/frame.rs` applies the plan on a resize,
+  a change of DPI, or a banner of another height, without rebuilding a
+  control, so the focus, typed text, and scroll position stay.
+  `settings_window/place.rs` places a page's fields: labels go above their
+  controls in a narrow row, long texts wrap, and an empty note takes no
+  room. It places a page when it is first shown and again only when its
+  room, the DPI, or a text on it changed. The runtime keeps a size the user
+  dragged the window to until Plinth exits.
+- **Scrolling.** A page taller than the window shows a scroll bar, whose
+  room is always left free beside the fields, so pages do not shift against
+  each other. A page scrolls with `ScrollWindowEx(SW_SCROLLCHILDREN)`, so
   its controls keep their layout coordinates, and `cards::erase_page` draws
   the cards at the page's offset (`settings_window/scroll.rs`). A page newly
   shown starts at its top. Tab and Shift+Tab bring the newly focused control
@@ -1232,6 +1261,14 @@ in `ui.rs`. What spans them:
   the focus. In Settings and Debug, each wheel notch over a closed drop-down
   steps its selection by one. An open list scrolls itself. Sliders pass the
   wheel to the page (`win32/wheel_to_page.rs`).
+- **Review window (`win32/review_dialog/`, `Ui::review`, D54).** A check
+  list beside a picture of the desktop as it would look, a tab per
+  `ReviewLayout`, and Apply. The content and choices are a `Review`
+  (`plinth-core/src/review/`), which the window draws and passes clicks to;
+  `Review::new_rects` gives both the picture and the caller the same places.
+  A layout takes the largest area clear of the spaces and staying icons, then
+  of the spaces alone, then New space's own spots. Enter in the list never
+  applies. `ReviewText::icons` puts an icon on each line, as collections do.
 - **Modal windows.** The color picker, the installed-apps picker, the icon
   picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
   `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save
@@ -1650,6 +1687,30 @@ exact steps, ranges, edge cases, and the code behind them.
   creating one while hidden shows the spaces. New lens… (`App::create_lens`)
   asks for a folder (`Ui::pick_folder`), refuses the store, opens where New
   space would, and starts the watch (`sync_watches`).
+- Organize desktop… (`App::organize_desktop`, D54), in the tray menu and the
+  desktop layer's menu, reviews the user's loose files and then acts on what
+  was confirmed (`carry_out`). It stops before the first change if the
+  layout snapshot fails. Each file is checked again and moved without
+  replacing (`storage::move_exact`), and one that cannot move stays and is
+  listed afterwards. Moves are recorded as `FileChange::Filed`, since neither
+  end is in the store, with the new lenses in one undo entry. Undo leaves a
+  folder the cleanup created. After one move to another drive fails, the
+  other files bound for another drive stay too. Welcome leads to one
+  question (`App::offer_organizing`), asked once the spaces show and only
+  when more than ten files could move.
+- New collection (`App::new_collection`, D58), beside it in both menus,
+  reviews the installed apps of a kind (`plinth-core/src/collections.rs`) and
+  opens one space with a shortcut to each app kept, in one undo entry. The
+  apps are the picker's cached list (`Ui::installed_apps`), which carries
+  each app's id and the path or link it starts, and the games Steam has
+  registered for removal (`steam_games`), each a `.url` shortcut with the
+  game's icon file. A kind is a table of names in
+  `plinth-core/src/collections/known/`; `Lookup` arranges them all for one
+  use, and is not kept. The menu (`collection_menu`) has a submenu per theme
+  and only the entries `InstalledKinds` fills, from the cached list
+  (`Ui::known_apps`) and Steam's registry entries. It reads no game folder,
+  as a sleeping drive would hold the menu up; `SteamGame::if_present` checks
+  them for the review.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
   Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,
@@ -1674,10 +1735,9 @@ exact steps, ranges, edge cases, and the code behind them.
   its name with a move that never replaces (`storage::write_new`), so a
   file that appears there meanwhile keeps its contents and the shortcut
   takes the next numbered name.
-- Add files… uses `Ui::pick_files` (multi-select, starting on the Desktop)
-  and adds through the drop path (`App::add_dropped`): a lens's folder takes
-  the files, and a normal space keeps every original and gets a shortcut to
-  each. Cancel adds nothing.
+- Add files…, in a lens's menu only, uses `Ui::pick_files` (multi-select,
+  starting on the Desktop) and moves the files into the lens's folder through
+  the drop path (`App::add_dropped`). Cancel adds nothing.
 
 **Settings**
 
@@ -1801,9 +1861,8 @@ section numbers stable.
   Explorer's dark control styles. The confirmation message box stays light;
   it has no dark mode.
 - **Per-monitor DPI is scaled, with caveats.** Layout, icons, and hit tests
-  scale to each monitor's DPI, and `WM_DPICHANGED` re-flows a moved space. The
-  settings window is laid out for the DPI at creation, and an item moved
-  between monitors of different DPI is positioned from the destination
+  scale to each monitor's DPI, and `WM_DPICHANGED` re-flows a moved space. An
+  item moved between monitors of different DPI is positioned from the destination
   space's grid (correct, but not verified on screen).
 - **Start-menu and taskbar drags are undocumented.** What they carry was found
   by observation (`TASKS.md` L1): Start offered `MOVE` and a `CF_HDROP`

@@ -249,6 +249,13 @@ pub(crate) fn fit_length(length: i32, cell: i32, gap: i32, padding: i32) -> i32 
     padding * 2 + columns_for(length, cell, gap, padding) * (cell + gap) - gap
 }
 
+/// `length` rounded to the nearest whole number of `cell` steps that fits in
+/// `room`, laid out as `fit_length` does.
+pub(crate) fn nearest_length(length: i32, room: i32, cell: i32, gap: i32, padding: i32) -> i32 {
+    let nearest = length.saturating_add((cell + gap) / 2);
+    fit_length(nearest.min(room), cell, gap, padding)
+}
+
 /// Sizes the space to fit its items (unless it keeps its size) and lays the
 /// items out. Locked spaces are left alone, and a view that places items by
 /// order keeps the space's size and `Item.position` (D17).

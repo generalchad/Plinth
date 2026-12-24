@@ -11,16 +11,19 @@ use plinth_core::source::{FolderView, lens_title};
 use plinth_core::{Command, GridSpec, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook, Theme};
 use plinth_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
 
+use super::collections::installed_kinds;
 use super::committed::Change;
 use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
 use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
 use entries::{
-    TrayToggles, column_choice, details_header_menu, new_entries, new_shortcut_choice,
-    new_shortcut_entries, tray_menu_entries, undo_menu_entries,
+    TrayToggles, collection_choice, collection_menu, column_choice, details_header_menu,
+    new_entries, new_shortcut_choice, new_shortcut_entries, organize_entry, tray_menu_entries,
+    undo_menu_entries,
 };
 
 pub(super) use entries::GroupTarget;
+pub(super) use new_space::new_space_command;
 
 pub(super) use entries::menu_item;
 #[cfg(test)]
@@ -399,12 +402,16 @@ impl App {
         let entries = vec![
             new_space,
             new_lens,
+            collection_menu(installed_kinds(ui).as_ref()),
+            organize_entry(),
             menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
             self.visibility_entry(),
         ];
         match self.desktop_menu(ui, entries, at) {
             Some(ItemMenuChoice::App(choice)) => {
-                if let Some(choice) = MenuId::from_id(choice) {
+                if let Some(collection) = collection_choice(choice) {
+                    self.new_collection(ui, collection, at);
+                } else if let Some(choice) = MenuId::from_id(choice) {
                     self.run_common_menu(ui, choice, at);
                 }
             }
@@ -483,10 +490,9 @@ impl App {
         }
     }
 
-    /// "Add files…" (F-55): picks files in the standard Open dialog and adds
-    /// them to space `id` through the drop path (ROADMAP D3). A lens's folder
-    /// takes the files; a normal space keeps every original and gets a
-    /// shortcut to each. Cancelling adds nothing.
+    /// "Add files…" (F-55): picks files in the standard Open dialog and moves
+    /// them into lens `id`'s folder through the drop path (ROADMAP D3).
+    /// Cancelling adds nothing.
     pub(super) fn add_files(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
         if self.lock_refuses(ui, LockedAt::Space(id)) {
             return;
@@ -500,13 +506,8 @@ impl App {
             return;
         };
         let paths = ui.pick_files(&format!("Add files to \u{201C}{title}\u{201D}"), &[]);
-        let action = if self.lens_folder(id).is_some() {
-            DropAction::Move
-        } else {
-            DropAction::KeepInPlace
-        };
         if !paths.is_empty() {
-            self.add_dropped(ui, id, at, paths, action);
+            self.add_dropped(ui, id, at, paths, DropAction::Move);
         }
     }
 
@@ -538,9 +539,16 @@ impl App {
                 privacy: self.privacy_entry(),
                 lock: self.desktop_lock_entry(),
             },
+            collection_menu(installed_kinds(ui).as_ref()),
             self.update.ready_version(),
         );
-        if let Some(choice) = self.popup_menu(ui, entries, at).and_then(MenuId::from_id) {
+        let Some(choice) = self.popup_menu(ui, entries, at) else {
+            return;
+        };
+        if let Some(collection) = collection_choice(choice) {
+            return self.new_collection(ui, collection, work_area_at(at).center());
+        }
+        if let Some(choice) = MenuId::from_id(choice) {
             match choice {
                 MenuId::Debug => return self.open_debug(ui),
                 MenuId::GlobalPrivacy => return self.toggle_global_privacy(ui),
@@ -571,6 +579,7 @@ impl App {
             MenuId::NewLens => {
                 self.create_lens(ui, at);
             }
+            MenuId::OrganizeDesktop => self.organize_desktop(ui, at),
             MenuId::Settings => self.open_settings(ui),
             MenuId::ToggleVisible => self.set_visible(ui, !self.spaces_visible()),
             MenuId::QuickHide => self.toggle_quick_hide(ui),

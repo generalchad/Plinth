@@ -82,6 +82,39 @@ the screen and scroll through any overflow.
 
 ![Ctrl and the mouse wheel zoom a Projects lens from large icons down to small icons, then through List, Details, Tiles, and Content views.](docs/media/zoom.gif)
 
+### Make a space from your apps
+
+Choose **New collection** in the tray menu, then a theme such as **Games**,
+**Work and office**, or **Creating**, then a collection. Some gather several
+kinds of app, such as **Gaming**, **Productivity**, or **Email &
+communication**. Others hold one kind, such as **Web browsers**, **Photo
+editing**, or **Smart home**. The menu shows only the collections you
+have apps for.
+
+Plinth lists the installed apps it found. **Games** has only games, and
+**Gaming** adds launchers such as Steam and Epic Games. Games in your Steam
+libraries are found even when they have no Start menu entry. Plinth knows apps
+by name and looks nothing up online, so add one it does not know with **New
+shortcut**.
+
+Uncheck what you do not want, pick a layout, and choose **Apply** to open a
+space with shortcuts to the rest. Your apps and their own shortcuts are not
+changed, and one **Undo** removes the space.
+
+### Organize your desktop
+
+Choose **Organize desktop…** in the tray menu to clear loose files off your
+desktop. Plinth suggests moving pictures to **Pictures**, documents to a
+**Plinth Bin** folder in **Documents**, music to **Music**, and videos to
+**Videos**, with a lens on each folder. Folders, shortcuts, installers, and
+other files stay where they are, and so does anything already in a space or
+lens.
+
+Uncheck what you want to keep on the desktop, pick one of four layouts, and see
+the result in a preview. Nothing changes until you choose **Apply**. Plinth
+never deletes or replaces a file, tells you about any it could not move, and
+puts everything back with one **Undo**.
+
 ### Privacy mode
 
 Blur icons and turn names into bars before you share your screen or step away.
@@ -215,6 +248,10 @@ On first launch, **Keep my layout** leaves your desktop icons in place.
 for updates are optional. Closing the welcome window keeps your layout and
 leaves both options off.
 
+If more than ten loose files could go to folders of their own, Plinth then asks
+once whether to review suggestions for organizing your desktop. See
+[Organize your desktop](#organize-your-desktop).
+
 1. If you chose **Keep my layout**, right-click the tray icon and choose **New space**. Right-click its title bar, choose **Rename**, and call it **Apps**.
 2. Right-click inside **Apps** and choose **New shortcut → From installed apps…**. Pick the apps you use most.
 3. If you need a Downloads lens, choose **New lens…** from the tray menu and select **Downloads**. Right-click an empty area of the lens and choose **New filter tab → Pictures**.
@@ -268,7 +305,7 @@ blocks, a lock appears briefly beside the title.
 | Control | Action |
 | --- | --- |
 | Click the tray icon | Open Settings. |
-| Right-click the tray icon | Open the tray menu: new spaces and lenses, Snapshots, Lock desktop, Privacy mode, Quick-hide, and Peek. |
+| Right-click the tray icon | Open the tray menu: new spaces and lenses, New collection, Organize desktop, Snapshots, Lock desktop, Privacy mode, Quick-hide, and Peek. |
 | Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. |
 | Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
 | Double-click empty desktop | Toggle Quick-hide for spaces and loose desktop icons. |

@@ -18,7 +18,9 @@ use windows::Win32::UI::Shell::{
     SHSTOCKICONID, SHSTOCKICONINFO, SIID_DRIVENETDISABLED, SIID_FOLDER, SIID_WARNING,
     SIIGBF_ICONONLY, SIIGBF_INCACHEONLY, SIIGBF_RESIZETOFIT, SIIGBF_THUMBNAILONLY,
 };
-use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
+use windows::Win32::UI::WindowsAndMessaging::{
+    DestroyIcon, HICON, IMAGE_ICON, LR_LOADFROMFILE, LoadImageW,
+};
 use windows::core::{Interface, PCWSTR};
 
 use crate::render::Icon;
@@ -224,6 +226,31 @@ fn load_classic_icon(path: &Path) -> Option<Icon> {
         }
         let icon = decode_icon(info.hIcon);
         let _ = DestroyIcon(info.hIcon);
+        icon
+    }
+}
+
+/// The image nearest `size` in an `.ico` file, drawn at that size. Reading the
+/// file takes a fraction of the time the shell needs to find its icon.
+/// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-loadimagew
+pub(crate) fn icon_file_image(path: &Path, size: u32) -> Option<Icon> {
+    let wide = shell_path(path);
+    // SAFETY: `wide` is NUL-terminated and outlives the call. The icon is ours
+    // and destroyed after its pixels are copied out.
+    unsafe {
+        let side = size as i32;
+        let handle = LoadImageW(
+            None,
+            PCWSTR(wide.as_ptr()),
+            IMAGE_ICON,
+            side,
+            side,
+            LR_LOADFROMFILE,
+        )
+        .ok()?;
+        let handle = HICON(handle.0);
+        let icon = decode_icon(handle);
+        let _ = DestroyIcon(handle);
         icon
     }
 }

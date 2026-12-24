@@ -1,6 +1,6 @@
 //! Timer and popup-menu ids and the menu preset tables.
 
-use plinth_core::{Column, SortKey, ViewMode};
+use plinth_core::{Column, SortKey, ViewMode, file_types};
 
 /// The app's timers, delivered back as `Event::Timer` with the variant's
 /// value as the id. Never renumber one; a new timer takes the highest value
@@ -56,10 +56,13 @@ pub(crate) enum Timer {
     LockFlash = 22,
     /// Polling presentation / full-screen state (`app/visibility.rs`, F-89).
     PresentationCheck = 23,
+    /// The question that follows welcome, once the spaces show
+    /// (`app/organize/`).
+    OrganizeOffer = 24,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 22] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -82,6 +85,7 @@ impl Timer {
         Self::StartupIcons,
         Self::LockFlash,
         Self::PresentationCheck,
+        Self::OrganizeOffer,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {
@@ -239,10 +243,12 @@ pub(crate) enum MenuId {
     ExportSnapshot = 116,
     ExportFullBackup = 117,
     RestoreSnapshot = 118,
+    /// "Organize desktop…" in the tray and desktop menus (F-103, D54).
+    OrganizeDesktop = 119,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 99] = [
+    pub(crate) const ALL: [Self; 100] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -342,6 +348,7 @@ impl MenuId {
         Self::ExportSnapshot,
         Self::ExportFullBackup,
         Self::RestoreSnapshot,
+        Self::OrganizeDesktop,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {
@@ -388,6 +395,12 @@ pub(crate) const MONITOR_MENU: MenuRange = MenuRange {
     base: 2200,
     limit: 32,
 };
+/// The "New collection" submenu's entries, one per collection, in the order
+/// of `COLLECTIONS` (D58).
+pub(crate) const COLLECTION_MENU: MenuRange = MenuRange {
+    base: 2300,
+    limit: 128,
+};
 
 /// A way to make a new shortcut in a space (F-53, F-54).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -431,36 +444,14 @@ pub(crate) const OPACITY_PRESETS: [(MenuId, &str, u8); 5] = [
 /// menu id, the new tab's title, and its "Show only" patterns. Matching
 /// ignores case.
 pub(crate) const FILTER_PRESETS: [(MenuId, &str, &[&str]); 6] = [
-    (
-        MenuId::FilterTabPictures,
-        "Pictures",
-        &[
-            "*.jpg", "*.jpeg", "*.png", "*.gif", "*.bmp", "*.webp", "*.heic", "*.heif", "*.tif",
-            "*.tiff", "*.svg", "*.ico",
-        ],
-    ),
+    (MenuId::FilterTabPictures, "Pictures", file_types::PICTURES),
     (
         MenuId::FilterTabDocuments,
         "Documents",
-        &[
-            "*.pdf", "*.doc", "*.docx", "*.xls", "*.xlsx", "*.ppt", "*.pptx", "*.odt", "*.ods",
-            "*.odp", "*.rtf", "*.txt", "*.md", "*.csv",
-        ],
+        file_types::DOCUMENTS,
     ),
-    (
-        MenuId::FilterTabVideos,
-        "Videos",
-        &[
-            "*.mp4", "*.m4v", "*.mov", "*.mkv", "*.avi", "*.wmv", "*.webm", "*.mpg", "*.mpeg",
-        ],
-    ),
-    (
-        MenuId::FilterTabMusic,
-        "Music",
-        &[
-            "*.mp3", "*.m4a", "*.aac", "*.flac", "*.wav", "*.ogg", "*.opus", "*.wma",
-        ],
-    ),
+    (MenuId::FilterTabVideos, "Videos", file_types::VIDEOS),
+    (MenuId::FilterTabMusic, "Music", file_types::MUSIC),
     (
         MenuId::FilterTabArchives,
         "Archives",
@@ -575,7 +566,12 @@ mod tests {
         for menu in MenuId::ALL {
             assert!((menu as u32) < 0x8000, "{menu:?} is in the shell's range");
         }
-        let ranges = [TAB_PAGE_MENU, ADD_TO_GROUP_MENU, MONITOR_MENU];
+        let ranges = [
+            TAB_PAGE_MENU,
+            ADD_TO_GROUP_MENU,
+            MONITOR_MENU,
+            COLLECTION_MENU,
+        ];
         for (index, range) in ranges.iter().enumerate() {
             let end = range.base + range.limit as u32;
             assert!(end <= 0x8000, "{range:?} reaches the shell's range");

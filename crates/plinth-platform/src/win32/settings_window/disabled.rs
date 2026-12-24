@@ -48,7 +48,7 @@ pub(super) unsafe fn on_notify(window: HWND, lparam: LPARAM) -> Option<LRESULT> 
             if !state.colors.dark {
                 return None;
             }
-            let (look, background) = if state.apply == Some(control) {
+            let (look, background) = if state.buttons.contains(&Some(control)) {
                 (Look::Push, state.command_bar_brush)
             } else {
                 let index = state.field_index_for(control)?;
@@ -59,7 +59,7 @@ pub(super) unsafe fn on_notify(window: HWND, lparam: LPARAM) -> Option<LRESULT> 
                 };
                 (look, state.field_background(index).1)
             };
-            Some((look, state.colors, background, state.font, state.dpi))
+            Some((look, state.colors, background, state.fonts.body, state.dpi))
         })
         .flatten()?;
         let theme = OpenThemeData(Some(control), w!("Button"));
@@ -99,12 +99,13 @@ pub(super) unsafe fn on_notify(window: HWND, lparam: LPARAM) -> Option<LRESULT> 
         let previous = SelectObject(dc, HGDIOBJ(font.0));
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, colorref(colors.disabled_text));
-        draw_text(
-            dc,
-            &window_text(control),
-            &mut text_rect,
-            align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
-        );
+        let text = window_text(control);
+        let format = align | DT_WORDBREAK | DT_NOPREFIX;
+        let mut wrapped = text_rect;
+        draw_text(dc, &text, &mut wrapped, format | DT_CALCRECT);
+        let spare = (text_rect.bottom - text_rect.top) - (wrapped.bottom - wrapped.top);
+        text_rect.top += spare.max(0) / 2;
+        draw_text(dc, &text, &mut text_rect, format);
         SelectObject(dc, previous);
         Some(LRESULT(CDRF_SKIPDEFAULT as isize))
     }

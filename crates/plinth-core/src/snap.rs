@@ -64,7 +64,8 @@ impl SnapGuides {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SnapOptions {
-    pub grid_step: i32,
+    /// The step an axis falls back to, 0 for none.
+    pub grid_step: (i32, i32),
     pub space_snap: bool,
     pub threshold: i32,
     pub default_gap: i32,
@@ -85,13 +86,28 @@ impl SnapOptions {
         let min_gap = scale_px(MIN_AUTO_GAP_PX, scale).max(1);
         let max_gap = scale_px(MAX_AUTO_GAP_PX, scale).max(min_gap);
         Self {
-            grid_step: grid_step.max(0),
+            grid_step: (grid_step.max(0), grid_step.max(0)),
             space_snap,
             threshold: scale_px(SNAP_THRESHOLD_PX, scale).max(1),
             default_gap: scale_px(DEFAULT_AUTO_GAP_PX, scale).clamp(min_gap, max_gap),
             min_gap,
             max_gap,
             max_measure_gap: scale_px(MAX_MEASURE_GAP_PX, scale).max(max_gap),
+        }
+    }
+
+    /// These options without a grid step on the axes that `fit_resized_rect`
+    /// then rounds to whole cells of `space`, so the size it rounds is the one
+    /// the pointer asks for.
+    pub fn before_fit(self, space: &Space) -> Self {
+        let step_x = if space.view().mode.rows_fill_width() {
+            self.grid_step.0
+        } else {
+            0
+        };
+        Self {
+            grid_step: (step_x, 0),
+            ..self
         }
     }
 }
@@ -101,6 +117,17 @@ pub struct SnapResult {
     pub rect: Rect,
     pub auto_gap: (i32, i32),
     pub guides: SnapGuides,
+}
+
+/// A resize's snapped placement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResizeSnap {
+    pub snap: SnapResult,
+    /// The dragged edges that line up with another space, by its edge, the
+    /// gutter beside it, or its size. Fitting whole cells must leave these
+    /// alone, or the space could never meet a neighbor whose rows end
+    /// elsewhere.
+    pub held_edges: ResizeEdges,
 }
 
 fn scale_px(px: i32, scale: f32) -> i32 {
@@ -167,7 +194,8 @@ impl AxisSpan {
     }
 
     fn center(self) -> i32 {
-        (self.start + self.end) / 2
+        // From the start, so it rounds alike on both sides of the origin.
+        self.start + self.len() / 2
     }
 
     fn len(self) -> i32 {
@@ -210,9 +238,18 @@ struct AxisContext<'a> {
     opts: SnapOptions,
 }
 
+impl AxisContext<'_> {
+    fn grid_step(&self) -> i32 {
+        match self.axis {
+            GuideAxis::Vertical => self.opts.grid_step.0,
+            GuideAxis::Horizontal => self.opts.grid_step.1,
+        }
+    }
+}
+
 fn snap_move_axis(span: AxisSpan, ctx: AxisContext<'_>) -> i32 {
     if !ctx.opts.space_snap {
-        return snap_to_grid(span.start, ctx.opts.grid_step);
+        return snap_to_grid(span.start, ctx.grid_step());
     }
     let b = AxisSpan::from_rect(ctx.bounds, ctx.axis);
     let len = span.len();
@@ -244,7 +281,7 @@ fn snap_move_axis(span: AxisSpan, ctx: AxisContext<'_>) -> i32 {
 
     match best {
         Some(hit) => hit.coord,
-        None => snap_to_grid(span.start, ctx.opts.grid_step),
+        None => snap_to_grid(span.start, ctx.grid_step()),
     }
 }
 
@@ -288,15 +325,37 @@ pub fn snap_move(raw: Rect, others: &[Rect], bounds: Rect, opts: SnapOptions) ->
     }
 }
 
+/// What a resized axis's dragged edge snapped to, and where.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EdgeSnap {
+    /// Another space's edge, gutter, or size.
+    Space(i32),
+    /// The work area's edge or outer margin.
+    Bounds(i32),
+    /// Nothing within reach, so the grid applies.
+    Free,
+}
+
+impl EdgeSnap {
+    /// The coordinate to resize to from `raw`, and the grid step left to
+    /// apply there.
+    fn target(self, raw: i32, grid_step: i32) -> (i32, i32) {
+        match self {
+            Self::Space(at) | Self::Bounds(at) => (at, 0),
+            Self::Free => (raw, grid_step),
+        }
+    }
+}
+
 fn snap_resize_edge_axis(
     span: AxisSpan,
     raw_coord: i32,
     moving_start: bool,
     moving_end: bool,
     ctx: AxisContext<'_>,
-) -> (i32, bool) {
+) -> EdgeSnap {
     if !ctx.opts.space_snap || (!moving_start && !moving_end) {
-        return (raw_coord, false);
+        return EdgeSnap::Free;
     }
     let b = AxisSpan::from_rect(ctx.bounds, ctx.axis);
     let threshold = ctx.opts.threshold;
@@ -329,6 +388,7 @@ fn snap_resize_edge_axis(
         }
     }
 
+    let space = best.map(|hit| hit.coord);
     if moving_start {
         consider(&mut best, b.start + gap, raw_coord, threshold, 3);
         consider(&mut best, b.start, raw_coord, threshold, 4);
@@ -339,8 +399,9 @@ fn snap_resize_edge_axis(
     }
 
     match best {
-        Some(hit) => (hit.coord, true),
-        None => (raw_coord, false),
+        Some(hit) if space == Some(hit.coord) => EdgeSnap::Space(hit.coord),
+        Some(hit) => EdgeSnap::Bounds(hit.coord),
+        None => EdgeSnap::Free,
     }
 }
 
@@ -355,11 +416,11 @@ pub fn snap_resize(
     others: &[Rect],
     bounds: Rect,
     opts: SnapOptions,
-) -> SnapResult {
+) -> ResizeSnap {
     let local = monitor_spaces(others, bounds);
     let auto_gap = auto_gap_axes(&local, bounds, opts);
 
-    let (sx, snapped_x) = snap_resize_edge_axis(
+    let edge_x = snap_resize_edge_axis(
         AxisSpan::from_rect(current, GuideAxis::Vertical),
         to.x,
         edges.left,
@@ -372,7 +433,7 @@ pub fn snap_resize(
             opts,
         },
     );
-    let (sy, snapped_y) = snap_resize_edge_axis(
+    let edge_y = snap_resize_edge_axis(
         AxisSpan::from_rect(current, GuideAxis::Horizontal),
         to.y,
         edges.top,
@@ -386,8 +447,8 @@ pub fn snap_resize(
         },
     );
 
-    let snap_x = if snapped_x { 0 } else { opts.grid_step };
-    let snap_y = if snapped_y { 0 } else { opts.grid_step };
+    let (sx, snap_x) = edge_x.target(to.x, opts.grid_step.0);
+    let (sy, snap_y) = edge_y.target(to.y, opts.grid_step.1);
     let rx = resize_rect(
         current,
         ResizeEdges {
@@ -416,10 +477,20 @@ pub fn snap_resize(
     );
     let rect = clamp_to_bounds(Rect::new(rx.x, ry.y, rx.width, ry.height), bounds);
     let guides = measure_guides(rect, &local, bounds, auto_gap, opts.max_measure_gap);
-    SnapResult {
-        rect,
-        auto_gap,
-        guides,
+    // The smallest size or the work area can stop an edge short of its target.
+    let held_edges = ResizeEdges {
+        left: edges.left && edge_x == EdgeSnap::Space(rect.left()),
+        right: edges.right && edge_x == EdgeSnap::Space(rect.right()),
+        top: edges.top && edge_y == EdgeSnap::Space(rect.top()),
+        bottom: edges.bottom && edge_y == EdgeSnap::Space(rect.bottom()),
+    };
+    ResizeSnap {
+        snap: SnapResult {
+            rect,
+            auto_gap,
+            guides,
+        },
+        held_edges,
     }
 }
 
@@ -434,8 +505,9 @@ pub fn resize_min_size(space: &Space, metrics: ViewMetrics, layout: GridSpec) ->
     min
 }
 
-/// Fits `resized` to whole columns/rows of `space`'s item cells while
-/// preserving side-tab chrome and left-edge anchoring.
+/// Fits `resized` to the nearest whole columns and rows of `space`'s item
+/// cells that `bounds` has room for, keeping side-tab chrome and the edges
+/// that are not dragged.
 pub fn fit_resized_rect(
     space: &Space,
     resized: Rect,
@@ -453,7 +525,19 @@ pub fn fit_resized_rect(
         (resized.width - tab_w).max(1),
         resized.height,
     );
-    let mut fitted = metrics.fit_rect(content_resized, edges, chrome, fit_columns);
+    let room = Size::new(
+        if edges.left {
+            resized.right() - bounds.x
+        } else {
+            bounds.right() - resized.x
+        } - tab_w,
+        if edges.top {
+            resized.bottom() - bounds.y
+        } else {
+            bounds.bottom() - resized.y
+        },
+    );
+    let mut fitted = metrics.fit_rect(content_resized, edges, chrome, fit_columns, room);
     fitted.width += tab_w;
     if edges.left {
         fitted.x = resized.right() - fitted.width;
@@ -789,8 +873,9 @@ mod tests {
             BOUNDS,
             opts,
         );
-        assert_eq!(result.rect.right(), 560);
-        assert_eq!(result.rect.width, 240);
+        assert_eq!(result.snap.rect.right(), 560);
+        assert_eq!(result.snap.rect.width, 240);
+        assert!(result.held_edges.right);
 
         // Dragging bottom edge up near bottom of 200x160? Try top resize matching auto-gap 20 from bottom of space 2 (260 + 20 = 280).
         let top_result = snap_resize(
@@ -807,8 +892,42 @@ mod tests {
             BOUNDS,
             opts,
         );
-        assert_eq!(top_result.rect.top(), 280);
-        assert_eq!(top_result.rect.bottom(), 450);
+        assert_eq!(top_result.snap.rect.top(), 280);
+        assert_eq!(top_result.snap.rect.bottom(), 450);
+        assert!(top_result.held_edges.top);
+    }
+
+    #[test]
+    fn only_an_edge_lined_up_with_a_space_is_held() {
+        let spaces = [Rect::new(100, 100, 200, 160)];
+        let bottom = ResizeEdges {
+            bottom: true,
+            ..ResizeEdges::NONE
+        };
+        let resize = |to_y, min_height, space_snap| {
+            snap_resize(
+                Rect::new(320, 100, 180, 156),
+                bottom,
+                Point::new(400, to_y),
+                Size::new(120, min_height),
+                &spaces,
+                BOUNDS,
+                SnapOptions::for_scale(16, space_snap, 1.0),
+            )
+        };
+
+        let aligned = resize(265, 90, true);
+        assert_eq!(aligned.snap.rect.bottom(), 260);
+        assert_eq!(aligned.held_edges, bottom);
+
+        assert_eq!(resize(400, 90, true).held_edges, ResizeEdges::NONE, "grid");
+        let floor = resize(1036, 90, true);
+        assert_eq!(floor.snap.rect.bottom(), BOUNDS.bottom());
+        assert_eq!(floor.held_edges, ResizeEdges::NONE, "the work area");
+        let smallest = resize(265, 200, true);
+        assert_eq!(smallest.snap.rect.bottom(), 300);
+        assert_eq!(smallest.held_edges, ResizeEdges::NONE, "never got there");
+        assert_eq!(resize(265, 90, false).held_edges, ResizeEdges::NONE, "off");
     }
 
     #[test]
@@ -825,5 +944,21 @@ mod tests {
                 .iter()
                 .all(|g| g.pixels == 50 && g.equal_to_others)
         );
+    }
+
+    #[test]
+    fn centers_line_up_on_a_monitor_left_of_the_primary() {
+        let bounds = Rect::new(-1920, 0, 1920, 1040);
+        for x in -1501..-1497 {
+            let other = Rect::new(x, 100, 201, 150);
+            let raw = Rect::new(x + 48, 600, 101, 150);
+            let result = snap_move(raw, &[other], bounds, default_opts());
+            let guides = &result.guides.alignments;
+            assert!(
+                guides.iter().any(|guide| guide.axis == GuideAxis::Vertical),
+                "no guide for {:?} under {other:?}",
+                result.rect
+            );
+        }
     }
 }

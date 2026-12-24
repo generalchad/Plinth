@@ -2,6 +2,7 @@
 //! menus, dark mode, the settings and debug windows, the zoom pop-up, the
 //! tray tooltip, and quitting.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use windows::Win32::Foundation::RECT;
@@ -13,6 +14,7 @@ use super::*;
 use crate::input::ShellItem;
 use crate::render::{GuidesVisual, ZoomBar};
 use crate::ui::{CustomShortcut, IconChoice, IconPickerRequest, LogLine};
+use crate::win32::app_catalog::{self, InstalledApp};
 use crate::win32::debug_info::WindowRow;
 use crate::win32::guide_overlay;
 use crate::win32::message_dialog::{self, MessageDialogRequest};
@@ -113,6 +115,18 @@ impl Ui {
         unsafe { crate::win32::app_picker::pick_apps(owner, title, dark) }
     }
 
+    /// The installed apps the background listing found, sorted by name, or
+    /// `None` until one has finished. Never waits.
+    pub fn known_apps(&self) -> Option<Arc<Vec<InstalledApp>>> {
+        app_catalog::cached()
+    }
+
+    /// The installed apps, sorted by name: the background listing's, or one
+    /// made now, without icons, when that has not finished.
+    pub fn installed_apps(&mut self) -> Arc<Vec<InstalledApp>> {
+        app_catalog::cached().unwrap_or_else(app_catalog::list_now)
+    }
+
     /// Opens the icon picker described by `request` and returns the choice, or
     /// `None` when the user cancelled. Its owner is the settings window when
     /// that is open, else the controller, as the other pickers'. Blocks in a
@@ -130,10 +144,11 @@ impl Ui {
     }
 
     /// Lists the installed apps and renders their icons on a background
-    /// thread, so the installed-apps picker opens at once later. Call once at
-    /// startup; the picker refreshes the list itself after each use.
+    /// thread, so the installed-apps picker opens at once later. Call at
+    /// startup, and after another use of the list; the picker refreshes it
+    /// itself.
     pub fn prefetch_apps(&mut self) {
-        crate::win32::app_catalog::refresh_in_background();
+        app_catalog::refresh_in_background();
     }
 
     /// Opens the "Custom shortcut" dialog titled `title` and returns the
@@ -253,8 +268,9 @@ impl Ui {
             settings_window::bring_to_front(existing);
             return;
         }
-        let dark = with_runtime(|runtime| runtime.ui_dark).unwrap_or(false);
-        match settings_window::create(form, dark) {
+        let (dark, size) =
+            with_runtime(|runtime| (runtime.ui_dark, runtime.settings_size)).unwrap_or_default();
+        match settings_window::create(form, dark, size) {
             Ok(hwnd) => {
                 with_runtime(|runtime| runtime.settings = Some(hwnd));
             }

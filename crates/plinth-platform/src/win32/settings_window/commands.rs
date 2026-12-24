@@ -231,6 +231,7 @@ pub(super) unsafe fn show_page(settings: HWND, pages: &[HWND], index: usize) {
         }
         // A page newly shown starts at its top.
         if !shown.contains(&page) {
+            super::place::place_page(settings, index);
             super::scroll::to_top(settings, index);
         }
         let freeze = IsWindowVisible(settings).as_bool();
