@@ -395,10 +395,11 @@ pub(crate) const MONITOR_MENU: MenuRange = MenuRange {
     base: 2200,
     limit: 32,
 };
-/// The "New collection" submenu's entries, one per `Collection::ALL` (D58).
+/// The "New collection" submenu's entries, one per collection, in the order
+/// of `COLLECTIONS` (D58).
 pub(crate) const COLLECTION_MENU: MenuRange = MenuRange {
     base: 2300,
-    limit: 32,
+    limit: 128,
 };
 
 /// A way to make a new shortcut in a space (F-53, F-54).

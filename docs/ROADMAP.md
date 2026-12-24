@@ -1883,10 +1883,15 @@ A native, lightweight, offline Windows desktop organizer that:
   A collection is a space filled with the installed apps of one kind, picked
   from a menu. The maintainer asked for it beside D54's cleanup. "Template"
   already names D48's deployed layouts, so this has a name of its own.
-  - *The set.* Games, Gaming, Productivity, Office, Web browsers, Email,
-    Communication, and Email & communication. Games holds only games; Gaming
-    adds stores, launchers, and emulators. Productivity is Office with
-    notes, tasks, calendars, and PDF readers.
+  - *The set (2026-12-24, maintainer: as comprehensive as possible).* The
+    menu groups the collections by theme: `COLLECTIONS` in
+    `plinth-core/src/collections.rs` holds them. Each kind of app is one, such
+    as Web browsers or Photo editing, and a theme may start with broad ones
+    that gather several: Games holds only games, and Gaming adds stores,
+    launchers, emulators, and tools. An app may be of several kinds.
+  - *Only what is there.* The menu offers the collections with an installed
+    app in them, so the long list stays short. It offers all of them until
+    the apps have been listed after startup, and never waits for that.
   - *Review first.* It opens in D54's review window, with every app found
     checked and the same layouts. Nothing changes before Apply, and nothing
     found is said plainly.
@@ -1896,9 +1901,12 @@ A native, lightweight, offline Windows desktop organizer that:
   - *What an app is.* The Start menu's own list is the source, with the games
     Steam registers for removal, since Steam adds a Start menu entry only
     when asked. A game both list is suggested once. A game is known by the
-    store library it starts from, by its link or its folder. Other apps are
-    known by a list of names, package ids, and Office's program files kept in
-    the code. A browser's web app starts the browser's program, so a browser
+    store library it starts from, by its link or its folder, so a game named
+    like another product stays a game; a short list names the other apps the
+    stores sell. Other apps are known by names, package ids, and program
+    files kept in the code, one table per kind. A name matches whole, with
+    its version and edition ignored, or allows more words after it when no
+    other product shares it. A browser's web app starts the browser's program, so a browser
     is never known by its program. Web pages, manuals, and uninstallers are
     left out. Nothing is looked up online.
 
@@ -2603,7 +2611,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. F-103 adds the cleanup offer. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
-| F-107 | Collections: a new space filled with the installed games, browsers, office, email, or chat apps, after a review | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
+| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, after a review | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
 
 
 ## 8. Open questions

@@ -84,12 +84,18 @@ the screen and scroll through any overflow.
 
 ### Make a space from your apps
 
-Choose **New collection** in the tray menu and pick a kind: **Games**,
-**Gaming**, **Productivity**, **Office**, **Web browsers**, **Email**,
-**Communication**, or **Email & communication**. Plinth finds the installed apps
-of that kind and lists them. **Games** has only games, and **Gaming** adds
-launchers such as Steam and Epic Games. Games in your Steam libraries are found
-even when they have no Start menu entry.
+Choose **New collection** in the tray menu, then a theme such as **Games**,
+**Work and office**, or **Creating**, then a collection. Some gather several
+kinds of app, such as **Gaming**, **Productivity**, or **Email &
+communication**. Others hold one kind, such as **Web browsers**, **Photo
+editing**, or **Smart home**. The menu shows only the collections you
+have apps for.
+
+Plinth lists the installed apps it found. **Games** has only games, and
+**Gaming** adds launchers such as Steam and Epic Games. Games in your Steam
+libraries are found even when they have no Start menu entry. Plinth knows apps
+by name and looks nothing up online, so add one it does not know with **New
+shortcut**.
 
 Uncheck what you do not want, pick a layout, and choose **Apply** to open a
 space with shortcuts to the rest. Your apps and their own shortcuts are not

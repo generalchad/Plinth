@@ -7312,3 +7312,4 @@ takes an id listed here or used anywhere above
 - **C61f.** Connect welcome and manual cleanup (app, needs human).
 - **C62a.** Make a space from the installed apps of a kind (core, platform, app).
 - **C62b.** Find Steam games without a Start menu entry (platform, app).
+- **C62d.** Group collections by theme and know many more apps (core, platform, app).

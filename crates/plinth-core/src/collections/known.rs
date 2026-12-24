@@ -1,36 +1,218 @@
-//! The apps known by name or id. Every pattern is lowercase and matches a
-//! whole name or id, with `*` and `?` as in a file filter. A name a common
-//! word could also be is listed bare, so "Signal" is and "Signal Generator"
-//! is not. Windows translates its own apps' names, so those are listed by id.
+//! The apps known by name, id, or program, in one table per kind.
+//!
+//! A name is lowercase and stands for that whole name; a `*` after it also
+//! allows more words, so `blender*` is "Blender 4.2" and "Blender (LTS)" but
+//! never "Blenderman". A name a common word could also be has no `*`, so
+//! "Signal" is listed and "Signal Generator" is not. Versions and editions
+//! need no `*`: a name is also looked up without them. Windows translates its
+//! own apps' names, so those are listed by id.
 
-use super::{AppFacts, AppKind};
+use std::collections::HashMap;
+
+use super::AppFacts;
 use crate::wildcard;
 
+mod create;
+mod develop;
+mod games;
+mod internet;
+mod life;
+mod media;
+mod system;
+mod work;
+
+/// What the apps of one kind are known by.
 struct Known {
-    names: &'static [&'static str],
+    /// The kind's name, for a menu, a space's title, and a review's heading.
+    heading: &'static str,
+    /// Names separated by semicolons, in order.
+    names: &'static str,
+    /// Lowercase ids, with `*` as in a file filter.
     ids: &'static [&'static str],
     /// File names of programs that are only ever this app.
     programs: &'static [&'static str],
 }
 
-pub(super) fn is_listed(app: &AppFacts<'_>, kind: AppKind) -> bool {
-    let known = known(kind);
-    let any = |patterns: &[&str], text: &str| {
-        !text.is_empty()
-            && patterns
-                .iter()
-                .any(|pattern| wildcard::matches(pattern, text))
+/// Declares the kinds and the table behind each.
+macro_rules! kinds {
+    ($($kind:ident => $table:path,)*) => {
+        /// A kind of app. One app may be of several.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(super) enum AppKind {
+            $($kind,)*
+        }
+
+        impl AppKind {
+            pub(super) const ALL: &'static [Self] = &[$(Self::$kind,)*];
+
+            const fn known(self) -> &'static Known {
+                match self {
+                    $(Self::$kind => &$table,)*
+                }
+            }
+        }
     };
-    let target = app.target.to_lowercase();
-    let program = target.rsplit(['\\', '/']).next().unwrap_or_default();
-    any(known.names, &plain_name(app.name))
-        || any(known.ids, &app.id.to_lowercase())
-        || (known.programs.contains(&program) && !is_side_entry(app.name))
 }
 
-#[cfg(test)]
-pub(super) fn names(kind: AppKind) -> &'static [&'static str] {
-    known(kind).names
+kinds! {
+    Game => games::GAME,
+    GameLauncher => games::GAME_LAUNCHER,
+    Emulator => games::EMULATOR,
+    GameTool => games::GAME_TOOL,
+    GameStreaming => games::GAME_STREAMING,
+    Vr => games::VR,
+    Office => work::OFFICE,
+    Notes => work::NOTES,
+    Tasks => work::TASKS,
+    Calendar => work::CALENDAR,
+    Pdf => work::PDF,
+    Diagram => work::DIAGRAM,
+    Writing => work::WRITING,
+    Business => work::BUSINESS,
+    Focus => work::FOCUS,
+    Dictation => work::DICTATION,
+    Printing => work::PRINTING,
+    Browser => internet::BROWSER,
+    Email => internet::EMAIL,
+    Chat => internet::CHAT,
+    Meeting => internet::MEETING,
+    Social => internet::SOCIAL,
+    News => internet::NEWS,
+    Ai => internet::AI,
+    CloudStorage => internet::CLOUD_STORAGE,
+    Download => internet::DOWNLOAD,
+    Shopping => internet::SHOPPING,
+    Travel => internet::TRAVEL,
+    Vpn => internet::VPN,
+    Remote => internet::REMOTE,
+    FileTransfer => internet::FILE_TRANSFER,
+    Photo => create::PHOTO,
+    Draw => create::DRAW,
+    Design => create::DESIGN,
+    Modeling => create::MODELING,
+    Cad => create::CAD,
+    VideoEditing => create::VIDEO_EDITING,
+    MusicMaking => create::MUSIC_MAKING,
+    Dj => create::DJ,
+    Recording => create::RECORDING,
+    Screenshot => create::SCREENSHOT,
+    Font => create::FONT,
+    Music => media::MUSIC,
+    Streaming => media::STREAMING,
+    Player => media::PLAYER,
+    Podcast => media::PODCAST,
+    Book => media::BOOK,
+    Photos => media::PHOTOS,
+    Converter => media::CONVERTER,
+    MediaServer => media::MEDIA_SERVER,
+    Code => develop::CODE,
+    Terminal => develop::TERMINAL,
+    Git => develop::GIT,
+    Database => develop::DATABASE,
+    Web => develop::WEB,
+    Container => develop::CONTAINER,
+    GameDev => develop::GAME_DEV,
+    Mobile => develop::MOBILE,
+    Data => develop::DATA,
+    Electronics => develop::ELECTRONICS,
+    Debugging => develop::DEBUGGING,
+    Files => system::FILES,
+    Security => system::SECURITY,
+    Passwords => system::PASSWORDS,
+    Backup => system::BACKUP,
+    Cleanup => system::CLEANUP,
+    Hardware => system::HARDWARE,
+    Drivers => system::DRIVERS,
+    Devices => system::DEVICES,
+    Desktop => system::DESKTOP,
+    Launcher => system::LAUNCHER,
+    Automation => system::AUTOMATION,
+    Boot => system::BOOT,
+    Network => system::NETWORK,
+    Windows => system::WINDOWS,
+    Accessibility => system::ACCESSIBILITY,
+    Phone => system::PHONE,
+    Education => life::EDUCATION,
+    Language => life::LANGUAGE,
+    Research => life::RESEARCH,
+    Science => life::SCIENCE,
+    Space => life::SPACE,
+    Gis => life::GIS,
+    Money => life::MONEY,
+    Investing => life::INVESTING,
+    Health => life::HEALTH,
+    Home => life::HOME,
+    Family => life::FAMILY,
+    Faith => life::FAITH,
+    Radio => life::RADIO,
+}
+
+impl AppKind {
+    /// The kind's name, for a menu, a space's title, and a review's heading.
+    pub(super) const fn heading(self) -> &'static str {
+        self.known().heading
+    }
+}
+
+/// Every table, arranged to look an app up in all of them at once.
+pub(super) struct Lookup {
+    /// The kinds a whole name stands for.
+    exact: HashMap<&'static str, Vec<AppKind>>,
+    /// The kinds of the names that begin with these words.
+    starts: HashMap<&'static str, Vec<AppKind>>,
+}
+
+impl Lookup {
+    pub(super) fn new() -> Self {
+        let mut lookup = Self {
+            exact: HashMap::new(),
+            starts: HashMap::new(),
+        };
+        for &kind in AppKind::ALL {
+            for name in listed(kind.known().names) {
+                let (names, name) = match name.strip_suffix('*') {
+                    Some(start) => (&mut lookup.starts, start),
+                    None => (&mut lookup.exact, name),
+                };
+                names.entry(name).or_default().push(kind);
+            }
+        }
+        lookup
+    }
+
+    /// The kinds the tables list `app` under, in their order.
+    pub(super) fn kinds(&self, app: &AppFacts<'_>) -> Vec<AppKind> {
+        let name = plain_name(app.name);
+        let id = app.id.to_lowercase();
+        let target = app.target.to_lowercase();
+        let program = target.rsplit(['\\', '/']).next().unwrap_or_default();
+        let program = (!is_side_entry(&name)).then_some(program);
+
+        let whole = [name.as_str(), without_edition(&name)];
+        let by_name = whole.iter().filter_map(|name| self.exact.get(name));
+        let by_start = beginnings(&name).filter_map(|start| self.starts.get(start));
+        let by_name: Vec<AppKind> = by_name.chain(by_start).flatten().copied().collect();
+        let is_known = |kind: &AppKind| {
+            let known = kind.known();
+            by_name.contains(kind)
+                || known.ids.iter().any(|known| wildcard::matches(known, &id))
+                || program.is_some_and(|program| known.programs.contains(&program))
+        };
+        AppKind::ALL.iter().copied().filter(is_known).collect()
+    }
+}
+
+/// Whether `name` is an app that is not a game, though game stores sell it.
+pub(super) fn is_sold_beside_games(name: &str) -> bool {
+    let name = plain_name(name);
+    listed(games::SOLD_BESIDE_GAMES).any(|sold| match sold.strip_suffix('*') {
+        Some(start) => beginnings(&name).any(|beginning| beginning == start),
+        None => sold == name || sold == without_edition(&name),
+    })
+}
+
+fn listed(names: &'static str) -> impl Iterator<Item = &'static str> {
+    names.split(';').map(str::trim)
 }
 
 /// `name` in lowercase, without trademark signs and doubled spaces.
@@ -40,370 +222,65 @@ fn plain_name(name: &str) -> String {
     words.join(" ").to_lowercase()
 }
 
-/// Whether the entry starts a known program for something on the side.
-fn is_side_entry(name: &str) -> bool {
-    let name = name.to_lowercase();
-    ["safe mode", "sticky notes", "send to"]
-        .iter()
-        .any(|side| name.contains(side))
+/// `name` up to the end of each of its words, and all of it.
+fn beginnings(name: &str) -> impl Iterator<Item = &str> {
+    name.char_indices()
+        .filter(|(_, letter)| !letter.is_alphanumeric())
+        .map(|(end, _)| &name[..end])
+        .chain([name])
 }
 
-fn known(kind: AppKind) -> Known {
-    match kind {
-        AppKind::Game => Known {
-            names: &[
-                "minecraft",
-                "minecraft launcher",
-                "minecraft for windows",
-                "minecraft: *",
-                "minecraft dungeons",
-                "minecraft legends",
-                "roblox",
-                "roblox player",
-                "league of legends",
-                "valorant",
-                "teamfight tactics",
-                "legends of runeterra",
-                "world of warcraft*",
-                "diablo*",
-                "overwatch*",
-                "starcraft*",
-                "warcraft*",
-                "hearthstone",
-                "heroes of the storm",
-                "call of duty*",
-                "fortnite",
-                "rocket league",
-                "genshin impact",
-                "honkai*",
-                "zenless zone zero",
-                "wuthering waves",
-                "osu!",
-                "openttd",
-                "0 a.d.",
-                "battle for wesnoth",
-                "supertuxkart",
-                "runescape",
-                "old school runescape",
-                "path of exile*",
-                "escape from tarkov",
-                "warframe",
-                "world of tanks",
-                "world of warships",
-                "war thunder",
-                "guild wars*",
-                "final fantasy*",
-                "the sims*",
-                "ea sports*",
-                "battlefield*",
-                "apex legends",
-                "sea of thieves",
-                "forza*",
-                "microsoft flight simulator*",
-                "halo infinite",
-                "halo: *",
-                "age of empires*",
-                "grand theft auto*",
-                "red dead redemption*",
-                "solitaire & casual games",
-                "candy crush*",
-            ],
-            ids: &[
-                "microsoft.microsoftsolitairecollection_*",
-                "microsoft.microsoftminesweeper_*",
-                "microsoft.microsoftmahjong_*",
-                "microsoft.microsoftsudoku_*",
-                "microsoft.minecraftuwp_*",
-                "microsoft.4297127d64ec6_*",
-            ],
-            programs: &[],
-        },
-        AppKind::GameLauncher => Known {
-            names: &[
-                "steam",
-                "epic games launcher",
-                "gog galaxy",
-                "ubisoft connect",
-                "uplay",
-                "ea",
-                "ea app",
-                "ea desktop",
-                "origin",
-                "battle.net",
-                "riot client",
-                "rockstar games launcher",
-                "bethesda.net launcher",
-                "amazon games",
-                "itch",
-                "playnite",
-                "playnite *",
-                "heroic",
-                "heroic games launcher",
-                "gog galaxy *",
-                "geforce now",
-                "nvidia geforce now",
-                "steam link",
-                "moonlight",
-                "parsec",
-                "overwolf",
-                "curseforge",
-                "modrinth app",
-                "prism launcher",
-                "multimc",
-                "vortex",
-                "mod organizer*",
-                "r2modman",
-                "thunderstore mod manager",
-                "launchbox",
-                "big box",
-                "retroarch",
-                "dolphin",
-                "pcsx2*",
-                "duckstation*",
-                "ppsspp*",
-                "rpcs3*",
-                "cemu",
-                "ryujinx",
-                "xemu",
-                "mame",
-                "scummvm",
-                "dosbox*",
-                "omen gaming hub",
-                "razer cortex*",
-            ],
-            ids: &[
-                "microsoft.gamingapp_*",
-                "microsoft.xboxapp_*",
-                "microsoft.xboxgamingoverlay_*",
-            ],
-            programs: &[],
-        },
-        AppKind::Office => Known {
-            names: &[
-                "libreoffice",
-                "libreoffice ?.?*",
-                "libreoffice writer",
-                "libreoffice calc",
-                "libreoffice impress",
-                "libreoffice draw",
-                "libreoffice base",
-                "openoffice",
-                "openoffice ?.?*",
-                "openoffice writer",
-                "openoffice calc",
-                "openoffice impress",
-                "onlyoffice",
-                "onlyoffice desktop editors",
-                "wps office",
-                "wps writer",
-                "wps presentation",
-                "wps spreadsheets",
-                "softmaker office*",
-                "freeoffice*",
-                "textmaker*",
-                "planmaker*",
-                "google docs",
-                "google sheets",
-                "google slides",
-                "microsoft 365",
-                "microsoft 365 (office)",
-                "polaris office",
-            ],
-            ids: &["microsoft.office.onenote_*"],
-            programs: &[
-                "winword.exe",
-                "excel.exe",
-                "powerpnt.exe",
-                "onenote.exe",
-                "msaccess.exe",
-                "mspub.exe",
-                "visio.exe",
-                "winproj.exe",
-            ],
-        },
-        AppKind::Planning => Known {
-            names: &[
-                "notion",
-                "notion calendar",
-                "obsidian",
-                "evernote",
-                "joplin",
-                "logseq",
-                "standard notes",
-                "simplenote",
-                "notesnook",
-                "anytype",
-                "todoist",
-                "ticktick",
-                "microsoft to do",
-                "trello",
-                "asana",
-                "clickup",
-                "linear",
-                "monday.com",
-                "miro",
-                "xmind",
-                "zotero",
-                "google calendar",
-                "google keep",
-                "sticky notes*",
-                "microsoft planner",
-                "adobe acrobat*",
-                "acrobat reader*",
-                "foxit pdf *",
-                "foxit reader",
-                "sumatrapdf",
-                "pdf-xchange *",
-                "okular",
-            ],
-            ids: &[
-                "microsoft.todos_*",
-                "microsoft.microsoftstickynotes_*",
-                "microsoft.m365companions_*!calendar",
-                "microsoft.windowscommunicationsapps_*!microsoft.windowslive.calendar",
-            ],
-            programs: &[],
-        },
-        AppKind::Browser => Known {
-            names: &[
-                "google chrome",
-                "google chrome beta",
-                "google chrome dev",
-                "google chrome canary",
-                "chromium",
-                "ungoogled chromium",
-                "microsoft edge",
-                "microsoft edge beta",
-                "microsoft edge dev",
-                "microsoft edge canary",
-                "firefox",
-                "mozilla firefox",
-                "firefox esr",
-                "firefox beta",
-                "firefox nightly",
-                "firefox developer edition",
-                "brave",
-                "brave beta",
-                "brave nightly",
-                "opera",
-                "opera browser",
-                "opera gx",
-                "opera gx browser",
-                "opera air",
-                "vivaldi",
-                "librewolf",
-                "waterfox",
-                "floorp",
-                "zen",
-                "zen browser",
-                "arc",
-                "thorium",
-                "helium",
-                "tor browser",
-                "mullvad browser",
-                "duckduckgo",
-                "pale moon",
-                "seamonkey",
-                "internet explorer",
-            ],
-            ids: &[],
-            programs: &[],
-        },
-        AppKind::Email => Known {
-            names: &[
-                "outlook",
-                "outlook (classic)",
-                "outlook (new)",
-                "outlook 20??",
-                "microsoft outlook",
-                "thunderbird",
-                "mozilla thunderbird",
-                "thunderbird beta",
-                "betterbird",
-                "gmail",
-                "proton mail",
-                "em client",
-                "mailbird",
-                "mailspring",
-                "spark mail",
-                "spark desktop",
-                "blue mail",
-                "bluemail",
-                "canary mail",
-                "tuta mail",
-                "yahoo mail",
-                "fastmail",
-                "foxmail",
-                "the bat!*",
-                "postbox",
-                "windows live mail",
-            ],
-            ids: &[
-                "microsoft.outlookforwindows_*",
-                "microsoft.windowscommunicationsapps_*!microsoft.windowslive.mail",
-            ],
-            programs: &["outlook.exe"],
-        },
-        AppKind::Communication => Known {
-            names: &[
-                "discord",
-                "discord ptb",
-                "discord canary",
-                "vesktop",
-                "slack",
-                "microsoft teams*",
-                "zoom",
-                "zoom workplace",
-                "zoom meetings",
-                "skype",
-                "skype for business",
-                "skype for business 20??",
-                "whatsapp",
-                "whatsapp beta",
-                "telegram",
-                "telegram desktop",
-                "unigram",
-                "signal",
-                "signal beta",
-                "element",
-                "messenger",
-                "facebook messenger",
-                "viber",
-                "rakuten viber",
-                "line",
-                "wechat",
-                "kakaotalk",
-                "webex",
-                "cisco webex meetings",
-                "google chat",
-                "google meet",
-                "mattermost",
-                "rocket.chat",
-                "zulip",
-                "beeper",
-                "ferdium",
-                "franz",
-                "rambox",
-                "teamspeak",
-                "teamspeak 3 client",
-                "mumble",
-                "guilded",
-                "threema",
-                "wire",
-                "jami",
-                "session",
-                "jitsi meet",
-                "ringcentral",
-                "goto",
-                "phone link",
-            ],
-            ids: &[
-                "msteams_*",
-                "microsoft.skypeapp_*",
-                "microsoft.yourphone_*",
-                "5319275a.whatsappdesktop_*",
-            ],
-            programs: &["lync.exe"],
-        },
+/// The plain `name` without the version, processor, and edition at its end:
+/// "krita (x64) 5.2.9" is "krita". Never empties a name.
+fn without_edition(name: &str) -> &str {
+    let mut name = name;
+    while let Some((rest, last)) = split_last_part(name) {
+        if rest.is_empty() || !is_edition(last) {
+            break;
+        }
+        name = rest;
     }
+    name
 }
+
+/// Splits off the last word, or the last remark in parentheses.
+fn split_last_part(name: &str) -> Option<(&str, &str)> {
+    let at = if name.ends_with(')') {
+        name.rfind(" (")?
+    } else {
+        name.rfind(' ')?
+    };
+    Some((name[..at].trim_end(), &name[at + 1..]))
+}
+
+fn is_edition(part: &str) -> bool {
+    const EDITIONS: &[&str] = &[
+        "-", "x64", "x86", "arm64", "64-bit", "32-bit", "64bit", "32bit", "64", "32", "bit",
+        "beta", "preview", "nightly", "canary", "portable", "user", "current", "version",
+    ];
+    if let Some(remark) = part.strip_prefix('(') {
+        let mut words = remark.trim_end_matches(')').split([' ', ',']);
+        return words.all(|word| word.is_empty() || is_edition(word));
+    }
+    let number = part.strip_prefix('v').unwrap_or(part);
+    // "1.5a" is a version, but the "3d" of "Element 3D" is not.
+    let number = match number.strip_suffix(|last: char| last.is_ascii_lowercase()) {
+        Some(before) if before.contains('.') => before,
+        _ => number,
+    };
+    let is_version = number.starts_with(|first: char| first.is_ascii_digit())
+        && number
+            .chars()
+            .all(|letter| letter.is_ascii_digit() || letter == '.');
+    is_version || EDITIONS.contains(&part)
+}
+
+/// Whether the entry starts a known program for something on the side.
+fn is_side_entry(plain_name: &str) -> bool {
+    ["safe mode", "sticky notes", "send to", "reset "]
+        .iter()
+        .any(|side| plain_name.contains(side))
+}
+
+#[cfg(test)]
+mod tests;

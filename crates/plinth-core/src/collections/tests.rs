@@ -11,17 +11,21 @@ fn app<'a>(name: &'a str, target: &'a str) -> AppFacts<'a> {
 }
 
 fn kinds(app: AppFacts<'_>) -> Vec<AppKind> {
-    use AppKind::*;
-    let all = [
-        Game,
-        GameLauncher,
-        Office,
-        Planning,
-        Browser,
-        Email,
-        Communication,
-    ];
-    all.into_iter().filter(|kind| app.is(*kind)).collect()
+    app.kinds(&Lookup::new())
+}
+
+fn collection(name: &str) -> Collection {
+    all_collections()
+        .into_iter()
+        .find(|collection| collection.name() == name)
+        .unwrap_or_else(|| panic!("no collection is called {name}"))
+}
+
+fn all_collections() -> Vec<Collection> {
+    COLLECTIONS
+        .iter()
+        .flat_map(|group| group.broad.iter().copied().chain(group.single()))
+        .collect()
 }
 
 fn stage() -> ReviewStage {
@@ -83,7 +87,8 @@ fn a_web_app_is_what_its_name_says_and_not_a_browser() {
     let browser = r"C:\Program Files\Mozilla Firefox\firefox.exe";
     assert_eq!(kinds(app("Firefox", browser)), [AppKind::Browser]);
     assert_eq!(kinds(app("Gmail", browser)), [AppKind::Email]);
-    assert_eq!(kinds(app("YouTube", browser)), []);
+    assert_eq!(kinds(app("YouTube", browser)), [AppKind::Streaming]);
+    assert_eq!(kinds(app("Some Web Page", browser)), []);
 }
 
 #[test]
@@ -113,21 +118,56 @@ fn windows_apps_are_known_by_id_in_every_language() {
 
 #[test]
 fn a_common_word_in_a_longer_name_is_not_the_app() {
-    for name in ["Signal Generator", "Element 3D", "Zoom Player", "Steamed"] {
+    for name in ["Signal Generator", "Element 3D", "Zoom Climber", "Steamed"] {
         assert_eq!(kinds(app(name, r"C:\Apps\x.exe")), [], "{name}");
     }
 }
 
+/// A store sells games named like other products, and a few other products.
 #[test]
-fn every_pattern_is_lowercase_and_can_match() {
-    for collection in Collection::ALL {
-        for &kind in collection.kinds() {
-            for name in known::names(kind) {
-                assert_eq!(*name, name.to_lowercase(), "{kind:?}");
-                assert!(!name.trim_matches(['*', '?']).is_empty(), "{kind:?}");
-            }
-        }
-    }
+fn a_store_app_is_a_game_unless_it_is_known_to_be_sold_beside_them() {
+    let link = "steam://rungameid/1";
+    assert_eq!(kinds(app("Obsidian", link)), [AppKind::Game]);
+    assert_eq!(kinds(app("Origin", link)), [AppKind::Game]);
+    let folder = r"D:\SteamLibrary\steamapps\common\Vortex\vortex.exe";
+    assert_eq!(kinds(app("Vortex", folder)), [AppKind::Game]);
+    let blender = kinds(app("Blender", link));
+    assert!(blender.contains(&AppKind::Modeling));
+    assert!(!blender.contains(&AppKind::Game));
+}
+
+#[test]
+fn every_kind_is_offered_once_and_every_name_stands_for_one_collection() {
+    let offered: Vec<AppKind> = COLLECTIONS
+        .iter()
+        .flat_map(|group| group.kinds)
+        .copied()
+        .collect();
+    assert_eq!(
+        offered,
+        AppKind::ALL,
+        "in the order the tables are declared"
+    );
+    let mut names: Vec<&str> = all_collections().iter().map(|one| one.name()).collect();
+    let count = names.len();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), count);
+}
+
+#[test]
+fn a_menu_offers_only_the_collections_with_something_installed() {
+    let installed = InstalledKinds::of(LIBRARY);
+    let filled: Vec<&str> = all_collections()
+        .into_iter()
+        .filter(|&one| installed.fill(one))
+        .map(Collection::name)
+        .collect();
+    assert_eq!(
+        filled,
+        ["Gaming", "Games", "Stores and launchers", "Web browsers"]
+    );
+    assert!(!InstalledKinds::of([]).fill(collection("Gaming")));
 }
 
 const LIBRARY: [AppFacts<'static>; 5] = [
@@ -160,9 +200,9 @@ const LIBRARY: [AppFacts<'static>; 5] = [
 
 #[test]
 fn gaming_adds_the_launchers_to_the_games_and_lists_each_app_once() {
-    let games = CollectionReview::new(Collection::Games, LIBRARY, stage());
+    let games = CollectionReview::new(collection("Games"), LIBRARY, stage());
     assert_eq!(games.selected(), [3, 0], "by name, without the twin");
-    let gaming = CollectionReview::new(Collection::Gaming, LIBRARY, stage());
+    let gaming = CollectionReview::new(collection("Gaming"), LIBRARY, stage());
     assert_eq!(gaming.selected(), [3, 0, 2]);
     assert_eq!(gaming.row_apps(), [None, Some(3), Some(0), None, Some(2)]);
     let rows = gaming.rows();
@@ -184,13 +224,13 @@ fn a_game_its_store_lists_under_another_name_is_not_suggested_twice() {
         game("Alpine", "steam://rungameid/12"),
         game("Zebra Racer", "steam://rungameid/2"),
     ];
-    let review = CollectionReview::new(Collection::Games, apps, stage());
+    let review = CollectionReview::new(collection("Games"), apps, stage());
     assert_eq!(review.selected(), [0, 3], "the first listed of each");
 }
 
 #[test]
 fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
-    let mut review = CollectionReview::new(Collection::Gaming, LIBRARY, stage());
+    let mut review = CollectionReview::new(collection("Gaming"), LIBRARY, stage());
     assert_eq!(review.titles(), ["Gaming"]);
     assert_eq!(review.new_rects().len(), 1);
     review.set_checked(0, false);
@@ -210,7 +250,7 @@ fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
 
 #[test]
 fn a_collection_without_apps_says_so() {
-    let review = CollectionReview::new(Collection::Email, LIBRARY, stage());
+    let review = CollectionReview::new(collection("Email"), LIBRARY, stage());
     assert!(review.found_nothing());
     assert!(review.is_empty());
 }

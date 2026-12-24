@@ -4,7 +4,7 @@
 //! The apps themselves are never touched.
 
 use plinth_config::NewSpaceIcon;
-use plinth_core::collections::{AppFacts, Collection, CollectionReview};
+use plinth_core::collections::{AppFacts, Collection, CollectionReview, InstalledKinds};
 use plinth_core::geometry::Point;
 use plinth_core::review::{Review, counted};
 use plinth_core::{Command, SpaceId};
@@ -59,6 +59,21 @@ impl FoundApp<'_> {
     }
 }
 
+/// The kinds the installed apps are of, or `None` while they are not listed
+/// yet: a menu asks, and does not wait for them.
+pub(super) fn installed_kinds(ui: &Ui) -> Option<InstalledKinds> {
+    let listed = ui.known_apps()?;
+    let games = steam_games();
+    let apps = found_apps(&listed, &games);
+    Some(InstalledKinds::of(apps.iter().map(FoundApp::facts)))
+}
+
+/// The Start menu's entry comes first, so it stands for a game both list.
+fn found_apps<'a>(listed: &'a [InstalledApp], games: &'a [SteamGame]) -> Vec<FoundApp<'a>> {
+    let listed = listed.iter().map(FoundApp::StartMenu);
+    listed.chain(games.iter().map(FoundApp::Steam)).collect()
+}
+
 impl App {
     /// Suggests the installed apps of `collection` and opens a space with
     /// the ones the user confirms, on the monitor at `at`.
@@ -66,13 +81,10 @@ impl App {
         if self.lock_refuses(ui, LockedAt::Anywhere) {
             return;
         }
-        let (listed, games) = (ui.installed_apps(), steam_games());
-        // The Start menu's entry comes first, so it stands for a game both list.
-        let apps: Vec<FoundApp<'_>> = listed
-            .iter()
-            .map(FoundApp::StartMenu)
-            .chain(games.iter().map(FoundApp::Steam))
-            .collect();
+        let listed = ui.installed_apps();
+        let games = steam_games().into_iter();
+        let games: Vec<SteamGame> = games.filter_map(SteamGame::if_present).collect();
+        let apps = found_apps(&listed, &games);
         let review = CollectionReview::new(
             collection,
             apps.iter().map(FoundApp::facts),
@@ -80,6 +92,7 @@ impl App {
         );
         let title = format!("New collection: {}", collection.name());
         if review.found_nothing() {
+            ui.prefetch_apps();
             ui.alert(&title, NOTHING_FOUND);
             return;
         }
@@ -93,7 +106,10 @@ impl App {
             intro: INTRO,
             icons: &icons,
         };
-        let Some(review) = ui.review(text, review) else {
+        let review = ui.review(text, review);
+        // An app installed since the last listing shows up the next time.
+        ui.prefetch_apps();
+        let Some(review) = review else {
             return;
         };
         // The window pumps messages, so the lock may have come on meanwhile.
@@ -162,6 +178,7 @@ mod tests {
 
     use crate::app::undo::StepOutcome;
     use plinth_config::{Config, ConfigStore};
+    use plinth_core::collections::COLLECTIONS;
     use plinth_core::geometry::Rect;
     use plinth_core::review::{DesktopScene, ReviewStage};
 
@@ -173,6 +190,12 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn games() -> Collection {
+        let games = COLLECTIONS[0].single().next().unwrap();
+        assert_eq!(games.name(), "Games");
+        games
     }
 
     fn game(name: &str) -> AppFacts<'_> {
@@ -188,6 +211,7 @@ mod tests {
             name: name.to_owned(),
             link: "steam://rungameid/1".into(),
             icon_file: None,
+            folder: None,
         };
         FoundApp::Steam(&game).source()
     }
@@ -211,7 +235,7 @@ mod tests {
             ..ReviewStage::default()
         };
         let names = ["Alpine", "Zebra Racer"];
-        let review = CollectionReview::new(Collection::Games, names.map(game), stage);
+        let review = CollectionReview::new(games(), names.map(game), stage);
         let sources = names.map(shortcut).to_vec();
         let (id, made) = app.open_collection(&review, sources).unwrap();
 
@@ -234,8 +258,7 @@ mod tests {
     fn nothing_opens_when_nothing_is_selected() {
         let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
         let mut app = App::new(Config::new(), store, false);
-        let mut review =
-            CollectionReview::new(Collection::Games, [game("Alpine")], ReviewStage::default());
+        let mut review = CollectionReview::new(games(), [game("Alpine")], ReviewStage::default());
         review.set_checked(0, false);
         assert!(app.open_collection(&review, Vec::new()).is_none());
         assert!(app.config.desktop.spaces().is_empty());

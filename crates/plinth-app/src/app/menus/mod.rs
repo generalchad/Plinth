@@ -11,6 +11,7 @@ use plinth_core::source::{FolderView, lens_title};
 use plinth_core::{Command, GridSpec, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook, Theme};
 use plinth_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
 
+use super::collections::installed_kinds;
 use super::committed::Change;
 use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
@@ -401,7 +402,7 @@ impl App {
         let entries = vec![
             new_space,
             new_lens,
-            collection_menu(),
+            collection_menu(installed_kinds(ui).as_ref()),
             organize_entry(),
             menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
             self.visibility_entry(),
@@ -538,6 +539,7 @@ impl App {
                 privacy: self.privacy_entry(),
                 lock: self.desktop_lock_entry(),
             },
+            collection_menu(installed_kinds(ui).as_ref()),
             self.update.ready_version(),
         );
         let Some(choice) = self.popup_menu(ui, entries, at) else {

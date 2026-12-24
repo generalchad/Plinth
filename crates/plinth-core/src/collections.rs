@@ -1,10 +1,12 @@
-//! Collections (ROADMAP D58): spaces filled with the installed apps of one
-//! kind, such as games or web browsers. Core knows which app is of which
+//! Collections (ROADMAP D58): spaces filled with the installed apps of a
+//! kind or several, such as games or web browsers. Core knows which app is of which
 //! kind; the caller lists the installed apps and makes the shortcuts.
 
 use crate::review::{Review, ReviewRow, ReviewStage, counted, counted_as};
 
 mod known;
+
+use known::{AppKind, Lookup};
 
 /// What Windows says about an installed app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,87 +18,223 @@ pub struct AppFacts<'a> {
     pub target: &'a str,
 }
 
-/// A kind of app. One app may be of several.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AppKind {
-    Game,
-    /// A store, launcher, or emulator.
-    GameLauncher,
-    Office,
-    /// Notes, tasks, calendars, and PDF readers.
-    Planning,
-    Browser,
-    Email,
-    Communication,
-}
-
-impl AppKind {
-    /// The heading of its apps in the review.
-    fn heading(self) -> &'static str {
-        match self {
-            Self::Game => "Games",
-            Self::GameLauncher => "Launchers and tools",
-            Self::Office => "Office",
-            Self::Planning => "Notes, tasks, and reading",
-            Self::Browser => "Web browsers",
-            Self::Email => "Email",
-            Self::Communication => "Communication",
-        }
-    }
-}
-
 /// A ready-made kind of space the user picks from a menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Collection {
-    Games,
-    Gaming,
-    Productivity,
-    Office,
-    WebBrowsers,
-    Email,
-    Communication,
-    EmailAndCommunication,
+pub struct Collection {
+    /// The title of the space it makes.
+    name: &'static str,
+    /// The kinds it gathers, in the order the review and the space list them.
+    kinds: &'static [AppKind],
 }
 
 impl Collection {
-    /// Every collection, in menu order.
-    pub const ALL: [Self; 8] = [
-        Self::Games,
-        Self::Gaming,
-        Self::Productivity,
-        Self::Office,
-        Self::WebBrowsers,
-        Self::Email,
-        Self::Communication,
-        Self::EmailAndCommunication,
-    ];
+    pub const fn name(self) -> &'static str {
+        self.name
+    }
+}
 
-    /// The title of the space it makes.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Games => "Games",
-            Self::Gaming => "Gaming",
-            Self::Productivity => "Productivity",
-            Self::Office => "Office",
-            Self::WebBrowsers => "Web browsers",
-            Self::Email => "Email",
-            Self::Communication => "Communication",
-            Self::EmailAndCommunication => "Email & communication",
+/// Collections of one theme, which share a submenu.
+#[derive(Debug, Clone, Copy)]
+pub struct CollectionGroup {
+    pub name: &'static str,
+    /// Collections that gather several kinds.
+    pub broad: &'static [Collection],
+    /// Kinds that are each a collection of their own.
+    kinds: &'static [AppKind],
+}
+
+impl CollectionGroup {
+    /// The collections of a single kind.
+    pub fn single(&self) -> impl Iterator<Item = Collection> + use<> {
+        self.kinds.iter().map(|kind| Collection {
+            name: kind.heading(),
+            kinds: std::slice::from_ref(kind),
+        })
+    }
+}
+
+/// Every collection, in menu order.
+pub const COLLECTIONS: &[CollectionGroup] = {
+    use AppKind::*;
+    const fn broad(name: &'static str, kinds: &'static [AppKind]) -> Collection {
+        Collection { name, kinds }
+    }
+    &[
+        CollectionGroup {
+            name: "Games",
+            broad: &[broad(
+                "Gaming",
+                &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr],
+            )],
+            kinds: &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr],
+        },
+        CollectionGroup {
+            name: "Work and office",
+            broad: &[broad(
+                "Productivity",
+                &[Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Focus],
+            )],
+            kinds: &[
+                Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Business, Focus, Dictation,
+                Printing,
+            ],
+        },
+        CollectionGroup {
+            name: "Internet and communication",
+            broad: &[
+                broad("Communication", &[Chat, Meeting]),
+                broad("Email & communication", &[Email, Chat, Meeting]),
+            ],
+            kinds: &[
+                Browser,
+                Email,
+                Chat,
+                Meeting,
+                Social,
+                News,
+                Ai,
+                CloudStorage,
+                Download,
+                Shopping,
+                Travel,
+                Vpn,
+                Remote,
+                FileTransfer,
+            ],
+        },
+        CollectionGroup {
+            name: "Creating",
+            broad: &[broad(
+                "Creativity",
+                &[
+                    Photo,
+                    Draw,
+                    Design,
+                    Modeling,
+                    VideoEditing,
+                    MusicMaking,
+                    Recording,
+                    Font,
+                ],
+            )],
+            kinds: &[
+                Photo,
+                Draw,
+                Design,
+                Modeling,
+                Cad,
+                VideoEditing,
+                MusicMaking,
+                Dj,
+                Recording,
+                Screenshot,
+                Font,
+            ],
+        },
+        CollectionGroup {
+            name: "Music, video, and reading",
+            broad: &[broad(
+                "Entertainment",
+                &[Music, Streaming, Player, Podcast, Book],
+            )],
+            kinds: &[
+                Music,
+                Streaming,
+                Player,
+                Podcast,
+                Book,
+                Photos,
+                Converter,
+                MediaServer,
+            ],
+        },
+        CollectionGroup {
+            name: "Development",
+            broad: &[broad(
+                "Developer tools",
+                &[
+                    Code, Terminal, Git, Database, Web, Container, GameDev, Mobile, Debugging,
+                ],
+            )],
+            kinds: &[
+                Code,
+                Terminal,
+                Git,
+                Database,
+                Web,
+                Container,
+                GameDev,
+                Mobile,
+                Data,
+                Electronics,
+                Debugging,
+            ],
+        },
+        CollectionGroup {
+            name: "System and tools",
+            broad: &[
+                broad(
+                    "Utilities",
+                    &[
+                        Files, Launcher, Automation, Cleanup, Backup, Hardware, Boot, Network,
+                        Windows,
+                    ],
+                ),
+                broad("Security & privacy", &[Security, Passwords, Vpn]),
+            ],
+            kinds: &[
+                Files,
+                Security,
+                Passwords,
+                Backup,
+                Cleanup,
+                Hardware,
+                Drivers,
+                Devices,
+                Desktop,
+                Launcher,
+                Automation,
+                Boot,
+                Network,
+                Windows,
+                Accessibility,
+                Phone,
+            ],
+        },
+        CollectionGroup {
+            name: "Learning and life",
+            broad: &[
+                broad("Study", &[Education, Language, Research, Science]),
+                broad("Finance", &[Money, Investing]),
+            ],
+            kinds: &[
+                Education, Language, Research, Science, Space, Gis, Money, Investing, Health, Home,
+                Family, Faith, Radio,
+            ],
+        },
+    ]
+};
+
+/// The kinds the installed apps are of, for a menu that offers only the
+/// collections with something in them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstalledKinds(Vec<AppKind>);
+
+impl InstalledKinds {
+    pub fn of<'a>(apps: impl IntoIterator<Item = AppFacts<'a>>) -> Self {
+        let lookup = Lookup::new();
+        let mut installed = Vec::new();
+        for kind in apps.into_iter().flat_map(|app| app.kinds(&lookup)) {
+            if !installed.contains(&kind) {
+                installed.push(kind);
+            }
         }
+        Self(installed)
     }
 
-    /// The kinds it gathers, in the order the review and the space list them.
-    pub fn kinds(self) -> &'static [AppKind] {
-        match self {
-            Self::Games => &[AppKind::Game],
-            Self::Gaming => &[AppKind::Game, AppKind::GameLauncher],
-            Self::Productivity => &[AppKind::Office, AppKind::Planning],
-            Self::Office => &[AppKind::Office],
-            Self::WebBrowsers => &[AppKind::Browser],
-            Self::Email => &[AppKind::Email],
-            Self::Communication => &[AppKind::Communication],
-            Self::EmailAndCommunication => &[AppKind::Email, AppKind::Communication],
-        }
+    /// Whether `collection` would suggest any app.
+    pub fn fill(&self, collection: Collection) -> bool {
+        collection.kinds.iter().any(|kind| self.0.contains(kind))
     }
 }
 
@@ -134,29 +272,47 @@ const NOT_PROGRAMS: &[&str] = &[
     "txt", "pdf", "htm", "html", "chm", "url", "rtf", "md", "ico", "ini",
 ];
 
+/// Words that name what the Start menu lists beside a program.
+const NOT_PROGRAM_WORDS: &[&str] = &[
+    "uninstall",
+    "uninstaller",
+    "documentation",
+    "manual",
+    "manuals",
+    "readme",
+    "website",
+    "faq",
+    "faqs",
+    "changelog",
+];
+
 impl AppFacts<'_> {
-    /// Whether it is of `kind`. Names decide where a product is known by one;
-    /// a browser's web apps start the browser's own program, so what an app
-    /// starts says little about what it is.
-    pub fn is(&self, kind: AppKind) -> bool {
+    /// The kinds it is of. Names decide where a product is known by one; a
+    /// browser's web apps start the browser's own program, so what an app
+    /// starts says little about what it is. What a game store installed is a
+    /// game whatever other product shares its name, unless it is the store's
+    /// own launcher or an app the stores sell beside games.
+    fn kinds(&self, lookup: &Lookup) -> Vec<AppKind> {
         if !self.is_program() {
-            return false;
+            return Vec::new();
         }
-        match kind {
-            AppKind::Game => {
-                known::is_listed(self, kind)
-                    || (self.is_in_a_game_library()
-                        && !known::is_listed(self, AppKind::GameLauncher))
-            }
-            _ => known::is_listed(self, kind),
+        let kinds = lookup.kinds(self);
+        let from_library = self.is_a_library_link()
+            || (self.is_in_a_library_folder() && !kinds.contains(&AppKind::GameLauncher));
+        if from_library && !known::is_sold_beside_games(self.name) {
+            return vec![AppKind::Game];
         }
+        kinds
     }
 
-    fn is_in_a_game_library(&self) -> bool {
-        let target = self.target.to_lowercase().replace('/', "\\");
+    fn is_a_library_link(&self) -> bool {
         let link = self.target.to_lowercase();
         GAME_LINKS.iter().any(|start| link.starts_with(start))
-            || GAME_FOLDERS.iter().any(|folder| target.contains(folder))
+    }
+
+    fn is_in_a_library_folder(&self) -> bool {
+        let target = self.target.to_lowercase().replace('/', "\\");
+        GAME_FOLDERS.iter().any(|folder| target.contains(folder))
     }
 
     /// Whether it is an app at all: the Start menu also lists web pages,
@@ -168,13 +324,12 @@ impl AppFacts<'_> {
         }
         let file = target.rsplit(['\\', '/']).next().unwrap_or_default();
         let (stem, extension) = file.rsplit_once('.').unwrap_or((file, ""));
-        let removes = stem.starts_with("unins")
-            || stem == "msiexec"
-            || self
-                .name
-                .split_whitespace()
-                .any(|word| word.eq_ignore_ascii_case("uninstall"));
-        !removes && !NOT_PROGRAMS.contains(&extension)
+        let removes = stem.starts_with("unins") || stem == "msiexec";
+        let beside = self.name.split_whitespace().any(|word| {
+            let is_word = |other: &&str| word.eq_ignore_ascii_case(other);
+            NOT_PROGRAM_WORDS.iter().any(is_word)
+        });
+        !removes && !beside && !NOT_PROGRAMS.contains(&extension)
     }
 
     /// Where it starts from, for the review.
@@ -234,13 +389,15 @@ impl CollectionReview {
         apps: impl IntoIterator<Item = AppFacts<'a>>,
         stage: ReviewStage,
     ) -> Self {
+        let lookup = Lookup::new();
         let mut groups: Vec<(AppKind, Vec<Suggestion>)> = collection
-            .kinds()
+            .kinds
             .iter()
             .map(|&kind| (kind, Vec::new()))
             .collect();
         for (index, app) in apps.into_iter().enumerate() {
-            let Some((_, found)) = groups.iter_mut().find(|(kind, _)| app.is(*kind)) else {
+            let kinds = app.kinds(&lookup);
+            let Some((_, found)) = groups.iter_mut().find(|(kind, _)| kinds.contains(kind)) else {
                 continue;
             };
             let suggestion = Suggestion {

@@ -1685,7 +1685,13 @@ exact steps, ranges, edge cases, and the code behind them.
   apps are the picker's cached list (`Ui::installed_apps`), which carries
   each app's id and the path or link it starts, and the games Steam has
   registered for removal (`steam_games`), each a `.url` shortcut with the
-  game's icon file.
+  game's icon file. A kind is a table of names in
+  `plinth-core/src/collections/known/`; `Lookup` arranges them all for one
+  use, and is not kept. The menu (`collection_menu`) has a submenu per theme
+  and only the entries `InstalledKinds` fills, from the cached list
+  (`Ui::known_apps`) and Steam's registry entries. It reads no game folder,
+  as a sleeping drive would hold the menu up; `SteamGame::if_present` checks
+  them for the review.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
   Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,
