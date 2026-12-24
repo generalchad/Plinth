@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod app_icon;
 pub mod command;
+pub mod consolidate;
 pub mod desktop;
 pub mod desktop_layer;
 pub mod filter;

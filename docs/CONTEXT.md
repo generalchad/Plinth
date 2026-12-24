@@ -719,6 +719,12 @@ default in `Default`.
   `modified`, `compressed`, and `encrypted` default, so a partial table fills
   in defaults instead of failing the file. Unknown keys (for example the
   removed `background_alpha`) are ignored.
+- `WindowSettings::consolidate_rules` holds the rules for files arriving on
+  the desktop (D41, `plinth-core/src/consolidate.rs`): the first
+  `RuleCondition` that covers a file gives its `RuleAction`. Nothing runs or
+  edits them yet. A condition from a newer build covers no file and an action
+  from one leaves the file loose; `clamp_rules` caps the list. Settings
+  backups leave them out, since they name this machine's spaces by id.
 - A space saves its `source`; a lens's items are omitted because they are a
   live view of its folder (`Space`'s `Serialize`). On load `Config::migrate`
   drops any items a hand-edited file listed under a lens, and the next

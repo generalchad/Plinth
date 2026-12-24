@@ -38,7 +38,7 @@ explain the order. Skip a blocked task and take the next independent one.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
    section V), and `C27c` (layout snapshot export, restore, and automatic
    safety snapshots) is built (check in section V). For cleanup,
-   take C29b, then C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
+   take C61b–C61f. See [the feature tasks](#c-features-roadmap-m2-m3-m5-m7).
 3. **Continue M5.** Take C39 (icon tint) or C50 (wallpaper tint) when the
    higher priorities are complete or blocked. Keep using shared settings rows
    (D47) and the pack loader (D46).
@@ -94,6 +94,7 @@ Where each kind of code lives. Paths are under `crates/`.
 |--------------|---------|
 | The model (spaces, items, views, the desktop layer) | `plinth-core/src/{space,view,item,desktop,desktop_layer}.rs`; a space's title bar, tab strip, status bar, and resize edges in `space_chrome.rs` |
 | A lens's list: filter, sort, ids, built on the watch worker | `plinth-core/src/lens_build.rs` (`LensBuilder`, `LensRules`), `App::sync_watches` in `app/lens.rs` |
+| Rules that sort desktop files by type, name, or age | `plinth-core/src/consolidate.rs` (`ConsolidateRule`, `evaluate_rules`) |
 | Item ordering, both kinds | `plinth-core/src/sort.rs` (`SortRule`) |
 | A model mutation | `plinth-core/src/command/` (`Command` and the dispatch in `mod.rs`; one `apply_<variant>` method each in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`, `layer_ops.rs`, `tab_ops.rs`) |
 | Tab groups: membership and what keeps a group whole | `plinth-core/src/tab_group.rs`, `tabs.rs` (`TabMembership`) |
@@ -599,8 +600,8 @@ These tasks cover a single reviewed operation. Keep incoming rules (C29)
 and shared-device cleanup separate. D54 settles what counts, what moves,
 where it goes and when the offer shows.
 
-- [ ] **C61b (junior, core). Produce a review plan.** After C29b.
-  Reuse the matcher with supplied desktop entries and destination paths.
+- [ ] **C61b (junior, core). Produce a review plan.**
+  Reuse the matcher (`RuleCondition`) with supplied desktop entries and destination paths.
   Group proposed paths by destination and keep the original path for
   confirmation. Test pictures, documents, unmatched files, duplicates,
   exclusions and existing lenses. No disk access or side effects.
@@ -769,14 +770,8 @@ bulk-operation safety (`C29`).
 
 - [ ] **C29. Auto-consolidate rules for incoming desktop icons (core, config,
   app, platform).** Design in `ROADMAP.md` D41.
-  - [ ] **C29b (junior, core, config).** Add pure `ConsolidateRule`,
-    `RuleCondition` (extension, wildcard glob using `wildcard::matches` — no
-    regex crate, creation/age), `RuleAction` (target space/lens, create new
-    space, ignore), and `evaluate_rules(rules, entry, now) ->
-    Option<RuleAction>` (first-match-wins) in `plinth-core`, plus
-    `#[serde(default)]` `WindowSettings` storage with list caps, clamping, and
-    hostile-config unit tests.
-  - [ ] **C29c (junior, app).** After: C29b. Add the Settings Rules page
+  - [ ] **C29c (junior, app).** Over `consolidate.rs` (`evaluate_rules`) and
+    `WindowSettings::consolidate_rules`, add the Settings Rules page
     (enable toggle, ordered rule list, add/edit/reorder/delete, "Run rules
     now" button) and pure target-resolution tests (e.g., a rule targeting a
     deleted space skips safely without error).
@@ -1001,7 +996,7 @@ name.
     `CONTEXT.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
 
 - [ ] **C44. Shared-device cleanup (ROADMAP F-85, D48; core, app).** After:
-  C29b, C27b, N5b, C42b. Design in `ROADMAP.md` D48.
+  C27b, N5b, C42b. Design in `ROADMAP.md` D48.
   - [ ] **C44b (junior, core, config).** Add cleanup triggers (logon/start,
     item age > N days, `clean-desktop` verb), archive-folder / space /
     policy-gated Recycle Bin routing (never permanent delete), and dry-run

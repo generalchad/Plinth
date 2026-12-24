@@ -1,4 +1,5 @@
 use plinth_core::animation::{Animations, Effect, EffectChoice};
+use plinth_core::consolidate::{ConsolidateRule, clamp_rules, known_rules};
 use plinth_core::lenient::known_or_default;
 use plinth_core::source::LensTitle;
 use plinth_core::theme::RECENT_COLORS_LIMIT;
@@ -130,6 +131,10 @@ pub struct WindowSettings {
     /// Hide spaces automatically during full-screen apps or presentations and
     /// restore them when done (ROADMAP F-89). Off by default.
     pub step_aside_while_presenting: bool,
+    /// The rules for files that arrive on the desktop (ROADMAP D41), first
+    /// match first. Clamped on load.
+    #[serde(deserialize_with = "known_rules")]
+    pub consolidate_rules: Vec<ConsolidateRule>,
 }
 
 /// What Privacy mode hides in a space it masks, and whether pointing at the
@@ -273,6 +278,7 @@ impl Default for WindowSettings {
             privacy: PrivacyChoices::default(),
             type_to_filter: false,
             step_aside_while_presenting: false,
+            consolidate_rules: Vec::new(),
         }
     }
 }
@@ -292,6 +298,7 @@ impl WindowSettings {
             new_space_view: self.new_space_view.clamped(),
             new_lens,
             animations: self.animations.clamped(),
+            consolidate_rules: clamp_rules(self.consolidate_rules),
             ..self
         }
     }
@@ -365,13 +372,14 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_core::SortRule;
+    use plinth_core::consolidate::{RuleAction, RuleCondition};
     use plinth_core::layout::{GAP_RANGE, SNAP_RANGE};
     use plinth_core::theme::{ICON_SIZE_RANGE, OVERLAY_SIZE_RANGE, corner};
     use plinth_core::{
         Backdrop, Command, FolderEntry, ItemKind, LensBuilder, LensRules, Point, Rect, Size,
         SortKey,
     };
+    use plinth_core::{SortRule, SpaceId};
 
     #[test]
     fn missing_fields_fall_back_to_defaults() {
@@ -695,6 +703,65 @@ mod tests {
             WindowSettings::default().clamped(),
             WindowSettings::default()
         );
+    }
+
+    #[test]
+    fn consolidate_rules_survive_a_newer_or_broken_file_and_round_trip() {
+        let text = r#"
+            version = 2
+
+            [[window.consolidate_rules]]
+            condition = { kind = "extension", extensions = ["png", " png ", ""] }
+            action = { kind = "move_to", space = 4 }
+
+            [[window.consolidate_rules]]
+            condition = { kind = "from_a_newer_build", depth = 3 }
+            action = { kind = "new_space", title = "Rest" }
+
+            [[window.consolidate_rules]]
+            condition = { kind = "name", patterns = ["*.iso"] }
+            action = { kind = "from_a_newer_build", where = "cloud" }
+
+            [[window.consolidate_rules]]
+            condition = { kind = "older_than", days = -1 }
+            action = { kind = "ignore" }
+
+            [[window.consolidate_rules]]
+            condition = { kind = "older_than", days = 4000000000 }
+            action = { kind = "ignore" }
+        "#;
+        let mut parsed: Config = toml::from_str(text).unwrap();
+        parsed.migrate();
+        let rules = &parsed.window.consolidate_rules;
+        let expected = [
+            ConsolidateRule {
+                condition: RuleCondition::Extension {
+                    extensions: vec!["png".into()],
+                },
+                action: RuleAction::MoveTo { space: SpaceId(4) },
+            },
+            ConsolidateRule {
+                condition: RuleCondition::Unknown,
+                action: RuleAction::NewSpace {
+                    title: "Rest".into(),
+                },
+            },
+            ConsolidateRule {
+                condition: RuleCondition::Name {
+                    patterns: vec!["*.iso".into()],
+                },
+                action: RuleAction::Ignore,
+            },
+            ConsolidateRule {
+                condition: RuleCondition::OlderThan { days: 36_500 },
+                action: RuleAction::Ignore,
+            },
+        ];
+        assert_eq!(rules[..], expected);
+
+        let saved = toml::to_string_pretty(&parsed).unwrap();
+        let reloaded: Config = toml::from_str(&saved).unwrap();
+        assert_eq!(reloaded.window.consolidate_rules, *rules);
     }
 
     #[test]

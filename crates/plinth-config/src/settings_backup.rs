@@ -6,8 +6,8 @@
 //! `author`) and the configuration's own tables: `[theme]`, `[layout]` (the
 //! configuration's `desktop.layout`), `[typography]`, `[[recent_colors]]`,
 //! and `[window]`. A backup leaves out the state one machine keeps for
-//! itself, the last update check and the skipped version. Missing fields
-//! default, unknown keys are ignored, an unknown word in a choice reads as
+//! itself: the last update check, the skipped version, and the desktop rules,
+//! which name that machine's spaces by id. Missing fields default, unknown keys are ignored, an unknown word in a choice reads as
 //! its default, and every value clamps on load as the configuration's does.
 //! A wrong type fails the load. A newer `format` still loads, with a warning.
 
@@ -35,8 +35,8 @@ pub struct SettingsBackup {
     pub layout: GridSpec,
     pub typography: Typography,
     pub recent_colors: Vec<Color>,
-    /// The preferences, with `last_update_check` and `skipped_version`
-    /// always empty.
+    /// The preferences, with `last_update_check`, `skipped_version`, and
+    /// `consolidate_rules` always empty.
     pub window: WindowSettings,
 }
 
@@ -62,6 +62,8 @@ impl SettingsBackup {
             window: WindowSettings {
                 last_update_check: None,
                 skipped_version: None,
+                // They name this machine's spaces by id.
+                consolidate_rules: Vec::new(),
                 ..config.window.clone()
             },
         }
@@ -77,6 +79,7 @@ impl SettingsBackup {
         config.window = WindowSettings {
             last_update_check: config.window.last_update_check,
             skipped_version: config.window.skipped_version.take(),
+            consolidate_rules: std::mem::take(&mut config.window.consolidate_rules),
             ..self.window.clone()
         };
     }
@@ -111,10 +114,11 @@ impl SettingsBackup {
 
 #[cfg(test)]
 mod tests {
+    use plinth_core::consolidate::{ConsolidateRule, RuleAction, RuleCondition};
     use plinth_core::layout::{CELL_SIZE_RANGE, GAP_RANGE};
     use plinth_core::theme::{RECENT_COLORS_LIMIT, TINT_OPACITY_RANGE};
     use plinth_core::typography::{FONT_SIZE_RANGE, Font, Role};
-    use plinth_core::{Backdrop, Command, Point, Rect, Size, SpaceIcon, SpaceView};
+    use plinth_core::{Backdrop, Command, Point, Rect, Size, SpaceIcon, SpaceId, SpaceView};
 
     use super::*;
     use crate::schema::{NEW_SPACE_SIZE_RANGE, NewSpaceIcon};
@@ -214,9 +218,17 @@ mod tests {
         let mut target = Config::new();
         target.window.last_update_check = Some(7);
         target.window.skipped_version = Some("0.4.0".to_owned());
+        let rule = ConsolidateRule {
+            condition: RuleCondition::OlderThan { days: 7 },
+            action: RuleAction::MoveTo { space: SpaceId(3) },
+        };
+        target.window.consolidate_rules = vec![rule.clone()];
+        let from_target = SettingsBackup::new("", &target);
+        assert!(from_target.window.consolidate_rules.is_empty());
         SettingsBackup::load(&path).unwrap().apply_to(&mut target);
         assert_eq!(target.window.last_update_check, Some(7));
         assert_eq!(target.window.skipped_version.as_deref(), Some("0.4.0"));
+        assert_eq!(target.window.consolidate_rules, [rule]);
     }
 
     #[test]
