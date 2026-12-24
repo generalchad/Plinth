@@ -11,7 +11,7 @@ Notable changes to Plinth, newest first. The format follows
 
 - **Organize desktop…** in the tray menu sorts loose files off your desktop: pictures, documents, music, and videos go to their own folders, each with a lens if you like. Pick the files, compare four layouts in a preview of your desktop, and choose **Apply**. Nothing is deleted or replaced, and one **Undo** puts it all back. After the welcome window, Plinth offers this once if more than ten files could move.
 
-- **New collection** in the tray menu makes a space from the apps you have installed: Games, Gaming, Productivity, Office, Web browsers, Email, Communication, or Email & communication. Check the apps you want and preview the space before you choose **Apply**.
+- **New collection** in the tray menu makes a space from the apps you have installed: Games, Gaming, Productivity, Office, Web browsers, Email, Communication, or Email & communication. Games in your Steam libraries are found even without a Start menu entry. Check the apps you want and preview the space before you choose **Apply**.
 
 ### Changed
 

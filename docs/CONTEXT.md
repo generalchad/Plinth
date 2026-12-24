@@ -1683,7 +1683,9 @@ exact steps, ranges, edge cases, and the code behind them.
   reviews the installed apps of a kind (`plinth-core/src/collections.rs`) and
   opens one space with a shortcut to each app kept, in one undo entry. The
   apps are the picker's cached list (`Ui::installed_apps`), which carries
-  each app's id and the path or link it starts.
+  each app's id and the path or link it starts, and the games Steam has
+  registered for removal (`steam_games`), each a `.url` shortcut with the
+  game's icon file.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
   Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,

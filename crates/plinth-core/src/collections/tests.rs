@@ -172,6 +172,23 @@ fn gaming_adds_the_launchers_to_the_games_and_lists_each_app_once() {
 }
 
 #[test]
+fn a_game_its_store_lists_under_another_name_is_not_suggested_twice() {
+    let game = |name, target| AppFacts {
+        name,
+        id: "",
+        target,
+    };
+    let apps = [
+        game("Alpine", "steam://rungameid/1"),
+        game("Alpine: Gold Edition", "STEAM://rungameid/1"),
+        game("Alpine", "steam://rungameid/12"),
+        game("Zebra Racer", "steam://rungameid/2"),
+    ];
+    let review = CollectionReview::new(Collection::Games, apps, stage());
+    assert_eq!(review.selected(), [0, 3], "the first listed of each");
+}
+
+#[test]
 fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
     let mut review = CollectionReview::new(Collection::Gaming, LIBRARY, stage());
     assert_eq!(review.titles(), ["Gaming"]);

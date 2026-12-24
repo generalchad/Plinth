@@ -88,7 +88,8 @@ Choose **New collection** in the tray menu and pick a kind: **Games**,
 **Gaming**, **Productivity**, **Office**, **Web browsers**, **Email**,
 **Communication**, or **Email & communication**. Plinth finds the installed apps
 of that kind and lists them. **Games** has only games, and **Gaming** adds
-launchers such as Steam and Epic Games.
+launchers such as Steam and Epic Games. Games in your Steam libraries are found
+even when they have no Start menu entry.
 
 Uncheck what you do not want, pick a layout, and choose **Apply** to open a
 space with shortcuts to the rest. Your apps and their own shortcuts are not

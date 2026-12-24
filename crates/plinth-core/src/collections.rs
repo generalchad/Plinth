@@ -195,8 +195,19 @@ struct Suggestion {
     /// Its place in the list the caller gave.
     app: usize,
     name: String,
+    target: String,
     detail: String,
     selected: bool,
+}
+
+impl Suggestion {
+    /// Whether both start the same app: a link starts one thing, whatever
+    /// it is called.
+    fn is_twin_of(&self, other: &Self) -> bool {
+        let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+        same(&self.target, &other.target) && self.target.contains("://")
+            || same(&self.name, &other.name) && same(&self.detail, &other.detail)
+    }
 }
 
 /// A line of the review: a kind's heading, or an app under it.
@@ -217,7 +228,7 @@ pub struct CollectionReview {
 
 impl CollectionReview {
     /// Suggests every one of `apps` that `collection` gathers, each once,
-    /// under the first of its kinds.
+    /// under the first of its kinds. Of twins, the first listed stays.
     pub fn new<'a>(
         collection: Collection,
         apps: impl IntoIterator<Item = AppFacts<'a>>,
@@ -235,14 +246,11 @@ impl CollectionReview {
             let suggestion = Suggestion {
                 app: index,
                 name: app.name.to_owned(),
+                target: app.target.to_owned(),
                 detail: app.detail(),
                 selected: true,
             };
-            let same = |other: &Suggestion| {
-                other.name.eq_ignore_ascii_case(&suggestion.name)
-                    && other.detail.eq_ignore_ascii_case(&suggestion.detail)
-            };
-            if !found.iter().any(same) {
+            if !found.iter().any(|other| suggestion.is_twin_of(other)) {
                 found.push(suggestion);
             }
         }

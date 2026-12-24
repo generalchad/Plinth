@@ -1893,12 +1893,14 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Shortcuts only.* The space holds shortcuts (D3), so no app or existing
     shortcut is moved or changed. The space and its shortcuts are one Undo.
     It runs once: an app installed later is not added.
-  - *What an app is.* The Start menu's own list is the source. A game is
-    known by the store library it starts from, by its link or its folder.
-    Other apps are known by a list of names, package ids, and Office's
-    program files kept in the code. A browser's web app starts the browser's
-    program, so a browser is never known by its program. Web pages, manuals,
-    and uninstallers are left out. Nothing is looked up online.
+  - *What an app is.* The Start menu's own list is the source, with the games
+    Steam registers for removal, since Steam adds a Start menu entry only
+    when asked. A game both list is suggested once. A game is known by the
+    store library it starts from, by its link or its folder. Other apps are
+    known by a list of names, package ids, and Office's program files kept in
+    the code. A browser's web app starts the browser's program, so a browser
+    is never known by its program. Web pages, manuals, and uninstallers are
+    left out. Nothing is looked up online.
 
 ## 3. Guiding principles
 
@@ -2310,8 +2312,8 @@ Remaining:
      name collision leaves both files intact and Undo returns the moved
      files and removes only the lens created by this run.
 9. Collections (F-107, D58). A space made from the installed apps of a kind,
-   through the same review. C62b and C62c add games the Start menu does not
-   list.
+   through the same review. C62c adds the Epic and GOG games the Start menu
+   does not list.
 
 Exit criteria: new icons file themselves according to the rules, and a full
 workflow is possible without a mouse.
@@ -2601,7 +2603,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. F-103 adds the cleanup offer. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
-| F-107 | Collections: a new space filled with the installed games, browsers, office, email, or chat apps, after a review | M7 | Partial (D58): installed apps are built, checks in TASKS.md section V. Store libraries are C62b and C62c. |
+| F-107 | Collections: a new space filled with the installed games, browsers, office, email, or chat apps, after a review | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
 
 
 ## 8. Open questions

@@ -369,6 +369,7 @@ unsafe fn on_create(window: HWND) {
                 target,
                 arguments: arguments.trim().to_string(),
                 name,
+                icon_file: None,
             });
         });
         dialog::close(owner, window);

@@ -8,23 +8,19 @@
 use std::path::{Path, PathBuf};
 
 use plinth_core::CloudStatus;
-use windows::Win32::Foundation::{
-    ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, MAX_PATH, PROPERTYKEY,
-};
+use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_PINNED, FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS,
     FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_REPARSE_POINT, FILE_ATTRIBUTE_UNPINNED,
 };
-use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegEnumValueW,
-    RegGetValueW, RegOpenKeyExW,
-};
+use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::UI::Shell::PropertiesSystem::{
     GPS_DEFAULT, IPropertyStore, SHGetPropertyStoreFromParsingName,
 };
-use windows::core::{GUID, PCWSTR, PWSTR, w};
+use windows::core::{GUID, PCWSTR, w};
 
 use crate::win32::names::is_inside;
+use crate::win32::registry::RegKey;
 use crate::win32::system::wide;
 
 /// Registry path holding the user's configured OneDrive accounts.
@@ -147,149 +143,6 @@ pub(crate) fn is_onedrive_folder(path: &Path, resolved: Option<&Path>) -> bool {
         || resolved.is_some_and(|final_path| is_path_in_onedrive(final_path, &roots))
 }
 
-/// Owned `HKEY` handle closed on drop.
-struct RegKey(HKEY);
-
-impl RegKey {
-    fn open(parent: HKEY, subkey: PCWSTR) -> Option<Self> {
-        let mut handle = HKEY::default();
-        // SAFETY: `parent` is an open key or predefined hive, `subkey` is
-        // NUL-terminated, and `handle` receives the opened key.
-        let status = unsafe { RegOpenKeyExW(parent, subkey, None, KEY_READ, &mut handle) };
-        (status == ERROR_SUCCESS).then_some(Self(handle))
-    }
-
-    fn subkeys(&self) -> Vec<Vec<u16>> {
-        let mut names = Vec::new();
-        let mut buffer = vec![0u16; MAX_PATH as usize + 1];
-        let mut index = 0u32;
-        loop {
-            let mut len = buffer.len() as u32;
-            // SAFETY: `self.0` is an open key with `KEY_READ`, `buffer` is a
-            // writable UTF-16 buffer of `len` elements.
-            let status = unsafe {
-                RegEnumKeyExW(
-                    self.0,
-                    index,
-                    Some(PWSTR(buffer.as_mut_ptr())),
-                    &mut len,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-            };
-            if status == ERROR_NO_MORE_ITEMS {
-                break;
-            }
-            if status == ERROR_MORE_DATA {
-                buffer.resize(buffer.len() * 2, 0);
-                continue;
-            }
-            if status != ERROR_SUCCESS {
-                break;
-            }
-            let mut name = buffer[..len as usize].to_vec();
-            name.push(0);
-            names.push(name);
-            index += 1;
-        }
-        names
-    }
-
-    fn string_value(&self, name: PCWSTR) -> Option<String> {
-        let mut bytes = 0u32;
-        // SAFETY: `self.0` is an open key, `name` is NUL-terminated; passing
-        // `None` for `pvData` queries the required byte size.
-        let status = unsafe {
-            RegGetValueW(
-                self.0,
-                None,
-                name,
-                RRF_RT_REG_SZ,
-                None,
-                None,
-                Some(&mut bytes),
-            )
-        };
-        if status != ERROR_SUCCESS || bytes < 2 {
-            return None;
-        }
-        let mut buffer = vec![0u16; (bytes as usize).div_ceil(2)];
-        let mut read_bytes = (buffer.len() * 2) as u32;
-        // SAFETY: `buffer` has capacity for `read_bytes` bytes.
-        let status = unsafe {
-            RegGetValueW(
-                self.0,
-                None,
-                name,
-                RRF_RT_REG_SZ,
-                None,
-                Some(buffer.as_mut_ptr().cast()),
-                Some(&mut read_bytes),
-            )
-        };
-        if status != ERROR_SUCCESS {
-            return None;
-        }
-        let units = (read_bytes as usize / 2).min(buffer.len());
-        let end = buffer[..units]
-            .iter()
-            .position(|&unit| unit == 0)
-            .unwrap_or(units);
-        let value = String::from_utf16_lossy(&buffer[..end]);
-        (!value.is_empty()).then_some(value)
-    }
-
-    fn value_names(&self) -> Vec<String> {
-        let mut names = Vec::new();
-        let mut buffer = vec![0u16; MAX_PATH as usize + 1];
-        let mut index = 0u32;
-        loop {
-            let mut len = buffer.len() as u32;
-            // SAFETY: `self.0` is an open key with `KEY_READ`, `buffer` is a
-            // writable UTF-16 buffer of `len` elements.
-            let status = unsafe {
-                RegEnumValueW(
-                    self.0,
-                    index,
-                    Some(PWSTR(buffer.as_mut_ptr())),
-                    &mut len,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-            };
-            if status == ERROR_NO_MORE_ITEMS {
-                break;
-            }
-            if status == ERROR_MORE_DATA {
-                buffer.resize(buffer.len() * 2, 0);
-                continue;
-            }
-            if status != ERROR_SUCCESS {
-                break;
-            }
-            let name = String::from_utf16_lossy(&buffer[..len as usize]);
-            if !name.is_empty() {
-                names.push(name);
-            }
-            index += 1;
-        }
-        names
-    }
-}
-
-impl Drop for RegKey {
-    fn drop(&mut self) {
-        // SAFETY: `self.0` was opened in `RegKey::open` and is closed once.
-        unsafe {
-            let _ = RegCloseKey(self.0);
-        }
-    }
-}
-
 /// Discovers configured OneDrive and synced SharePoint roots from
 /// `HKCU\Software\Microsoft\OneDrive\Accounts\*`: each account's `UserFolder`
 /// value plus every value name under its `Tenants\*` subkeys.
@@ -300,15 +153,15 @@ pub(crate) fn onedrive_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     let tenants_subkey = wide("Tenants");
     for account_name in accounts.subkeys() {
-        let Some(account) = RegKey::open(accounts.0, PCWSTR(account_name.as_ptr())) else {
+        let Some(account) = accounts.child(PCWSTR(account_name.as_ptr())) else {
             continue;
         };
         if let Some(folder) = account.string_value(w!("UserFolder")) {
             roots.push(PathBuf::from(folder));
         }
-        if let Some(tenants) = RegKey::open(account.0, PCWSTR(tenants_subkey.as_ptr())) {
+        if let Some(tenants) = account.child(PCWSTR(tenants_subkey.as_ptr())) {
             for tenant_name in tenants.subkeys() {
-                if let Some(tenant) = RegKey::open(tenants.0, PCWSTR(tenant_name.as_ptr())) {
+                if let Some(tenant) = tenants.child(PCWSTR(tenant_name.as_ptr())) {
                     for root in tenant.value_names() {
                         roots.push(PathBuf::from(root));
                     }

@@ -7311,3 +7311,4 @@ takes an id listed here or used anywhere above
 - **C61e.** Execute and undo confirmed selections (senior, app).
 - **C61f.** Connect welcome and manual cleanup (app, needs human).
 - **C62a.** Make a space from the installed apps of a kind (core, platform, app).
+- **C62b.** Find Steam games without a Start menu entry (platform, app).

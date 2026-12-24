@@ -1,24 +1,61 @@
-//! "New collection" (ROADMAP F-107, D58): finds the installed apps of a kind,
-//! shows them in the review window, and opens a space with a shortcut to each
-//! one the user kept. The apps themselves are never touched.
+//! "New collection" (ROADMAP F-107, D58): finds the installed apps of a kind
+//! in the Start menu's list and the user's Steam libraries, shows them in the
+//! review window, and opens a space with a shortcut to each one the user kept.
+//! The apps themselves are never touched.
 
 use plinth_config::NewSpaceIcon;
 use plinth_core::collections::{AppFacts, Collection, CollectionReview};
 use plinth_core::geometry::Point;
 use plinth_core::review::{Review, counted};
 use plinth_core::{Command, SpaceId};
-use plinth_platform::{Icon, InstalledApp, ReviewText, Ui};
+use plinth_platform::{
+    CustomShortcut, Icon, InstalledApp, ReviewText, ShortcutTarget, SteamGame, Ui, steam_games,
+};
 
 use super::App;
 use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
 use super::menus::new_space_command;
 
-fn facts(app: &InstalledApp) -> AppFacts<'_> {
-    AppFacts {
-        name: &app.item.name,
-        id: &app.id,
-        target: &app.target,
+/// An installed app, by where Plinth found it.
+enum FoundApp<'a> {
+    StartMenu(&'a InstalledApp),
+    Steam(&'a SteamGame),
+}
+
+impl FoundApp<'_> {
+    fn facts(&self) -> AppFacts<'_> {
+        match self {
+            Self::StartMenu(app) => AppFacts {
+                name: &app.item.name,
+                id: &app.id,
+                target: &app.target,
+            },
+            Self::Steam(game) => AppFacts {
+                name: &game.name,
+                id: "",
+                target: &game.link,
+            },
+        }
+    }
+
+    fn icon(&self) -> Option<Icon> {
+        match self {
+            Self::StartMenu(app) => app.icon.clone(),
+            Self::Steam(game) => game.icon(),
+        }
+    }
+
+    fn source(&self) -> ShortcutSource {
+        match self {
+            Self::StartMenu(app) => ShortcutSource::Shell(app.item.clone()),
+            Self::Steam(game) => ShortcutSource::Custom(CustomShortcut {
+                target: ShortcutTarget::Url(game.link.clone()),
+                arguments: String::new(),
+                name: game.name.clone(),
+                icon_file: game.icon_file.clone(),
+            }),
+        }
     }
 }
 
@@ -29,9 +66,18 @@ impl App {
         if self.lock_refuses(ui, LockedAt::Anywhere) {
             return;
         }
-        let apps = ui.installed_apps();
-        let review =
-            CollectionReview::new(collection, apps.iter().map(facts), self.review_stage(at));
+        let (listed, games) = (ui.installed_apps(), steam_games());
+        // The Start menu's entry comes first, so it stands for a game both list.
+        let apps: Vec<FoundApp<'_>> = listed
+            .iter()
+            .map(FoundApp::StartMenu)
+            .chain(games.iter().map(FoundApp::Steam))
+            .collect();
+        let review = CollectionReview::new(
+            collection,
+            apps.iter().map(FoundApp::facts),
+            self.review_stage(at),
+        );
         let title = format!("New collection: {}", collection.name());
         if review.found_nothing() {
             ui.alert(&title, NOTHING_FOUND);
@@ -40,7 +86,7 @@ impl App {
         let icons: Vec<Option<Icon>> = review
             .row_apps()
             .into_iter()
-            .map(|app| apps[app?].icon.clone())
+            .map(|app| apps[app?].icon())
             .collect();
         let text = ReviewText {
             title: &title,
@@ -55,10 +101,7 @@ impl App {
             return;
         }
         let selected = review.selected();
-        let sources = selected
-            .iter()
-            .map(|&app| ShortcutSource::Shell(apps[app].item.clone()))
-            .collect();
+        let sources = selected.iter().map(|&app| apps[app].source()).collect();
         let Some((_, made)) = self.open_collection(&review, sources) else {
             ui.alert(&title, "Plinth could not open the new space.");
             return;
@@ -117,12 +160,10 @@ const NOTHING_FOUND: &str = "Plinth found no installed apps of this kind.\n\nTo 
 mod tests {
     use std::path::PathBuf;
 
+    use crate::app::undo::StepOutcome;
     use plinth_config::{Config, ConfigStore};
     use plinth_core::geometry::Rect;
     use plinth_core::review::{DesktopScene, ReviewStage};
-    use plinth_platform::{CustomShortcut, ShortcutTarget};
-
-    use crate::app::undo::StepOutcome;
 
     use super::*;
 
@@ -143,11 +184,12 @@ mod tests {
     }
 
     fn shortcut(name: &str) -> ShortcutSource {
-        ShortcutSource::Custom(CustomShortcut {
-            target: ShortcutTarget::Url("steam://rungameid/1".into()),
-            arguments: String::new(),
+        let game = SteamGame {
             name: name.to_owned(),
-        })
+            link: "steam://rungameid/1".into(),
+            icon_file: None,
+        };
+        FoundApp::Steam(&game).source()
     }
 
     #[test]
