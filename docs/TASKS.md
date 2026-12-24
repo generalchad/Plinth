@@ -607,6 +607,35 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
   machine that has them before relying on either, and record the format's
   source.
 
+### A shorter space menu (M3, F-14, D59)
+
+**[needs decision]** D59 is proposed. Start none of these until the
+maintainer approves it.
+
+- [ ] **C63a. Regroup the space menu (app).** Follow D59's order.
+  - `app/menus/space_menu.rs`: reorder `space_menu_entries`. In
+    `app/menus/entries.rs`, add builders for the "Position" and "Plinth"
+    submenus, append `tab_group_entries` to the Tabs submenu, and move "Icon
+    size" from `space_appearance_menu` to `space_view_menu` and "Space
+    settings…" to the top level.
+  - Reuse every `MenuId`. The choices are handled by id, so
+    `show_space_menu` and the desktop lock's greying need no change.
+  - Tests: the top-level labels, in order, for a space and for a lens; every
+    id the menu offered before is still in it once; with the desktop locked,
+    Position and Plinth stay open.
+  - Docs: `CONTEXT.md` section 8, and the section V rows that name a moved
+    entry (C25c, T16, J11-J13, C36c).
+  - Done when: a space shows 17 top-level entries and a lens 21.
+- [ ] **C63b. Undo and Redo in the desktop menu (app).** `show_desktop_menu`
+  puts `undo_entries` first, without the greyed ones, and a separator after
+  them when any is left. `run_common_menu` already runs both. Test the
+  entries with nothing to undo, and after a change. Update section V's
+  "Desktop menu" row.
+- [ ] **C63c. Rename "Never hide" (app).** The menu entry and
+  `SPACE_QUICK_HIDE_SETTINGS` say "Keep visible in Quick-hide". Keep
+  `MenuId::NeverHide`, `never_hide`, and the saved key. Update `CONTEXT.md`
+  section 8 and section V's C36c row.
+
 ### Item presets (F-48, D47)
 
 - [ ] **C6. More item presets (F-48).** Design in `ROADMAP.md` D47. Scope decided

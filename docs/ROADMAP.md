@@ -1927,6 +1927,38 @@ A native, lightweight, offline Windows desktop organizer that:
     is never known by its program. Web pages, manuals, and uninstallers are
     left out. Nothing is looked up online.
 
+- **D59. A shorter space menu (proposed 2026-12-24, awaiting the
+  maintainer)** (F-14, M3).
+  The space menu grew one entry per feature: up to 23 at the top level for a
+  space, and at least 27 for a lens. It is regrouped so the top level is about
+  the space that was clicked. Every action stays, at most one submenu deeper.
+  - *The top level, in order:*
+    1. Undo, Redo
+    2. Fold, Rename, Filter items…, Fit to contents
+    3. a lens's Open folder, Change folder…, New filter tab ▸ and Add files…,
+       then New shortcut ▸ on every space
+    4. View ▸, Sort by ▸, Group by ▸, Appearance ▸, Tabs ▸, Position ▸,
+       Privacy ▸
+    5. Space settings…, Delete space
+    6. Plinth ▸
+
+    That is 17 for a space and 21 for a lens. Entries that show only at times
+    (Unfold (keep open), Go to lens folder) keep their places beside Fold and
+    Open folder.
+  - *Position:* Lock position, Monitor ▸, and Quick-hide's exception.
+  - *Tabs:* the page entries, then Add to group ▸ and Detach tab.
+  - *Plinth:* New space, New lens…, Settings…, Hide spaces, Exit Plinth.
+  - *Icon size* moves from Appearance to View, since it is part of the view
+    (D52).
+  - *"Never hide"* (D35) becomes "Keep visible in Quick-hide", in the menu
+    and in Settings, since Hide spaces still hides the space. The saved
+    setting keeps its name.
+  - *The desktop menu* starts with Undo and Redo (D11), so a cleanup started
+    there (D54) can be undone there. Each shows only when it has something to
+    do, because Explorer's part of the menu may list an Undo of its own.
+  - *Unchanged:* the tray menu and the item menu.
+  - *Replaces* D34's place for the Privacy submenu, after Lock position.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
