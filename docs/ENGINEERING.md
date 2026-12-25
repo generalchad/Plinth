@@ -269,6 +269,9 @@ says why; the diff already shows what. Run the gates (section 1) first.
   middle three. Windows sends AltGr as Ctrl with right Alt; `Mods` reports it
   as `altgr` alone. A key pressed with it types its character or passes
   through: it is never one of the shortcuts below and never ends an edit.
+  A dead key (^ on a German keyboard) is consumed and kept for the next press
+  (`win32/key_char.rs`). Look a key up only through `Press::typed`, which
+  leaves Windows' own dead key, shared with other apps, alone.
 
   | Flag | Keys |
   |------|------|
@@ -292,7 +295,8 @@ says why; the diff already shows what. Run the gates (section 1) first.
   hook of `win32/outside_click.rs` does, and never on the UI thread: Windows
   removes a low-level hook whose thread is slow to answer, and does not say
   so. That thread only waits for messages. A hook procedure reads atomics
-  the UI thread sets (`win32/key_modes.rs` holds the flags), posts to the
+  the UI thread sets (`win32/key_modes.rs` holds the flags) and the hook
+  thread's own dead key, posts to the
   controller, and returns: it never blocks, logs, or touches the runtime.
   The hook is installed and removed a moment after the UI thread asks, so
   the procedure decides from the flags, not from being installed.

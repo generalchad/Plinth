@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::edit::{EditKey, MoveDir};
 use crate::input::{ClipboardAction, NavDir, NavKey, SelectionKey};
 use crate::win32::hook_thread::{self, Hook};
-use crate::win32::key_char::char_for;
+use crate::win32::key_char::{Press, Typed};
 use crate::win32::key_modes::{
     EDITING, FILTERING, Handling, MENU_OPEN, Modes, PEEKING, Pause, WATCH_BACK, WATCH_PASTE,
     WATCH_SELECTION, WATCHES, Watch, handling, mode_bits, wants_hook,
@@ -259,22 +259,24 @@ pub(crate) unsafe extern "system" fn hook_proc(
 /// returns `false`, the caller passes the event on unchanged.
 fn handle(event: &KBDLLHOOKSTRUCT) -> bool {
     let modes = MODES.load();
+    // Made for a press that passes too: every press ends a waiting dead key.
+    let press = Press::new(event.vkCode, modes);
     match handling(modes) {
         Handling::Pass => false,
-        Handling::Edit => handle_editing(event.vkCode, modes & FILTERING != 0),
-        Handling::Watch { watch, peeking } => handle_watched_or_peek(event.vkCode, watch, peeking),
+        Handling::Edit => handle_editing(&press, modes & FILTERING != 0),
+        Handling::Watch { watch, peeking } => handle_watched_or_peek(&press, watch, peeking),
     }
 }
 
 /// Posts `SEL_CLEAR` for plain Escape while Peeking even when another window
 /// has focus, then falls through to normal watched keys when the desktop has
 /// foreground focus.
-fn handle_watched_or_peek(vk: u32, watch: Watch, peeking: bool) -> bool {
-    if peeking && let Some((message, wparam)) = peek_escape_key(vk, Mods::current()) {
+fn handle_watched_or_peek(press: &Press, watch: Watch, peeking: bool) -> bool {
+    if peeking && let Some((message, wparam)) = peek_escape_key(press.vk, Mods::current()) {
         post_message(message, wparam, 0);
         return true;
     }
-    handle_watched(vk, watch)
+    handle_watched(press, watch)
 }
 
 fn peek_escape_key(vk: u32, mods: Mods) -> Option<(u32, usize)> {
@@ -295,27 +297,24 @@ fn types_ahead(watch: Watch, mods: Mods, held: bool) -> bool {
 /// another app is focused, as Explorer keeps a desktop selection, so these
 /// keys belong to a space only while the desktop shell has the foreground;
 /// otherwise an app's own Ctrl+C/V is stolen.
-fn handle_watched(vk: u32, watch: Watch) -> bool {
+fn handle_watched(press: &Press, watch: Watch) -> bool {
     if !desktop_is_foreground() {
         return false;
     }
     let mods = Mods::current();
     // Windows updates the key state only after the hook has let a press pass.
     // https://learn.microsoft.com/en-us/windows/win32/winmsg/lowlevelkeyboardproc
-    let held = key_down(VIRTUAL_KEY(vk as u16));
-    if let Some((message, wparam)) = watched_key(vk, mods, watch) {
+    let held = key_down(VIRTUAL_KEY(press.vk as u16));
+    if let Some((message, wparam)) = watched_key(press.vk, mods, watch) {
         post_message(message, wparam, 0);
         return true;
     }
     // Type-to-select reads the keyboard layout, so it is not part of the pure
     // table; it is the last key a current space takes.
-    if types_ahead(watch, mods, held)
-        && let Some(character) = typeahead_char(vk)
-    {
-        post_message(messages::TYPE_KEY, character as usize, 0);
-        return true;
-    }
-    false
+    types_ahead(watch, mods, held)
+        && post_typed(press.typed(), |character| {
+            post_message(messages::TYPE_KEY, character as usize, 0);
+        })
 }
 
 /// The message and `wparam` the watch posts for `vk`, or `None` to pass the
@@ -526,8 +525,14 @@ fn editing_route(vk: u32, mods: Mods, system: bool, filtering: bool) -> EditRout
 }
 
 /// Handles a key during an inline rename or filter edit.
-fn handle_editing(vk: u32, filtering: bool) -> bool {
+fn handle_editing(press: &Press, filtering: bool) -> bool {
+    let vk = press.vk;
     let mods = Mods::current();
+    let type_text = || {
+        post_typed(press.typed(), |character| {
+            post(KIND_CHAR, character as usize);
+        })
+    };
     match editing_route(vk, mods, is_system_press(vk, mods), filtering) {
         EditRoute::Pass => false,
         EditRoute::Swallow => true,
@@ -540,19 +545,13 @@ fn handle_editing(vk: u32, filtering: bool) -> bool {
             consume
         }
         EditRoute::Classify => match classify(vk, mods.shift) {
-            Some((kind, ch)) => {
-                post(kind, ch);
+            Some(kind) => {
+                post(kind, 0);
                 true
             }
-            None => false,
+            None => type_text(),
         },
-        EditRoute::Type => match typeahead_char(vk) {
-            Some(character) => {
-                post(KIND_CHAR, character as usize);
-                true
-            }
-            None => false,
-        },
+        EditRoute::Type => type_text(),
     }
 }
 
@@ -583,14 +582,17 @@ pub(crate) fn nav_key(action: usize) -> Option<NavKey> {
     })
 }
 
-/// The character a key press contributes to type-to-select, or with AltGr to
-/// an edit, or `None` for keys that are not text (modifiers, function keys,
-/// navigation, control characters). Shift and AltGr are fine (they choose the
-/// character); the caller has ruled out the other modifiers.
-fn typeahead_char(vk: u32) -> Option<char> {
-    // SAFETY: reading the keyboard state and layout; no pointers held.
-    let character = unsafe { char_for(vk) }?;
-    (!character.is_control()).then_some(character)
+/// Posts each character a press typed, in order. Returns whether the press is
+/// consumed: a dead key is too, or the desktop would keep it for itself.
+fn post_typed(typed: Typed, post: impl Fn(char)) -> bool {
+    match typed {
+        Typed::Nothing => false,
+        Typed::Kept => true,
+        Typed::Text(text) => {
+            text.chars().for_each(post);
+            true
+        }
+    }
 }
 
 fn post(kind: usize, ch: usize) {
@@ -610,29 +612,22 @@ fn post_message(message: u32, wparam: usize, lparam: isize) {
     }
 }
 
-/// Maps a virtual key to an `EditKey` kind. Returns `None` for keys the editor
-/// does not consume (function keys, IME keys, modifiers). `shift` extends the
-/// selection for the movement keys.
-fn classify(vk: u32, shift: bool) -> Option<(usize, usize)> {
-    let key = match vk {
-        v if v == VK_BACK.0 as u32 => (KIND_BACKSPACE, 0),
-        v if v == VK_DELETE.0 as u32 => (KIND_DELETE, 0),
-        v if v == VK_LEFT.0 as u32 => (if shift { KIND_SELECT_LEFT } else { KIND_LEFT }, 0),
-        v if v == VK_RIGHT.0 as u32 => (if shift { KIND_SELECT_RIGHT } else { KIND_RIGHT }, 0),
-        v if v == VK_HOME.0 as u32 => (if shift { KIND_SELECT_HOME } else { KIND_HOME }, 0),
-        v if v == VK_END.0 as u32 => (if shift { KIND_SELECT_END } else { KIND_END }, 0),
-        v if v == VK_RETURN.0 as u32 => (KIND_COMMIT, 0),
-        v if v == VK_ESCAPE.0 as u32 => (KIND_CANCEL, 0),
-        _ => {
-            // SAFETY: reading the keyboard state and layout; no pointers held.
-            let character = unsafe { char_for(vk) }?;
-            if character.is_control() {
-                return None;
-            }
-            (KIND_CHAR, character as usize)
-        }
-    };
-    Some(key)
+/// The `EditKey` kind of a key the editor names, or `None` for any other,
+/// which types its text or passes. `shift` extends the selection for the
+/// movement keys.
+fn classify(vk: u32, shift: bool) -> Option<usize> {
+    let moves = |plain, selecting| if shift { selecting } else { plain };
+    Some(match vk {
+        v if v == VK_BACK.0 as u32 => KIND_BACKSPACE,
+        v if v == VK_DELETE.0 as u32 => KIND_DELETE,
+        v if v == VK_LEFT.0 as u32 => moves(KIND_LEFT, KIND_SELECT_LEFT),
+        v if v == VK_RIGHT.0 as u32 => moves(KIND_RIGHT, KIND_SELECT_RIGHT),
+        v if v == VK_HOME.0 as u32 => moves(KIND_HOME, KIND_SELECT_HOME),
+        v if v == VK_END.0 as u32 => moves(KIND_END, KIND_SELECT_END),
+        v if v == VK_RETURN.0 as u32 => KIND_COMMIT,
+        v if v == VK_ESCAPE.0 as u32 => KIND_CANCEL,
+        _ => return None,
+    })
 }
 
 /// Decodes a posted `EDIT_KEY` message back into an `EditKey`.
@@ -1194,13 +1189,17 @@ mod tests {
 
     #[test]
     fn classify_consumes_editing_keys_and_ignores_others() {
-        assert_eq!(classify(VK_BACK.0 as u32, false), Some((KIND_BACKSPACE, 0)));
-        assert_eq!(
-            classify(VK_LEFT.0 as u32, true),
-            Some((KIND_SELECT_LEFT, 0))
-        );
-        assert_eq!(classify(VK_RETURN.0 as u32, false), Some((KIND_COMMIT, 0)));
-        assert_eq!(classify(VK_ESCAPE.0 as u32, false), Some((KIND_CANCEL, 0)));
+        assert_eq!(classify(VK_BACK.0 as u32, false), Some(KIND_BACKSPACE));
+        assert_eq!(classify(VK_LEFT.0 as u32, true), Some(KIND_SELECT_LEFT));
+        assert_eq!(classify(VK_RETURN.0 as u32, false), Some(KIND_COMMIT));
+        assert_eq!(classify(VK_ESCAPE.0 as u32, false), Some(KIND_CANCEL));
+        assert_eq!(classify(VK_A.0 as u32, false), None);
+    }
+
+    #[test]
+    fn a_dead_key_is_kept_from_the_desktop() {
+        assert!(post_typed(Typed::Kept, |_| panic!("it types nothing yet")));
+        assert!(!post_typed(Typed::Nothing, |_| panic!("nothing to type")));
     }
 
     #[test]
