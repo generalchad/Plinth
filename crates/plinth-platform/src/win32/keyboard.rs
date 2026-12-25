@@ -21,8 +21,8 @@ use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_0, VK_1, VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8, VK_A, VK_ADD, VK_APPS,
     VK_BACK, VK_C, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F, VK_F2, VK_F5, VK_F10, VK_HOME,
-    VK_LEFT, VK_LMENU, VK_LWIN, VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS, VK_PRIOR,
-    VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SUBTRACT, VK_UP, VK_V, VK_X, VK_Y, VK_Z,
+    VK_INSERT, VK_LEFT, VK_LMENU, VK_LWIN, VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS,
+    VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SUBTRACT, VK_UP, VK_V, VK_X, VK_Y, VK_Z,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GA_ROOT, GetAncestor, GetForegroundWindow, KBDLLHOOKSTRUCT, PostMessageW,
@@ -475,6 +475,14 @@ fn editing_route(vk: u32, mods: Mods, system: bool, filtering: bool) -> EditRout
             wparam: dir | extend,
         };
     }
+    // Windows' text boxes keep the older keys for paste and, below, copy.
+    if mods.shift && !mods.ctrl && is_key(vk, VK_INSERT) {
+        return EditRoute::Post {
+            consume: true,
+            msg: messages::EDIT_KEY,
+            wparam: KIND_PASTE,
+        };
+    }
     if mods.ctrl {
         if is_key(vk, VK_A) || (filtering && !mods.shift && is_key(vk, VK_F)) {
             return EditRoute::Post {
@@ -499,7 +507,7 @@ fn editing_route(vk: u32, mods: Mods, system: bool, filtering: bool) -> EditRout
             Some(KIND_BACKSPACE_WORD)
         } else if vk == VK_DELETE.0 as u32 {
             Some(KIND_DELETE_WORD)
-        } else if is_key(vk, VK_C) {
+        } else if is_key(vk, VK_C) || is_key(vk, VK_INSERT) {
             Some(KIND_COPY)
         } else if is_key(vk, VK_X) {
             Some(KIND_CUT)
@@ -1129,7 +1137,12 @@ mod tests {
         for filtering in [false, true] {
             for mods in [CTRL, CTRL_SHIFT] {
                 let route = |key: VIRTUAL_KEY| editing_route(key.0 as u32, mods, false, filtering);
-                for (key, kind) in [(VK_C, KIND_COPY), (VK_X, KIND_CUT), (VK_V, KIND_PASTE)] {
+                for (key, kind) in [
+                    (VK_C, KIND_COPY),
+                    (VK_INSERT, KIND_COPY),
+                    (VK_X, KIND_CUT),
+                    (VK_V, KIND_PASTE),
+                ] {
                     assert_eq!(
                         route(key),
                         EditRoute::Post {
@@ -1145,6 +1158,14 @@ mod tests {
                 // A Ctrl key an edit has no use for still passes.
                 assert_eq!(route(VK_F5), EditRoute::Pass);
             }
+            assert_eq!(
+                editing_route(VK_INSERT.0 as u32, SHIFT, false, filtering),
+                EditRoute::Post {
+                    consume: true,
+                    msg: messages::EDIT_KEY,
+                    wparam: KIND_PASTE,
+                }
+            );
         }
     }
 

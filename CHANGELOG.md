@@ -41,7 +41,7 @@ Notable changes to Plinth, newest first. The format follows
 
 - Ticked apps in **New shortcut → From installed apps…** show their check marks again.
 
-- **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** now copy, cut, and paste text while you rename something or type in the filter bar. These keys and **Ctrl+Z** used to go to the desktop instead.
+- **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** now copy, cut, and paste text while you rename something or type in the filter bar. These keys and **Ctrl+Z** used to go to the desktop instead. The older **Ctrl+Insert** and **Shift+Insert** work too.
 
 - Accents typed with a dead key, such as ^ then e for ê, no longer lose a character or carry over between Plinth and other apps.
 
