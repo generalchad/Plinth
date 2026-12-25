@@ -36,7 +36,7 @@ pub enum PreviewShape {
         rect: Rect,
         title: String,
     },
-    /// A space or lens that confirming opens.
+    /// A space or lens that confirming opens or fills.
     New {
         rect: Rect,
         title: String,
@@ -69,22 +69,32 @@ pub trait Review {
     fn rows(&self) -> Vec<ReviewRow>;
     /// Checks or clears line `row`; one that is not there changes nothing.
     fn set_checked(&mut self, row: usize, checked: bool);
-    /// The titles of the spaces and lenses the selection opens, in order.
+    /// The titles of the spaces and lenses the selection opens, in order, or
+    /// of the one it fills.
     fn titles(&self) -> Vec<String>;
     /// The desktop files the selection takes off the desktop.
     fn leaving(&self) -> Vec<&Path>;
     /// What confirming does, in one line.
     fn summary(&self) -> String;
 
+    /// The place of the space the review fills, as the selection would leave
+    /// it, when that space is there already. It has no layouts to choose from.
+    fn home(&self) -> Option<Rect> {
+        None
+    }
+
     /// Whether confirming would do nothing.
     fn is_empty(&self) -> bool {
         self.titles().is_empty() && self.leaving().is_empty()
     }
 
-    /// Where the chosen layout opens each of `titles`. The preview draws
-    /// these, and confirming uses them.
+    /// Where each of `titles` is: its `home`, or where the chosen layout opens
+    /// it. The preview draws these, and confirming uses them.
     fn new_rects(&self) -> Vec<Rect> {
-        self.stage().place(self.titles().len(), &self.staying())
+        match self.home() {
+            Some(home) => vec![home],
+            None => self.stage().place(self.titles().len(), &self.staying()),
+        }
     }
 
     /// The cells of the loose icons that stay.

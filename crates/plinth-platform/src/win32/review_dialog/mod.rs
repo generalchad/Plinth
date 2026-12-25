@@ -1,6 +1,6 @@
 //! The review window (ROADMAP D54): a check list beside a picture of the
-//! desktop as it would look, with a tab per layout, and one button that
-//! applies it. Nothing outside the window changes until that button is
+//! desktop as it would look, with a tab per layout when there are any to
+//! choose from, and one button that applies it. Nothing outside the window changes until that button is
 //! pressed; the content and the choices live in a `Review`, which the window
 //! only draws and passes clicks to.
 
@@ -317,9 +317,11 @@ unsafe fn build(window: HWND, state: &mut ReviewState, client: (i32, i32), intro
 
         let left = state.list_rect.right + margin;
         let width = client.0 - margin - left;
-        let count = ReviewLayout::ALL.len() as i32;
+        let has_home = state.review.borrow().home().is_some();
+        let layouts: &[ReviewLayout] = if has_home { &[] } else { &ReviewLayout::ALL };
+        let count = layouts.len() as i32;
         let chosen = state.review.borrow().stage().layout;
-        for (index, layout) in ReviewLayout::ALL.into_iter().enumerate() {
+        for (index, &layout) in layouts.iter().enumerate() {
             let at = |index: i32| left + width * index / count;
             let index_px = index as i32;
             let first = if index == 0 { WS_GROUP.0 | tab } else { 0 };
@@ -348,7 +350,8 @@ unsafe fn build(window: HWND, state: &mut ReviewState, client: (i32, i32), intro
                 );
             }
         }
-        let picture_top = top + s(TAB_HEIGHT) + s(8);
+        let tabs_height = if has_home { 0 } else { s(TAB_HEIGHT) + s(8) };
+        let picture_top = top + tabs_height;
         state.preview_size = (width, top + body_height - picture_top);
         state.preview = make(
             label,
@@ -747,6 +750,7 @@ unsafe fn with_state<R>(window: HWND, f: impl FnOnce(&mut ReviewState) -> R) -> 
 #[cfg(test)]
 mod tests {
     use plinth_core::cleanup::{CleanupDestination, CleanupKind, CleanupPlan, CleanupReview};
+    use plinth_core::collections::{AppFacts, CollectionReview};
     use plinth_core::geometry::Rect;
     use plinth_core::review::{DesktopScene, ReviewStage};
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
@@ -842,6 +846,47 @@ mod tests {
             dialog_controls::set_row_checked(list, 2, true);
         }
         assert!(checks()[0], "a full group checks its heading");
+    }
+
+    #[test]
+    fn a_review_for_a_space_that_is_there_has_no_layout_tabs() {
+        let games = ["Alpine", "Zebra Racer"].map(|name| AppFacts {
+            name,
+            id: "",
+            target: "steam://rungameid/1",
+        });
+        let places = |count: usize| {
+            let place = |shortcuts: usize| Rect::new(40, 40, 240, 120 + 100 * shortcuts as i32);
+            (0..=count).map(place).collect()
+        };
+        let stage = review().stage;
+        let shared = Rc::new(RefCell::new(CollectionReview::for_space(
+            "Games", games, stage, places,
+        )));
+        let text = ReviewText {
+            title: "Suggested apps: Games",
+            intro: "",
+            icons: &[],
+        };
+        // SAFETY: COM for this test thread, as WIC needs, then a window of
+        // this thread without an owner, destroyed before its state.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let (window, state) =
+                create(HWND::default(), text, shared.clone(), true).expect("window");
+            for index in 0..ReviewLayout::ALL.len() {
+                assert!(GetDlgItem(Some(window), (ID_TABS + index) as i32).is_err());
+            }
+            let list_height = state.list_rect.bottom - state.list_rect.top;
+            assert_eq!(state.preview_size.1, list_height);
+            assert!(state.picture.is_some());
+
+            // Row 0 is the heading, which clears both games.
+            dialog_controls::set_row_checked(state.list.unwrap(), 0, false);
+            assert!(!IsWindowEnabled(state.confirm.unwrap()).as_bool());
+            let _ = DestroyWindow(window);
+        }
+        assert!(shared.borrow().selected().is_empty());
     }
 
     #[test]

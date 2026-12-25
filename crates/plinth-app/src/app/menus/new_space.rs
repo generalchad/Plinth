@@ -23,7 +23,10 @@ impl App {
             return None;
         }
         let (origin, size) = self.new_space_spot(at);
-        self.open_new_space(ui, origin, size)
+        let id = self.open_new_space(ui, origin, size)?;
+        self.app_suggestions.space_made(id);
+        self.plan_app_suggestions(ui, id);
+        Some(id)
     }
 
     /// New lens…: asks for a folder, then opens a lens on it where New space

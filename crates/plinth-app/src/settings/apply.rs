@@ -663,6 +663,20 @@ mod tests {
     }
 
     #[test]
+    fn suggest_apps_is_pending() {
+        let (mut config, mut session) = setup();
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::SUGGEST_APPS,
+            FieldValue::Toggle(true),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(config.window.suggest_apps);
+    }
+
+    #[test]
     fn type_to_filter_is_pending() {
         let (mut config, mut session) = setup();
         let effect = apply_field(

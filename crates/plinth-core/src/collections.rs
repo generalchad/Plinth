@@ -1,10 +1,13 @@
 //! Collections (ROADMAP D58): spaces filled with the installed apps of a
-//! kind or several, such as games or web browsers. Core knows which app is of which
-//! kind; the caller lists the installed apps and makes the shortcuts.
+//! kind or several, such as games or web browsers, and the apps a space's own
+//! title asks for (D60). Core knows which app is of which kind; the caller
+//! lists the installed apps and makes the shortcuts.
 
-use crate::review::{Review, ReviewRow, ReviewStage, counted, counted_as};
+use crate::geometry::Rect;
+use crate::review::{Review, ReviewRow, ReviewStage, counted};
 
 mod known;
+mod titles;
 
 use known::{AppKind, Lookup};
 
@@ -53,6 +56,52 @@ impl CollectionGroup {
     }
 }
 
+/// The kinds the broad collections gather, which a title may ask for too.
+const GAMING: &[AppKind] = {
+    use AppKind::*;
+    &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr]
+};
+const PRODUCTIVITY: &[AppKind] = {
+    use AppKind::*;
+    &[Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Focus]
+};
+const MESSAGES: &[AppKind] = &[AppKind::Email, AppKind::Chat, AppKind::Meeting];
+const CREATIVITY: &[AppKind] = {
+    use AppKind::*;
+    &[
+        Photo,
+        Draw,
+        Design,
+        Modeling,
+        VideoEditing,
+        MusicMaking,
+        Recording,
+        Font,
+    ]
+};
+const ENTERTAINMENT: &[AppKind] = {
+    use AppKind::*;
+    &[Music, Streaming, Player, Podcast, Book]
+};
+const DEVELOPER_TOOLS: &[AppKind] = {
+    use AppKind::*;
+    &[
+        Code, Terminal, Git, Database, Web, Container, GameDev, Mobile, Debugging,
+    ]
+};
+const UTILITIES: &[AppKind] = {
+    use AppKind::*;
+    &[
+        Files, Launcher, Automation, Cleanup, Backup, Hardware, Boot, Network, Windows,
+    ]
+};
+const SECURITY: &[AppKind] = &[AppKind::Security, AppKind::Passwords, AppKind::Vpn];
+const STUDY: &[AppKind] = {
+    use AppKind::*;
+    &[Education, Language, Research, Science]
+};
+const FINANCE: &[AppKind] = &[AppKind::Money, AppKind::Investing];
+
 /// Every collection, in menu order.
 pub const COLLECTIONS: &[CollectionGroup] = {
     use AppKind::*;
@@ -62,18 +111,12 @@ pub const COLLECTIONS: &[CollectionGroup] = {
     &[
         CollectionGroup {
             name: "Games",
-            broad: &[broad(
-                "Gaming",
-                &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr],
-            )],
+            broad: &[broad("Gaming", GAMING)],
             kinds: &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr],
         },
         CollectionGroup {
             name: "Work and office",
-            broad: &[broad(
-                "Productivity",
-                &[Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Focus],
-            )],
+            broad: &[broad("Productivity", PRODUCTIVITY)],
             kinds: &[
                 Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Business, Focus, Dictation,
                 Printing,
@@ -83,7 +126,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
             name: "Internet and communication",
             broad: &[
                 broad("Communication", &[Chat, Meeting]),
-                broad("Email & communication", &[Email, Chat, Meeting]),
+                broad("Email & communication", MESSAGES),
             ],
             kinds: &[
                 Browser,
@@ -104,19 +147,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Creating",
-            broad: &[broad(
-                "Creativity",
-                &[
-                    Photo,
-                    Draw,
-                    Design,
-                    Modeling,
-                    VideoEditing,
-                    MusicMaking,
-                    Recording,
-                    Font,
-                ],
-            )],
+            broad: &[broad("Creativity", CREATIVITY)],
             kinds: &[
                 Photo,
                 Draw,
@@ -133,10 +164,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Music, video, and reading",
-            broad: &[broad(
-                "Entertainment",
-                &[Music, Streaming, Player, Podcast, Book],
-            )],
+            broad: &[broad("Entertainment", ENTERTAINMENT)],
             kinds: &[
                 Music,
                 Streaming,
@@ -150,12 +178,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Development",
-            broad: &[broad(
-                "Developer tools",
-                &[
-                    Code, Terminal, Git, Database, Web, Container, GameDev, Mobile, Debugging,
-                ],
-            )],
+            broad: &[broad("Developer tools", DEVELOPER_TOOLS)],
             kinds: &[
                 Code,
                 Terminal,
@@ -173,14 +196,8 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         CollectionGroup {
             name: "System and tools",
             broad: &[
-                broad(
-                    "Utilities",
-                    &[
-                        Files, Launcher, Automation, Cleanup, Backup, Hardware, Boot, Network,
-                        Windows,
-                    ],
-                ),
-                broad("Security & privacy", &[Security, Passwords, Vpn]),
+                broad("Utilities", UTILITIES),
+                broad("Security & privacy", SECURITY),
             ],
             kinds: &[
                 Files,
@@ -203,10 +220,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Learning and life",
-            broad: &[
-                broad("Study", &[Education, Language, Research, Science]),
-                broad("Finance", &[Money, Investing]),
-            ],
+            broad: &[broad("Study", STUDY), broad("Finance", FINANCE)],
             kinds: &[
                 Education, Language, Research, Science, Space, Gis, Money, Investing, Health, Home,
                 Family, Faith, Radio,
@@ -236,6 +250,11 @@ impl InstalledKinds {
     pub fn fill(&self, collection: Collection) -> bool {
         collection.kinds.iter().any(|kind| self.0.contains(kind))
     }
+}
+
+/// Whether a space's title says which apps belong in it.
+pub fn title_asks_for_apps(title: &str) -> bool {
+    !titles::kinds_asked_for(title).is_empty()
 }
 
 /// Links that start a game from its store's library.
@@ -372,51 +391,90 @@ enum Row {
     App { group: usize, app: usize },
 }
 
-/// A collection's review: the apps it found, with the user's choices, over
-/// the desktop it would add a space to.
+/// The apps of each of `kinds` that has any, by name, each app once under the
+/// first of its kinds. Of twins, the first listed stays.
+fn found<'a>(
+    kinds: &[AppKind],
+    apps: impl IntoIterator<Item = AppFacts<'a>>,
+) -> Vec<(AppKind, Vec<Suggestion>)> {
+    let lookup = Lookup::new();
+    let mut groups: Vec<(AppKind, Vec<Suggestion>)> =
+        kinds.iter().map(|&kind| (kind, Vec::new())).collect();
+    for (index, app) in apps.into_iter().enumerate() {
+        let kinds = app.kinds(&lookup);
+        let Some((_, found)) = groups.iter_mut().find(|(kind, _)| kinds.contains(kind)) else {
+            continue;
+        };
+        let suggestion = Suggestion {
+            app: index,
+            name: app.name.to_owned(),
+            target: app.target.to_owned(),
+            detail: app.detail(),
+            selected: true,
+        };
+        if !found.iter().any(|other| suggestion.is_twin_of(other)) {
+            found.push(suggestion);
+        }
+    }
+    groups.retain(|(_, found)| !found.is_empty());
+    for (_, found) in &mut groups {
+        found.sort_by_cached_key(|app| app.name.to_lowercase());
+    }
+    groups
+}
+
+/// The space the reviewed apps go to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Destination {
+    /// One named after the collection, opened where the layout puts it.
+    New(Collection),
+    /// One that is there already.
+    Existing {
+        title: String,
+        /// Its place with no shortcuts, with one, and so on.
+        places: Vec<Rect>,
+    },
+}
+
+/// A review of installed apps: those it found, with the user's choices, over
+/// the desktop with the space they would go to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollectionReview {
-    collection: Collection,
+    destination: Destination,
     groups: Vec<(AppKind, Vec<Suggestion>)>,
     pub stage: ReviewStage,
 }
 
 impl CollectionReview {
-    /// Suggests every one of `apps` that `collection` gathers, each once,
-    /// under the first of its kinds. Of twins, the first listed stays.
+    /// Suggests every one of `apps` that `collection` gathers, for a new space.
     pub fn new<'a>(
         collection: Collection,
         apps: impl IntoIterator<Item = AppFacts<'a>>,
         stage: ReviewStage,
     ) -> Self {
-        let lookup = Lookup::new();
-        let mut groups: Vec<(AppKind, Vec<Suggestion>)> = collection
-            .kinds
-            .iter()
-            .map(|&kind| (kind, Vec::new()))
-            .collect();
-        for (index, app) in apps.into_iter().enumerate() {
-            let kinds = app.kinds(&lookup);
-            let Some((_, found)) = groups.iter_mut().find(|(kind, _)| kinds.contains(kind)) else {
-                continue;
-            };
-            let suggestion = Suggestion {
-                app: index,
-                name: app.name.to_owned(),
-                target: app.target.to_owned(),
-                detail: app.detail(),
-                selected: true,
-            };
-            if !found.iter().any(|other| suggestion.is_twin_of(other)) {
-                found.push(suggestion);
-            }
-        }
-        groups.retain(|(_, found)| !found.is_empty());
-        for (_, found) in &mut groups {
-            found.sort_by_cached_key(|app| app.name.to_lowercase());
-        }
         Self {
-            collection,
+            destination: Destination::New(collection),
+            groups: found(collection.kinds, apps),
+            stage,
+        }
+    }
+
+    /// Suggests the apps the title of a space asks for, to add to that space.
+    /// `places` gives its place with none of them, with one, and so on up to
+    /// as many as it is asked for. `stage` leaves the space out.
+    pub fn for_space<'a>(
+        title: &str,
+        apps: impl IntoIterator<Item = AppFacts<'a>>,
+        stage: ReviewStage,
+        places: impl FnOnce(usize) -> Vec<Rect>,
+    ) -> Self {
+        let groups = found(&titles::kinds_asked_for(title), apps);
+        let count = groups.iter().map(|(_, found)| found.len()).sum();
+        Self {
+            destination: Destination::Existing {
+                title: title.to_owned(),
+                places: places(count),
+            },
             groups,
             stage,
         }
@@ -505,10 +563,24 @@ impl Review for CollectionReview {
     }
 
     fn titles(&self) -> Vec<String> {
-        let any = self.suggestions().any(|app| app.selected);
-        any.then(|| self.collection.name().to_owned())
-            .into_iter()
-            .collect()
+        match &self.destination {
+            Destination::New(_) if self.is_empty() => Vec::new(),
+            Destination::New(collection) => vec![collection.name().to_owned()],
+            Destination::Existing { title, .. } => vec![title.clone()],
+        }
+    }
+
+    fn home(&self) -> Option<Rect> {
+        match &self.destination {
+            Destination::New(_) => None,
+            Destination::Existing { places, .. } => {
+                places.get(self.selected().len()).or(places.last()).copied()
+            }
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        !self.suggestions().any(|app| app.selected)
     }
 
     fn leaving(&self) -> Vec<&std::path::Path> {
@@ -516,12 +588,13 @@ impl Review for CollectionReview {
     }
 
     fn summary(&self) -> String {
-        match self.selected().len() {
-            0 => "Nothing is selected".into(),
-            count => format!(
-                "A new space will open with {}",
-                counted_as(count, "shortcut", "shortcuts")
-            ),
+        let shortcuts = match self.selected().len() {
+            0 => return "Nothing is selected".into(),
+            count => counted(count, "shortcut"),
+        };
+        match &self.destination {
+            Destination::New(_) => format!("A new space will open with {shortcuts}"),
+            Destination::Existing { .. } => format!("The space will get {shortcuts}"),
         }
     }
 }

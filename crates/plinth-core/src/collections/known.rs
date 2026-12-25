@@ -211,7 +211,7 @@ pub(super) fn is_sold_beside_games(name: &str) -> bool {
     })
 }
 
-fn listed(names: &'static str) -> impl Iterator<Item = &'static str> {
+pub(super) fn listed(names: &'static str) -> impl Iterator<Item = &'static str> {
     names.split(';').map(str::trim)
 }
 

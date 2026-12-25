@@ -1955,6 +1955,32 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Unchanged:* the tray menu and the item menu.
   - *Replaces* D34's place for the Privacy submenu, after Lock position.
 
+- **D60. App suggestions for a new space (2026-12-24, maintainer)** (F-108, M7).
+  The maintainer asked for apps suggested by a new space's name, behind a
+  setting, and never for a lens. The points below are how it was built, and
+  are open to change.
+  - *Off by default.* **Suggest apps for a new space** is on the New spaces
+    page. Nobody is asked anything until they turn it on.
+  - *Once, when the name says something.* New space makes a space called
+    "New space", which says nothing, so the usual moment is its first
+    telling name, given on the desktop or in Settings. A telling default
+    title counts at once. Only an empty space that New space made in this
+    session is asked about, never one made by a drop, and never while the
+    desktop is locked.
+  - *No rename starts by itself.* New space still leaves its title alone. The
+    hotkey works in any program, and a rename that began there would take
+    keys meant for that program.
+  - *What a name means.* A collection's name (D58) asks for what that
+    collection gathers. In any other name, known English words and phrases
+    each ask for kinds of app, and the rest is passed over. Words people also
+    give to spaces for other things, such as "Projects", ask for nothing.
+    Nothing is looked up online.
+  - *The same review.* D54's window lists the apps found, all checked. The
+    space stays where it is, so there are no layouts, and the picture shows
+    the size it will have. Apply adds shortcuts, as one Undo of their own.
+  - *Quiet otherwise.* With no app to suggest, nothing shows. Cancel ends it
+    for that space.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -2363,6 +2389,8 @@ Remaining:
 9. Collections (F-107, D58). A space made from the installed apps of a kind,
    through the same review. C62c adds the Epic and GOG games the Start menu
    does not list.
+10. App suggestions (F-108, D60). With the setting on, a new space offers the
+    installed apps its name asks for, through the same review.
 
 Exit criteria: new icons file themselves according to the rules, and a full
 workflow is possible without a mouse.
@@ -2653,6 +2681,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
 | F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, after a review | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
+| F-108 | App suggestions: a new space offers the installed apps that fit its name, after a review, when the setting is on | M7 | Built (D60); check pending (`TASKS.md` V: C64). |
 
 
 ## 8. Open questions

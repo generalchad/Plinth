@@ -82,6 +82,9 @@ pub struct WindowSettings {
     /// The icon a new space starts with.
     #[serde(deserialize_with = "known_or_default")]
     pub new_space_icon: NewSpaceIcon,
+    /// Suggest installed apps for a new space once its title says what it is
+    /// for (ROADMAP D60). Off by default.
+    pub suggest_apps: bool,
     /// The view settings a new space starts with: its mode, status
     /// bar, and sort rule. The default is today's view, so nothing changes
     /// until the user changes it.
@@ -263,6 +266,7 @@ impl Default for WindowSettings {
             new_space_locked: false,
             icon_downloads: IconDownloads::Ask,
             new_space_icon: NewSpaceIcon::Automatic,
+            suggest_apps: false,
             new_space_view: SpaceView::default(),
             new_space_fold: FoldSettings::default(),
             check_for_updates: false,
@@ -1480,6 +1484,18 @@ show_border = true
         let saved = toml::to_string(&config).unwrap();
         let reloaded: Config = toml::from_str(&saved).unwrap();
         assert!(reloaded.window.step_aside_while_presenting);
+    }
+
+    #[test]
+    fn suggest_apps_defaults_false_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(!parsed.window.suggest_apps);
+
+        let mut config = Config::new();
+        config.window.suggest_apps = true;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(back.window.suggest_apps);
     }
 
     #[test]

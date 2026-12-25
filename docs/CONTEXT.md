@@ -106,7 +106,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
   | `clipboard` | cut / copy / paste |
-  | `collections` | "New collection": finding the installed apps of a kind and opening a space with shortcuts to them (D58) |
+  | `collections` | "New collection": finding the installed apps of a kind and opening a space with shortcuts to them (D58); app suggestions for a new space, by its title (D60) |
   | `menus` | space, item, and tray menus, `create_space` |
   | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
   | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
@@ -1269,6 +1269,8 @@ in `ui.rs`. What spans them:
   A layout takes the largest area clear of the spaces and staying icons, then
   of the spaces alone, then New space's own spots. Enter in the list never
   applies. `ReviewText::icons` puts an icon on each line, as collections do.
+  A review that fills a space already there gives its place as
+  `Review::home`, and then there are no layouts and no tabs.
 - **Modal windows.** The color picker, the installed-apps picker, the icon
   picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
   `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save
@@ -1713,6 +1715,15 @@ exact steps, ranges, edge cases, and the code behind them.
   (`Ui::known_apps`) and Steam's registry entries. It reads no game folder,
   as a sleeping drive would hold the menu up; `SteamGame::if_present` checks
   them for the review.
+- App suggestions (`App::suggest_apps`, D60) use the same review and
+  shortcuts for a space New space made, with `WindowSettings.suggest_apps`
+  on. `create_space` and `rename_space_to` call `plan_app_suggestions`, which
+  arms `Timer::AppSuggestions` if the space is still empty and
+  `plinth-core/src/collections/titles.rs` finds kinds of app in its title.
+  The timer waits for a rename or a drag to end, then the review opens
+  (`CollectionReview::for_space`). A space is asked about once a session.
+  The picture's sizes come from adding items to a copy of the `Desktop`
+  (`places_as_it_fills`), so they are the ones Apply gives.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
   Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,

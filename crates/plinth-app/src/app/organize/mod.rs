@@ -125,7 +125,7 @@ impl App {
         }
         let review = CleanupReview {
             plan,
-            stage: self.review_stage(at),
+            stage: self.review_stage(at, None),
         };
         let text = ReviewText {
             title: TITLE,

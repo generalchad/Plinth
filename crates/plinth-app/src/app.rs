@@ -286,6 +286,7 @@ pub struct App {
     /// Newly created lenses waiting for their first listing to reveal whether
     /// they live under OneDrive so `Column::Status` can be added once.
     pending_new_lenses: HashSet<SpaceId>,
+    app_suggestions: collections::AppSuggestions,
     /// The message each space shows on its notice bar until `Timer::Notice`
     /// clears it. Session-only.
     notices: HashMap<SpaceId, String>,
@@ -369,6 +370,7 @@ impl App {
             listed: HashMap::new(),
             onedrive_lenses: HashSet::new(),
             pending_new_lenses: HashSet::new(),
+            app_suggestions: Default::default(),
             notices: HashMap::new(),
             restack_notice_shown: false,
             hide_mode: if hidden {
@@ -532,6 +534,7 @@ impl App {
             Timer::LockFlash => self.clear_lock_flash(ui),
             Timer::PresentationCheck => self.on_presentation_timer(ui),
             Timer::OrganizeOffer => self.offer_organizing(ui),
+            Timer::AppSuggestions => self.suggest_apps(ui),
         }
     }
 

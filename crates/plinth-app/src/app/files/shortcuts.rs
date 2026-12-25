@@ -25,22 +25,24 @@ impl App {
     /// shortcut file is copied instead, as Explorer does, so no shortcut
     /// points at a shortcut; the original is never moved or deleted. Every
     /// way of adding a shortcut ends here or in `create_shortcuts`, the one
-    /// writer, which this wraps.
+    /// writer, which this wraps. Returns how many items it added to a normal
+    /// space.
     pub(in crate::app) fn add_shortcuts(
         &mut self,
         ui: &mut Ui,
         target: SpaceId,
         at: Point,
         sources: Vec<ShortcutSource>,
-    ) {
-        if self.create_shortcuts(target, at, sources).is_none() {
-            return;
-        }
+    ) -> usize {
+        let Some(count) = self.create_shortcuts(target, at, sources) else {
+            return 0;
+        };
         self.refresh_space(ui, target);
         self.sync_watches(ui);
         self.refresh_tray(ui);
         self.save(ui);
         self.refresh_settings(ui);
+        count
     }
 
     /// Writes the shortcuts `add_shortcuts` describes, under one undo entry,

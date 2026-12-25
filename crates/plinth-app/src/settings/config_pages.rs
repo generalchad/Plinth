@@ -7,7 +7,7 @@ use super::pages::{RESIZE_TO_FIT, RESIZE_TO_FIT_NOTE};
 use super::setting::{Control, Env, Setting};
 use super::tables::{
     ANIMATION_CARDS, AnimationCard, HOTKEY_BINDINGS, HOTKEY_HINT, ICON_DOWNLOAD_OPTIONS,
-    LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, STARTUP_ORDERS,
+    LENS_TITLES, MODES, NEW_SPACE_ICON_OPTIONS, STARTUP_ORDERS, SUGGEST_APPS_NOTE,
 };
 use super::view_fields::{new_lens_view_fields, new_space_view_fields};
 use super::*;
@@ -175,6 +175,8 @@ pub(super) fn new_spaces_page(config: &Config, env: &Env) -> SettingsPage {
                 "A locked space keeps its size and scrolls instead of growing.",
             ),
             NEW_SPACE_ICON.field(config, env),
+            SUGGEST_APPS.field(config, env),
+            Field::note(field::SUGGEST_APPS_NOTE, SUGGEST_APPS_NOTE),
         ]
         .into_iter()
         .chain(new_space_view_fields(&window.new_space_view, env))
@@ -436,6 +438,7 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     NEW_SPACE_HEIGHT,
     NEW_SPACE_LOCKED,
     NEW_SPACE_ICON,
+    SUGGEST_APPS,
     LENSES_SHOW_HIDDEN,
     LENSES_RESIZE_TO_FIT,
     LENSES_TITLE_MODE,
@@ -709,6 +712,17 @@ const NEW_SPACE_ICON: Setting<Config> = Setting {
         options: || labels(&NEW_SPACE_ICON_OPTIONS),
         get: |config, _| index_of(&NEW_SPACE_ICON_OPTIONS, config.window.new_space_icon),
         set: |config, index, _| config.window.new_space_icon = NEW_SPACE_ICON_OPTIONS[index].0,
+    },
+};
+
+const SUGGEST_APPS: Setting<Config> = Setting {
+    id: field::SUGGEST_APPS,
+    label: "Suggest apps for a new space",
+    effect: FieldEffect::Pending,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.suggest_apps,
+        set: |config, on, _| config.window.suggest_apps = on,
     },
 };
 

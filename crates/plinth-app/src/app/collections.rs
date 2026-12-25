@@ -1,21 +1,50 @@
 //! "New collection" (ROADMAP F-107, D58): finds the installed apps of a kind
 //! in the Start menu's list and the user's Steam libraries, shows them in the
 //! review window, and opens a space with a shortcut to each one the user kept.
-//! The apps themselves are never touched.
+//! The apps themselves are never touched. App suggestions (F-108, D60) do the
+//! same for a new space once its title says what it is for.
+
+use std::collections::HashSet;
+use std::sync::Arc;
 
 use plinth_config::NewSpaceIcon;
-use plinth_core::collections::{AppFacts, Collection, CollectionReview, InstalledKinds};
-use plinth_core::geometry::Point;
+use plinth_core::collections::{
+    AppFacts, Collection, CollectionReview, InstalledKinds, title_asks_for_apps,
+};
+use plinth_core::geometry::{Point, Rect};
 use plinth_core::review::{Review, counted};
-use plinth_core::{Command, SpaceId};
+use plinth_core::{Command, ItemFacts, Space, SpaceId};
 use plinth_platform::{
     CustomShortcut, Icon, InstalledApp, ReviewText, ShortcutTarget, SteamGame, Ui, steam_games,
+    work_area_at,
 };
 
 use super::App;
+use super::Timer;
 use super::desktop_lock::LockedAt;
+use super::drag::Drag;
 use super::files::ShortcutSource;
 use super::menus::new_space_command;
+
+/// How long after a space is made or named its apps are suggested, so the
+/// window does not open in the middle of the click or key that did it.
+const SUGGEST_DELAY_MS: u32 = 250;
+
+/// The new spaces that may still have apps suggested. Session-only.
+#[derive(Debug, Default)]
+pub(super) struct AppSuggestions {
+    /// The spaces New space made that have had none yet.
+    fresh: HashSet<SpaceId>,
+    /// The one to suggest apps for when `Timer::AppSuggestions` fires.
+    due: Option<SpaceId>,
+}
+
+impl AppSuggestions {
+    /// Notes a space New space made.
+    pub(super) fn space_made(&mut self, id: SpaceId) {
+        self.fresh.insert(id);
+    }
+}
 
 /// An installed app, by where Plinth found it.
 enum FoundApp<'a> {
@@ -59,6 +88,61 @@ impl FoundApp<'_> {
     }
 }
 
+/// The installed apps, listed for a review.
+struct Installed {
+    listed: Arc<Vec<InstalledApp>>,
+    games: Vec<SteamGame>,
+}
+
+impl Installed {
+    fn list(ui: &mut Ui) -> Self {
+        let games = steam_games().into_iter();
+        Self {
+            listed: ui.installed_apps(),
+            games: games.filter_map(SteamGame::if_present).collect(),
+        }
+    }
+
+    fn apps(&self) -> Vec<FoundApp<'_>> {
+        found_apps(&self.listed, &self.games)
+    }
+}
+
+/// Shows `review` of `apps`, each with its icon. Returns it as the user left
+/// it with what the kept shortcuts are made from, or `None` when they cancel.
+fn choose_apps(
+    ui: &mut Ui,
+    (title, intro): (&str, &str),
+    review: CollectionReview,
+    apps: &[FoundApp<'_>],
+) -> Option<(CollectionReview, Vec<ShortcutSource>)> {
+    let icons: Vec<Option<Icon>> = review
+        .row_apps()
+        .into_iter()
+        .map(|app| apps[app?].icon())
+        .collect();
+    let text = ReviewText {
+        title,
+        intro,
+        icons: &icons,
+    };
+    let review = ui.review(text, review);
+    // An app installed since the last listing shows up the next time.
+    ui.prefetch_apps();
+    let review = review?;
+    let selected = review.selected();
+    let sources = selected.iter().map(|&app| apps[app].source()).collect();
+    Some((review, sources))
+}
+
+/// Says that only `made` of the `chosen` shortcuts were created, if so.
+fn report_missing(ui: &mut Ui, title: &str, chosen: usize, made: usize) {
+    if made < chosen {
+        let missing = counted(chosen - made, "shortcut");
+        ui.alert(title, &format!("Plinth could not create {missing}."));
+    }
+}
+
 /// The kinds the installed apps are of, or `None` while they are not listed
 /// yet: a menu asks, and does not wait for them.
 pub(super) fn installed_kinds(ui: &Ui) -> Option<InstalledKinds> {
@@ -81,14 +165,12 @@ impl App {
         if self.lock_refuses(ui, LockedAt::Anywhere) {
             return;
         }
-        let listed = ui.installed_apps();
-        let games = steam_games().into_iter();
-        let games: Vec<SteamGame> = games.filter_map(SteamGame::if_present).collect();
-        let apps = found_apps(&listed, &games);
+        let installed = Installed::list(ui);
+        let apps = installed.apps();
         let review = CollectionReview::new(
             collection,
             apps.iter().map(FoundApp::facts),
-            self.review_stage(at),
+            self.review_stage(at, None),
         );
         let title = format!("New collection: {}", collection.name());
         if review.found_nothing() {
@@ -96,28 +178,14 @@ impl App {
             ui.alert(&title, NOTHING_FOUND);
             return;
         }
-        let icons: Vec<Option<Icon>> = review
-            .row_apps()
-            .into_iter()
-            .map(|app| apps[app?].icon())
-            .collect();
-        let text = ReviewText {
-            title: &title,
-            intro: INTRO,
-            icons: &icons,
-        };
-        let review = ui.review(text, review);
-        // An app installed since the last listing shows up the next time.
-        ui.prefetch_apps();
-        let Some(review) = review else {
+        let Some((review, sources)) = choose_apps(ui, (&title, INTRO), review, &apps) else {
             return;
         };
         // The window pumps messages, so the lock may have come on meanwhile.
         if self.lock_refuses(ui, LockedAt::Anywhere) {
             return;
         }
-        let selected = review.selected();
-        let sources = selected.iter().map(|&app| apps[app].source()).collect();
+        let chosen = sources.len();
         let Some((_, made)) = self.open_collection(&review, sources) else {
             ui.alert(&title, "Plinth could not open the new space.");
             return;
@@ -133,10 +201,7 @@ impl App {
         self.refresh_tray(ui);
         self.save(ui);
         self.refresh_settings(ui);
-        if made < selected.len() {
-            let missing = counted(selected.len() - made, "shortcut");
-            ui.alert(&title, &format!("Plinth could not create {missing}."));
-        }
+        report_missing(ui, &title, chosen, made);
     }
 
     /// Opens the space where the review showed it and fills it with shortcuts
@@ -163,11 +228,93 @@ impl App {
         self.finish_undo();
         opened.then_some((id, made))
     }
+
+    /// Arms the suggestions for space `id` when they are wanted.
+    pub(super) fn plan_app_suggestions(&mut self, ui: &mut Ui, id: SpaceId) {
+        if self.wants_app_suggestions(id) {
+            self.app_suggestions.due = Some(id);
+            Self::set_timer(ui, Timer::AppSuggestions, SUGGEST_DELAY_MS);
+        }
+    }
+
+    /// Whether to suggest apps for space `id`: the setting is on, New space
+    /// made it, it is still empty, and its title says what it is for.
+    fn wants_app_suggestions(&self, id: SpaceId) -> bool {
+        self.committed_window().suggest_apps
+            && !self.config.desktop.is_locked()
+            && self.app_suggestions.fresh.contains(&id)
+            && self
+                .config
+                .desktop
+                .space(id)
+                .is_some_and(|space| space.items().is_empty() && title_asks_for_apps(space.title()))
+    }
+
+    /// Suggests the installed apps that fit the title of the space due for it,
+    /// once, and adds shortcuts to the ones the user confirms, as one undo
+    /// entry. With none installed it says nothing and may ask after the next
+    /// rename.
+    pub(super) fn suggest_apps(&mut self, ui: &mut Ui) {
+        // Typing and dragging come first; the timer comes round again.
+        if self.captures_text_input() || !matches!(self.pointer.drag, Drag::None) {
+            return;
+        }
+        Self::clear_timer(ui, Timer::AppSuggestions);
+        let due = self.app_suggestions.due.take();
+        let Some(id) = due.filter(|&id| self.wants_app_suggestions(id)) else {
+            return;
+        };
+        let Some(space) = self.config.desktop.space(id) else {
+            return;
+        };
+        let near = space.rect().center();
+        let installed = Installed::list(ui);
+        let apps = installed.apps();
+        let review = CollectionReview::for_space(
+            space.title(),
+            apps.iter().map(FoundApp::facts),
+            self.review_stage(near, Some(id)),
+            |count| self.places_as_it_fills(id, near, count),
+        );
+        if review.found_nothing() {
+            ui.prefetch_apps();
+            return;
+        }
+        let title = format!("Suggested apps: {}", space.title());
+        self.app_suggestions.fresh.remove(&id);
+        let Some((_, sources)) = choose_apps(ui, (&title, SUGGESTED_INTRO), review, &apps) else {
+            return;
+        };
+        let chosen = sources.len();
+        let made = self.add_shortcuts(ui, id, near, sources);
+        report_missing(ui, &title, chosen, made);
+    }
+
+    /// The place of space `id` as it is, with one more item, and so on up to
+    /// `count` more, added as `create_shortcuts` adds them at `near`.
+    fn places_as_it_fills(&self, id: SpaceId, near: Point, count: usize) -> Vec<Rect> {
+        let (layout, bounds) = (self.layout_for(id), work_area_at(near));
+        let mut desktop = self.config.desktop.clone();
+        let mut places: Vec<Rect> = desktop.space(id).map(Space::rect).into_iter().collect();
+        for index in 0..count {
+            let command = Command::AddItem {
+                space: id,
+                path: index.to_string().into(),
+                facts: ItemFacts::default(),
+            };
+            desktop.apply_with_layout(command, layout, bounds);
+            places.extend(desktop.space(id).map(Space::rect));
+        }
+        places
+    }
 }
 
 const INTRO: &str = "Choose the apps for the new space, and a layout for it. Nothing changes \
                      until you choose Apply. The space holds shortcuts, so your apps stay \
                      where they are.";
+const SUGGESTED_INTRO: &str = "You have these apps for a space with this name. Choose the ones to \
+                               add as shortcuts. Nothing changes until you choose Apply. You can \
+                               turn these suggestions off on the New spaces page in Settings.";
 const NOTHING_FOUND: &str = "Plinth found no installed apps of this kind.\n\nTo pick apps \
                              yourself, create a space, right-click it, and choose New shortcut, \
                              then From installed apps.";
@@ -179,7 +326,7 @@ mod tests {
     use crate::app::undo::StepOutcome;
     use plinth_config::{Config, ConfigStore};
     use plinth_core::collections::COLLECTIONS;
-    use plinth_core::geometry::Rect;
+    use plinth_core::geometry::Size;
     use plinth_core::review::{DesktopScene, ReviewStage};
 
     use super::*;
@@ -252,6 +399,87 @@ mod tests {
         assert!(app.config.desktop.spaces().is_empty());
         assert!(paths.iter().all(|path| !path.exists()));
         assert_eq!(app.undo.undo_label(), None);
+    }
+
+    /// An app with suggestions on, and an empty space of New space's titled
+    /// `title`.
+    fn app_with_new_space(store: ConfigStore, title: &str) -> (App, SpaceId) {
+        let mut config = Config::new();
+        config.window.suggest_apps = true;
+        config.window.new_space_title = title.to_owned();
+        let mut app = App::new(config, store, false);
+        let id = app
+            .create_new_space(Point::new(40, 40), Size::new(240, 120))
+            .unwrap();
+        app.app_suggestions.space_made(id);
+        (app, id)
+    }
+
+    fn nowhere() -> ConfigStore {
+        ConfigStore::with_path("C:/nowhere/plinth.toml")
+    }
+
+    #[test]
+    fn apps_are_suggested_for_a_new_empty_space_with_a_telling_title() {
+        let (mut app, id) = app_with_new_space(nowhere(), "Games");
+        assert!(app.wants_app_suggestions(id));
+
+        app.config.window.suggest_apps = false;
+        assert!(!app.wants_app_suggestions(id), "the setting is off");
+        app.config.window.suggest_apps = true;
+
+        app.dispatch(Command::SetDesktopLocked { on: true }, Point::ZERO);
+        assert!(!app.wants_app_suggestions(id), "the desktop is locked");
+        app.dispatch(Command::SetDesktopLocked { on: false }, Point::ZERO);
+
+        // A space that did not come from New space, such as one made by a drop.
+        let dropped = app
+            .create_new_space(Point::new(400, 40), Size::new(240, 120))
+            .unwrap();
+        assert!(!app.wants_app_suggestions(dropped));
+
+        let add = Command::AddItem {
+            space: id,
+            path: "C:/a.lnk".into(),
+            facts: ItemFacts::default(),
+        };
+        app.dispatch(add, Point::ZERO);
+        assert!(!app.wants_app_suggestions(id), "it holds something");
+    }
+
+    #[test]
+    fn a_new_space_waits_for_a_telling_title() {
+        let (mut app, id) = app_with_new_space(nowhere(), "");
+        assert_eq!(app.config.desktop.space(id).unwrap().title(), "New space");
+        assert!(!app.wants_app_suggestions(id));
+
+        let command = app.title_command(id, "Photo editing").unwrap();
+        app.commit_title(id, command);
+        assert!(app.wants_app_suggestions(id));
+    }
+
+    #[test]
+    fn the_picture_shows_the_size_the_shortcuts_give_the_space() {
+        let root = std::env::temp_dir().join(format!("plinth-suggested-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let scratch = Scratch(root);
+        let store = ConfigStore::with_path(scratch.0.join("plinth.toml"));
+        let (mut app, id) = app_with_new_space(store, "Games");
+        let near = app.space_center(id);
+        let names: Vec<String> = (0..12).map(|index| format!("Game {index}")).collect();
+
+        let places = app.places_as_it_fills(id, near, names.len());
+        assert_eq!(places.len(), names.len() + 1);
+        assert_eq!(places[0], app.config.desktop.space(id).unwrap().rect());
+
+        let sources = names.iter().map(|name| shortcut(name)).collect();
+        assert_eq!(app.create_shortcuts(id, near, sources), Some(names.len()));
+        let space = app.config.desktop.space(id).unwrap();
+        assert_eq!(space.rect(), *places.last().unwrap());
+        assert_ne!(space.rect(), places[0], "twelve do not fit a new space");
+        assert!(matches!(app.apply_undo(), StepOutcome::Applied { .. }));
+        assert!(app.config.desktop.space(id).unwrap().items().is_empty());
     }
 
     #[test]

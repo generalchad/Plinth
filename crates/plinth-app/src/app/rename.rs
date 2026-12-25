@@ -358,6 +358,7 @@ impl App {
             let effects = self.commit_title(id, command);
             self.run(ui, effects);
             self.refresh_settings(ui);
+            self.plan_app_suggestions(ui, id);
         }
     }
 

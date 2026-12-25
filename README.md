@@ -101,6 +101,12 @@ Uncheck what you do not want, pick a layout, and choose **Apply** to open a
 space with shortcuts to the rest. Your apps and their own shortcuts are not
 changed, and one **Undo** removes the space.
 
+Plinth can also suggest apps for a new space from its name. Turn on **Suggest
+apps for a new space** in **Settings → All spaces → New spaces**, then name a new
+space **Games**, **Photo editing**, or **School**, and choose from the apps you
+have for it. A name such as **Projects**, which could hold anything, brings up
+nothing, and neither does a lens.
+
 ### Organize your desktop
 
 Choose **Organize desktop…** in the tray menu to clear loose files off your

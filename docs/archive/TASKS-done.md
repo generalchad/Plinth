@@ -617,3 +617,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **P66.** Let AltGr type (platform, needs human).
 - **P68.** Copy, cut, and paste text in a rename and the filter bar (platform, app, needs human).
 - **P67.** Type accents made with a dead key (platform, needs human).
+- **C64.** Suggest apps for a new space by its name (core, config, platform, app, needs human).

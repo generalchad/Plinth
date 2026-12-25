@@ -1,6 +1,7 @@
 //! The desktop as a review window pictures it, before the change under
 //! review (ROADMAP D54).
 
+use plinth_core::SpaceId;
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::review::{DesktopScene, ReviewLayout, ReviewStage};
 use plinth_platform::{enumerate_desktop_items, monitor_dpi_at, scale_for, work_area_at};
@@ -8,11 +9,12 @@ use plinth_platform::{enumerate_desktop_items, monitor_dpi_at, scale_for, work_a
 use crate::app::App;
 
 impl App {
-    /// The desktop now, with new spaces going to the monitor at `at`.
-    pub(in crate::app) fn review_stage(&self, at: Point) -> ReviewStage {
+    /// The desktop now, with new spaces going to the monitor at `at`, and
+    /// without the space the review fills, which it draws itself.
+    pub(in crate::app) fn review_stage(&self, at: Point, fills: Option<SpaceId>) -> ReviewStage {
         let spaces = self.config.desktop.spaces().iter();
         let spaces = spaces
-            .filter(|space| !space.is_hidden_tab())
+            .filter(|space| !space.is_hidden_tab() && Some(space.id) != fills)
             .map(|space| (self.effective_visible_rect(space), space.title().to_owned()))
             .collect();
         // The layer's own entries may be old, or empty without takeover.

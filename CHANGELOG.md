@@ -13,6 +13,8 @@ Notable changes to Plinth, newest first. The format follows
 
 - **New collection** in the tray menu makes a space from the apps you have installed. Choose from about a hundred collections in eight themes, from Games, Productivity, and Web browsers to Photo editing, Developer tools, and Smart home. The menu shows only those you have apps for. Games in your Steam libraries are found even without a Start menu entry. Check the apps you want and preview the space before you choose **Apply**.
 
+- Plinth can suggest apps for a new space from its name. Turn on **Suggest apps for a new space** on the New spaces page in Settings, then name a new space Games, Photo editing, or School, and pick from the apps you have installed. It is off until you turn it on, and never asks about lenses.
+
 ### Changed
 
 - A space's right-click menu is shorter. New space, New lens, Settings, Hide spaces, and Exit are under **Plinth**; Lock position, Monitor, and **Keep visible in Quick-hide** (it was **Never hide**) are under **Position**; and Add to group and Detach tab are under **Tabs**. **Space settings…** is now in the menu itself, and **Icon size** is under **View**.

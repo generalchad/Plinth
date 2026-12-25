@@ -24,7 +24,7 @@ const SCORE_STEM_FIRST_PART: u32 = 55;
 const SCORE_IN_WORD: u32 = 50;
 
 /// Lowercase alphanumeric runs of `text`.
-fn split_words(text: &str) -> Vec<String> {
+pub(crate) fn split_words(text: &str) -> Vec<String> {
     text.to_lowercase()
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
@@ -35,7 +35,7 @@ fn split_words(text: &str) -> Vec<String> {
 /// The singular of an English plural, if the word looks like one:
 /// "-ies" to "-y", "-es" after s, x, ch, or sh, else a trailing "s" on a word
 /// longer than 3 letters.
-fn singular(word: &str) -> Option<String> {
+pub(crate) fn singular(word: &str) -> Option<String> {
     if word.chars().count() <= 3 {
         return None;
     }
@@ -55,7 +55,7 @@ fn singular(word: &str) -> Option<String> {
 /// "run"), and the silent "e" put back ("browsing" to "browse"). Only one of
 /// the last two is tried, because a word does not both double a consonant and
 /// drop an "e".
-fn ing_stems(word: &str) -> Vec<String> {
+pub(crate) fn ing_stems(word: &str) -> Vec<String> {
     let Some(base) = word.strip_suffix("ing") else {
         return Vec::new();
     };

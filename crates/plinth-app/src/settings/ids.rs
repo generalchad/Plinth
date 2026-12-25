@@ -333,4 +333,8 @@ pub mod field {
     pub const VISIBILITY_HEADING: u32 = 341;
     pub const STEP_ASIDE_WHILE_PRESENTING: u32 = 342;
     pub const STEP_ASIDE_NOTE: u32 = 343;
+
+    // App suggestions on the New spaces page (F-108, D60).
+    pub const SUGGEST_APPS: u32 = 344;
+    pub const SUGGEST_APPS_NOTE: u32 = 345;
 }

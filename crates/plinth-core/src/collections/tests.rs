@@ -249,6 +249,54 @@ fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
 }
 
 #[test]
+fn a_named_space_is_filled_where_it_is() {
+    let place = |count: usize| Rect::new(40, 60, 240, 120 + 80 * count as i32);
+    let apps = [
+        app("Firefox", r"C:\Program Files\Mozilla Firefox\firefox.exe"),
+        app("Spotify", r"C:\Apps\Spotify.exe"),
+        app("Some Game", "steam://rungameid/400"),
+    ];
+    let mut asked = None;
+    let mut review = CollectionReview::for_space("Music & games", apps, stage(), |count| {
+        asked = Some(count);
+        (0..=count).map(place).collect()
+    });
+    assert_eq!(asked, Some(2));
+    // In the order the title asks.
+    assert_eq!(review.selected(), [1, 2]);
+    assert_eq!(review.titles(), ["Music & games"]);
+    assert_eq!(review.new_rects(), [place(2)]);
+    assert_eq!(review.summary(), "The space will get 2 shortcuts");
+
+    // No layout moves it, and the picture shows it at the size it will have.
+    review.stage.layout = crate::review::ReviewLayout::Sidebar;
+    review.set_checked(0, false);
+    assert_eq!(review.selected(), [2]);
+    assert_eq!(review.new_rects(), [place(1)]);
+    assert_eq!(review.summary(), "The space will get 1 shortcut");
+
+    // With nothing to add the space is still there, and Apply is off.
+    review.set_checked(2, false);
+    assert!(review.is_empty());
+    assert_eq!(review.new_rects(), [place(0)]);
+    let drawn = review.shapes().into_iter().filter(
+        |shape| matches!(shape, crate::review::PreviewShape::New { rect, .. } if *rect == place(0)),
+    );
+    assert_eq!(drawn.count(), 1);
+}
+
+#[test]
+fn a_title_that_asks_for_no_installed_app_finds_nothing() {
+    assert!(title_asks_for_apps("Games"));
+    assert!(!title_asks_for_apps("New space"));
+    let firefox = app("Firefox", r"C:\Program Files\Mozilla Firefox\firefox.exe");
+    for title in ["Games", "New space"] {
+        let review = CollectionReview::for_space(title, [firefox], stage(), |_| Vec::new());
+        assert!(review.found_nothing(), "{title}");
+    }
+}
+
+#[test]
 fn a_collection_without_apps_says_so() {
     let review = CollectionReview::new(collection("Email"), LIBRARY, stage());
     assert!(review.found_nothing());
