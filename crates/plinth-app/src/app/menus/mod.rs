@@ -95,9 +95,10 @@ impl App {
     ) -> bool {
         let (dark, accent) = (self.system.dark(), self.system.accent());
         let edited = |own: Option<&SpaceLook>, theme: &Theme, layout: GridSpec| {
-            let (theme, grid) = own.map_or((theme, layout), |own| (&own.theme, own.grid(layout)));
-            let mut look = SpaceLook::from_global(theme, &grid);
-            edit(&mut look, &theme.palette_with_accent(dark, accent));
+            let global = || SpaceLook::from_global(theme, &layout);
+            let mut look = own.cloned().unwrap_or_else(global);
+            let palette = look.theme.palette_with_accent(dark, accent);
+            edit(&mut look, &palette);
             look
         };
         let config = &self.config;
@@ -661,6 +662,37 @@ mod tests {
                 menu_item(MenuId::Redo, "Redo Rename space"),
             ]
         );
+    }
+
+    #[test]
+    fn a_menu_look_edit_changes_only_its_value() {
+        use plinth_core::typography::{Font, Role, Typography};
+
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let at = Point::new(10, 10);
+        // A theme for one space can bring its own fonts.
+        let mut typography = Typography::new();
+        typography.set(Role::SpaceTitle, Font::new("Tahoma", 11.0, 700));
+        let own = SpaceLook {
+            gap: 14,
+            title_height: 26,
+            typography: Some(typography),
+            ..SpaceLook::default()
+        };
+        let command = Command::SetSpaceLook {
+            id,
+            custom: true,
+            look: Some(own.clone()),
+        };
+        fixtures::apply(&mut app.config.desktop, command);
+
+        assert!(app.change_space_look(id, at, |look, _| look.theme.tint_opacity = 40));
+        let mut expected = own;
+        expected.theme.tint_opacity = 40;
+        let space = app.config.desktop.space(id).unwrap();
+        assert_eq!(space.active_look(), Some(&expected));
     }
 
     #[test]

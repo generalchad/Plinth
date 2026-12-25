@@ -619,3 +619,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **P67.** Type accents made with a dead key (platform, needs human).
 - **C64.** Suggest apps for a new space by its name (core, config, platform, app, needs human).
 - **P69.** Copy and paste text with Ctrl+Insert and Shift+Insert too (platform, needs human).
+- **P70.** Keep a space's fonts when its menu changes its look (app, needs human).
