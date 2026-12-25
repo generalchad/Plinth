@@ -4,11 +4,9 @@ Concrete, self-contained work items. `ROADMAP.md` says *what* to build and in
 what order; this file says *how*, one task per commit. Tasks are written so a
 contributor (human or model) can do one without designing anything new.
 
-Only open work lives here. A finished task is deleted; the commit that
-finished it is its record (`git log --grep '(K2)'`), and its id is retired
-(rule 7). Tasks finished before 2026-11-09 are in `archive/TASKS-done.md`
-(history only; its file and line pointers predate the R1 and K splits).
-Built-but-unconfirmed work is listed in section V.
+Only open work lives here. The [retired task register](archive/TASKS-done.md)
+keeps each finished task's ID and title. Find the change with
+`git log --fixed-strings --grep='(K2)'`. Section V lists checks still due.
 
 **Urgent first:** a task marked **[urgent]** goes ahead of everything else in
 its section.
@@ -508,14 +506,12 @@ Who takes what:
 A B task is a behavior-preserving refactor: the test count only grows, and no
 user-visible change is expected. The exceptions are performance work: B32-B36,
 B39-B43 (the lens-performance costs left by B33/B37), and B44-B50 below.
-Finished ones are in git history and, before 2026-11-09, in
-`archive/TASKS-done.md`.
 
 ### The icon picker and other long lists (B44-B50)
 
 The icon picker froze for seconds on opening and on every search keystroke
 (found 2026-11-05). Measured in a release build, a glyph cost about 55 ms to
-draw, because each one made a new Direct3D device. B44 (archived) keeps one
+draw, because each one made a new Direct3D device. B44 keeps one
 device context, and a glyph now costs about 0.33 ms. A picker page of about
 100 cells is still about 35 ms, over the UI thread's budget
 (`ENGINEERING.md` section 3, "Performance"). These tasks take the rest, in
@@ -568,7 +564,7 @@ Rules for every task here:
 
 ## L. Adding items to spaces (ROADMAP F-50, F-53..F-55)
 
-Everything except L1 has landed (L2-L7 archived). Every way of adding a
+Everything except L1 has landed. Every way of adding a
 shortcut must end in `App::create_shortcuts` (`app/files/shortcuts.rs`, with
 `ShortcutSource { Shell, File, Custom }`), which the menus reach through
 `App::add_shortcuts` and drops through `App::add_to_space`; never add a
@@ -1171,7 +1167,7 @@ never ported. The same branch built two kinds of smoke, Burn's plume and a
 Smoke effect of its own, and left both tuned only for the debug window;
 `main` has neither, and D12 does not list them. T41 ported the groundwork, and
 T42's contact sheet lets anyone, an agent included, judge a frame without a
-screen. How smoke comes back was decided on 2026-11-05 (T43, archived; D12
+screen. How smoke comes back was decided on 2026-11-05 (T43, D12
 amended): Burn's plume is part of Burn, always on, and Smoke is its own
 effect, shown only in the debug window until its look is approved.
 
@@ -1324,8 +1320,8 @@ behavior, and section V holds the on-screen checks.
 ## K. Split the large files (readability)
 
 `ENGINEERING.md` asks for files under about 800 lines of non-test code. When one
-grows past it, add a K task naming what stays in `mod.rs` and what moves where
-(the archived K tasks are the model). Each K task is a **pure move**: no
+grows past it, add a K task naming what stays in `mod.rs` and what moves where.
+Each K task is a **pure move**: no
 renames, no logic changes, no signature changes beyond visibility. The limit is
 enforced by `crates/plinth-app/tests/guards/file_size.rs`; its `ALLOWED` table lists
 every file still over it, with the reason it is tolerated, and its K task once
@@ -1950,7 +1946,7 @@ Much of section V needs no eyes. Windows reports which window sits where,
 its styles, and what a click reaches (`scripts/zorder.ps1` already does),
 and a screen capture over a plain backdrop turns "a soft shadow" into
 numbers. `scripts/onscreen/OnScreen.psm1` is that harness, and `smoke.ps1`
-and `shadows.ps1 [-Pixels]` are the checks built on it (O1-O3, archived).
+and `shadows.ps1 [-Pixels]` are the checks built on it (O1-O3).
 Add a task here to script another row. A row a script covers is cut from
 section V by the V rules; what a script cannot judge (taste, Windows 10, a
 DPI this machine lacks) stays there.
@@ -1999,12 +1995,11 @@ implementation: a task lands, its check joins this list, and work continues.
 The R7 pass works through the list when a person has the screen; a release
 still waits for the rows it covers. Check with a scratch `--config`
 (`./scripts/dev.ps1`), with `--on-top` over a high-contrast window for
-anything visual, in light and dark mode where it matters. Delete a row when
-it passes (say so in the commit); when only part passes, cut that part from
-the row and append it, dated, to the last section of
-`archive/ROADMAP-progress-log.md`; when it fails, replace it with a task or a
-**Found while working** line. The task text for each id is in
-`archive/TASKS-done.md`.
+anything visual, in light and dark mode where it matters. When a row passes,
+delete it and record the pass in the commit. For a partial pass, remove only
+the verified steps and append the dated results to the
+[verification history](archive/ROADMAP-progress-log.md). Replace a failed
+check with a task or a **Found while working** line.
 
 **Windows 11 observations before the current fixes (2026-12-16).** The
 desktop used 100 % scaling and the laptop 150 %. The second portrait

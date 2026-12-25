@@ -15,11 +15,10 @@ How to read this file:
 - Section 7 is the single index of features. Feature ids (`F-xx`), milestone
   ids (`Mx`), and decision ids (`Dx`) are stable and are cited from code and
   other docs, so never renumber them.
-- The history of what landed up to v0.2.0 is in
-  `archive/ROADMAP-progress-log.md`; read it only for background. A task id
-  cited here (`E7`, `L2`, ...) is in `TASKS.md` while open; once finished,
-  its commit names it (`git log --grep '(E7)'`), and tasks finished before
-  2026-11-09 are also in `archive/TASKS-done.md`.
+- See the [changelog](../CHANGELOG.md) for releases and the
+  [verification history](archive/ROADMAP-progress-log.md) for dated checks.
+  [Open tasks](TASKS.md) become entries in the
+  [retired task register](archive/TASKS-done.md) when they land.
 
 ## 1. Vision
 
@@ -155,8 +154,7 @@ A native, lightweight, offline Windows desktop organizer that:
     a CI-only tool (`cargo install cargo-packager`), so it adds no dependency
     to the workspace. Chosen over Velopack on 2026-10-12 because Velopack's
     Rust SDK pulled a TLS and advisory stack into the tightened `deny.toml`
-    and needed an app-side startup hook; see the archived progress log
-    (2026-10-12).
+    and needed an app-side startup hook.
   - *Updater:* `cargo-packager-updater` (opt-in). It reads a signed JSON feed
     (`latest.json` plus a minisign `.sig`) published as a release asset and
     installs the **full** package; there are no delta updates.
@@ -406,7 +404,7 @@ A native, lightweight, offline Windows desktop organizer that:
     rule Ctrl+V follows; otherwise they still reach Explorer. The space menu
     and the tray offer Undo and Redo, named for the action ("Undo Move 3
     items").
-  - Work items: done (U1-U7, `archive/TASKS-done.md` section U).
+  - U1–U7 are complete.
 
 - **D12. Animations (2026-10-17).** Decides F-33 and M5 item 5.
   - *Kinds:* three moments animate, each its own kind with its own
@@ -668,8 +666,7 @@ A native, lightweight, offline Windows desktop organizer that:
     (restore or re-hide Explorer's icons, re-sync, watchdog), and
     Simulate (theme change, Explorer restart, a read-only config, a
     crash).
-  - Work items: done (`archive/TASKS-done.md` section X); a new control follows
-    the `TASKS.md` recipe "a debug control".
+  - For a new control, follow the [debug control recipe](TASKS.md#recipe-a-debug-control).
 
 - **D15. Drawn shadows (2026-10-19, maintainer).** Moving spaces to
   composition (D12) took away the Windows 11 window shadow: it comes with
@@ -851,7 +848,7 @@ A native, lightweight, offline Windows desktop organizer that:
     does.
   - Lenses are unreleased (2026-10-21), so `FolderView`'s sort fields may
     move into `SortRule` without a migration.
-  - Work items: done (W8-W23, `archive/TASKS-done.md` section W).
+  - W8–W23 are complete.
 
 - **D18. Lens and view extras, M4 phase 5 (2026-10-21, maintainer).**
   Builds on D17. It was planned to ship after v0.3 so it would never hold
@@ -906,7 +903,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - *The rest of F-40:* Explorer's desktop offers only icon views, which
     the default view already follows. A check confirms this, then F-40
     closes.
-  - Work items: done (W24-W49, `archive/TASKS-done.md` section W).
+  - W24–W49 are complete.
 
 - **D19. A lens follows its folder (2026-10-29, maintainer).** Resolves
   open question 5 and decides F-67.
@@ -2033,7 +2030,7 @@ the release path; amended the same day: the icon picker moves after v0.3.0,
 and the update feed no longer waits for signing; amended 2026-11-01: human
 checks collect in `TASKS.md` section V and no longer block work):
 
-1. **[done] Lens performance** (`TASKS.md` B37, archived): a big lens's list
+1. **[done] Lens performance** (B37): a big lens's list
    is built off the UI thread, and swapping in 50,000 items takes about 0.3 ms.
 2. **[done] The signing key and the icon set** (2026-11-02): the minisign key
    is an Actions secret and its public half is compiled in (D6), and the
@@ -2123,23 +2120,20 @@ are listed in the order to build them.
 ### M0 - Foundations and guardrails  **[done]**
 
 Goal: a codebase that stays healthy as it grows: CI gates, honest events,
-work-area bounds, error boundaries, and debounced autosave. The full section
-is archived (`archive/ROADMAP-progress-log.md`, "Moved from the main
-docs").
+work-area bounds, error boundaries, and debounced autosave.
 
 ### M1 - Direct2D renderer and Windows 11 look  **[done]**
 
 Goal: spaces that look native on Windows 10 and 11: the D2D renderer, the
 accent blur with DWM corners, and per-monitor DPI (a mixed-DPI setup is still
-to check, `TASKS.md` section V). The full section is archived with M0's.
+to check, `TASKS.md` section V).
 
 ### M2 - Desktop items and takeover  **[done]**
 
 Goal: Plinth owns the desktop icon layer, and every item behaves like an
 Explorer item, both inside spaces and loose on the desktop.
 
-Done (each feature's status is in section 7; the full list is archived with
-M0's): space chrome (F-02, F-03, F-05, F-14), the managed store (D3),
+Completed work includes space chrome (F-02, F-03, F-05, F-14), the managed store (D3),
 Explorer-like items in spaces (F-06, F-36..F-43), shell-sourced icons, the
 desktop takeover (D7, D8), non-file shell drags (F-50), and the right
 drag's G5a-G5c (check pending).
@@ -2168,7 +2162,7 @@ Exit criteria:
 
 Goal: every runtime setting can be edited without touching the TOML file.
 
-Done (status in section 7; the full list is archived with M0's): the tray
+Completed work includes the tray
 (F-16), the space menu (F-14, F-24, F-31), the settings window (F-17) with
 per-space looks (F-46), every `WindowSettings` field wired (F-18), dark mode
 for Plinth's own chrome (F-30), the zoom pop-up (F-57), the color picker
@@ -2217,8 +2211,7 @@ menu can show and hide spaces and open settings.
 Goal: spaces that mirror a folder live: resize and scroll, the folder model,
 the watch worker, the lens menus and drops (D3), Explorer's views and kept
 sort rules (D17), and browsing, grouping, Details columns, and filters
-(D18). `CONTEXT.md` describes how they work now; the phase-by-phase plan is
-archived (`archive/ROADMAP-progress-log.md`, "Moved from the main docs").
+(D18). `CONTEXT.md` describes how they work now.
 
 ### M5 - Visibility and flow
 
@@ -2378,8 +2371,8 @@ workflow is possible without a mouse.
 
 Goal: a signed installer that works on a fresh machine.
 
-Decisions: D6. Work items: R10-R13 in `TASKS.md` section D (maintainer
-work); the finished E tasks are archived.
+D6 records the decisions. See `TASKS.md` section D for the remaining
+maintainer work (R10–R13).
 
 Remaining:
 1. **[done]** A cargo-packager installer (D6), built by `release.yml` since
@@ -2728,8 +2721,3 @@ commit.
   installed apps…", F-53).
 - **Scope.** The parity checklist covers a lot of ground. The milestone gates
   exist to keep each release shippable.
-
-## Appendix A. Progress log
-
-Moved to `archive/ROADMAP-progress-log.md` (history up to v0.2.0). The git log
-and the GitHub release notes record what landed since.
