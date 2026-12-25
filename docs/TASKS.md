@@ -1919,9 +1919,11 @@ the ROADMAP decision ids (`D1`-`D9`).
     and confirmations still hold;
   - the first step. Suggested: names, roles, bounds, selection, and focus,
     read-only; then open and select; then scrolling and folding. Reading needs
-    F-23 too, since only a click makes a space current today;
-  - what to tell people until it lands. Suggested: a line in `README.md` that
-    clearing **Take over the desktop** gives readers Explorer's icons back.
+    F-23 too, since only a click makes a space current today.
+
+  Until it lands, `README.md` ("Set up your first desktop") tells people who
+  use a screen reader to clear **Take over the desktop**. Update that note
+  with this work.
 
   The Settings window is not part of this: packet 7 of
   [SETTINGS-UX-SPEC](SETTINGS-UX-SPEC.md) covers its names and roles.

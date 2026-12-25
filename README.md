@@ -264,6 +264,10 @@ On a fresh install, Plinth also draws the desktop icons outside your spaces. To
 hand them back to Explorer, clear **Take over the desktop** in
 **Settings → Plinth → Desktop integration** and click **Apply**.
 
+If you use a screen reader, clear that setting: screen readers cannot read the
+icons Plinth draws, but they can read Explorer's. Items inside spaces cannot be
+read yet either way.
+
 ### Build from source
 
 Plinth builds on Windows with [rustup](https://rustup.rs/), the x64 MSVC
