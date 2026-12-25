@@ -28,6 +28,11 @@ pub enum EditKey {
         select: bool,
     },
     SelectAll,
+    /// Put the selected text on the clipboard. The clipboard is the owner's
+    /// business, so `TextEdit::apply` ignores this, `Cut`, and `Paste`.
+    Copy,
+    Cut,
+    Paste,
     Commit,
     Cancel,
     /// Clear focus from an editable control without committing or discarding
@@ -111,6 +116,17 @@ impl TextEdit {
         }
     }
 
+    /// The selected text; empty when nothing is selected.
+    pub fn selected_text(&self) -> &str {
+        let (start, end) = self.selection();
+        &self.text[start..end]
+    }
+
+    /// Types `text` over the selection, leaving the caret after it.
+    pub fn insert(&mut self, text: &str) {
+        self.replace_selection(text);
+    }
+
     pub fn apply(&mut self, key: EditKey) -> EditOutcome {
         match key {
             EditKey::Char(c) => {
@@ -174,7 +190,7 @@ impl TextEdit {
             }
             EditKey::Commit => EditOutcome::Commit,
             EditKey::Cancel => EditOutcome::Cancel,
-            EditKey::Blur => EditOutcome::Ignored,
+            EditKey::Copy | EditKey::Cut | EditKey::Paste | EditKey::Blur => EditOutcome::Ignored,
         }
     }
 
@@ -387,6 +403,44 @@ mod tests {
         assert_eq!(edit.apply(EditKey::Commit), EditOutcome::Commit);
         assert_eq!(edit.text(), "Work");
         assert_eq!(edit.apply(EditKey::Cancel), EditOutcome::Cancel);
+    }
+
+    #[test]
+    fn selected_text_and_insert_count_whole_characters() {
+        let mut edit = TextEdit::new("żółw 🐢 end");
+        assert_eq!(edit.selected_text(), "żółw 🐢 end");
+        edit.apply(EditKey::Move {
+            dir: MoveDir::Home,
+            select: false,
+        });
+        assert_eq!(edit.selected_text(), "");
+        for _ in 0..2 {
+            edit.apply(EditKey::Move {
+                dir: MoveDir::WordRight,
+                select: true,
+            });
+        }
+        assert_eq!(edit.selected_text(), "żółw 🐢");
+        // Backwards, so the caret is before the anchor.
+        edit.set_caret(edit.text().find('🐢').unwrap(), false);
+        edit.apply(EditKey::Move {
+            dir: MoveDir::Home,
+            select: true,
+        });
+        assert_eq!(edit.selected_text(), "żółw ");
+        edit.insert("ślimak ");
+        assert_eq!(edit.text(), "ślimak 🐢 end");
+        assert_eq!(edit.caret(), "ślimak ".len());
+        assert_eq!(edit.selected_text(), "");
+    }
+
+    #[test]
+    fn the_clipboard_keys_are_left_to_the_owner() {
+        let mut edit = TextEdit::new("Work");
+        for key in [EditKey::Copy, EditKey::Cut, EditKey::Paste] {
+            assert_eq!(edit.apply(key), EditOutcome::Ignored);
+        }
+        assert_eq!(edit.selected_text(), "Work");
     }
 
     #[test]

@@ -1490,38 +1490,6 @@ relative to `crates/plinth-app/src/`.
   - **[needs human]** check: the three sequences above give what Notepad gives,
     in a rename, the filter bar, and type-to-select; Notepad is unaffected.
 
-- [ ] **P68. Copy, cut, and paste text in a rename and the filter bar (key
-  hook).** `editing_route` passes Ctrl+C, X, V, Z, and Y on. The
-  desktop usually has the focus then, so they may act on Explorer's desktop:
-  Ctrl+V could paste files and Ctrl+Z undo a file operation while a name is
-  being typed. This is inferred, not seen.
-  - **[needs human]** first, with scratch files: copy a file, start a rename,
-    press Ctrl+V, then Ctrl+Z. Record here what the desktop did, with takeover
-    on and off. If it acts on files, this task is **[urgent]**.
-  - `win32/keyboard.rs`: three `KIND_*` codes after the highest, for
-    `EditKey::Copy`, `Cut`, and `Paste`, consumed. Ctrl+Z and Ctrl+Y are
-    consumed and do nothing, since `TextEdit` keeps no history. Other Ctrl
-    keys pass, as now.
-  - `edit.rs`: `TextEdit` gets its selected text and an insert that replaces
-    the selection. `apply` ignores the three keys, as it does `Blur`; the
-    clipboard is not its business.
-  - `Ui` gets a reader over `clipboard::text`, beside `Ui::set_clipboard_text`
-    and like it outside the runtime borrow.
-  - The app does the three keys in one helper that `App::apply_edit_key` and
-    the filter bar's key path share. The bar's paste goes through
-    `apply_filter_text_state`, so the items filter at once.
-  - A pure function cleans pasted text: up to the first line break, without
-    control characters, and at most 255 characters, a file name's limit.
-    Nothing selected leaves the clipboard alone.
-  - Tests: the routes with and without `FILTERING`; the cleaning; copy, cut,
-    and paste over a selection holding characters of several bytes.
-  - Update the Keys table, `README.md` Controls, `CHANGELOG.md`, and "Inline
-    rename has no IME or clipboard support" in `CONTEXT.md` section 10.
-  - **[needs human]** check: the three keys in a space's name, an item's name,
-    and the bar, with text from Notepad, several lines of it, and a copied
-    file, which pastes nothing. Outside an edit, Ctrl+C and Ctrl+V still copy
-    and paste files.
-
 - [ ] **P52. Stay responsive when a lens's network share drops (fix;
   thread).** Found 2026-11-15 (maintainer, Z5a's W25 sitting).
   - Seen: with a lens on `\\MINAS-MORGUL\Share` and Plinth running, the
@@ -1877,7 +1845,7 @@ the ROADMAP decision ids (`D1`-`D9`).
 - **R21. Text entry that works with input methods (design, M9).** Chinese,
   Japanese, and Korean cannot be typed in a rename or the filter bar: keys
   come from the hook, so no composition starts (`CONTEXT.md` section 10). P67
-  and P68 do not wait for this. Proposed 2026-12-24 (peer review): while text
+  does not wait for this. Proposed 2026-12-24 (peer review): while text
   is edited, show a real Windows edit control over the name, in a small window
   of its own that takes the focus. It would bring composition, the clipboard,
   dead keys, whole-character caret moves, and a name for screen readers. The
@@ -2289,6 +2257,7 @@ that has it.
 | C25d (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, on Acrylic, Blur, Mica, Solid, and Clear, on a normal space and a lens over a throwaway folder in Large icons, List, Details (Date, Type, and Size shown, grouped by Type), Tiles, and Content: turn on the space menu's **Privacy** › **Privacy mode**. At rest each icon is a soft patch of its colors with no readable shape, and each name, Details cell, tile or Content line, and group header is a row of rounded bars, one per word, where the text would sit and never wider than its column; no letter shows. Point at the space: everything shows at once, with no flicker; leave: it masks again after about 400 ms. Right-click an item and move into the menu, rename an item and the title with `F2`, and move the selection with the arrow keys after the pointer leaves: it stays revealed through each. No info tip shows over a masked item. The tray's "Privacy mode for every space", “Privacy mode for all spaces” in Settings > All spaces > Privacy, and a bound hotkey mask every space and lens but not the taken-over desktop's icons, act at once, survive Cancel, and are off after a restart; the Privacy page previews the space's own switches and Cancel puts them back. Delete, fold, and hide a masked space with Magic lamp: the lamp shows the blurred icons and bars, never the names. Repeat the masking once with `--placement desktop-background` (spaces drawn without composition). Turn on **Hide from screen capture**: the space stays on screen, while `Win+Shift+S`, PrintScreen, and a Teams or OBS screen share show what is behind it, its shadow, and its animations; turned off, they show it again. |
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > All spaces > Privacy lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
 | C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Keep visible in Quick-hide** (via its space menu's **Position** submenu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Keep visible in Quick-hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Keep visible in Quick-hide** spaces stay visible and interactive (and toggling **Keep visible in Quick-hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > Plinth > Desktop integration > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit Plinth`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. With **Settings > This space** open, turn on **Privacy mode** there without applying, then mark the same space **Keep visible in Quick-hide** from its menu, and repeat in the other order. Both show on the space and in the window. **Cancel** keeps **Keep visible in Quick-hide** alone, and `Ctrl+Z` then reverses it. |
+| P68 (text clipboard) | **[needs human]** With a scratch config and throwaway files. First, on v0.5.0, copy a file, start a rename, and press Ctrl+V, then Ctrl+Z, with takeover on and off: note what the desktop did. On this build neither key touches a file. In a space's name, an item's name, and the filter bar, Ctrl+C and Ctrl+X copy and cut the selected text, and Ctrl+V types text from Notepad over the selection: the first line of several, and nothing for a copied file. Pasting in the filter bar filters at once. Outside an edit, Ctrl+C, X, V, and Z still act on items. |
 | P66 (AltGr) | **[needs human]** With the Polish (Programmers), German, and US layouts, a scratch config, and throwaway files. First, on v0.5.0, confirm that AltGr ends a rename. On this build, AltGr characters (ą, ż, and Shift with them on Polish; @, €, and } on German) type in a space's name, an item's name, the filter bar, and type-to-select, and holding AltGr alone changes nothing. On Polish with a file selected, AltGr+X (ź), Z (ż), C (ć), and A (ą) cut, undo, copy, and select nothing. Alt+Tab, Win+D, and right Alt alone on US still end a rename, and Ctrl+C, X, V, and Z still work on items. |
 | P63 (C36c with D33) | With a scratch config and a focused Ctrl+F query, schedule `--verb hide` without clicking or pressing Alt or Win. Verify typing and Enter pass through and the caret stops. Show spaces and check the query remains. Repeat with Quick-hide and dismissing Peek while hidden. Verify a Keep visible in Quick-hide space keeps accepting filter input during Quick-hide. |
 | P62 | In a disposable install, launch with a scratch config, `--new-space` and a verb. Make the installer fail to start. Confirm Plinth restarts that config once with no extra space or repeated command. |
@@ -2323,6 +2292,7 @@ scroll's focus G13, and the settings header's keyboard path P48; the
 `locking_mode` question was answered in `TOOLS.md`, and "Pick a task" was
 refreshed.
 
+- Shift+Insert and Ctrl+Insert during a rename or in the filter bar (`editing_route`, `win32/keyboard.rs`, found 2026-12-24 in P68) still pass to the desktop, where Explorer may paste or copy files. Inferred from the code. Suggested task: route them to `EditKey::Paste` and `Copy`, as Windows' own text boxes do.
 - In a Fit lens with thousands of pages, `scene/tabs.rs` builds every tab rectangle and copies every label on each scene refresh. The B58b commit measures the strip separately. Suggested task: preserve overlapping buttons' paint and hit order while reusing unchanged strip data, then measure drawing on Windows.
 - Measuring Explorer (P14b, 2026-11-11): UI Automation reads each item's rect in an Explorer window, `ShellFolderView.CurrentViewMode` and `IconSize` set the view, and `SetWindowPos` steps the width, so a script can measure what P16d and section B's "Explorer is the reference" ask a person to read off a screenshot. Suggested task: an `OnScreen.psm1` function that does it, with section O's rules.
 - After Burn's masks and marks were trimmed (2026-11-15), the flames' CPU shading is what is left: about 0.6 ms a frame for a 1200 x 900 space, one `fire()` call per pixel, which multiplies with every space burning at once. Suggested task: shade the flames on the GPU, or a frame ahead on a worker thread as B50 plans for icons.

@@ -1886,7 +1886,7 @@ section numbers stable.
   every entry whose `modified` changed. Nothing watches the files in spaces,
   so one whose icon changed in place outside Plinth keeps the old one.
 - Wheel events need Windows' "scroll inactive windows" setting.
-- **Inline rename has no IME or clipboard support.** The hook handles the
+- **Inline rename has no IME support.** The hook handles the
   active layout's printable characters and navigation keys only; composition
   (Japanese, Chinese, ...) is deferred. An item rename goes through the shell,
   so a name clash shows Explorer's conflict prompt.

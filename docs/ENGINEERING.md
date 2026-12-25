@@ -272,7 +272,7 @@ says why; the diff already shows what. Run the gates (section 1) first.
 
   | Flag | Keys |
   |------|------|
-  | `EDITING` | typed keys (AltGr included), Backspace, Delete, Ctrl+Backspace/Delete, Home, End, Left, Right, Ctrl+Left/Right (Shift extends selection), Ctrl+A, Enter, Esc; Alt and Windows cancel (or emit `EditKey::Blur` when `FILTERING` is set) and pass through |
+  | `EDITING` | typed keys (AltGr included), Backspace, Delete, Ctrl+Backspace/Delete, Home, End, Left, Right, Ctrl+Left/Right (Shift extends selection), Ctrl+A, Ctrl+C/X/V (the text), Ctrl+Z/Y (kept from the desktop, do nothing), Enter, Esc; Alt and Windows cancel (or emit `EditKey::Blur` when `FILTERING` is set) and pass through |
   | `FILTERING` | paired with `EDITING` when the inline filter bar is focused: Down/Up (`NavKey` into matches), Ctrl+F (select all), Alt/Win (`EditKey::Blur`, passes through) |
   | either watch flag | F2, Alt+Enter, Ctrl+A, Esc, F5, the Menu key, Shift+F10, Ctrl+Plus, Ctrl+Minus, Ctrl+0 (zoom; main and keypad) |
   | `WATCH_SELECTION` | Enter, Delete, Shift+Delete, Ctrl+C, Ctrl+X |

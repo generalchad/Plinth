@@ -615,3 +615,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C63b.** Undo and Redo in the desktop menu (app).
 - **C63c.** Rename "Never hide" (app).
 - **P66.** Let AltGr type (platform, needs human).
+- **P68.** Copy, cut, and paste text in a rename and the filter bar (platform, app, needs human).

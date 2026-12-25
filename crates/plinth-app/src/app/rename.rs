@@ -10,6 +10,7 @@ use plinth_platform::{EditKey, EditOutcome, MouseButton, SpaceEvent, TextEdit, U
 
 use crate::scene::item_label;
 
+use super::clipboard::apply_text_key;
 use super::desktop_lock::LockedAt;
 use super::undo::FileChange;
 use super::{App, Surface, Timer};
@@ -206,8 +207,7 @@ impl App {
             return;
         };
         let space = session.surface;
-        let outcome = session.text.apply(key);
-        match outcome {
+        match apply_text_key(ui, &mut session.text, key) {
             EditOutcome::Changed => {
                 // Typing restarts the blink with the caret shown.
                 self.edit.show_caret();

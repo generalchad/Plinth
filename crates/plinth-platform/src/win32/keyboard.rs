@@ -101,6 +101,9 @@ const KIND_WORD_RIGHT: usize = 17;
 const KIND_SELECT_WORD_LEFT: usize = 18;
 const KIND_SELECT_WORD_RIGHT: usize = 19;
 const KIND_BLUR: usize = 20;
+const KIND_COPY: usize = 21;
+const KIND_CUT: usize = 22;
+const KIND_PASTE: usize = 23;
 
 // Process state: the hook's modes. A hook procedure gets no context;
 // `capture`, `watch_selection`, and `set_menu_open` set them, and `stop`
@@ -442,6 +445,8 @@ enum EditRoute {
     Classify,
     /// Type the key's character, or pass the key if it has none.
     Type,
+    /// Keep the key from the focused app and do nothing.
+    Swallow,
 }
 
 fn editing_route(vk: u32, mods: Mods, system: bool, filtering: bool) -> EditRoute {
@@ -495,6 +500,16 @@ fn editing_route(vk: u32, mods: Mods, system: bool, filtering: bool) -> EditRout
             Some(KIND_BACKSPACE_WORD)
         } else if vk == VK_DELETE.0 as u32 {
             Some(KIND_DELETE_WORD)
+        } else if is_key(vk, VK_C) {
+            Some(KIND_COPY)
+        } else if is_key(vk, VK_X) {
+            Some(KIND_CUT)
+        } else if is_key(vk, VK_V) {
+            Some(KIND_PASTE)
+        } else if is_key(vk, VK_Z) || is_key(vk, VK_Y) {
+            // An edit keeps no history, and passed on they would undo or
+            // redo what Explorer's desktop did last.
+            return EditRoute::Swallow;
         } else {
             None
         };
@@ -515,6 +530,7 @@ fn handle_editing(vk: u32, filtering: bool) -> bool {
     let mods = Mods::current();
     match editing_route(vk, mods, is_system_press(vk, mods), filtering) {
         EditRoute::Pass => false,
+        EditRoute::Swallow => true,
         EditRoute::Post {
             consume,
             msg,
@@ -679,6 +695,9 @@ pub(crate) fn decode(kind: usize, character: isize) -> Option<EditKey> {
             select: true,
         },
         KIND_BLUR => EditKey::Blur,
+        KIND_COPY => EditKey::Copy,
+        KIND_CUT => EditKey::Cut,
+        KIND_PASTE => EditKey::Paste,
         _ => return None,
     })
 }
@@ -768,6 +787,9 @@ mod tests {
         assert_eq!(decode(KIND_COMMIT, 0), Some(EditKey::Commit));
         assert_eq!(decode(KIND_CANCEL, 0), Some(EditKey::Cancel));
         assert_eq!(decode(KIND_SELECT_ALL, 0), Some(EditKey::SelectAll));
+        assert_eq!(decode(KIND_COPY, 0), Some(EditKey::Copy));
+        assert_eq!(decode(KIND_CUT, 0), Some(EditKey::Cut));
+        assert_eq!(decode(KIND_PASTE, 0), Some(EditKey::Paste));
         assert_eq!(decode(KIND_BACKSPACE_WORD, 0), Some(EditKey::BackspaceWord));
         assert_eq!(decode(KIND_DELETE_WORD, 0), Some(EditKey::DeleteWord));
         assert_eq!(
@@ -1105,6 +1127,30 @@ mod tests {
         }
         // Its key still held once the modifiers are up.
         assert!(!types_ahead(PASTE, PLAIN, true));
+    }
+
+    #[test]
+    fn an_edit_keeps_the_clipboard_and_undo_keys_from_the_desktop() {
+        for filtering in [false, true] {
+            for mods in [CTRL, CTRL_SHIFT] {
+                let route = |key: VIRTUAL_KEY| editing_route(key.0 as u32, mods, false, filtering);
+                for (key, kind) in [(VK_C, KIND_COPY), (VK_X, KIND_CUT), (VK_V, KIND_PASTE)] {
+                    assert_eq!(
+                        route(key),
+                        EditRoute::Post {
+                            consume: true,
+                            msg: messages::EDIT_KEY,
+                            wparam: kind,
+                        },
+                        "{key:?} {mods:?}"
+                    );
+                }
+                assert_eq!(route(VK_Z), EditRoute::Swallow);
+                assert_eq!(route(VK_Y), EditRoute::Swallow);
+                // A Ctrl key an edit has no use for still passes.
+                assert_eq!(route(VK_F5), EditRoute::Pass);
+            }
+        }
     }
 
     #[test]

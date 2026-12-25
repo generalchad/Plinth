@@ -328,6 +328,7 @@ blocks, a lock appears briefly beside the title.
 | `Ctrl+A`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | Select all, copy, cut, and paste, as in Explorer. |
 | `Delete` / `Shift+Delete` | Move the selection to the Recycle Bin / delete it permanently. |
 | `F2` | Rename the selected item, or the space if nothing is selected. |
+| `Ctrl+C`, `Ctrl+X`, `Ctrl+V` in a name or the filter | Copy, cut, and paste text. |
 | `Alt+Enter` | Open Properties for the selection, or Settings if nothing is selected. |
 | `F5` | Refresh every space, as `F5` refreshes the desktop. |
 | `Ctrl+Z` / `Ctrl+Y` | Undo or redo a change, such as moving a space or renaming an item. |

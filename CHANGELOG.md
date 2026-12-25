@@ -39,6 +39,8 @@ Notable changes to Plinth, newest first. The format follows
 
 - Ticked apps in **New shortcut → From installed apps…** show their check marks again.
 
+- **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** now copy, cut, and paste text while you rename something or type in the filter bar. These keys and **Ctrl+Z** used to go to the desktop instead.
+
 - Characters typed with AltGr, such as ą, @, €, and } on many keyboards, now work in names, the filter bar, and type-to-select. AltGr used to end the rename, and with a space selected it could undo, cut, or zoom instead.
 
 ## [0.5.0] - 2026-12-22
