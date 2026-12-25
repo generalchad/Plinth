@@ -39,6 +39,8 @@ Notable changes to Plinth, newest first. The format follows
 
 - Ticked apps in **New shortcut → From installed apps…** show their check marks again.
 
+- Characters typed with AltGr, such as ą, @, €, and } on many keyboards, now work in names, the filter bar, and type-to-select. AltGr used to end the rename, and with a space selected it could undo, cut, or zoom instead.
+
 ## [0.5.0] - 2026-12-22
 
 ### Known issues

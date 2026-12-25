@@ -7318,3 +7318,4 @@ takes an id listed here or used anywhere above
 - **C63a.** Regroup the space menu (app).
 - **C63b.** Undo and Redo in the desktop menu (app).
 - **C63c.** Rename "Never hide" (app).
+- **P66.** Let AltGr type (platform, needs human).

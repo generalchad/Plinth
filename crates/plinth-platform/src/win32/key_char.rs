@@ -3,7 +3,8 @@
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardState, HKL, ToUnicodeEx,
-    VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LMENU, VK_LSHIFT, VK_RMENU, VK_RSHIFT, VK_SHIFT,
+    VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LMENU, VK_LSHIFT, VK_MENU, VK_RMENU, VK_RSHIFT,
+    VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
@@ -41,7 +42,9 @@ fn typing_layout() -> HKL {
 /// Each modifier is read from live key state and set or
 /// cleared, so a released key cannot stay down. Caps Lock comes from
 /// `GetKeyState`'s toggle bit: `GetAsyncKeyState`'s low bit is a separate,
-/// unreliable "pressed since the last call" flag, not the toggle.
+/// unreliable "pressed since the last call" flag, not the toggle. `VK_MENU`
+/// must be among the modifiers: layouts choose a character by the keys without
+/// a side, so without it AltGr types nothing.
 /// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getasynckeystate
 pub(crate) unsafe fn char_for(vk: u32) -> Option<char> {
     let mut state = [0u8; 256];
@@ -49,7 +52,7 @@ pub(crate) unsafe fn char_for(vk: u32) -> Option<char> {
     unsafe { GetKeyboardState(&mut state) }.ok()?;
     state[(vk & 0xFF) as usize] |= 0x80;
     for key in [
-        VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_LMENU, VK_RMENU,
+        VK_SHIFT, VK_LSHIFT, VK_RSHIFT, VK_CONTROL, VK_MENU, VK_LMENU, VK_RMENU,
     ] {
         // SAFETY: plain key-state query.
         let down = unsafe { GetAsyncKeyState(key.0 as i32) } < 0;

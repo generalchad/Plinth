@@ -43,6 +43,7 @@ mod info_tip;
 pub(crate) mod instance;
 mod key_char;
 mod key_modes;
+mod key_modifiers;
 mod keyboard;
 mod lamp_overlay;
 mod layered_overlay;

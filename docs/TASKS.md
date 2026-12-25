@@ -147,7 +147,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | `Ui` methods, the message loop | `plinth-platform/src/win32/runtime/` (`mod.rs`, `ui_spaces.rs`, `ui_input.rs`, `ui_shell.rs`, `ui_chrome.rs`) |
 | Controller window (tray, hotkeys, timers, `WM_APP` dispatch) | `plinth-platform/src/win32/controller.rs` |
 | `WM_APP` message ids | `plinth-platform/src/win32/messages.rs` |
-| Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_char.rs` (the character a key types), `win32/key_modes.rs` (the hook's flags), `win32/hook_thread.rs` (the thread the keyboard and mouse hooks run on) |
+| Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_char.rs` (the character a key types), `win32/key_modes.rs` (the hook's flags), `win32/key_modifiers.rs` (which modifiers are held, AltGr among them), `win32/hook_thread.rs` (the thread the keyboard and mouse hooks run on) |
 | Space window procedure, DWM, shadow window | `plinth-platform/src/win32/space_window/` (`mod.rs`, `zorder.rs`, `mouse.rs`, `frame.rs`, `paint.rs`), `dwm.rs`, `shadow_window.rs`, `render/shadow.rs`; `win32/press_trace.rs` logs where a press or the desktop menu's click came from |
 | An animation effect | `plinth-core/src/animation.rs` (the tables), `plinth-platform/src/render/transition.rs` (frame math), `render/d2d/` (drawing), `win32/space_animation.rs` (playing it on a window), `win32/overlay.rs` and `win32/layered_overlay.rs` (windows beside the space); the recipe is section T |
 | Drawing | `plinth-platform/src/render/scene.rs`, `render/guides.rs` (`GuidesVisual`), `render/d2d/` (`mod.rs` the `Painter`, `chrome.rs` headers and the status bar, `effects.rs` an animation's resources, `prepared.rs` the `PreparedScene`, `drag_image.rs` the drag image, `guides.rs` the measuring guides renderer) |
@@ -1463,54 +1463,7 @@ Logs, tooling, readability, docs, and checks that may close a task.
 Each part lands alone. Paths starting with `app/` or `settings/` are
 relative to `crates/plinth-app/src/`.
 
-- [ ] **P66. [urgent] Let AltGr type (fix; key hook).** Found by reading,
-  2026-12-24 (peer review). Windows sends AltGr as Ctrl plus right Alt, and
-  the hook takes that for a shortcut. Read from the code and from the layout
-  files in `System32`; not yet reproduced on screen.
-  - *In a rename or the filter bar,* pressing AltGr cancels the rename or
-    leaves the bar: `handle_editing` counts any Alt, and `is_system_key` the
-    right Alt key itself, before the character's key is even pressed.
-  - *With a space current,* AltGr runs Ctrl shortcuts: `watched_ctrl_key`
-    never looks at Alt. On Polish (Programmers), typing ż undoes, ź cuts the
-    selection, ć copies it, and ą selects all. On German, } resets the zoom
-    and ~ zooms in. On US-International, ü redoes and æ undoes.
-  - *The character is never found.* `char_for` (`win32/key_char.rs`) sets
-    `VK_LMENU` and `VK_RMENU` but not `VK_MENU`, and the layouts map only
-    `VK_SHIFT`, `VK_CONTROL`, and `VK_MENU` to their columns. So correct
-    routing alone still types nothing. Land both in one commit.
-  - The rule: with AltGr held, a press types its character or passes through.
-    It is never a shortcut and never ends an edit.
-  - `Mods` gets `altgr`, from a pure constructor over the live keys (Ctrl,
-    Shift, left Alt, right Alt, Windows). It is true for Ctrl and right Alt
-    without left Alt or Windows, and then `ctrl` and `alt` are false. Left Alt
-    with Ctrl stays a shortcut, though Windows types with it too.
-  - `watched_key` and `peek_escape_key` return `None` with `altgr`;
-    `types_ahead` then lets the press through to `typeahead_char`.
-  - `editing_route` gets a route for `altgr` that posts `typeahead_char`'s
-    character as `KIND_CHAR` and consumes the press, or passes it when there is
-    none. Do not reuse `Classify`: it would take AltGr+Enter or an arrow.
-  - A press of `VK_RMENU` with Ctrl down is AltGr going down, so it is no
-    system key. Move the `system` decision out of `handle_editing` into a pure
-    function to test it. Right Alt alone, as on a US keyboard, still cancels.
-  - `char_for` reads `VK_MENU` with the other modifiers.
-  - Accepted: on a layout without AltGr, Ctrl with right Alt no longer cancels
-    a rename. Not covered: the right Ctrl layer of Canadian Multilingual, which
-    is a modifier of its own (`VK_OEM_8`).
-  - Tests, all pure: the constructor's cases; every key of the watch tests
-    gives nothing with `altgr`; AltGr going down and a held AltGr keep a rename
-    and the filter bar; right Alt alone, left Alt, Ctrl+left Alt, and Windows
-    still cancel or blur. Do not load a keyboard layout in a test: since
-    Windows 8 that changes the whole session.
-  - Update the Keys table and its lead-in in `ENGINEERING.md`, and add a
-    `CHANGELOG.md` line.
-  - **[needs human]** check, with the Polish (Programmers), German, and US
-    layouts: first, on the old build, that AltGr ends a rename. Then AltGr
-    characters type in a space's name, an item's name, and the filter bar, and
-    in type-to-select. With a file selected, ź and ż on Polish cut and undo
-    nothing. Alt+Tab and Win+D still cancel a rename, and Ctrl+C, X, V, and Z
-    still work.
-
-- [ ] **P67. Type accents made with a dead key (fix; key hook).** After: P66.
+- [ ] **P67. Type accents made with a dead key (fix; key hook).**
   Found by reading, 2026-12-24 (peer review). `char_for` calls `ToUnicodeEx`
   with flags 0, which changes Windows' own dead-key state, from a hook that
   sees keys meant for others. A dead key returns no character, so the hook
@@ -1542,7 +1495,7 @@ relative to `crates/plinth-app/src/`.
     in a rename, the filter bar, and type-to-select; Notepad is unaffected.
 
 - [ ] **P68. Copy, cut, and paste text in a rename and the filter bar (key
-  hook).** After: P66. `editing_route` passes Ctrl+C, X, V, Z, and Y on. The
+  hook).** `editing_route` passes Ctrl+C, X, V, Z, and Y on. The
   desktop usually has the focus then, so they may act on Explorer's desktop:
   Ctrl+V could paste files and Ctrl+Z undo a file operation while a name is
   being typed. This is inferred, not seen.
@@ -1927,8 +1880,8 @@ the ROADMAP decision ids (`D1`-`D9`).
 
 - **R21. Text entry that works with input methods (design, M9).** Chinese,
   Japanese, and Korean cannot be typed in a rename or the filter bar: keys
-  come from the hook, so no composition starts (`CONTEXT.md` section 10). P66
-  to P68 do not wait for this. Proposed 2026-12-24 (peer review): while text
+  come from the hook, so no composition starts (`CONTEXT.md` section 10). P67
+  and P68 do not wait for this. Proposed 2026-12-24 (peer review): while text
   is edited, show a real Windows edit control over the name, in a small window
   of its own that takes the focus. It would bring composition, the clipboard,
   dead keys, whole-character caret moves, and a name for screen readers. The
@@ -2339,6 +2292,7 @@ that has it.
 | C25d (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, on Acrylic, Blur, Mica, Solid, and Clear, on a normal space and a lens over a throwaway folder in Large icons, List, Details (Date, Type, and Size shown, grouped by Type), Tiles, and Content: turn on the space menu's **Privacy** › **Privacy mode**. At rest each icon is a soft patch of its colors with no readable shape, and each name, Details cell, tile or Content line, and group header is a row of rounded bars, one per word, where the text would sit and never wider than its column; no letter shows. Point at the space: everything shows at once, with no flicker; leave: it masks again after about 400 ms. Right-click an item and move into the menu, rename an item and the title with `F2`, and move the selection with the arrow keys after the pointer leaves: it stays revealed through each. No info tip shows over a masked item. The tray's "Privacy mode for every space", “Privacy mode for all spaces” in Settings > All spaces > Privacy, and a bound hotkey mask every space and lens but not the taken-over desktop's icons, act at once, survive Cancel, and are off after a restart; the Privacy page previews the space's own switches and Cancel puts them back. Delete, fold, and hide a masked space with Magic lamp: the lamp shows the blurred icons and bars, never the names. Repeat the masking once with `--placement desktop-background` (spaces drawn without composition). Turn on **Hide from screen capture**: the space stays on screen, while `Win+Shift+S`, PrintScreen, and a Teams or OBS screen share show what is behind it, its shadow, and its animations; turned off, they show it again. |
 | Privacy choices (D34) | With `./scripts/dev.ps1 -OnTop`, at 100 % and 150 %, light and dark, with "Privacy mode for all spaces" on, a lens browsed into a subfolder, a tab group of two spaces, and a space with per-space tabs: Settings > All spaces > Privacy lists "Blur icons", "Hide item names and details", "Hide titles and tabs" (off), and "Show a space when you point at it", with a note under them. Turn each off and on: every masked space follows at once, icons sharp or blurred, names as letters or bars. With "Hide titles and tabs" on, the title, the lens's `… › Sub` title, every tab-group tab, and every per-space tab are bars, the title icon stays, a folded or compact space shows only bars, and no tooltip names the lens's folder; renaming the title shows the real title. With "Hide item names and details" off, item tooltips come back. With "Show a space when you point at it" off, pointing leaves a space masked, while `F2` and the arrow keys still reveal it, and with titles hidden too, `Ctrl`+wheel over it shows bars for the zoom pop-up's title. Cancel puts every choice back and repaints; Apply keeps them after a restart, and Export settings… carries them. |
 | C36c (D35) | With a scratch `--config`, both with Takeover off and with Takeover on, and at least one normal space, one lens, and one tab group: bind a Quick-hide hotkey in **Settings > Hotkeys**, mark one space **Keep visible in Quick-hide** (via its space menu's **Position** submenu and via **Settings > This space > View > Quick-hide**, checking `Ctrl+Z` and Settings `Cancel`), and toggle **Quick-hide** from the tray (beside **Hide spaces**) and via the hotkey. Verify spaces without **Keep visible in Quick-hide** and loose desktop icons (Explorer's icons when takeover is off, the desktop layer when takeover is on) hide and return cleanly with Startup Out/In animations, **Keep visible in Quick-hide** spaces stay visible and interactive (and toggling **Keep visible in Quick-hide** while Quick-hidden updates the space live), and **Hide spaces** still hides only spaces. Toggle **Settings > Plinth > Desktop integration > Keep loose icons visible** (testing Apply and Cancel) and confirm loose icons stay visible during Quick-hide. While Quick-hidden, trigger **Peek spaces** / `Esc` and verify hidden spaces temporarily appear without flashing desktop icons and return to Quick-hidden on dismiss. Finally, verify both clean Exit (`Exit Plinth`) and a forced kill / `--debug` Crash while Quick-hidden restore Explorer's desktop icons. With **Settings > This space** open, turn on **Privacy mode** there without applying, then mark the same space **Keep visible in Quick-hide** from its menu, and repeat in the other order. Both show on the space and in the window. **Cancel** keeps **Keep visible in Quick-hide** alone, and `Ctrl+Z` then reverses it. |
+| P66 (AltGr) | **[needs human]** With the Polish (Programmers), German, and US layouts, a scratch config, and throwaway files. First, on v0.5.0, confirm that AltGr ends a rename. On this build, AltGr characters (ą, ż, and Shift with them on Polish; @, €, and } on German) type in a space's name, an item's name, the filter bar, and type-to-select, and holding AltGr alone changes nothing. On Polish with a file selected, AltGr+X (ź), Z (ż), C (ć), and A (ą) cut, undo, copy, and select nothing. Alt+Tab, Win+D, and right Alt alone on US still end a rename, and Ctrl+C, X, V, and Z still work on items. |
 | P63 (C36c with D33) | With a scratch config and a focused Ctrl+F query, schedule `--verb hide` without clicking or pressing Alt or Win. Verify typing and Enter pass through and the caret stops. Show spaces and check the query remains. Repeat with Quick-hide and dismissing Peek while hidden. Verify a Keep visible in Quick-hide space keeps accepting filter input during Quick-hide. |
 | P62 | In a disposable install, launch with a scratch config, `--new-space` and a verb. Make the installer fail to start. Confirm Plinth restarts that config once with no extra space or repeated command. |
 | P61 | Filter a scratch lens, select a match, then rename it outside Plinth. Verify the count, rows, clicks and Enter agree after the rename, including when no matches remain. |
