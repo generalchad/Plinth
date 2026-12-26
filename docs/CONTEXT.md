@@ -1295,8 +1295,9 @@ in `ui.rs`. What spans them:
   applies. A review that fills a space already there gives its place as
   `Review::home`, and then there are no layouts and no tabs. One with
   several things to look through gives them as `Review::choices`: two lists
-  down the left pick one, and the space it opens is drawn over the check
-  list and the tabs. The caller draws the icons and that space through
+  down the left pick one, a drop-down picks its view, and the space it opens
+  (`Review::opened`) is drawn over the check list and the tabs. The caller
+  draws the icons and that space through
   `ReviewPictures`, which the modal loop calls between messages
   (`dialog::run_modal_with`), never the window procedure.
 - **Modal windows.** The color picker, the installed-apps picker, the icon
@@ -1753,7 +1754,10 @@ exact steps, ranges, edge cases, and the code behind them.
   (`ReviewLayout::place_fitted`), measured by a `SpaceFit` from a space that
   is on the desktop only while it is measured or drawn
   (`with_trial_space`), at the scale of its monitor, as it has no window
-  yet. `settle_collection` then lets it size itself, unless
+  yet. There is one `SpaceFit` for each view of the View menu
+  (`OfferedView`); a collection starts in its theme's view
+  (`CollectionGroup::view`), and `collection_command` makes the picture's
+  space and the real one alike. `settle_collection` then lets it size itself, unless
   `Placed::sizes_itself` says it cannot.
 - App suggestions (`App::suggest_apps`, D60) use the same review and
   shortcuts for a space New space made, with `WindowSettings.suggest_apps`

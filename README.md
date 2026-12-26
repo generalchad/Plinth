@@ -98,9 +98,10 @@ libraries are found even when they have no Start menu entry. Plinth knows apps
 by name and looks nothing up online, so add one it does not know with **New
 shortcut**.
 
-Uncheck what you do not want, pick a layout, and choose **Apply** to open a
-space with shortcuts to the rest. Your apps and their own shortcuts are not
-changed, and one **Undo** removes the space.
+Uncheck what you do not want, pick a view and a layout, and choose **Apply** to
+open a space with shortcuts to the rest. Games start as a list and other apps
+as icons. Your apps and their own shortcuts are not changed, and one **Undo**
+removes the space.
 
 Plinth can also suggest apps for a new space from its name. Turn on **Suggest
 apps for a new space** in **Settings → All spaces → New spaces**, then name a new

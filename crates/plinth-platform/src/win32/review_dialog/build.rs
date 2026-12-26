@@ -5,11 +5,11 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::UI::Controls::{
     BST_CHECKED, LVM_SETEXTENDEDLISTVIEWSTYLE, LVS_EX_CHECKBOXES, LVS_EX_DOUBLEBUFFER,
     LVS_EX_FULLROWSELECT, LVS_NOCOLUMNHEADER, LVS_REPORT, LVS_SHAREIMAGELISTS, LVS_SHOWSELALWAYS,
-    LVS_SINGLESEL, WC_LISTBOXW, WC_LISTVIEWW,
+    LVS_SINGLESEL, WC_COMBOBOXW, WC_LISTBOXW, WC_LISTVIEWW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    BM_SETCHECK, BS_AUTORADIOBUTTON, BS_PUSHBUTTON, BS_PUSHLIKE, SendMessageW, WINDOW_EX_STYLE,
-    WS_GROUP, WS_TABSTOP,
+    BM_SETCHECK, BS_AUTORADIOBUTTON, BS_PUSHBUTTON, BS_PUSHLIKE, CBS_DROPDOWNLIST, SendMessageW,
+    WINDOW_EX_STYLE, WS_GROUP, WS_TABSTOP, WS_VSCROLL,
 };
 use windows::core::{PCWSTR, w};
 
@@ -20,10 +20,15 @@ use crate::win32::dialog_controls::{
 use crate::win32::rail;
 
 use super::pictures::Canvas;
-use super::{ID_CONFIRM, ID_ENTRIES, ID_GROUPS, ID_LIST, ID_TABS, ReviewState};
+use super::{ID_CONFIRM, ID_ENTRIES, ID_GROUPS, ID_LIST, ID_TABS, ID_VIEW, ReviewState};
 
 const INTRO_HEIGHT: i32 = 40;
 const TAB_HEIGHT: i32 = 32;
+/// The drop-down of views while it is closed, how far it drops, and the word
+/// before it.
+const VIEW_HEIGHT: i32 = 24;
+const VIEW_DROP: i32 = 260;
+const VIEW_LABEL_WIDTH: i32 = 40;
 /// The width of each list of choices.
 const RAIL_WIDTH: i32 = 200;
 /// How much of its pane's height the picture of the space takes, in percent.
@@ -46,6 +51,9 @@ struct Places {
     /// choices to look through.
     space: Option<Bounds>,
     list: Bounds,
+    /// The word before the drop-down of views, and that drop-down, when there
+    /// are choices to look through.
+    view: Option<[Bounds; 2]>,
     /// What the layout tabs share, when there are layouts to choose from.
     tabs: Option<Bounds>,
     desktop: Bounds,
@@ -80,6 +88,13 @@ impl Places {
         let list = (left, top, pane / 2 + margin, (bottom - top).max(1));
         let beside = left + list.2 + margin;
         let beside_width = (width - margin - beside).max(1);
+        let view = choices.then(|| {
+            let (label, height) = (s(VIEW_LABEL_WIDTH), s(VIEW_HEIGHT));
+            let word = (beside, top, label, height);
+            let drop_down = (beside + label, top, (beside_width - label).max(1), height);
+            top += height + s(8);
+            [word, drop_down]
+        });
         let tabs = layouts.then(|| {
             let tabs = (beside, top, beside_width, s(TAB_HEIGHT));
             top += tabs.3 + s(8);
@@ -90,6 +105,7 @@ impl Places {
             rails,
             space,
             list,
+            view,
             tabs,
             desktop: (beside, top, beside_width, (bottom - top).max(1)),
         }
@@ -105,8 +121,8 @@ fn rect_of((x, y, width, height): Bounds) -> RECT {
     }
 }
 
-/// Creates the intro, the lists of choices, the check list, the layout tabs,
-/// the pictures, and the command bar's summary and buttons.
+/// Creates the intro, the lists of choices, the check list, the views, the
+/// layout tabs, the pictures, and the command bar's summary and buttons.
 pub(super) unsafe fn build(window: HWND, state: &mut ReviewState, client: (i32, i32), intro: &str) {
     let s = |value| state.chrome.s(value);
     let font = state.chrome.font;
@@ -171,6 +187,17 @@ pub(super) unsafe fn build(window: HWND, state: &mut ReviewState, client: (i32, 
                 Some(LPARAM(style as isize)),
             );
             dialog_controls::color_list(list, state.chrome.colors);
+        }
+
+        if let Some([word, (left, top, width, _)]) = places.view {
+            make(label, "View", SS_NOPREFIX | SS_CENTERIMAGE, word, 0);
+            state.view = make(
+                WC_COMBOBOXW,
+                "",
+                CBS_DROPDOWNLIST as u32 | WS_VSCROLL.0 | tab | WS_GROUP.0,
+                (left, top, width, s(VIEW_DROP)),
+                ID_VIEW,
+            );
         }
 
         if let Some((left, top, width, height)) = places.tabs {
@@ -250,8 +277,10 @@ mod tests {
                     let mut parts = vec![places.intro, places.list, places.desktop];
                     parts.extend(places.rails.into_iter().flatten());
                     parts.extend(places.space);
+                    parts.extend(places.view.into_iter().flatten());
                     parts.extend(places.tabs);
                     assert_eq!(places.rails.is_some(), choices);
+                    assert_eq!(places.view.is_some(), choices);
                     assert_eq!(places.tabs.is_some(), layouts);
                     let body = Rect::new(0, 0, width, bar_top).inset(DIALOG_MARGIN);
                     for (index, &part) in parts.iter().enumerate() {

@@ -9,10 +9,12 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use plinth_config::NewSpaceIcon;
-use plinth_core::collections::{AppFacts, CollectionReview, SuggestionReview, title_asks_for_apps};
+use plinth_core::collections::{
+    AppFacts, CollectionReview, OfferedView, SuggestionReview, title_asks_for_apps,
+};
 use plinth_core::geometry::{Point, Rect};
-use plinth_core::review::{Placed, Review, SpaceFit, counted};
-use plinth_core::{Command, ItemFacts, Space, SpaceId};
+use plinth_core::review::{OpenedSpace, Placed, Review, SpaceFit, counted};
+use plinth_core::{Command, ItemFacts, Space, SpaceId, ViewMode};
 use plinth_platform::{
     CustomShortcut, Icon, InstalledApp, ReviewPictures, ReviewText, ShortcutTarget, SteamGame, Ui,
     monitor_dpi_at, scale_for, steam_games, work_area_at,
@@ -24,6 +26,7 @@ use super::desktop_lock::LockedAt;
 use super::drag::Drag;
 use super::files::ShortcutSource;
 use super::menus::new_space_command;
+use crate::settings::VIEW_MODES;
 use picture::{AppIcons, CollectionPictures};
 
 mod picture;
@@ -167,14 +170,14 @@ impl App {
         if self.lock_refuses(ui, LockedAt::Anywhere) {
             return;
         }
-        let Some(fit) = self.collection_fit(at) else {
+        let Some(views) = self.collection_views(at) else {
             ui.alert(TITLE, NOT_OPENED);
             return;
         };
         let installed = Installed::list(ui);
         let apps = installed.apps();
         let facts = apps.iter().map(FoundApp::facts);
-        let Some(review) = CollectionReview::new(facts, self.review_stage(at, None), fit) else {
+        let Some(review) = CollectionReview::new(facts, self.review_stage(at, None), views) else {
             ui.prefetch_apps();
             ui.alert(TITLE, NOTHING_FOUND);
             return;
@@ -189,7 +192,9 @@ impl App {
             return;
         }
         let chosen = sources.len();
-        let Some((_, made)) = self.open_collection(&review, sources) else {
+        let opened = review.opened();
+        let opened = opened.and_then(|space| self.open_collection(&space, sources));
+        let Some((_, made)) = opened else {
             ui.alert(TITLE, NOT_OPENED);
             return;
         };
@@ -207,26 +212,35 @@ impl App {
         report_missing(ui, TITLE, chosen, made);
     }
 
-    /// Opens the space where the review showed it and fills it with shortcuts
-    /// to `sources`, as one undo entry. Returns its id and how many
-    /// shortcuts it holds.
+    /// The command that opens `space`, for its picture as for the space itself.
+    fn collection_command(&self, space: &OpenedSpace) -> Command {
+        let rect = space.placed.rect;
+        let window = self.committed_window();
+        let title = space.title.clone();
+        let mut command = new_space_command(window, rect.origin(), rect.size(), title);
+        if let Command::CreateSpace { view, .. } = &mut command {
+            *view = view.with_mode(space.view);
+        }
+        command
+    }
+
+    /// Opens `space` as the review showed it and fills it with shortcuts to
+    /// `sources`, as one undo entry. Returns its id and how many shortcuts it
+    /// holds.
     fn open_collection(
         &mut self,
-        review: &CollectionReview,
+        space: &OpenedSpace,
         sources: Vec<ShortcutSource>,
     ) -> Option<(SpaceId, usize)> {
-        let title = review.titles().pop()?;
-        let placed = review.placed()?;
-        let rect = placed.rect;
-        let near = rect.center();
+        let near = space.placed.rect.center();
         let id = self.config.desktop.next_space_id();
-        let command = new_space_command(self.committed_window(), rect.origin(), rect.size(), title);
+        let command = self.collection_command(space);
         self.undo.begin(TITLE);
         let opened = self.dispatch(command, near).is_applied();
         let made = if opened {
             self.dispatch(Command::KeepSize { id }, near);
             let made = self.create_shortcuts(id, near, sources).unwrap_or(0);
-            self.settle_collection(id, placed);
+            self.settle_collection(id, space.placed);
             made
         } else {
             0
@@ -260,39 +274,57 @@ impl App {
         }
     }
 
-    /// What a new collection's space is measured with on the monitor at `at`.
-    fn collection_fit(&mut self, at: Point) -> Option<SpaceFit> {
-        let work = work_area_at(at);
-        let dpi = scale_for(monitor_dpi_at(at));
-        self.with_trial_space("", work, |app, id| {
-            let grid = app.layout_at(id, dpi);
-            let reflow = Command::Reflow { id };
-            app.config.desktop.apply_with_layout(reflow, grid, work);
-            Some(SpaceFit {
-                like: app.config.desktop.space(id)?.clone(),
-                grid,
-                metrics: app.view_metrics_at(id, dpi),
-            })
+    /// The views a new collection can open in on the monitor at `at`, those of
+    /// the View menu, each measured on the same trial space.
+    fn collection_views(&mut self, at: Point) -> Option<Vec<OfferedView>> {
+        let trial = OpenedSpace {
+            title: String::new(),
+            placed: Placed {
+                rect: work_area_at(at),
+                sizes_itself: false,
+            },
+            view: ViewMode::default(),
+            apps: Vec::new(),
+        };
+        self.with_trial_space(&trial, |app, id| {
+            let view = |&(mode, name, _): &(ViewMode, &'static str, _)| {
+                let fit = app.collection_fit(id, at, mode)?;
+                Some(OfferedView { mode, name, fit })
+            };
+            VIEW_MODES.iter().map(view).collect()
         })?
     }
 
-    /// Runs `look` while the desktop has one more space, titled `title` and
-    /// at `rect`, as New collection would open it, and takes it off again.
-    /// `None` when a space cannot be made now.
+    /// What a space like the trial space `id` is measured with in `mode` on
+    /// the monitor at `at`.
+    fn collection_fit(&mut self, id: SpaceId, at: Point, mode: ViewMode) -> Option<SpaceFit> {
+        let (work, dpi) = (work_area_at(at), scale_for(monitor_dpi_at(at)));
+        let view = self.config.desktop.space(id)?.view().with_mode(mode);
+        let change = Command::SetSpaceView { id, view };
+        self.config.desktop.apply(change, work);
+        let grid = self.layout_at(id, dpi);
+        let reflow = Command::Reflow { id };
+        self.config.desktop.apply_with_layout(reflow, grid, work);
+        Some(SpaceFit {
+            like: self.config.desktop.space(id)?.clone(),
+            grid,
+            metrics: self.view_metrics_at(id, dpi),
+        })
+    }
+
+    /// Runs `look` while the desktop has `space` too, still empty, as New
+    /// collection would open it, and takes it off again. `None` when a space
+    /// cannot be made now.
     fn with_trial_space<R>(
         &mut self,
-        title: &str,
-        rect: Rect,
+        space: &OpenedSpace,
         look: impl FnOnce(&mut Self, SpaceId) -> R,
     ) -> Option<R> {
-        let window = self.committed_window();
-        let command = new_space_command(window, rect.origin(), rect.size(), title.to_owned());
+        let command = self.collection_command(space);
+        let bounds = work_area_at(space.placed.rect.center());
         let mut trial = self.config.desktop.clone();
         let id = trial.next_space_id();
-        if !trial
-            .apply(command, work_area_at(rect.center()))
-            .is_applied()
-        {
+        if !trial.apply(command, bounds).is_applied() {
             return None;
         }
         let desktop = std::mem::replace(&mut self.config.desktop, trial);
@@ -385,9 +417,9 @@ impl App {
 }
 
 const TITLE: &str = "New collection";
-const INTRO: &str = "Pick a theme and a collection, then choose the apps for the new space and a \
-                     layout for it. Nothing changes until you choose Apply. The space holds \
-                     shortcuts, so your apps stay where they are.";
+const INTRO: &str = "Pick a theme and a collection, then choose the apps for the new space, and a \
+                     view and a layout for it. Nothing changes until you choose Apply. The space \
+                     holds shortcuts, so your apps stay where they are.";
 const SUGGESTED_INTRO: &str = "You have these apps for a space with this name. Choose the ones to \
                                add as shortcuts. Nothing changes until you choose Apply. You can \
                                turn these suggestions off on the New spaces page in Settings.";
@@ -404,7 +436,7 @@ mod tests {
     use plinth_config::{Config, ConfigStore};
     use plinth_core::geometry::Size;
     use plinth_core::review::{DesktopScene, ReviewChoice, ReviewStage};
-    use plinth_platform::{OpenedSpace, ShellItem};
+    use plinth_platform::ShellItem;
 
     use super::*;
 
@@ -416,9 +448,26 @@ mod tests {
         }
     }
 
-    /// The review of `GAMES` with their own collection chosen.
-    fn games(stage: ReviewStage, fit: SpaceFit) -> CollectionReview {
-        let mut review = CollectionReview::new(GAMES, stage, fit).unwrap();
+    const WORK: Rect = Rect::new(0, 0, 1536, 816);
+
+    /// The review of `GAMES` with their own collection chosen, for an empty
+    /// desktop.
+    fn games(app: &mut App) -> CollectionReview {
+        let stage = ReviewStage {
+            scene: DesktopScene {
+                monitors: vec![WORK],
+                work: WORK,
+                scale: 1.0,
+                ..DesktopScene::default()
+            },
+            ..ReviewStage::default()
+        };
+        let views = app.collection_views(WORK.center()).unwrap();
+        assert!(
+            app.config.desktop.spaces().is_empty(),
+            "the trials are over"
+        );
+        let mut review = CollectionReview::new(GAMES, stage, views).unwrap();
         review.choose(ReviewChoice::Entry(1));
         assert_eq!(review.titles(), ["Games"]);
         review
@@ -456,21 +505,14 @@ mod tests {
         let scratch = Scratch(root);
         let store = ConfigStore::with_path(scratch.0.join("plinth.toml"));
         let mut app = App::new(Config::new(), store, false);
-        let work = Rect::new(0, 0, 1536, 816);
-        let stage = ReviewStage {
-            scene: DesktopScene {
-                monitors: vec![work],
-                work,
-                scale: 1.0,
-                ..DesktopScene::default()
-            },
-            ..ReviewStage::default()
-        };
-        let fit = app.collection_fit(work.center()).unwrap();
-        assert!(app.config.desktop.spaces().is_empty(), "the trial is over");
-        let review = games(stage, fit);
+        let mut review = games(&mut app);
+        let icons = VIEW_MODES
+            .iter()
+            .position(|(mode, ..)| *mode == ViewMode::Icons);
+        review.choose(ReviewChoice::View(icons.unwrap()));
         let sources = GAMES.map(|game| shortcut(game.name)).to_vec();
-        let (id, made) = app.open_collection(&review, sources).unwrap();
+        let opened = review.opened().unwrap();
+        let (id, made) = app.open_collection(&opened, sources).unwrap();
 
         assert_eq!(made, 2);
         let space = app.config.desktop.space(id).unwrap();
@@ -493,6 +535,34 @@ mod tests {
         assert!(app.config.desktop.spaces().is_empty());
         assert!(paths.iter().all(|path| !path.exists()));
         assert_eq!(app.undo.undo_label(), None);
+    }
+
+    /// Whatever view new spaces open in: that setting is for New space.
+    #[test]
+    fn a_collection_opens_in_its_own_view_at_the_size_it_goes_on_taking() {
+        let root = std::env::temp_dir().join(format!("plinth-views-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let scratch = Scratch(root);
+        let store = ConfigStore::with_path(scratch.0.join("plinth.toml"));
+        let mut config = Config::new();
+        config.window.new_space_view.mode = ViewMode::Details;
+        let mut app = App::new(config, store, false);
+        let mut review = games(&mut app);
+        let list = review.opened().unwrap();
+        assert_eq!(list.view, ViewMode::List);
+        for (index, (mode, ..)) in VIEW_MODES.iter().enumerate() {
+            review.choose(ReviewChoice::View(index));
+            let opened = review.opened().unwrap();
+            assert!(opened.placed.sizes_itself, "{mode:?}");
+            let sources = GAMES.map(|game| shortcut(game.name)).to_vec();
+            let (id, _) = app.open_collection(&opened, sources).unwrap();
+            let space = app.config.desktop.space(id).unwrap();
+            assert_eq!(space.view().mode, *mode);
+            assert_eq!(space.rect(), opened.placed.rect, "{mode:?}");
+            assert!(space.sizes_itself(), "{mode:?}");
+            assert!(matches!(app.apply_undo(), StepOutcome::Applied { .. }));
+        }
     }
 
     /// An app with suggestions on, and an empty space of New space's titled
@@ -591,11 +661,16 @@ mod tests {
         });
         let icon = |app: usize| listed[app].icon.as_ref().map(Icon::id);
         let apps = found_apps(&listed, &[]);
-        let grid = app.collection_fit(Point::new(400, 300)).unwrap().grid;
+        let views = app.collection_views(Point::new(400, 300)).unwrap();
+        let grid = views[0].fit.grid;
         let size = Size::new(grid.width_for_columns(2), grid.height_for_rows(1));
         let opened = OpenedSpace {
             title: "Games".into(),
-            rect: Rect::from_point_size(Point::new(300, 200), size),
+            placed: Placed {
+                rect: Rect::from_point_size(Point::new(300, 200), size),
+                sizes_itself: true,
+            },
+            view: views[0].mode,
             apps: vec![2, 0],
         };
         let mut pictures = CollectionPictures::new(&mut app, &apps);
@@ -612,12 +687,9 @@ mod tests {
 
     #[test]
     fn nothing_opens_when_nothing_is_selected() {
-        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
-        let mut app = App::new(Config::new(), store, false);
-        let fit = app.collection_fit(Point::ZERO).unwrap();
-        let mut review = games(ReviewStage::default(), fit);
+        let mut app = App::new(Config::new(), nowhere(), false);
+        let mut review = games(&mut app);
         review.set_checked(0, false);
-        assert!(app.open_collection(&review, Vec::new()).is_none());
-        assert!(app.config.desktop.spaces().is_empty());
+        assert!(review.opened().is_none() && review.is_empty());
     }
 }

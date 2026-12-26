@@ -4,10 +4,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use plinth_core::review::OpenedSpace;
 use plinth_core::{Command, Item, ItemFacts, ItemId, ViewMode};
 use plinth_platform::{
-    Icon, IconCache, OpenedSpace, ReviewPictures, SpacePicture, monitor_dpi_at, scale_for,
-    work_area_at,
+    Icon, IconCache, ReviewPictures, SpacePicture, monitor_dpi_at, scale_for, work_area_at,
 };
 
 use super::super::files::shortcut_file_name;
@@ -93,10 +93,10 @@ impl App {
         shortcuts: &[PathBuf],
         cache: &mut IconCache,
     ) -> Option<TrialPicture> {
-        let near = opened.rect.center();
+        let near = opened.placed.rect.center();
         let (dpi, bounds) = (monitor_dpi_at(near), work_area_at(near));
         let scale = scale_for(dpi);
-        self.with_trial_space(&opened.title, opened.rect, |app, id| {
+        self.with_trial_space(opened, |app, id| {
             let layout = app.layout_at(id, scale);
             let add = shortcuts.iter().map(|path| Command::AddItem {
                 space: id,

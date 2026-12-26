@@ -1,6 +1,7 @@
 use super::*;
-use crate::geometry::Rect;
-use crate::review::{DesktopScene, Review, ReviewChoice, ReviewStage, SpaceFit};
+use crate::geometry::{Rect, Size};
+use crate::review::{DesktopScene, Placed, Review, ReviewChoice, ReviewStage, SpaceFit};
+use crate::view::SpaceView;
 
 fn app<'a>(name: &'a str, target: &'a str) -> AppFacts<'a> {
     AppFacts {
@@ -16,7 +17,7 @@ fn kinds(app: AppFacts<'_>) -> Vec<AppKind> {
 
 /// The review of `apps` with the collection called `name` chosen.
 fn review_of<'a>(name: &str, apps: impl IntoIterator<Item = AppFacts<'a>>) -> CollectionReview {
-    let mut review = CollectionReview::new(apps, stage(), fit()).expect("something installed");
+    let mut review = CollectionReview::new(apps, stage(), views()).expect("something installed");
     choose(&mut review, name);
     review
 }
@@ -52,25 +53,41 @@ fn stage() -> ReviewStage {
     }
 }
 
-/// Measures an icon space of four columns of 100-pixel cells.
-fn fit() -> SpaceFit {
+/// Measures a space in `mode` on a grid of four columns.
+fn fit(mode: ViewMode) -> SpaceFit {
     let mut desktop = crate::Desktop::default();
     let id = desktop.next_space_id();
-    let grid = desktop.layout;
+    let (grid, view) = (desktop.layout, SpaceView::default().with_mode(mode));
+    let metrics = crate::view_layout::ViewMetrics::for_view(&view, grid);
     let create = crate::Command::CreateSpace {
         title: String::new(),
         at: crate::Point::ZERO,
-        size: crate::geometry::Size::new(100, 100),
+        size: Size::new(100, 100),
         locked: false,
         icon: crate::SpaceIcon::None,
-        view: crate::SpaceView::default(),
+        view,
     };
     desktop.apply(create, stage().scene.work);
     SpaceFit {
         like: desktop.space(id).unwrap().clone(),
         grid,
-        metrics: crate::view_layout::ViewMetrics::for_view(&crate::SpaceView::default(), grid),
+        metrics,
     }
+}
+
+fn views() -> Vec<OfferedView> {
+    let views = [(ViewMode::Icons, "Icons"), (ViewMode::List, "List")];
+    let view = |(mode, name)| OfferedView {
+        mode,
+        name,
+        fit: fit(mode),
+    };
+    views.map(view).to_vec()
+}
+
+/// Where `review` would open its space.
+fn placed(review: &CollectionReview) -> Placed {
+    review.opened().expect("something is selected").placed
 }
 
 #[test]
@@ -190,7 +207,7 @@ fn every_kind_is_offered_once_and_every_name_stands_for_one_collection() {
 
 #[test]
 fn only_the_collections_with_something_installed_are_offered() {
-    let mut review = CollectionReview::new(LIBRARY, stage(), fit()).unwrap();
+    let mut review = CollectionReview::new(LIBRARY, stage(), views()).unwrap();
     let choices = review.choices().unwrap();
     assert_eq!(choices.groups, ["Games", "Internet and communication"]);
     assert_eq!(choices.entries, ["Gaming", "Games", "Stores and launchers"]);
@@ -202,7 +219,7 @@ fn only_the_collections_with_something_installed_are_offered() {
     assert_eq!(choices.entries, ["Web browsers"]);
     assert_eq!(choices.group, 1);
     assert_eq!(review.titles(), ["Web browsers"]);
-    assert!(CollectionReview::new([], stage(), fit()).is_none());
+    assert!(CollectionReview::new([], stage(), views()).is_none());
 }
 
 #[test]
@@ -221,7 +238,36 @@ fn looking_at_another_collection_keeps_the_choices_made_in_the_first() {
     let before = review.clone();
     review.choose(ReviewChoice::Group(99));
     review.choose(ReviewChoice::Entry(99));
+    review.choose(ReviewChoice::View(99));
     assert_eq!(review, before);
+}
+
+#[test]
+fn games_open_as_a_list_and_other_apps_as_icons_until_the_user_picks_a_view() {
+    let mut review = review_of("Games", LIBRARY);
+    let view = |review: &CollectionReview| review.opened().unwrap().view;
+    let choices = review.choices().unwrap();
+    assert_eq!(choices.views, ["Icons", "List"]);
+    assert_eq!((choices.view, view(&review)), (1, ViewMode::List));
+    let list = placed(&review).rect;
+    choose(&mut review, "Web browsers");
+    assert_eq!(view(&review), ViewMode::Icons);
+
+    // The picked view is that collection's own, and measures its space.
+    choose(&mut review, "Games");
+    review.choose(ReviewChoice::View(0));
+    assert_eq!(view(&review), ViewMode::Icons);
+    assert_ne!(placed(&review).rect.size(), list.size());
+    choose(&mut review, "Gaming");
+    assert_eq!(view(&review), ViewMode::List);
+    choose(&mut review, "Games");
+    assert_eq!(review.choices().unwrap().view, 0, "it is remembered");
+
+    // A view that is not offered gives way to the first that is.
+    let icons_only = views().into_iter().take(1).collect();
+    let review = CollectionReview::new(LIBRARY, stage(), icons_only).unwrap();
+    assert_eq!(view(&review), ViewMode::Icons);
+    assert!(CollectionReview::new(LIBRARY, stage(), Vec::new()).is_none());
 }
 
 const LIBRARY: [AppFacts<'static>; 5] = [
@@ -304,22 +350,27 @@ fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
 #[test]
 fn a_new_space_is_as_large_as_its_shortcuts_need() {
     let mut review = review_of("Gaming", LIBRARY);
-    let grid = fit().grid;
-    let size = |columns, rows| (grid.width_for_columns(columns), grid.height_for_rows(rows));
-    let placed = review.placed().unwrap();
-    assert_eq!((placed.rect.width, placed.rect.height), size(3, 1));
-    assert_eq!(review.new_rects(), [placed.rect]);
-    assert!(placed.sizes_itself);
+    let rows = placed(&review);
+    assert!(rows.sizes_itself);
+    assert_eq!(review.new_rects(), [rows.rect]);
+    review.choose(ReviewChoice::View(0));
+    let grid = fit(ViewMode::Icons).grid;
+    let size =
+        |columns, rows| Size::new(grid.width_for_columns(columns), grid.height_for_rows(rows));
+    let icons = placed(&review);
+    assert_eq!(icons.rect.size(), size(3, 1));
+    assert!(icons.sizes_itself);
 
     review.set_checked(0, false);
-    let placed = review.placed().unwrap();
-    assert_eq!((placed.rect.width, placed.rect.height), size(1, 1));
+    assert_eq!(placed(&review).rect.size(), size(1, 1));
+    review.choose(ReviewChoice::View(1));
+    assert!(placed(&review).rect.height < rows.rect.height, "one row");
 
     // A Spotlight is large whatever it holds.
     review.stage.layout = crate::review::ReviewLayout::Spotlight;
-    let placed = review.placed().unwrap();
-    assert_eq!((placed.rect.width, placed.rect.height), (960, 560));
-    assert!(!placed.sizes_itself);
+    let spotlight = placed(&review);
+    assert_eq!(spotlight.rect.size(), Size::new(960, 560));
+    assert!(!spotlight.sizes_itself);
 }
 
 #[test]

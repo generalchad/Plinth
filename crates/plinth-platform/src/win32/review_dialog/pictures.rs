@@ -1,6 +1,7 @@
 //! The pictures in the review window, and those it asks its caller to draw.
 
-use plinth_core::geometry::{Rect, Size};
+use plinth_core::geometry::Size;
+use plinth_core::review::OpenedSpace;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP, HGDIOBJ, InvalidateRect};
 use windows::Win32::UI::Controls::I_IMAGENONE;
@@ -27,15 +28,6 @@ pub trait ReviewPictures {
     fn space(&mut self, _: &OpenedSpace) -> Option<SpacePicture> {
         None
     }
-}
-
-/// The space a review would open.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenedSpace {
-    pub title: String,
-    pub rect: Rect,
-    /// What it would hold, by place in the list the review was made from.
-    pub apps: Vec<usize>,
 }
 
 /// A space to draw as its window would.
@@ -158,16 +150,7 @@ unsafe fn dress_space(window: HWND, pictures: &mut dyn ReviewPictures) {
             if !std::mem::take(&mut state.stale.space) {
                 return None;
             }
-            let review = state.review.borrow();
-            let place = review.titles().pop().zip(review.new_rects().pop());
-            let opened = place.map(|(title, rect)| {
-                let rows = review.rows().into_iter().filter(|row| row.checked);
-                OpenedSpace {
-                    title,
-                    rect,
-                    apps: rows.filter_map(|row| row.app).collect(),
-                }
-            });
+            let opened = state.review.borrow().opened();
             Some((opened, state.space.pixels(), state.look()))
         })
         .flatten() else {

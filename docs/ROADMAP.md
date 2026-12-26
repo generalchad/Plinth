@@ -1931,6 +1931,11 @@ A native, lightweight, offline Windows desktop organizer that:
     where it sits: Shelf at the top, Sidebar at the right edge, Grid in the
     middle. Spotlight is the exception, large whatever it holds. A space too
     tall for the room it has takes more columns and then scrolls.
+  - *A view to start in (2026-12-26, maintainer).* Each theme names the view
+    its collections start in: games in List, the others as icons at the usual
+    desktop size. A drop-down of views beside the layouts changes it for one
+    collection, and the picture follows. The default view on the New spaces
+    page is for New space, not for these.
   - *Shortcuts only.* The space holds shortcuts (D3), so no app or existing
     shortcut is moved or changed. The space and its shortcuts are one Undo.
     It runs once: an app installed later is not added.

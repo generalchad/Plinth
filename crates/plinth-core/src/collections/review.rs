@@ -4,8 +4,9 @@
 
 use crate::geometry::Rect;
 use crate::review::{
-    Placed, Review, ReviewChoice, ReviewChoices, ReviewRow, ReviewStage, SpaceFit, counted,
+    OpenedSpace, Review, ReviewChoice, ReviewChoices, ReviewRow, ReviewStage, SpaceFit, counted,
 };
+use crate::view::ViewMode;
 
 use super::known::{AppKind, Lookup};
 use super::{AppFacts, COLLECTIONS, Collection, titles};
@@ -87,9 +88,10 @@ impl Found {
         self.0.iter().flat_map(|(_, found)| found)
     }
 
-    /// How many apps are selected.
-    fn selected(&self) -> usize {
-        self.suggestions().filter(|app| app.selected).count()
+    /// The apps that are selected, by place in the caller's list.
+    fn selected(&self) -> Vec<usize> {
+        let selected = self.suggestions().filter(|app| app.selected);
+        selected.map(|app| app.app).collect()
     }
 
     fn lines(&self) -> Vec<Row> {
@@ -140,12 +142,31 @@ impl Found {
     }
 }
 
+/// A view a new collection can open in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OfferedView {
+    pub mode: ViewMode,
+    /// What the View menu calls it.
+    pub name: &'static str,
+    /// What a new space in it is measured with.
+    pub fit: SpaceFit,
+}
+
+/// A collection there is an app for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct OfferedCollection {
+    collection: Collection,
+    found: Found,
+    /// The view its space opens in, by place in `CollectionReview::views`.
+    view: usize,
+}
+
 /// A theme with an app for at least one of its collections.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct OfferedTheme {
     name: &'static str,
     /// Those there is an app for, broad ones first. Never empty.
-    collections: Vec<(Collection, Found)>,
+    collections: Vec<OfferedCollection>,
     chosen: usize,
 }
 
@@ -157,24 +178,31 @@ pub struct CollectionReview {
     /// Never empty.
     themes: Vec<OfferedTheme>,
     theme: usize,
-    fit: SpaceFit,
+    /// Never empty.
+    views: Vec<OfferedView>,
     pub stage: ReviewStage,
 }
 
 impl CollectionReview {
-    /// Offers every collection that gathers one of `apps`, for a new space,
-    /// which `fit` measures. `None` when no collection does.
+    /// Offers every collection that gathers one of `apps`, for a new space in
+    /// any of `views`, starting in the one its theme names, or in the first
+    /// when that is not offered. `None` when no collection does or there is no
+    /// view.
     pub fn new<'a>(
         apps: impl IntoIterator<Item = AppFacts<'a>>,
         stage: ReviewStage,
-        fit: SpaceFit,
+        views: Vec<OfferedView>,
     ) -> Option<Self> {
         let apps = known(apps);
         let mut themes = Vec::new();
         for group in COLLECTIONS {
-            let every = group.collections();
-            let filled = every.map(|one| (one, Found::new(one.kinds, &apps)));
-            let collections: Vec<_> = filled.filter(|(_, found)| !found.is_empty()).collect();
+            let view = views.iter().position(|view| view.mode == group.view);
+            let every = group.collections().map(|collection| OfferedCollection {
+                collection,
+                found: Found::new(collection.kinds, &apps),
+                view: view.unwrap_or(0),
+            });
+            let collections: Vec<_> = every.filter(|one| !one.found.is_empty()).collect();
             if !collections.is_empty() {
                 themes.push(OfferedTheme {
                     name: group.name,
@@ -183,23 +211,22 @@ impl CollectionReview {
                 });
             }
         }
-        (!themes.is_empty()).then_some(Self {
+        (!themes.is_empty() && !views.is_empty()).then_some(Self {
             themes,
             theme: 0,
-            fit,
+            views,
             stage,
         })
     }
 
-    fn chosen(&self) -> &(Collection, Found) {
+    fn chosen(&self) -> &OfferedCollection {
         let theme = &self.themes[self.theme];
         &theme.collections[theme.chosen]
     }
 
-    /// Where the space it would open goes; `None` with nothing selected.
-    pub fn placed(&self) -> Option<Placed> {
-        let count = self.chosen().1.selected();
-        (count > 0).then(|| self.stage.place_fitted(count, &self.fit, &self.staying()))
+    fn chosen_mut(&mut self) -> &mut OfferedCollection {
+        let theme = &mut self.themes[self.theme];
+        &mut theme.collections[theme.chosen]
     }
 }
 
@@ -214,12 +241,14 @@ impl Review for CollectionReview {
 
     fn choices(&self) -> Option<ReviewChoices> {
         let theme = &self.themes[self.theme];
-        let names = theme.collections.iter().map(|(one, _)| one.name);
+        let names = theme.collections.iter().map(|one| one.collection.name);
         Some(ReviewChoices {
             groups: self.themes.iter().map(|theme| theme.name).collect(),
             group: self.theme,
             entries: names.collect(),
             entry: theme.chosen,
+            views: self.views.iter().map(|view| view.name).collect(),
+            view: self.chosen().view,
         })
     }
 
@@ -228,31 +257,41 @@ impl Review for CollectionReview {
         match choice {
             ReviewChoice::Entry(index) if index < theme.collections.len() => theme.chosen = index,
             ReviewChoice::Group(index) if index < self.themes.len() => self.theme = index,
+            ReviewChoice::View(index) if index < self.views.len() => self.chosen_mut().view = index,
             _ => {}
         }
     }
 
+    /// `None` with nothing selected.
+    fn opened(&self) -> Option<OpenedSpace> {
+        let chosen = self.chosen();
+        let (apps, view) = (chosen.found.selected(), &self.views[chosen.view]);
+        let placed = self
+            .stage
+            .place_fitted(apps.len(), &view.fit, &self.staying());
+        (!apps.is_empty()).then(|| OpenedSpace {
+            title: chosen.collection.name.to_owned(),
+            placed,
+            view: view.mode,
+            apps,
+        })
+    }
+
     fn rows(&self) -> Vec<ReviewRow> {
-        self.chosen().1.rows()
+        self.chosen().found.rows()
     }
 
     fn set_checked(&mut self, row: usize, checked: bool) {
-        let theme = &mut self.themes[self.theme];
-        theme.collections[theme.chosen].1.set_checked(row, checked);
+        self.chosen_mut().found.set_checked(row, checked);
     }
 
     fn titles(&self) -> Vec<String> {
-        let (collection, found) = self.chosen();
-        let opens = found.selected() > 0;
-        opens
-            .then(|| collection.name.to_owned())
-            .into_iter()
-            .collect()
+        self.opened().map(|space| space.title).into_iter().collect()
     }
 
     fn new_rects(&self) -> Vec<Rect> {
-        let placed = self.placed().map(|placed| placed.rect);
-        placed.into_iter().collect()
+        let opened = self.opened().map(|space| space.placed.rect);
+        opened.into_iter().collect()
     }
 
     fn leaving(&self) -> Vec<&std::path::Path> {
@@ -260,7 +299,7 @@ impl Review for CollectionReview {
     }
 
     fn summary(&self) -> String {
-        match self.chosen().1.selected() {
+        match self.chosen().found.selected().len() {
             0 => NOTHING_SELECTED.into(),
             count => format!("A new space will open with {}", counted(count, "shortcut")),
         }
@@ -292,7 +331,7 @@ impl SuggestionReview {
         let found = Found::new(&titles::kinds_asked_for(title), &known(apps));
         (!found.is_empty()).then(|| Self {
             title: title.to_owned(),
-            places: places(found.selected()),
+            places: places(found.selected().len()),
             found,
             stage,
         })
@@ -321,12 +360,12 @@ impl Review for SuggestionReview {
     }
 
     fn home(&self) -> Option<Rect> {
-        let place = self.places.get(self.found.selected());
+        let place = self.places.get(self.found.selected().len());
         place.or(self.places.last()).copied()
     }
 
     fn is_empty(&self) -> bool {
-        self.found.selected() == 0
+        self.found.selected().is_empty()
     }
 
     fn leaving(&self) -> Vec<&std::path::Path> {
@@ -334,7 +373,7 @@ impl Review for SuggestionReview {
     }
 
     fn summary(&self) -> String {
-        match self.found.selected() {
+        match self.found.selected().len() {
             0 => NOTHING_SELECTED.into(),
             count => format!("The space will get {}", counted(count, "shortcut")),
         }
