@@ -56,6 +56,7 @@ pub(crate) mod onedrive;
 mod outside_click;
 mod overlay;
 mod press_trace;
+mod rail;
 pub(crate) mod registry;
 pub(crate) mod restack_guard;
 pub(crate) mod review_dialog;

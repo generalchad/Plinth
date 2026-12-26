@@ -5,14 +5,13 @@ use super::cards::PageCards;
 use super::commands::show_page;
 use super::field::unplaced;
 use super::header::build_header;
-use super::nav::{
-    NavRow, entry_row, fill_list, nav_rows, rail_list, watch_scope_hover, watch_title_clicks,
-};
+use super::nav::{NavRow, entry_row, nav_rows, rail_list, watch_scope_hover, watch_title_clicks};
 use super::update::apply_enabled;
 use super::*;
 use crate::page_scroll::PageScroll;
 use crate::settings_cards::card_plan;
 use crate::win32::dialog::{self, ControlSpec};
+use crate::win32::rail;
 use crate::win32::system::draw_text;
 use plinth_core::typography::Role as FontRole;
 
@@ -209,7 +208,7 @@ unsafe fn build_panes(builder: &Builder, hwnd: HWND, nav: &SettingsNav) -> Panes
         if !nav.scopes.is_empty() {
             scopes_list = rail_list(builder, hwnd, ID_SCOPES);
             if let Some(created) = scopes_list {
-                fill_list(created, nav.scopes.iter().map(|scope| scope.label.as_str()));
+                rail::fill(created, nav.scopes.iter().map(|scope| scope.label.as_str()));
                 let selected = WPARAM(nav.selected_scope);
                 SendMessageW(created, LB_SETCURSEL, Some(selected), None);
                 watch_scope_hover(created);
@@ -220,7 +219,7 @@ unsafe fn build_panes(builder: &Builder, hwnd: HWND, nav: &SettingsNav) -> Panes
         let list = rail_list(builder, hwnd, ID_LIST);
         if let Some(created) = list {
             watch_title_clicks(created);
-            fill_list(created, nav_rows.iter().map(NavRow::label));
+            rail::fill(created, nav_rows.iter().map(NavRow::label));
             if let Some(selected) = entry_row(&nav_rows, nav.selected) {
                 SendMessageW(created, LB_SETCURSEL, Some(WPARAM(selected)), None);
             }
@@ -290,6 +289,6 @@ mod tests {
     fn layout_scales_with_dpi() {
         assert_eq!(scaled(100, 96), 100);
         assert_eq!(scaled(100, 144), 150);
-        assert_eq!(scaled(NAV_ROW_HEIGHT, 192), NAV_ROW_HEIGHT * 2);
+        assert_eq!(scaled(30, 192), 60);
     }
 }

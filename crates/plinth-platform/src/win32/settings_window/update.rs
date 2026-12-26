@@ -2,9 +2,10 @@
 
 use super::commands::{show_page, window_text};
 use super::frame::relayout;
-use super::nav::{NavRow, entry_row, nav_rows, refill_list};
+use super::nav::{NavRow, entry_row, nav_rows};
 use super::place::place_page;
 use super::*;
+use crate::win32::rail;
 use windows::Win32::UI::WindowsAndMessaging::CB_RESETCONTENT;
 
 /// Selects `row` in a rail list, or nothing for `None` (an entry inside a
@@ -249,7 +250,7 @@ unsafe fn update_panes(
     unsafe {
         if let Some((list, rows, rebuild, selected_row)) = rail {
             if rebuild {
-                refill_list(list, rows.iter().map(NavRow::label), selected_row, None);
+                rail::refill(list, rows.iter().map(NavRow::label), selected_row, None);
             } else {
                 sync_selection(list, selected_row);
             }
@@ -259,7 +260,7 @@ unsafe fn update_panes(
         }
         if let Some((list, scopes, rebuild, selected)) = scopes {
             if rebuild {
-                refill_list(
+                rail::refill(
                     list,
                     scopes.iter().map(|scope| scope.label.as_str()),
                     Some(selected),
