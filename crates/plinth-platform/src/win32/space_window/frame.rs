@@ -146,6 +146,12 @@ impl Frame {
     }
 }
 
+/// What the painter draws around a space of `style` at `dpi` that has no
+/// window, only a picture: everything, its corners included.
+pub(crate) fn resting_frame(style: SpaceStyle, dpi: u32) -> PaintFrame {
+    Frame::for_style(style, Some(dwm::Material::Composition), true).paint(dpi)
+}
+
 /// Applies the frame's rounded window region, or removes it.
 pub(super) unsafe fn update_region(hwnd: HWND) {
     // SAFETY: `hwnd` is a live space window; the borrow does not re-enter.

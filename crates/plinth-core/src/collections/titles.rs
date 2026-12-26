@@ -8,8 +8,8 @@
 
 use super::known::{AppKind, listed};
 use super::{
-    COLLECTIONS, CREATIVITY, DEVELOPER_TOOLS, ENTERTAINMENT, FINANCE, GAMING, MESSAGES,
-    PRODUCTIVITY, SECURITY, STUDY, UTILITIES,
+    COLLECTIONS, CREATIVITY, CollectionGroup, DEVELOPER_TOOLS, ENTERTAINMENT, FINANCE, GAMING,
+    MESSAGES, PRODUCTIVITY, SECURITY, STUDY, UTILITIES,
 };
 use crate::icon_match::{ing_stems, singular, split_words};
 
@@ -178,8 +178,8 @@ pub(super) fn kinds_asked_for(title: &str) -> Vec<AppKind> {
 fn collection_called(words: &[String]) -> Option<Vec<AppKind>> {
     COLLECTIONS
         .iter()
-        .flat_map(|group| group.broad.iter().copied().chain(group.single()))
-        .find(|collection| split_words(collection.name()) == words)
+        .flat_map(CollectionGroup::collections)
+        .find(|collection| split_words(collection.name) == words)
         .map(|collection| collection.kinds.to_vec())
 }
 
@@ -254,12 +254,12 @@ mod tests {
     #[test]
     fn every_collections_name_asks_for_what_it_gathers() {
         for group in COLLECTIONS {
-            for collection in group.broad.iter().copied().chain(group.single()) {
+            for collection in group.collections() {
                 assert_eq!(
-                    kinds_asked_for(collection.name()),
+                    kinds_asked_for(collection.name),
                     collection.kinds,
                     "{}",
-                    collection.name()
+                    collection.name
                 );
             }
         }

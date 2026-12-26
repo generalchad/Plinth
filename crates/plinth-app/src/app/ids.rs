@@ -251,10 +251,12 @@ pub(crate) enum MenuId {
     RestoreSnapshot = 118,
     /// "Organize desktop…" in the tray and desktop menus (F-103, D54).
     OrganizeDesktop = 119,
+    /// "New collection…" in the tray and desktop menus (F-107, D58).
+    NewCollection = 120,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 100] = [
+    pub(crate) const ALL: [Self; 101] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -355,6 +357,7 @@ impl MenuId {
         Self::ExportFullBackup,
         Self::RestoreSnapshot,
         Self::OrganizeDesktop,
+        Self::NewCollection,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {
@@ -400,12 +403,6 @@ pub(crate) const ADD_TO_GROUP_MENU: MenuRange = MenuRange {
 pub(crate) const MONITOR_MENU: MenuRange = MenuRange {
     base: 2200,
     limit: 32,
-};
-/// The "New collection" submenu's entries, one per collection, in the order
-/// of `COLLECTIONS` (D58).
-pub(crate) const COLLECTION_MENU: MenuRange = MenuRange {
-    base: 2300,
-    limit: 128,
 };
 
 /// A way to make a new shortcut in a space (F-53, F-54).
@@ -572,12 +569,7 @@ mod tests {
         for menu in MenuId::ALL {
             assert!((menu as u32) < 0x8000, "{menu:?} is in the shell's range");
         }
-        let ranges = [
-            TAB_PAGE_MENU,
-            ADD_TO_GROUP_MENU,
-            MONITOR_MENU,
-            COLLECTION_MENU,
-        ];
+        let ranges = [TAB_PAGE_MENU, ADD_TO_GROUP_MENU, MONITOR_MENU];
         for (index, range) in ranges.iter().enumerate() {
             let end = range.base + range.limit as u32;
             assert!(end <= 0x8000, "{range:?} reaches the shell's range");

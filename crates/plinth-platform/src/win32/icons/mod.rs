@@ -17,7 +17,7 @@ use crate::win32::runtime;
 mod load;
 mod worker;
 
-pub(crate) use load::{icon_file_image, resample, shell_item_icon};
+pub(crate) use load::{icon_file_image, resample, resample_fit, shell_item_icon};
 use load::{
     load_generic_file_icon, load_generic_folder_icon, load_icon, load_missing_folder_icon,
     load_network_folder_icon,

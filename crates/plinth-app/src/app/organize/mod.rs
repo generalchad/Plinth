@@ -130,9 +130,8 @@ impl App {
         let text = ReviewText {
             title: TITLE,
             intro: INTRO,
-            icons: &[],
         };
-        let Some(review) = ui.review(text, review) else {
+        let Some(review) = ui.review(text, review, None) else {
             return;
         };
         // The window pumps messages, so the lock may have come on meanwhile.

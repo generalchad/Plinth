@@ -44,7 +44,7 @@ impl SteamGame {
 }
 
 /// Every game Steam registered, whether or not the Start menu lists it too.
-/// Reads the registry alone, so a menu can wait for it.
+/// Reads the registry alone.
 pub fn steam_games() -> Vec<SteamGame> {
     let Some(uninstall) = RegKey::open(HKEY_LOCAL_MACHINE, UNINSTALL_KEY) else {
         return Vec::new();

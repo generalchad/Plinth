@@ -115,12 +115,6 @@ impl Ui {
         unsafe { crate::win32::app_picker::pick_apps(owner, title, dark) }
     }
 
-    /// The installed apps the background listing found, sorted by name, or
-    /// `None` until one has finished. Never waits.
-    pub fn known_apps(&self) -> Option<Arc<Vec<InstalledApp>>> {
-        app_catalog::cached()
-    }
-
     /// The installed apps, sorted by name: the background listing's, or one
     /// made now, without icons, when that has not finished.
     pub fn installed_apps(&mut self) -> Arc<Vec<InstalledApp>> {

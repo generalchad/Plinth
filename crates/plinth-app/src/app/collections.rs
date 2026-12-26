@@ -1,6 +1,7 @@
-//! "New collection" (ROADMAP F-107, D58): finds the installed apps of a kind
-//! in the Start menu's list and the user's Steam libraries, shows them in the
-//! review window, and opens a space with a shortcut to each one the user kept.
+//! "New collection" (ROADMAP F-107, D58): finds the installed apps of every
+//! kind in the Start menu's list and the user's Steam libraries, shows them by
+//! collection in the review window, and opens a space with a shortcut to each
+//! one the user kept.
 //! The apps themselves are never touched. App suggestions (F-108, D60) do the
 //! same for a new space once its title says what it is for.
 
@@ -8,15 +9,13 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use plinth_config::NewSpaceIcon;
-use plinth_core::collections::{
-    AppFacts, Collection, CollectionReview, InstalledKinds, title_asks_for_apps,
-};
+use plinth_core::collections::{AppFacts, CollectionReview, SuggestionReview, title_asks_for_apps};
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::review::{Placed, Review, SpaceFit, counted};
 use plinth_core::{Command, ItemFacts, Space, SpaceId};
 use plinth_platform::{
-    CustomShortcut, Icon, InstalledApp, ReviewText, ShortcutTarget, SteamGame, Ui, monitor_dpi_at,
-    scale_for, steam_games, work_area_at,
+    CustomShortcut, Icon, InstalledApp, ReviewPictures, ReviewText, ShortcutTarget, SteamGame, Ui,
+    monitor_dpi_at, scale_for, steam_games, work_area_at,
 };
 
 use super::App;
@@ -25,6 +24,9 @@ use super::desktop_lock::LockedAt;
 use super::drag::Drag;
 use super::files::ShortcutSource;
 use super::menus::new_space_command;
+use picture::{AppIcons, CollectionPictures};
+
+mod picture;
 
 /// How long after a space is made or named its apps are suggested, so the
 /// window does not open in the middle of the click or key that did it.
@@ -113,30 +115,22 @@ impl Installed {
     }
 }
 
-/// Shows `review` of `apps`, each with its icon. Returns it as the user left
-/// it with what the kept shortcuts are made from, or `None` when they cancel.
-fn choose_apps(
+/// Shows `review` of `apps`. Returns it as the user left it with what the
+/// kept shortcuts are made from, or `None` when they cancel.
+fn choose_apps<R: Review + 'static>(
     ui: &mut Ui,
     (title, intro): (&str, &str),
-    review: CollectionReview,
+    review: R,
     apps: &[FoundApp<'_>],
-) -> Option<(CollectionReview, Vec<ShortcutSource>)> {
-    let icons: Vec<Option<Icon>> = review
-        .row_apps()
-        .into_iter()
-        .map(|app| apps[app?].icon())
-        .collect();
-    let text = ReviewText {
-        title,
-        intro,
-        icons: &icons,
-    };
-    let review = ui.review(text, review);
+    pictures: &mut dyn ReviewPictures,
+) -> Option<(R, Vec<ShortcutSource>)> {
+    let review = ui.review(ReviewText { title, intro }, review, Some(pictures));
     // A Store app installed since the last listing shows up the next time.
     ui.prefetch_apps();
     let review = review?;
-    let selected = review.selected();
-    let sources = selected.iter().map(|&app| apps[app].source()).collect();
+    let kept = review.rows().into_iter().filter(|row| row.checked);
+    let kept = kept.filter_map(|row| apps.get(row.app?));
+    let sources = kept.map(FoundApp::source).collect();
     Some((review, sources))
 }
 
@@ -146,15 +140,6 @@ fn report_missing(ui: &mut Ui, title: &str, chosen: usize, made: usize) {
         let missing = counted(chosen - made, "shortcut");
         ui.alert(title, &format!("Plinth could not create {missing}."));
     }
-}
-
-/// The kinds the installed apps are of, or `None` while they are not listed
-/// yet: a menu asks, and does not wait for them.
-pub(super) fn installed_kinds(ui: &Ui) -> Option<InstalledKinds> {
-    let listed = ui.known_apps()?;
-    let games = steam_games();
-    let apps = found_apps(&listed, &games);
-    Some(InstalledKinds::of(apps.iter().map(FoundApp::facts)))
 }
 
 /// The Start menu's entry comes first, so it stands for a game both list.
@@ -176,31 +161,27 @@ impl App {
         ui.prefetch_apps();
     }
 
-    /// Suggests the installed apps of `collection` and opens a space with
-    /// the ones the user confirms, on the monitor at `at`.
-    pub(super) fn new_collection(&mut self, ui: &mut Ui, collection: Collection, at: Point) {
+    /// Shows the collections there are apps for and opens a space with the
+    /// apps of the one the user confirms, on the monitor at `at`.
+    pub(super) fn new_collection(&mut self, ui: &mut Ui, at: Point) {
         if self.lock_refuses(ui, LockedAt::Anywhere) {
             return;
         }
-        let title = format!("New collection: {}", collection.name());
         let Some(fit) = self.collection_fit(at) else {
-            ui.alert(&title, NOT_OPENED);
+            ui.alert(TITLE, NOT_OPENED);
             return;
         };
         let installed = Installed::list(ui);
         let apps = installed.apps();
-        let review = CollectionReview::new(
-            collection,
-            apps.iter().map(FoundApp::facts),
-            self.review_stage(at, None),
-            fit,
-        );
-        if review.found_nothing() {
+        let facts = apps.iter().map(FoundApp::facts);
+        let Some(review) = CollectionReview::new(facts, self.review_stage(at, None), fit) else {
             ui.prefetch_apps();
-            ui.alert(&title, NOTHING_FOUND);
+            ui.alert(TITLE, NOTHING_FOUND);
             return;
-        }
-        let Some((review, sources)) = choose_apps(ui, (&title, INTRO), review, &apps) else {
+        };
+        let mut pictures = CollectionPictures::new(self, &apps);
+        let chosen = choose_apps(ui, (TITLE, INTRO), review, &apps, &mut pictures);
+        let Some((review, sources)) = chosen else {
             return;
         };
         // The window pumps messages, so the lock may have come on meanwhile.
@@ -209,7 +190,7 @@ impl App {
         }
         let chosen = sources.len();
         let Some((_, made)) = self.open_collection(&review, sources) else {
-            ui.alert(&title, NOT_OPENED);
+            ui.alert(TITLE, NOT_OPENED);
             return;
         };
         if self.committed_window().new_space_icon == NewSpaceIcon::Automatic {
@@ -223,7 +204,7 @@ impl App {
         self.refresh_tray(ui);
         self.save(ui);
         self.refresh_settings(ui);
-        report_missing(ui, &title, chosen, made);
+        report_missing(ui, TITLE, chosen, made);
     }
 
     /// Opens the space where the review showed it and fills it with shortcuts
@@ -240,7 +221,7 @@ impl App {
         let near = rect.center();
         let id = self.config.desktop.next_space_id();
         let command = new_space_command(self.committed_window(), rect.origin(), rect.size(), title);
-        self.undo.begin("New collection");
+        self.undo.begin(TITLE);
         let opened = self.dispatch(command, near).is_applied();
         let made = if opened {
             self.dispatch(Command::KeepSize { id }, near);
@@ -362,19 +343,21 @@ impl App {
         let near = space.rect().center();
         let installed = Installed::list(ui);
         let apps = installed.apps();
-        let review = CollectionReview::for_space(
+        let review = SuggestionReview::new(
             space.title(),
             apps.iter().map(FoundApp::facts),
             self.review_stage(near, Some(id)),
             |count| self.places_as_it_fills(id, near, count),
         );
-        if review.found_nothing() {
+        let Some(review) = review else {
             ui.prefetch_apps();
             return;
-        }
+        };
         let title = format!("Suggested apps: {}", space.title());
         self.app_suggestions.fresh.remove(&id);
-        let Some((_, sources)) = choose_apps(ui, (&title, SUGGESTED_INTRO), review, &apps) else {
+        let text = (title.as_str(), SUGGESTED_INTRO);
+        let kept = choose_apps(ui, text, review, &apps, &mut AppIcons(&apps));
+        let Some((_, sources)) = kept else {
             return;
         };
         let chosen = sources.len();
@@ -401,14 +384,15 @@ impl App {
     }
 }
 
-const INTRO: &str = "Choose the apps for the new space, and a layout for it. Nothing changes \
-                     until you choose Apply. The space holds shortcuts, so your apps stay \
-                     where they are.";
+const TITLE: &str = "New collection";
+const INTRO: &str = "Pick a theme and a collection, then choose the apps for the new space and a \
+                     layout for it. Nothing changes until you choose Apply. The space holds \
+                     shortcuts, so your apps stay where they are.";
 const SUGGESTED_INTRO: &str = "You have these apps for a space with this name. Choose the ones to \
                                add as shortcuts. Nothing changes until you choose Apply. You can \
                                turn these suggestions off on the New spaces page in Settings.";
 const NOT_OPENED: &str = "Plinth could not open the new space.";
-const NOTHING_FOUND: &str = "Plinth found no installed apps of this kind.\n\nTo pick apps \
+const NOTHING_FOUND: &str = "Plinth found no installed apps to make a collection of.\n\nTo pick apps \
                              yourself, create a space, right-click it, and choose New shortcut, \
                              then From installed apps.";
 
@@ -418,9 +402,9 @@ mod tests {
 
     use crate::app::undo::StepOutcome;
     use plinth_config::{Config, ConfigStore};
-    use plinth_core::collections::COLLECTIONS;
     use plinth_core::geometry::Size;
-    use plinth_core::review::{DesktopScene, ReviewStage};
+    use plinth_core::review::{DesktopScene, ReviewChoice, ReviewStage};
+    use plinth_platform::{OpenedSpace, ShellItem};
 
     use super::*;
 
@@ -432,10 +416,12 @@ mod tests {
         }
     }
 
-    fn games() -> Collection {
-        let games = COLLECTIONS[0].single().next().unwrap();
-        assert_eq!(games.name(), "Games");
-        games
+    /// The review of `GAMES` with their own collection chosen.
+    fn games(stage: ReviewStage, fit: SpaceFit) -> CollectionReview {
+        let mut review = CollectionReview::new(GAMES, stage, fit).unwrap();
+        review.choose(ReviewChoice::Entry(1));
+        assert_eq!(review.titles(), ["Games"]);
+        review
     }
 
     /// Two games, each with a link of its own: one link is one app.
@@ -482,7 +468,7 @@ mod tests {
         };
         let fit = app.collection_fit(work.center()).unwrap();
         assert!(app.config.desktop.spaces().is_empty(), "the trial is over");
-        let review = CollectionReview::new(games(), GAMES, stage, fit);
+        let review = games(stage, fit);
         let sources = GAMES.map(|game| shortcut(game.name)).to_vec();
         let (id, made) = app.open_collection(&review, sources).unwrap();
 
@@ -591,12 +577,45 @@ mod tests {
     }
 
     #[test]
+    fn the_picture_is_the_space_as_it_would_open() {
+        let mut app = App::new(Config::new(), nowhere(), false);
+        let listed = ["Zebra: Racer", "Skipped", "Alpine"].map(|name| InstalledApp {
+            item: ShellItem {
+                name: name.to_owned(),
+                path: None,
+                id_list: Vec::new(),
+            },
+            id: String::new(),
+            target: String::new(),
+            icon: Some(Icon::new(1, 1, [0xFF; 4].into())),
+        });
+        let icon = |app: usize| listed[app].icon.as_ref().map(Icon::id);
+        let apps = found_apps(&listed, &[]);
+        let grid = app.collection_fit(Point::new(400, 300)).unwrap().grid;
+        let size = Size::new(grid.width_for_columns(2), grid.height_for_rows(1));
+        let opened = OpenedSpace {
+            title: "Games".into(),
+            rect: Rect::from_point_size(Point::new(300, 200), size),
+            apps: vec![2, 0],
+        };
+        let mut pictures = CollectionPictures::new(&mut app, &apps);
+        let picture = pictures.space(&opened).unwrap();
+        assert_eq!(picture.size, size);
+        assert_eq!(picture.scene.title, "Games");
+        let items = picture.scene.items.iter();
+        let shown: Vec<_> = items
+            .map(|item| (item.label.as_str(), item.icon.as_ref().map(Icon::id)))
+            .collect();
+        assert_eq!(shown, [("Alpine", icon(2)), ("Zebra_ Racer", icon(0))]);
+        assert!(app.config.desktop.spaces().is_empty(), "only a picture");
+    }
+
+    #[test]
     fn nothing_opens_when_nothing_is_selected() {
         let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
         let mut app = App::new(Config::new(), store, false);
         let fit = app.collection_fit(Point::ZERO).unwrap();
-        let stage = ReviewStage::default();
-        let mut review = CollectionReview::new(games(), GAMES, stage, fit);
+        let mut review = games(ReviewStage::default(), fit);
         review.set_checked(0, false);
         assert!(app.open_collection(&review, Vec::new()).is_none());
         assert!(app.config.desktop.spaces().is_empty());

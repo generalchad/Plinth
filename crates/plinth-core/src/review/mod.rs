@@ -61,13 +61,33 @@ pub struct ReviewRow {
     pub checked: bool,
     /// Heads the rows after it, whose checks it sets.
     pub heading: bool,
+    /// The app it stands for, by its place in the list the review was made
+    /// from.
+    pub app: Option<usize>,
+}
+
+/// What a review offers to look through, in two lists: groups, and the
+/// entries of the chosen one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewChoices {
+    pub groups: Vec<&'static str>,
+    pub group: usize,
+    pub entries: Vec<&'static str>,
+    pub entry: usize,
+}
+
+/// A line picked in one of the lists of `ReviewChoices`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewChoice {
+    Group(usize),
+    Entry(usize),
 }
 
 /// Something the user looks over, adjusts, and then confirms or cancels.
 pub trait Review {
     fn stage(&self) -> &ReviewStage;
     fn stage_mut(&mut self) -> &mut ReviewStage;
-    /// The lines, top to bottom. A check never changes how many there are.
+    /// The lines, top to bottom. Only a choice changes how many there are.
     fn rows(&self) -> Vec<ReviewRow>;
     /// Checks or clears line `row`; one that is not there changes nothing.
     fn set_checked(&mut self, row: usize, checked: bool);
@@ -78,6 +98,15 @@ pub trait Review {
     fn leaving(&self) -> Vec<&Path>;
     /// What confirming does, in one line.
     fn summary(&self) -> String;
+
+    /// What there is to look through, when the review holds more than one
+    /// thing. The rows and all else are about the chosen entry.
+    fn choices(&self) -> Option<ReviewChoices> {
+        None
+    }
+
+    /// Takes a choice; one that is not there changes nothing.
+    fn choose(&mut self, _: ReviewChoice) {}
 
     /// The place of the space the review fills, as the selection would leave
     /// it, when that space is there already. It has no layouts to choose from.

@@ -373,6 +373,13 @@ pub(crate) unsafe fn control(font: HFONT, parent: HWND, spec: ControlSpec<'_>) -
 /// pumped, not just the dialog's: a thread that stops retrieving its other
 /// windows' messages is marked "not responding" (as in `color_picker::pick`).
 pub(crate) unsafe fn run_modal(owner: HWND, dialog: HWND) {
+    // SAFETY: as the caller vouches.
+    unsafe { run_modal_with(owner, dialog, || {}) };
+}
+
+/// `run_modal`, running `settle` between messages: the place for work that
+/// must not happen inside a window procedure.
+pub(crate) unsafe fn run_modal_with(owner: HWND, dialog: HWND, mut settle: impl FnMut()) {
     // SAFETY: both windows belong to this thread; the loop ends when the
     // dialog is gone, and the owner is re-enabled whichever way it ends.
     unsafe {
@@ -381,6 +388,7 @@ pub(crate) unsafe fn run_modal(owner: HWND, dialog: HWND) {
         }
         let mut message = MSG::default();
         while IsWindow(Some(dialog)).as_bool() {
+            settle();
             let status = GetMessageW(&mut message, None, 0, 0);
             if status.0 == 0 {
                 // Another window asked to quit; hand it back to the outer loop.

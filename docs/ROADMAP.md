@@ -1906,20 +1906,26 @@ A native, lightweight, offline Windows desktop organizer that:
 
 - **D58. Collections (2026-12-23, maintainer)** (F-107, M7).
   A collection is a space filled with the installed apps of one kind, picked
-  from a menu. The maintainer asked for it beside D54's cleanup. "Template"
+  in a window. The maintainer asked for it beside D54's cleanup. "Template"
   already names D48's deployed layouts, so this has a name of its own.
+  - *A window, not submenus (2026-12-25, maintainer).* The menus have one
+    entry, **New collection…**. Its window has three panes, as Settings
+    does: the themes, the collections of the chosen one, and the space it
+    would open, drawn as it will look. The apps to check and the layouts are
+    under that picture. Each collection keeps its checks while the user looks
+    at others, and one layout is shared by all. The submenus it replaces grew
+    to about a hundred entries.
   - *The set (2026-12-24, maintainer: as comprehensive as possible).* The
-    menu groups the collections by theme: `COLLECTIONS` in
+    window groups the collections by theme: `COLLECTIONS` in
     `plinth-core/src/collections.rs` holds them. Each kind of app is one, such
     as Web browsers or Photo editing, and a theme may start with broad ones
     that gather several: Games holds only games, and Gaming adds stores,
     launchers, emulators, and tools. An app may be of several kinds.
-  - *Only what is there.* The menu offers the collections with an installed
-    app in them, so the long list stays short. It offers all of them until
-    the apps have been listed after startup, and never waits for that.
-  - *Review first.* It opens in D54's review window, with every app found
-    checked and the same layouts. Nothing changes before Apply, and nothing
-    found is said plainly.
+  - *Only what is there.* The window offers the themes and collections with
+    an installed app in them, so the long list stays short.
+  - *Review first.* It is D54's review window, with every app found checked
+    and the same layouts. Nothing changes before Apply, and nothing found is
+    said plainly.
   - *Sized to its shortcuts (2026-12-25, maintainer).* The space is as large
     as its shortcuts need and goes on fitting what it holds. The layout says
     where it sits: Shelf at the top, Sidebar at the right edge, Grid in the
@@ -2698,7 +2704,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. F-103 adds the cleanup offer. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
-| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, after a review | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
+| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, picked in a window with a preview | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
 | F-108 | App suggestions: a new space offers the installed apps that fit its name, after a review, when the setting is on | M7 | Built (D60); check pending (`TASKS.md` V: C64). |
 
 

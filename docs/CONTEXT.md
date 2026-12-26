@@ -106,7 +106,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
   | `clipboard` | cut / copy / paste |
-  | `collections` | "New collection": finding the installed apps of a kind and opening a space with shortcuts to them (D58); app suggestions for a new space, by its title (D60) |
+  | `collections` | "New collection": finding the installed apps of every kind and opening a space with shortcuts to those of one collection (D58), and the pictures its window shows (`picture.rs`); app suggestions for a new space, by its title (D60) |
   | `menus` | space, item, and tray menus, `create_space` |
   | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
   | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
@@ -909,7 +909,7 @@ Everything with `unsafe` is under `win32/`:
 | Area | Modules |
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
-| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
+| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `rail` (the lists down the left of Settings and the review window), `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
 | Input | `keyboard` (the low-level hook), `key_char` (the text a key types, dead keys included), `key_modes` (what the hook is on for), `key_modifiers` (which modifiers are held, AltGr among them), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
@@ -1283,9 +1283,13 @@ in `ui.rs`. What spans them:
   `Review::new_rects` gives both the picture and the caller the same places.
   A layout takes the largest area clear of the spaces and staying icons, then
   of the spaces alone, then New space's own spots. Enter in the list never
-  applies. `ReviewText::icons` puts an icon on each line, as collections do.
-  A review that fills a space already there gives its place as
-  `Review::home`, and then there are no layouts and no tabs.
+  applies. A review that fills a space already there gives its place as
+  `Review::home`, and then there are no layouts and no tabs. One with
+  several things to look through gives them as `Review::choices`: two lists
+  down the left pick one, and the space it opens is drawn over the check
+  list and the tabs. The caller draws the icons and that space through
+  `ReviewPictures`, which the modal loop calls between messages
+  (`dialog::run_modal_with`), never the window procedure.
 - **Modal windows.** The color picker, the installed-apps picker, the icon
   picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
   `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save
@@ -1725,29 +1729,30 @@ exact steps, ranges, edge cases, and the code behind them.
   question (`App::offer_organizing`), asked once the spaces show and only
   when more than ten files could move.
 - New collection (`App::new_collection`, D58), beside it in both menus,
-  reviews the installed apps of a kind (`plinth-core/src/collections.rs`) and
-  opens one space with a shortcut to each app kept, in one undo entry. The
+  opens the review window on every collection there is an app for
+  (`plinth-core/src/collections.rs`, `CollectionReview`), by theme, and then
+  one space with a shortcut to each app kept, in one undo entry. The
   apps are the picker's cached list (`Ui::installed_apps`), which carries
   each app's id and the path or link it starts, and the games Steam has
   registered for removal (`steam_games`), each a `.url` shortcut with the
   game's icon file. A kind is a table of names in
   `plinth-core/src/collections/known/`; `Lookup` arranges them all for one
-  use, and is not kept. The menu (`collection_menu`) has a submenu per theme
-  and only the entries `InstalledKinds` fills, from the cached list
-  (`Ui::known_apps`) and Steam's registry entries. It reads no game folder,
-  as a sleeping drive would hold the menu up; `SteamGame::if_present` checks
-  them for the review. The space's size is its shortcuts'
+  use, and is not kept. `SteamGame::if_present` leaves out a game whose
+  folder is gone. The picture of the space is its own scene
+  (`trial_picture`), painted as its window would paint it. The space's size
+  is its shortcuts'
   (`ReviewLayout::place_fitted`), measured by a `SpaceFit` from a space that
-  is on the desktop only while it is measured (`with_trial_space`), at the
-  scale of its monitor, as it has no window yet. `settle_collection` then
-  lets it size itself, unless `Placed::sizes_itself` says it cannot.
+  is on the desktop only while it is measured or drawn
+  (`with_trial_space`), at the scale of its monitor, as it has no window
+  yet. `settle_collection` then lets it size itself, unless
+  `Placed::sizes_itself` says it cannot.
 - App suggestions (`App::suggest_apps`, D60) use the same review and
   shortcuts for a space New space made, with `WindowSettings.suggest_apps`
   on. `create_space` and `rename_space_to` call `plan_app_suggestions`, which
   arms `Timer::AppSuggestions` if the space is still empty and
   `plinth-core/src/collections/titles.rs` finds kinds of app in its title.
   The timer waits for a rename or a drag to end, then the review opens
-  (`CollectionReview::for_space`). A space is asked about once a session.
+  (`SuggestionReview`). A space is asked about once a session.
   The picture's sizes come from adding items to a copy of the `Desktop`
   (`places_as_it_fills`), so they are the ones Apply gives.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,

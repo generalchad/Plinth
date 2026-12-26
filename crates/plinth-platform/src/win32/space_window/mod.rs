@@ -53,6 +53,7 @@ use crate::win32::{
     drop_target, dwm, frame_clock, messages, runtime, screen_capture, window_state,
 };
 
+pub(crate) use frame::resting_frame;
 use frame::{Frame, shadow_alpha, update_region};
 pub(crate) use highlight::store_scene;
 use mouse::{

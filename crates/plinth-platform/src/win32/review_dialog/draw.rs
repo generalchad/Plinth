@@ -1,5 +1,5 @@
 //! What the review window paints itself: the list's text, the layout tabs, and
-//! the finished picture.
+//! the finished pictures.
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT};
 use windows::Win32::Graphics::Gdi::{
@@ -149,12 +149,18 @@ pub(super) unsafe fn draw_tab(window: HWND, lparam: LPARAM) -> LRESULT {
     }
 }
 
-/// Copies the finished picture to the screen.
-pub(super) unsafe fn draw_preview(window: HWND, item: &DRAWITEMSTRUCT) {
+/// Copies the finished picture of the control `item` names to the screen.
+pub(super) unsafe fn draw_picture(window: HWND, item: &DRAWITEMSTRUCT) {
     // SAFETY: `item` carries a live DC; the memory DC is released here with
     // the picture selected out of it.
     unsafe {
-        let Some(Some(picture)) = with_state(window, |state| state.picture) else {
+        let Some(Some(picture)) = with_state(window, |state| {
+            let canvases = [&state.desktop, &state.space];
+            let canvas = canvases
+                .into_iter()
+                .find(|canvas| canvas.control == Some(item.hwndItem));
+            canvas?.bitmap
+        }) else {
             return;
         };
         let memory = CreateCompatibleDC(Some(item.hDC));

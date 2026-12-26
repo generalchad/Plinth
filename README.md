@@ -84,12 +84,13 @@ the screen and scroll through any overflow.
 
 ### Make a space from your apps
 
-Choose **New collection** in the tray menu, then a theme such as **Games**,
-**Work and office**, or **Creating**, then a collection. Some gather several
-kinds of app, such as **Gaming**, **Productivity**, or **Email &
-communication**. Others hold one kind, such as **Web browsers**, **Photo
-editing**, or **Smart home**. The menu shows only the collections you
-have apps for.
+Choose **New collection…** in the tray menu. In the window that opens, pick a
+theme such as **Games**, **Work and office**, or **Creating**, then a
+collection. Some gather several kinds of app, such as **Gaming**,
+**Productivity**, or **Email & communication**. Others hold one kind, such as
+**Web browsers**, **Photo editing**, or **Smart home**. The window shows only
+the collections you have apps for, with a preview of the space each would
+open.
 
 Plinth lists the installed apps it found. **Games** has only games, and
 **Gaming** adds launchers such as Steam and Epic Games. Games in your Steam

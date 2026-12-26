@@ -1,83 +1,78 @@
 //! The review window (ROADMAP D54): a check list beside a picture of the
 //! desktop as it would look, with a tab per layout when there are any to
-//! choose from, and one button that applies it. Nothing outside the window changes until that button is
-//! pressed; the content and the choices live in a `Review`, which the window
-//! only draws and passes clicks to.
+//! choose from, and one button that applies it. A review with several things
+//! to look through has them in two lists down the left, and a picture of the
+//! space the chosen one opens (D58). Nothing outside the window changes until
+//! the button is pressed; the content and the choices live in a `Review`,
+//! which the window only draws and passes clicks to.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use plinth_core::geometry::Point;
-use plinth_core::review::{Review, ReviewLayout, ReviewRow};
+use plinth_core::review::{Review, ReviewLayout};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP, HFONT, HGDIOBJ, InvalidateRect};
+use windows::Win32::Graphics::Gdi::{
+    DeleteObject, HDC, HFONT, HGDIOBJ, InvalidateRect, SetBkColor,
+};
 use windows::Win32::UI::Controls::{
-    BST_CHECKED, DRAWITEMSTRUCT, HIMAGELIST, I_IMAGENONE, ILC_COLOR32, ImageList_Add,
-    ImageList_Create, ImageList_Destroy, LVCF_WIDTH, LVCOLUMNW, LVIF_IMAGE, LVIF_PARAM, LVIF_STATE,
-    LVIF_TEXT, LVIS_STATEIMAGEMASK, LVITEMW, LVM_GETCOLUMNWIDTH, LVM_INSERTCOLUMNW,
-    LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST,
-    LVM_SETITEMW, LVN_ITEMCHANGED, LVS_EX_CHECKBOXES, LVS_EX_DOUBLEBUFFER, LVS_EX_FULLROWSELECT,
-    LVS_NOCOLUMNHEADER, LVS_REPORT, LVS_SHAREIMAGELISTS, LVS_SHOWSELALWAYS, LVS_SINGLESEL,
-    LVSCW_AUTOSIZE, LVSIL_SMALL, LVSIL_STATE, NM_CLICK, NM_CUSTOMDRAW, NMHDR, NMITEMACTIVATE,
-    NMLISTVIEW, WC_LISTVIEWW,
+    DRAWITEMSTRUCT, HIMAGELIST, ILC_COLOR32, ImageList_Create, ImageList_Destroy, LVIF_STATE,
+    LVIS_STATEIMAGEMASK, LVM_SETIMAGELIST, LVN_ITEMCHANGED, LVSIL_SMALL, LVSIL_STATE, NM_CLICK,
+    NM_CUSTOMDRAW, NMHDR, NMITEMACTIVATE, NMLISTVIEW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
-    BM_SETCHECK, BS_AUTORADIOBUTTON, BS_PUSHBUTTON, BS_PUSHLIKE, DefWindowProcW, GetCursorPos,
-    SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN,
-    WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DRAWITEM, WM_ERASEBKGND,
-    WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WS_GROUP, WS_TABSTOP,
+    DefWindowProcW, GetCursorPos, LBN_SELCHANGE, SendMessageW, SetWindowTextW, WM_CLOSE,
+    WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC,
+    WM_DRAWITEM, WM_ERASEBKGND, WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT,
 };
-use windows::core::{PCWSTR, PWSTR, w};
+use windows::core::{PCWSTR, w};
 
 use crate::error::PlatformError;
-use crate::render::Icon;
 use crate::render::d2d::{PreviewLook, render_desktop_preview};
-use crate::win32::dialog::{self, ControlSpec, DialogChrome, ID_CANCEL, window_text};
-use crate::win32::dialog_controls::{
-    self, BUTTON_GAP, BUTTON_HEIGHT, BUTTON_WIDTH, COMMAND_BAR_PAD_Y, DIALOG_MARGIN, LIST_CHECKED,
-};
-use crate::win32::drag_image::dib;
-use crate::win32::icons::resample;
+use crate::win32::dialog::{self, DialogChrome, ID_CANCEL, window_text};
+use crate::win32::dialog_controls::{self, LIST_CHECKED};
+use crate::win32::settings_window::colorref;
 use crate::win32::system::{wide, work_area_at};
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::window_state;
 
+mod build;
+mod choices;
 mod draw;
+mod pictures;
+mod rows;
 
-use draw::{draw_list, draw_preview, draw_tab, semibold};
+use draw::{draw_list, draw_picture, draw_tab, semibold};
+use pictures::{Canvas, Stale};
+pub use pictures::{OpenedSpace, ReviewPictures, SpacePicture};
 
 const CLASS_NAME: PCWSTR = w!("PlinthReview");
 const ID_LIST: usize = 11;
 /// Not `ID_OK`: Enter in the list must not apply anything.
 const ID_CONFIRM: usize = 12;
+/// The lists of choices, in the order of `ReviewState::rails`.
+const ID_GROUPS: usize = 13;
+const ID_ENTRIES: usize = 14;
 /// The first layout tab; the others follow in `ReviewLayout::ALL` order.
 const ID_TABS: usize = 20;
-/// The client size, at 96 DPI.
-const CLIENT_WIDTH: i32 = 940;
-const CLIENT_HEIGHT: i32 = 580;
+/// The client size, at 96 DPI, and that of a review with choices.
+const CLIENT: (i32, i32) = (940, 580);
+const CHOICES_CLIENT: (i32, i32) = (1140, 700);
 /// What the title bar and border take of the screen, and a little air.
 const FRAME_ROOM: i32 = 56;
-const INTRO_HEIGHT: i32 = 40;
 /// A list row's height.
 const ROW_HEIGHT: i32 = 22;
 /// The icon in a row, which leaves a gap to the icons above and below.
 const ROW_ICON: i32 = 18;
-const TAB_HEIGHT: i32 = 32;
-/// SS_NOPREFIX, SS_CENTERIMAGE and SS_OWNERDRAW (WinUser.h).
-const SS_NOPREFIX: u32 = 0x80;
-const SS_CENTERIMAGE: u32 = 0x200;
-const SS_OWNERDRAW: u32 = 0x0D;
 
-/// The wording and pictures a review is shown with.
+/// The wording a review is shown with.
 #[derive(Debug, Clone, Copy)]
 pub struct ReviewText<'a> {
     pub title: &'a str,
     /// One or two lines over the list.
     pub intro: &'a str,
-    /// The icon of each line, in order. Lines past its end have none, and an
-    /// empty list leaves no room for icons.
-    pub icons: &'a [Option<Icon>],
 }
 
 struct ReviewState {
@@ -91,11 +86,18 @@ struct ReviewState {
     /// The lines' icons. Without any it is there for its height, which sets
     /// the rows'.
     images: HIMAGELIST,
+    /// Where the icon of each app drawn so far is in `images`.
+    app_images: HashMap<usize, i32>,
+    /// The lists of choices: the groups, then the chosen one's entries. Empty
+    /// for a review without any.
+    rails: Vec<HWND>,
     list: Option<HWND>,
-    list_rect: RECT,
-    preview: Option<HWND>,
-    preview_size: (i32, i32),
-    picture: Option<HBITMAP>,
+    /// The lists' rectangles, which each get a frame.
+    frames: Vec<RECT>,
+    desktop: Canvas,
+    /// The space itself; without a control for a review without choices.
+    space: Canvas,
+    stale: Stale,
     summary: Option<HWND>,
     confirm: Option<HWND>,
     cancel: Option<HWND>,
@@ -113,12 +115,21 @@ impl Drop for ReviewState {
         unsafe {
             let _ = DeleteObject(HGDIOBJ(self.bold.0));
             let _ = ImageList_Destroy(Some(self.images));
-            if let Some(picture) = self.picture {
-                let _ = DeleteObject(HGDIOBJ(picture.0));
-            }
             if let Some(state_images) = self.state_images {
                 let _ = ImageList_Destroy(Some(state_images));
             }
+        }
+    }
+}
+
+impl ReviewState {
+    /// What the pictures are drawn on and in.
+    fn look(&self) -> PreviewLook {
+        PreviewLook {
+            dpi: self.chrome.dpi,
+            dark: self.chrome.colors.dark,
+            background: self.chrome.colors.body,
+            accent: self.chrome.colors.accent,
         }
     }
 }
@@ -130,11 +141,12 @@ pub(crate) unsafe fn show<R: Review + 'static>(
     owner: HWND,
     text: ReviewText<'_>,
     review: R,
+    pictures: Option<&mut dyn ReviewPictures>,
     dark: bool,
 ) -> Option<R> {
     let shared = Rc::new(RefCell::new(review));
     // SAFETY: as `show_shared` requires.
-    let confirmed = unsafe { show_shared(owner, text, shared.clone(), dark) };
+    let confirmed = unsafe { show_shared(owner, text, shared.clone(), pictures, dark) };
     let review = Rc::into_inner(shared)?.into_inner();
     confirmed.then_some(review)
 }
@@ -144,6 +156,7 @@ unsafe fn show_shared(
     owner: HWND,
     text: ReviewText<'_>,
     review: Rc<RefCell<dyn Review>>,
+    mut pictures: Option<&mut dyn ReviewPictures>,
     dark: bool,
 ) -> bool {
     // SAFETY: Win32 window creation on the UI thread. `state` is owned here
@@ -153,11 +166,19 @@ unsafe fn show_shared(
             tracing::warn!("could not create the review window");
             return false;
         };
+        let mut dress = || {
+            if let Some(pictures) = pictures.as_deref_mut() {
+                pictures::dress(window, pictures);
+            }
+        };
+        // Before it shows, so nothing appears a moment late.
+        dress();
         dialog::present(window);
-        if let Some(list) = state.list {
-            let _ = SetFocus(Some(list));
+        let first = state.rails.first().copied().or(state.list);
+        if first.is_some() {
+            let _ = SetFocus(first);
         }
-        dialog::run_modal(owner, window);
+        dialog::run_modal_with(owner, window, dress);
         state.confirmed
     }
 }
@@ -178,30 +199,42 @@ unsafe fn create(
         let _ = GetCursorPos(&mut cursor);
         let work = work_area_at(Point::new(cursor.x, cursor.y));
         let spare = chrome.s(FRAME_ROOM);
+        let (choices, has_icons) = {
+            let review = review.borrow();
+            let has_icons = review.rows().iter().any(|row| row.app.is_some());
+            (review.choices(), has_icons)
+        };
+        let size = if choices.is_some() {
+            CHOICES_CLIENT
+        } else {
+            CLIENT
+        };
         let client = (
-            chrome.s(CLIENT_WIDTH).min(work.width - spare),
-            chrome.s(CLIENT_HEIGHT).min(work.height - spare),
+            chrome.s(size.0).min(work.width - spare),
+            chrome.s(size.1).min(work.height - spare),
         );
         let dpi = chrome.dpi;
         let row_height = chrome.s(ROW_HEIGHT);
-        let icon_width = if text.icons.is_empty() { 1 } else { row_height };
+        let icon_width = if has_icons { row_height } else { 1 };
         let images = ImageList_Create(icon_width, row_height, ILC_COLOR32, 0, 8);
-        let row_images = add_icons(images, text.icons, (chrome.s(ROW_ICON), row_height));
-        let headings = review.borrow().rows();
-        let headings = headings.iter().map(|row| row.heading).collect();
         let mut state = Box::new(ReviewState {
             owner,
             bold: semibold(chrome.font),
             chrome,
-            headings,
+            headings: Vec::new(),
             review,
             state_images: None,
             images,
+            app_images: HashMap::new(),
+            rails: Vec::new(),
             list: None,
-            list_rect: RECT::default(),
-            preview: None,
-            preview_size: (0, 0),
-            picture: None,
+            frames: Vec::new(),
+            desktop: Canvas::default(),
+            space: Canvas::default(),
+            stale: Stale {
+                icons: true,
+                space: true,
+            },
             summary: None,
             confirm: None,
             cancel: None,
@@ -212,7 +245,7 @@ unsafe fn create(
         let pointer = &mut *state as *mut ReviewState;
         let window =
             dialog::create_frame(CLASS_NAME, text.title, owner, client, dpi, pointer.cast())?;
-        build(window, &mut state, client, text.intro);
+        build::build(window, &mut state, client, text.intro);
         dialog::apply_theme(window, dark);
         if let Some(list) = state.list {
             state.state_images = dialog_controls::checkbox_state_images(dpi, state.chrome.colors);
@@ -230,323 +263,60 @@ unsafe fn create(
                 Some(WPARAM(LVSIL_SMALL as usize)),
                 Some(LPARAM(state.images.0)),
             );
-            let rows = state.review.borrow().rows();
-            fill_list(list, &rows, &row_images);
+            rows::add_columns(list);
         }
+        if let Some(choices) = choices {
+            for (&list, id) in state.rails.iter().zip([ID_GROUPS, ID_ENTRIES]) {
+                choices::fill(list, id, &choices);
+            }
+        }
+        reload_rows(window);
         refresh(window);
         Some((window, state))
     }
 }
 
-/// Creates the intro, the list, the layout tabs, the picture, and the command
-/// bar's summary and buttons.
-unsafe fn build(window: HWND, state: &mut ReviewState, client: (i32, i32), intro: &str) {
-    let s = |value| state.chrome.s(value);
-    let font = state.chrome.font;
-    let margin = s(DIALOG_MARGIN);
-    let bar_top = dialog_controls::command_bar_top(client.1, &state.chrome);
-    let top = margin + s(INTRO_HEIGHT) + s(8);
-    let body_height = (bar_top - margin - top).max(1);
-    let list_width = client.0 / 2;
-    let tab = WS_TABSTOP.0;
-    let button = |text: &str, style: u32, bounds, id| ControlSpecOwned {
-        text: text.to_owned(),
-        style,
-        bounds,
-        id,
-    };
-    // SAFETY: every control is a child of our live window.
+/// Fills the check list with the review's rows; `refresh` checks them.
+unsafe fn reload_rows(window: HWND) {
+    // SAFETY: the borrow ends before the list is touched, and `syncing` marks
+    // the notifications that raises as our own.
     unsafe {
-        let make = |class: PCWSTR, spec: ControlSpecOwned| {
-            dialog::control(
-                font,
-                window,
-                ControlSpec {
-                    class,
-                    text: &spec.text,
-                    style: spec.style,
-                    ex_style: WINDOW_EX_STYLE(0),
-                    bounds: spec.bounds,
-                    id: spec.id,
-                },
-            )
-        };
-        let label = w!("Static");
-        let push = w!("Button");
-        make(
-            label,
-            button(
-                intro,
-                SS_NOPREFIX,
-                (margin, margin, client.0 - 2 * margin, s(INTRO_HEIGHT)),
-                0,
-            ),
-        );
-        state.list_rect = RECT {
-            left: margin,
-            top,
-            right: margin + list_width,
-            bottom: top + body_height,
-        };
-        let list_style = LVS_REPORT
-            | LVS_NOCOLUMNHEADER
-            | LVS_SHOWSELALWAYS
-            | LVS_SINGLESEL
-            | LVS_SHAREIMAGELISTS
-            | tab
-            | WS_GROUP.0;
-        state.list = make(
-            WC_LISTVIEWW,
-            button(
-                "",
-                list_style,
-                (margin, top, list_width, body_height),
-                ID_LIST,
-            ),
-        );
-        if let Some(list) = state.list {
-            let style = LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER;
-            SendMessageW(
-                list,
-                LVM_SETEXTENDEDLISTVIEWSTYLE,
-                Some(WPARAM(style as usize)),
-                Some(LPARAM(style as isize)),
-            );
-            dialog_controls::color_list(list, state.chrome.colors);
-        }
-
-        let left = state.list_rect.right + margin;
-        let width = client.0 - margin - left;
-        let has_home = state.review.borrow().home().is_some();
-        let layouts: &[ReviewLayout] = if has_home { &[] } else { &ReviewLayout::ALL };
-        let count = layouts.len() as i32;
-        let chosen = state.review.borrow().stage().layout;
-        for (index, &layout) in layouts.iter().enumerate() {
-            let at = |index: i32| left + width * index / count;
-            let index_px = index as i32;
-            let first = if index == 0 { WS_GROUP.0 | tab } else { 0 };
-            let control = make(
-                push,
-                button(
-                    layout.name(),
-                    (BS_AUTORADIOBUTTON | BS_PUSHLIKE) as u32 | first,
-                    (
-                        at(index_px),
-                        top,
-                        at(index_px + 1) - at(index_px),
-                        s(TAB_HEIGHT),
-                    ),
-                    ID_TABS + index,
-                ),
-            );
-            if let Some(control) = control
-                && layout == chosen
-            {
-                SendMessageW(
-                    control,
-                    BM_SETCHECK,
-                    Some(WPARAM(BST_CHECKED.0 as usize)),
-                    None,
-                );
-            }
-        }
-        let tabs_height = if has_home { 0 } else { s(TAB_HEIGHT) + s(8) };
-        let picture_top = top + tabs_height;
-        state.preview_size = (width, top + body_height - picture_top);
-        state.preview = make(
-            label,
-            button(
-                "Preview of your desktop",
-                SS_OWNERDRAW,
-                (
-                    left,
-                    picture_top,
-                    state.preview_size.0,
-                    state.preview_size.1,
-                ),
-                0,
-            ),
-        );
-
-        state.command_bar_top = bar_top;
-        let buttons_y = bar_top + s(COMMAND_BAR_PAD_Y);
-        let size = (s(BUTTON_WIDTH), s(BUTTON_HEIGHT));
-        let cancel_x = client.0 - margin - size.0;
-        let confirm_x = cancel_x - s(BUTTON_GAP) - size.0;
-        state.summary = make(
-            label,
-            button(
-                "",
-                SS_NOPREFIX | SS_CENTERIMAGE,
-                (margin, buttons_y, confirm_x - 2 * margin, size.1),
-                0,
-            ),
-        );
-        state.confirm = make(
-            push,
-            button(
-                "Apply",
-                BS_PUSHBUTTON as u32 | tab | WS_GROUP.0,
-                (confirm_x, buttons_y, size.0, size.1),
-                ID_CONFIRM,
-            ),
-        );
-        state.cancel = make(
-            push,
-            button(
-                "Cancel",
-                BS_PUSHBUTTON as u32 | tab,
-                (cancel_x, buttons_y, size.0, size.1),
-                ID_CANCEL,
-            ),
-        );
-    }
-}
-
-/// `ControlSpec` without its class, holding its text.
-struct ControlSpecOwned {
-    text: String,
-    style: u32,
-    bounds: (i32, i32, i32, i32),
-    id: usize,
-}
-
-/// Adds `icons` to `images`, each `icon` pixels wide in a cell of `cell`, and
-/// returns their places there, `I_IMAGENONE` where there is none.
-unsafe fn add_icons(
-    images: HIMAGELIST,
-    icons: &[Option<Icon>],
-    (icon_size, cell): (i32, i32),
-) -> Vec<i32> {
-    let add = |icon: &Icon| {
-        let icon = centered(&resample(icon, icon_size as u32), cell as u32);
-        let bitmap = dib(&icon, false)?;
-        // SAFETY: the list copies the bitmap, which is freed right after.
-        let image = unsafe {
-            let image = ImageList_Add(images, bitmap, None);
-            let _ = DeleteObject(HGDIOBJ(bitmap.0));
-            image
-        };
-        (image >= 0).then_some(image)
-    };
-    icons
-        .iter()
-        .map(|icon| icon.as_ref().and_then(add).unwrap_or(I_IMAGENONE))
-        .collect()
-}
-
-/// `icon` in the middle of a transparent square of `cell` pixels.
-fn centered(icon: &Icon, cell: u32) -> Icon {
-    let (width, height) = (icon.width().min(cell), icon.height().min(cell));
-    let (left, top) = ((cell - width) / 2, (cell - height) / 2);
-    let mut pixels = vec![0u8; (cell * cell * 4) as usize];
-    let row = (width * 4) as usize;
-    for y in 0..height {
-        let from = (y * icon.width() * 4) as usize;
-        let to = (((top + y) * cell + left) * 4) as usize;
-        pixels[to..to + row].copy_from_slice(&icon.pixels()[from..from + row]);
-    }
-    Icon::new(cell, cell, pixels.into_boxed_slice())
-}
-
-/// Adds the two columns and every row, unchecked; `refresh` checks them.
-unsafe fn fill_list(list: HWND, rows: &[ReviewRow], images: &[i32]) {
-    // SAFETY: `list` is our live list view, which copies each struct and
-    // string before the message returns.
-    unsafe {
-        for column in 0..2 {
-            let spec = LVCOLUMNW {
-                mask: LVCF_WIDTH,
-                cx: 100,
-                ..Default::default()
-            };
-            SendMessageW(
-                list,
-                LVM_INSERTCOLUMNW,
-                Some(WPARAM(column)),
-                Some(LPARAM(&spec as *const LVCOLUMNW as isize)),
-            );
-        }
-        for (index, row) in rows.iter().enumerate() {
-            for (column, text) in [&row.text, &row.detail].into_iter().enumerate() {
-                let mut text = wide(text);
-                let item = LVITEMW {
-                    mask: if column == 0 {
-                        LVIF_TEXT | LVIF_PARAM | LVIF_IMAGE
-                    } else {
-                        LVIF_TEXT
-                    },
-                    iItem: index as i32,
-                    iSubItem: column as i32,
-                    pszText: PWSTR(text.as_mut_ptr()),
-                    lParam: LPARAM(index as isize),
-                    iImage: images.get(index).copied().unwrap_or(I_IMAGENONE),
-                    ..Default::default()
-                };
-                let message = if column == 0 {
-                    LVM_INSERTITEMW
-                } else {
-                    LVM_SETITEMW
-                };
-                SendMessageW(
-                    list,
-                    message,
-                    None,
-                    Some(LPARAM(&item as *const LVITEMW as isize)),
-                );
-            }
-        }
-        for column in 0..2 {
-            SendMessageW(
-                list,
-                LVM_SETCOLUMNWIDTH,
-                Some(WPARAM(column)),
-                Some(LPARAM(LVSCW_AUTOSIZE as isize)),
-            );
-            // The list measures in its own font; a heading's is wider.
-            let fitted = SendMessageW(list, LVM_GETCOLUMNWIDTH, Some(WPARAM(column)), None).0;
-            SendMessageW(
-                list,
-                LVM_SETCOLUMNWIDTH,
-                Some(WPARAM(column)),
-                Some(LPARAM(fitted + fitted / 5)),
-            );
+        let filled = with_state(window, |state| {
+            let rows = state.review.borrow().rows();
+            state.syncing = true;
+            state.stale.icons = true;
+            state.headings = rows.iter().map(|row| row.heading).collect();
+            state.list.map(|list| (list, rows))
+        });
+        if let Some((list, rows)) = filled.flatten() {
+            rows::fill(list, &rows);
         }
     }
 }
 
-/// Brings the checks, the picture, the summary, and the Apply button in line
-/// with the review.
+/// Brings the checks, the picture of the desktop, the summary, and the Apply
+/// button in line with the review, and has the space drawn again.
 unsafe fn refresh(window: HWND) {
     // SAFETY: everything the messages need is copied out under short borrows,
     // and `syncing` marks the notifications they raise as our own.
     unsafe {
         let Some((review, look, size)) = with_state(window, |state| {
             state.syncing = true;
-            let look = PreviewLook {
-                dpi: state.chrome.dpi,
-                dark: state.chrome.colors.dark,
-                background: state.chrome.colors.body,
-                accent: state.chrome.colors.accent,
-            };
-            (state.review.clone(), look, state.preview_size)
+            state.stale.space = true;
+            (state.review.clone(), state.look(), state.desktop.pixels())
         }) else {
             return;
         };
         let (checks, picture, summary, empty) = {
             let review = review.borrow();
             let checks: Vec<bool> = review.rows().iter().map(|row| row.checked).collect();
-            let size = (size.0.max(1) as u32, size.1.max(1) as u32);
             let scene = &review.stage().scene;
-            let picture = render_desktop_preview(size, scene, &review.shapes(), look)
-                .and_then(|icon| dib(&icon, true));
+            let picture = render_desktop_preview(size, scene, &review.shapes(), look);
             (checks, picture, review.summary(), review.is_empty())
         };
         let Some((list, preview, summary_label, confirm)) = with_state(window, |state| {
-            if let Some(old) = std::mem::replace(&mut state.picture, picture) {
-                let _ = DeleteObject(HGDIOBJ(old.0));
-            }
-            (state.list, state.preview, state.summary, state.confirm)
+            let preview = state.desktop.show(picture.as_ref());
+            (state.list, preview, state.summary, state.confirm)
         }) else {
             return;
         };
@@ -678,9 +448,15 @@ unsafe extern "system" fn wndproc(
                 DefWindowProcW(window, message, wparam, lparam)
             }
             WM_COMMAND => {
+                let code = (wparam.0 >> 16) & 0xFFFF;
                 match wparam.0 & 0xFFFF {
                     ID_CONFIRM => finish(window, true),
                     ID_CANCEL => finish(window, false),
+                    id @ (ID_GROUPS | ID_ENTRIES) => {
+                        if code == LBN_SELCHANGE as usize {
+                            choices::on_select(window, id);
+                        }
+                    }
                     id => {
                         if let Some(layout) = tab_layout(id) {
                             on_layout(window, layout);
@@ -691,12 +467,22 @@ unsafe extern "system" fn wndproc(
             }
             WM_NOTIFY => on_notify(window, lparam),
             WM_DRAWITEM => {
-                draw_preview(window, &*(lparam.0 as *const DRAWITEMSTRUCT));
+                let item = &*(lparam.0 as *const DRAWITEMSTRUCT);
+                match item.CtlID as usize {
+                    ID_GROUPS | ID_ENTRIES => choices::draw_row(window, item),
+                    _ => draw_picture(window, item),
+                }
                 LRESULT(1)
             }
             WM_CTLCOLORSTATIC | WM_CTLCOLORBTN | WM_CTLCOLOREDIT | WM_CTLCOLORLISTBOX => {
                 let control = HWND(lparam.0 as *mut core::ffi::c_void);
                 with_state(window, |state| {
+                    // Below their rows, too, the rails show the window's body.
+                    if state.rails.contains(&control) {
+                        let dc = HDC(wparam.0 as *mut core::ffi::c_void);
+                        SetBkColor(dc, colorref(state.chrome.colors.body));
+                        return Some(LRESULT(state.chrome.body_brush.0 as isize));
+                    }
                     let on_bar =
                         [state.summary, state.confirm, state.cancel].contains(&Some(control));
                     state
@@ -713,10 +499,11 @@ unsafe extern "system" fn wndproc(
                 dialog_controls::erase_dialog_body(window, wparam, brush)
             }
             WM_PAINT => {
-                if let Some((top, paint, list_rect)) = with_state(window, |state| {
-                    (state.command_bar_top, state.chrome.paint(), state.list_rect)
+                if let Some((top, paint, frames)) = with_state(window, |state| {
+                    let frames = state.frames.clone();
+                    (state.command_bar_top, state.chrome.paint(), frames)
                 }) {
-                    dialog_controls::paint_dialog_chrome(window, top, paint, &[], &[list_rect]);
+                    dialog_controls::paint_dialog_chrome(window, top, paint, &[], &frames);
                 }
                 LRESULT(0)
             }
@@ -750,12 +537,20 @@ unsafe fn with_state<R>(window: HWND, f: impl FnOnce(&mut ReviewState) -> R) -> 
 #[cfg(test)]
 mod tests {
     use plinth_core::cleanup::{CleanupDestination, CleanupKind, CleanupPlan, CleanupReview};
-    use plinth_core::collections::{AppFacts, CollectionReview};
-    use plinth_core::geometry::Rect;
-    use plinth_core::review::{DesktopScene, ReviewStage};
+    use plinth_core::collections::{AppFacts, CollectionReview, SuggestionReview};
+    use plinth_core::geometry::{Rect, Size};
+    use plinth_core::review::{DesktopScene, ReviewStage, SpaceFit};
+    use plinth_core::view_layout::ViewMetrics;
+    use plinth_core::{Command, Desktop, SpaceIcon, SpaceView};
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+    use windows::Win32::UI::Controls::LVM_GETITEMCOUNT;
     use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
-    use windows::Win32::UI::WindowsAndMessaging::{BM_CLICK, DestroyWindow, GetDlgItem, IsWindow};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BM_CLICK, DestroyWindow, GetDlgItem, IsWindow, LB_GETCOUNT, LB_GETCURSEL, LB_SETCURSEL,
+    };
+
+    use crate::render::Icon;
+    use crate::render::d2d::tests::focused_item_scene;
 
     use super::*;
 
@@ -805,7 +600,6 @@ mod tests {
         let text = ReviewText {
             title: "Organize desktop",
             intro: "Nothing moves until you choose Apply.",
-            icons: &[],
         };
         // SAFETY: COM for this test thread, as WIC needs, then a window of
         // this thread without an owner.
@@ -860,13 +654,12 @@ mod tests {
             (0..=count).map(place).collect()
         };
         let stage = review().stage;
-        let shared = Rc::new(RefCell::new(CollectionReview::for_space(
-            "Games", games, stage, places,
-        )));
+        let shared = Rc::new(RefCell::new(
+            SuggestionReview::new("Games", games, stage, places).unwrap(),
+        ));
         let text = ReviewText {
             title: "Suggested apps: Games",
             intro: "",
-            icons: &[],
         };
         // SAFETY: COM for this test thread, as WIC needs, then a window of
         // this thread without an owner, destroyed before its state.
@@ -877,16 +670,140 @@ mod tests {
             for index in 0..ReviewLayout::ALL.len() {
                 assert!(GetDlgItem(Some(window), (ID_TABS + index) as i32).is_err());
             }
-            let list_height = state.list_rect.bottom - state.list_rect.top;
-            assert_eq!(state.preview_size.1, list_height);
-            assert!(state.picture.is_some());
+            let [list] = state.frames[..] else {
+                panic!("no lists of choices");
+            };
+            assert_eq!(state.desktop.size.1, list.bottom - list.top);
+            assert!(state.desktop.bitmap.is_some());
+            assert!(state.space.control.is_none());
 
             // Row 0 is the heading, which clears both games.
             dialog_controls::set_row_checked(state.list.unwrap(), 0, false);
             assert!(!IsWindowEnabled(state.confirm.unwrap()).as_bool());
             let _ = DestroyWindow(window);
         }
-        assert!(shared.borrow().selected().is_empty());
+        assert!(shared.borrow().is_empty());
+    }
+
+    /// Draws every icon and the same space for all, and notes what it was
+    /// asked for.
+    #[derive(Default)]
+    struct FakePictures {
+        icons: Vec<usize>,
+        spaces: Vec<OpenedSpace>,
+    }
+
+    impl ReviewPictures for FakePictures {
+        fn icon(&mut self, app: usize) -> Option<Icon> {
+            self.icons.push(app);
+            Some(Icon::new(1, 1, [0xFF; 4].into()))
+        }
+
+        fn space(&mut self, opened: &OpenedSpace) -> Option<SpacePicture> {
+            self.spaces.push(opened.clone());
+            Some(SpacePicture {
+                scene: focused_item_scene().scene().clone(),
+                size: opened.rect.size(),
+                dpi: 96,
+            })
+        }
+    }
+
+    /// Two games and a browser.
+    fn collections() -> CollectionReview {
+        let app = |name, target| AppFacts {
+            name,
+            id: "",
+            target,
+        };
+        let apps = [
+            app("Alpine", "steam://rungameid/1"),
+            app("Firefox", "firefox.exe"),
+            app("Zebra Racer", "steam://rungameid/2"),
+        ];
+        let mut desktop = Desktop::default();
+        let (id, grid) = (desktop.next_space_id(), desktop.layout);
+        let view = SpaceView::default();
+        let metrics = ViewMetrics::for_view(&view, grid, 1.0, 100);
+        let create = Command::CreateSpace {
+            title: String::new(),
+            at: Point::ZERO,
+            size: Size::new(100, 100),
+            locked: false,
+            icon: SpaceIcon::None,
+            view,
+        };
+        let stage = review().stage;
+        desktop.apply(create, stage.scene.work);
+        let like = desktop.space(id).unwrap().clone();
+        let fit = SpaceFit {
+            like,
+            grid,
+            metrics,
+        };
+        CollectionReview::new(apps, stage, fit).unwrap()
+    }
+
+    #[test]
+    fn a_review_with_choices_shows_the_apps_and_the_space_of_the_chosen_one() {
+        let shared = Rc::new(RefCell::new(collections()));
+        let text = ReviewText {
+            title: "New collection",
+            intro: "",
+        };
+        let mut pictures = FakePictures::default();
+        // SAFETY: COM for this test thread, as WIC needs, then a window of
+        // this thread without an owner, destroyed before its state.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let (window, state) =
+                create(HWND::default(), text, shared.clone(), true).expect("window");
+            let list = state.list.unwrap();
+            let [groups, entries] = state.rails[..] else {
+                panic!("two lists of choices");
+            };
+            let ask = |list, message| SendMessageW(list, message, None, None).0;
+            let select = |id: usize, list, row: usize| {
+                SendMessageW(list, LB_SETCURSEL, Some(WPARAM(row)), None);
+                let selected = WPARAM(id | (LBN_SELCHANGE as usize) << 16);
+                SendMessageW(window, WM_COMMAND, Some(selected), Some(LPARAM(0)));
+            };
+            assert_eq!(ask(groups, LB_GETCOUNT), 2);
+            assert_eq!(ask(entries, LB_GETCOUNT), 2, "Gaming and Games");
+            assert!(state.space.bitmap.is_none(), "not drawn yet");
+            pictures::dress(window, &mut pictures);
+            assert!(state.space.bitmap.is_some());
+            assert_eq!(pictures.icons, [0, 2]);
+            assert_eq!(pictures.spaces[0].title, "Gaming");
+            assert_eq!(pictures.spaces[0].apps, [0, 2]);
+
+            // Without a game, the space shrinks; nothing else is drawn again.
+            dialog_controls::set_row_checked(list, 2, false);
+            pictures::dress(window, &mut pictures);
+            pictures::dress(window, &mut pictures);
+            assert_eq!(pictures.icons.len(), 2, "each icon is drawn once");
+            assert_eq!(pictures.spaces.len(), 2, "drawn only when it changed");
+            assert_eq!(pictures.spaces[1].apps, [0]);
+            assert!(pictures.spaces[1].rect.width < pictures.spaces[0].rect.width);
+
+            select(ID_GROUPS, groups, 1);
+            assert_eq!(ask(entries, LB_GETCOUNT), 1);
+            assert_eq!(ask(list, LVM_GETITEMCOUNT), 2, "a heading and Firefox");
+            assert_eq!(state.headings, [true, false]);
+            assert!(dialog_controls::is_row_checked(list, 1));
+            pictures::dress(window, &mut pictures);
+            assert_eq!(pictures.icons, [0, 2, 1]);
+            assert_eq!(pictures.spaces[2].title, "Web browsers");
+
+            // Back where the first choices were left.
+            select(ID_GROUPS, groups, 0);
+            assert_eq!(ask(entries, LB_GETCURSEL), 0);
+            assert!(!dialog_controls::is_row_checked(list, 2));
+            select(ID_ENTRIES, entries, 1);
+            assert!(dialog_controls::is_row_checked(list, 2));
+            let _ = DestroyWindow(window);
+        }
+        assert_eq!(shared.borrow().titles(), ["Games"]);
     }
 
     #[test]
@@ -898,7 +815,7 @@ mod tests {
             SendMessageW(spotlight, BM_CLICK, None, None);
         }
         assert_eq!(open.review.borrow().stage.layout, ReviewLayout::Spotlight);
-        assert!(open.state.picture.is_some());
+        assert!(open.state.desktop.bitmap.is_some());
     }
 
     #[test]

@@ -160,7 +160,7 @@ fn link_copy_name(link: &Path, display: &str) -> String {
 /// (F-50, F-53). Characters that are illegal in a Windows file name become
 /// `_`, trailing dots and spaces are trimmed (Windows ignores them), and an
 /// empty result falls back to "Shortcut", as Explorer does.
-fn shortcut_file_name(display: &str, extension: &str) -> String {
+pub(in crate::app) fn shortcut_file_name(display: &str, extension: &str) -> String {
     let mut name: String = display
         .chars()
         .map(|c| match c {
