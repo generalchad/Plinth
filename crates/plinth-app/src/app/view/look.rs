@@ -132,7 +132,9 @@ impl App {
         grid: GridSpec,
         scale: LayoutScale,
     ) -> GridSpec {
-        let mut layout = grid.scaled_with_title(scale.icon, scale.title);
+        let mut layout = grid
+            .scaled_with_title(scale.icon, scale.title)
+            .on_display(scale.title, theme.label_size);
         let explorer = theme
             .match_explorer()
             .then(|| self.system.shell().icon_spacing)
@@ -298,12 +300,7 @@ impl App {
             .desktop
             .space(id)
             .map_or_else(SpaceView::default, |space| space.view().clone());
-        ViewMetrics::for_view(
-            &view,
-            self.layout_at(id, dpi),
-            dpi,
-            self.theme_for(id).label_size,
-        )
+        ViewMetrics::for_view(&view, self.layout_at(id, dpi))
     }
 }
 

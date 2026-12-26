@@ -958,12 +958,7 @@ mod tests {
 
     /// Fits the space and returns its rect and how far it can still scroll.
     fn fit(desktop: &mut Desktop, id: SpaceId, mode: ViewMode) -> (Rect, i32) {
-        let metrics = ViewMetrics::for_view(
-            &SpaceView::default().with_mode(mode),
-            desktop.layout,
-            1.0,
-            100,
-        );
+        let metrics = ViewMetrics::for_view(&SpaceView::default().with_mode(mode), desktop.layout);
         assert!(
             desktop
                 .apply(
@@ -1073,12 +1068,7 @@ mod tests {
         mode: ViewMode,
         grouping: Grouping,
     ) -> (Rect, i32) {
-        let metrics = ViewMetrics::for_view(
-            &SpaceView::default().with_mode(mode),
-            desktop.layout,
-            1.0,
-            100,
-        );
+        let metrics = ViewMetrics::for_view(&SpaceView::default().with_mode(mode), desktop.layout);
         let grouping = Arc::new(grouping);
         assert!(
             desktop
@@ -1147,8 +1137,7 @@ mod tests {
         let work = Rect::new(-1000, 42, 960, 720);
         for mode in [ViewMode::Tiles, ViewMode::List] {
             let (mut desktop, id) = space_in_view(mode, Rect::new(-200, 600, 4000, 4000), 12);
-            let metrics =
-                ViewMetrics::for_view(desktop.space(id).unwrap().view(), desktop.layout, 1.0, 100);
+            let metrics = ViewMetrics::for_view(desktop.space(id).unwrap().view(), desktop.layout);
             desktop.apply(
                 Command::FitToContents {
                     id,
@@ -1443,12 +1432,8 @@ mod tests {
     fn a_details_resize_fits_whole_rows_and_leaves_the_width_at_the_snap() {
         let (mut desktop, id) = space_in_view(ViewMode::Details, Rect::new(0, 0, 300, 300), 12);
         let layout = desktop.layout;
-        let metrics = ViewMetrics::for_view(
-            &SpaceView::default().with_mode(ViewMode::Details),
-            layout,
-            1.0,
-            100,
-        );
+        let metrics =
+            ViewMetrics::for_view(&SpaceView::default().with_mode(ViewMode::Details), layout);
         let edges = ResizeEdges {
             right: true,
             bottom: true,
@@ -1514,12 +1499,8 @@ mod tests {
     fn a_details_resize_stops_at_its_title_header_and_one_row() {
         let (mut desktop, id) = space_in_view(ViewMode::Details, Rect::new(0, 0, 500, 400), 12);
         let layout = desktop.layout;
-        let metrics = ViewMetrics::for_view(
-            &SpaceView::default().with_mode(ViewMode::Details),
-            layout,
-            1.0,
-            100,
-        );
+        let metrics =
+            ViewMetrics::for_view(&SpaceView::default().with_mode(ViewMode::Details), layout);
         let edges = ResizeEdges {
             bottom: true,
             ..ResizeEdges::NONE
@@ -1556,12 +1537,8 @@ mod tests {
             let (rect, scroll) = fit(&mut desktop, id, mode);
             assert_eq!(scroll, 0, "{mode:?}: one item fits");
             let space = desktop.space(id).unwrap();
-            let metrics = ViewMetrics::for_view(
-                &SpaceView::default().with_mode(mode),
-                desktop.layout,
-                1.0,
-                100,
-            );
+            let metrics =
+                ViewMetrics::for_view(&SpaceView::default().with_mode(mode), desktop.layout);
             let chrome = space.title_height + space.unfolded_status_bar_height() + metrics.header;
             let min = metrics.min_size(
                 chrome,
@@ -1579,8 +1556,6 @@ mod tests {
         let metrics = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::List),
             desktop.layout,
-            1.0,
-            100,
         );
         let edges = ResizeEdges {
             right: true,
@@ -1615,8 +1590,6 @@ mod tests {
         let metrics = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::List),
             desktop.layout,
-            1.0,
-            100,
         );
         let edges = ResizeEdges {
             left: true,
@@ -1666,7 +1639,7 @@ mod tests {
             space.rect = Rect::new(0, 0, 300, 300);
             space.user_sized = true;
         }
-        let metrics = ViewMetrics::for_view(&view, desktop.layout, 1.0, 100);
+        let metrics = ViewMetrics::for_view(&view, desktop.layout);
         let edges = ResizeEdges {
             bottom: true,
             ..ResizeEdges::NONE

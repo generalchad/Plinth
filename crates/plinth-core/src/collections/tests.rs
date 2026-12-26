@@ -69,12 +69,7 @@ fn fit() -> SpaceFit {
     SpaceFit {
         like: desktop.space(id).unwrap().clone(),
         grid,
-        metrics: crate::view_layout::ViewMetrics::for_view(
-            &crate::SpaceView::default(),
-            grid,
-            1.0,
-            100,
-        ),
+        metrics: crate::view_layout::ViewMetrics::for_view(&crate::SpaceView::default(), grid),
     }
 }
 

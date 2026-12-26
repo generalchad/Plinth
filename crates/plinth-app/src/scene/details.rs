@@ -328,8 +328,6 @@ pub(crate) mod tests {
             ViewMetrics::for_view(
                 &SpaceView::default().with_mode(ViewMode::Details),
                 GridSpec::default(),
-                1.0,
-                100,
             ),
         );
         let view = details_view(
@@ -578,8 +576,6 @@ pub(crate) mod tests {
             ViewMetrics::for_view(
                 &SpaceView::default().with_mode(ViewMode::Details),
                 GridSpec::default(),
-                1.0,
-                100,
             ),
         );
         let view =
@@ -624,7 +620,7 @@ pub(crate) mod tests {
         let space = desktop.space(lens).unwrap();
         let layout = ViewLayout::for_space(
             space,
-            ViewMetrics::for_view(space.view(), GridSpec::default(), 1.0, 100),
+            ViewMetrics::for_view(space.view(), GridSpec::default()),
         );
         let content = space.content_rect();
         let details = details_view(space, &layout, content.width, 0, 1.0, 0, true).unwrap();

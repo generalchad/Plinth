@@ -357,7 +357,7 @@ mod tests {
         let id = desktop.next_space_id();
         let grid = desktop.layout;
         let view = crate::SpaceView::default();
-        let metrics = crate::view_layout::ViewMetrics::for_view(&view, grid, 1.0, 100);
+        let metrics = crate::view_layout::ViewMetrics::for_view(&view, grid);
         let create = crate::Command::CreateSpace {
             title: String::new(),
             at: Point::ZERO,

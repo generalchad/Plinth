@@ -216,10 +216,8 @@ pub fn drag_scene(
     let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
     let (icon_size, overlay_size) = (look.metrics.icon_size, look.theme.overlay_size);
     let icon_shade = look.icon_shade;
-    let view_layout = ViewLayout::for_space(
-        space,
-        ViewMetrics::for_view(space.view(), look.layout, look.scale, look.theme.label_size),
-    );
+    let view_layout =
+        ViewLayout::for_space(space, ViewMetrics::for_view(space.view(), look.layout));
     let folded = space.folded() && !view.temp_unfolded;
     let mut scene = space_scene(space, look, view, icons);
     let raw = space.content_rect_when(folded);

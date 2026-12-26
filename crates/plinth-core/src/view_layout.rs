@@ -163,14 +163,14 @@ pub struct ViewMetrics {
 }
 
 impl ViewMetrics {
-    /// The metrics for `view` on a display of `display_scale` (1.0 is 96 DPI).
-    /// An icon view hands off to `grid` as it is; an order-placed view uses its
-    /// own cell, scaled for the display rather than the look. Its rows also grow
-    /// with `label_size` (a percentage), so a larger label is not clipped.
-    pub fn for_view(view: &SpaceView, grid: GridSpec, display_scale: f32, label_size: u8) -> Self {
-        let scale = display_scale.max(0.1);
+    /// The metrics for `view` under `grid`. An icon view hands off to the grid
+    /// as it is; an order-placed view uses its own cell, scaled for the grid's
+    /// display rather than the look. Its rows also grow with the grid's label
+    /// size, so a larger label is not clipped.
+    pub fn for_view(view: &SpaceView, grid: GridSpec) -> Self {
+        let scale = grid.display_scale();
         let scaled = |value: i32| ((value as f32 * scale).round() as i32).max(1);
-        let grown = |row: i32| row.max(row * label_size as i32 / 100);
+        let grown = |row: i32| row.max(row * grid.label_size as i32 / 100);
         let cells = if view.compact {
             &COMPACT_CELLS
         } else {
@@ -1040,8 +1040,8 @@ mod tests {
                 ..normal.clone()
             };
             let (normal, compact) = (
-                ViewMetrics::for_view(&normal, grid, 1.0, 100),
-                ViewMetrics::for_view(&compact, grid, 1.0, 100),
+                ViewMetrics::for_view(&normal, grid),
+                ViewMetrics::for_view(&compact, grid),
             );
             assert!(compact.cell.height < normal.cell.height, "{mode:?}");
             assert_eq!(compact.cell.width, normal.cell.width, "{mode:?}");
@@ -1052,8 +1052,8 @@ mod tests {
             ..SpaceView::default().with_mode(ViewMode::Details)
         };
         assert!(
-            ViewMetrics::for_view(&details(true), grid, 1.0, 100).header
-                < ViewMetrics::for_view(&details(false), grid, 1.0, 100).header
+            ViewMetrics::for_view(&details(true), grid).header
+                < ViewMetrics::for_view(&details(false), grid).header
         );
     }
 
@@ -1072,8 +1072,8 @@ mod tests {
                 ..normal.clone()
             };
             assert_eq!(
-                ViewMetrics::for_view(&compact, grid, 1.5, 100),
-                ViewMetrics::for_view(&normal, grid, 1.5, 100),
+                ViewMetrics::for_view(&compact, grid.on_display(1.5, 100)),
+                ViewMetrics::for_view(&normal, grid.on_display(1.5, 100)),
                 "{mode:?}"
             );
         }
@@ -1242,17 +1242,11 @@ mod tests {
     #[test]
     fn inline_metrics_scale_with_the_display_not_the_look() {
         let grid = GridSpec::default();
-        let base = ViewMetrics::for_view(
-            &SpaceView::default().with_mode(ViewMode::SmallIcons),
-            grid,
-            1.0,
-            100,
-        );
+        let base =
+            ViewMetrics::for_view(&SpaceView::default().with_mode(ViewMode::SmallIcons), grid);
         let large = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::SmallIcons),
-            grid,
-            1.5,
-            100,
+            grid.on_display(1.5, 100),
         );
         assert_eq!(base.cell, Size::new(200, 22));
         assert_eq!(large.cell, Size::new(300, 33));
@@ -1261,22 +1255,14 @@ mod tests {
         assert_eq!(base.padding, grid.padding, "the look's edge padding");
         // List is an inline cell too.
         assert_eq!(
-            ViewMetrics::for_view(
-                &SpaceView::default().with_mode(ViewMode::List),
-                grid,
-                1.0,
-                100
-            )
-            .cell,
+            ViewMetrics::for_view(&SpaceView::default().with_mode(ViewMode::List), grid).cell,
             Size::new(200, 22)
         );
         // An icon view ignores the display scale; its grid is already scaled.
         assert_eq!(
             ViewMetrics::for_view(
                 &SpaceView::default().with_mode(ViewMode::Icons),
-                grid,
-                1.5,
-                100
+                grid.on_display(1.5, 100)
             )
             .cell,
             ViewMetrics::for_grid(grid).cell
@@ -1312,9 +1298,9 @@ mod tests {
                     ViewMode::Content => cells.content_row,
                     _ => unreachable!(),
                 };
-                let base = ViewMetrics::for_view(&view, grid, 1.0, 100);
+                let base = ViewMetrics::for_view(&view, grid);
                 assert_eq!(base.cell.height, row, "{mode:?} at 100 %");
-                let large = ViewMetrics::for_view(&view, grid, 1.0, 160);
+                let large = ViewMetrics::for_view(&view, grid.on_display(1.0, 160));
                 assert!(
                     large.cell.height > base.cell.height,
                     "{mode:?}, compact {compact}: a larger label grows the row"
@@ -1323,7 +1309,7 @@ mod tests {
                 assert_eq!(large.header, base.header, "{mode:?}: the header stays");
                 assert_eq!(large.group_header, base.group_header, "{mode:?}");
                 assert_eq!(
-                    ViewMetrics::for_view(&view, grid, 1.0, 80),
+                    ViewMetrics::for_view(&view, grid.on_display(1.0, 80)),
                     base,
                     "{mode:?}: below 100 % nothing shrinks"
                 );
@@ -1337,8 +1323,8 @@ mod tests {
         ] {
             let view = SpaceView::default().with_mode(mode);
             assert_eq!(
-                ViewMetrics::for_view(&view, grid, 1.5, 160),
-                ViewMetrics::for_view(&view, grid, 1.5, 100),
+                ViewMetrics::for_view(&view, grid.on_display(1.5, 160)),
+                ViewMetrics::for_view(&view, grid.on_display(1.5, 100)),
                 "{mode:?} ignores the label size"
             );
         }
@@ -1349,8 +1335,6 @@ mod tests {
         let metrics = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::Details),
             GridSpec::default(),
-            1.0,
-            100,
         );
         let layout = ViewLayout::new(ViewMode::Details, Size::new(360, 200), 5, metrics);
         assert_eq!(layout.header_height(), NORMAL_CELLS.details_header);
@@ -1385,7 +1369,11 @@ mod tests {
             ..GridSpec::default()
         };
         let padding = |mode| {
-            ViewMetrics::for_view(&SpaceView::default().with_mode(mode), grid, 1.5, 100).padding
+            ViewMetrics::for_view(
+                &SpaceView::default().with_mode(mode),
+                grid.on_display(1.5, 100),
+            )
+            .padding
         };
         for mode in [
             ViewMode::List,
@@ -1405,14 +1393,10 @@ mod tests {
         let base = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::Details),
             GridSpec::default(),
-            1.0,
-            100,
         );
         let large = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::Details),
-            GridSpec::default(),
-            1.5,
-            100,
+            GridSpec::default().on_display(1.5, 100),
         );
         assert_eq!((base.header, base.cell.height), (25, 22));
         assert_eq!((large.header, large.cell.height), (38, 33));
@@ -1423,8 +1407,6 @@ mod tests {
         let metrics = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::Details),
             GridSpec::default(),
-            1.0,
-            100,
         );
         let layout = ViewLayout::new(ViewMode::Details, Size::new(360, 200), 20, metrics);
         assert_eq!(
@@ -1443,8 +1425,6 @@ mod tests {
         let metrics = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::Tiles),
             GridSpec::default(),
-            1.0,
-            100,
         );
         assert_eq!(metrics.cell, Size::new(210, 60));
         let layout = ViewLayout::new(ViewMode::Tiles, Size::new(460, 300), 5, metrics);
@@ -1461,8 +1441,6 @@ mod tests {
         let metrics = ViewMetrics::for_view(
             &SpaceView::default().with_mode(ViewMode::Content),
             GridSpec::default(),
-            1.0,
-            100,
         );
         let layout = ViewLayout::new(ViewMode::Content, Size::new(360, 200), 3, metrics);
         assert_eq!(layout.header_height(), 0);

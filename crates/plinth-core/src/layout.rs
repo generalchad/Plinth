@@ -45,6 +45,15 @@ pub struct GridSpec {
     /// rows when it is resized, so its edge padding stays even. Off keeps the
     /// exact dragged size (still snapped to `snap`).
     pub fit_to_grid: bool,
+    /// The DPI of the monitor this grid is for. The views that place items by
+    /// order scale their cells with it. Part of an effective grid only
+    /// (`on_display`), like `label_size`, so neither is stored.
+    #[serde(skip)]
+    pub dpi: u32,
+    /// The look's label size, in percent, which the rows of those views grow
+    /// with.
+    #[serde(skip)]
+    pub label_size: u8,
 }
 
 impl Default for GridSpec {
@@ -58,9 +67,14 @@ impl Default for GridSpec {
             columns: 4,
             snap: 16,
             fit_to_grid: true,
+            dpi: BASE_DPI,
+            label_size: 100,
         }
     }
 }
+
+/// The DPI the lengths of a stored grid are for.
+const BASE_DPI: u32 = 96;
 
 impl GridSpec {
     /// This grid scaled by `scale` for a display or icon-size factor. The
@@ -74,9 +88,8 @@ impl GridSpec {
             gap: scale_length(self.gap, scale),
             padding: scale_length(self.padding, scale),
             title_height: scale_length(self.title_height, scale),
-            columns: self.columns,
             snap: scale_snap(self.snap, scale),
-            fit_to_grid: self.fit_to_grid,
+            ..*self
         }
     }
 
@@ -90,6 +103,22 @@ impl GridSpec {
             snap: scale_snap(self.snap, title_scale),
             ..self.scaled(scale)
         }
+    }
+
+    /// This grid for a display of `scale` (1.0 is 96 DPI) and a look whose
+    /// labels are `label_size` percent of their usual size. The grid's own
+    /// lengths stay.
+    pub fn on_display(self, scale: f32, label_size: u8) -> Self {
+        Self {
+            dpi: (scale.max(0.1) * BASE_DPI as f32).round() as u32,
+            label_size,
+            ..self
+        }
+    }
+
+    /// The scale of the display this grid is for, where 1.0 is 96 DPI.
+    pub fn display_scale(&self) -> f32 {
+        self.dpi as f32 / BASE_DPI as f32
     }
 
     pub const fn cell(&self) -> Size {
@@ -108,7 +137,7 @@ impl GridSpec {
             title_height: clamp(self.title_height, TITLE_HEIGHT_RANGE),
             columns: clamp(self.columns, COLUMNS_RANGE),
             snap: clamp(self.snap, SNAP_RANGE),
-            fit_to_grid: self.fit_to_grid,
+            ..self
         }
     }
 
@@ -509,6 +538,18 @@ mod tests {
     }
 
     #[test]
+    fn the_display_belongs_to_an_effective_grid_and_is_never_stored() {
+        let base = GridSpec::default();
+        let grid = base.scaled_with_title(2.0, 1.5).on_display(1.5, 120);
+        assert_eq!((grid.dpi, grid.label_size), (144, 120));
+        assert_eq!(grid.display_scale(), 1.5);
+        assert_eq!(grid.scaled(1.0), grid);
+
+        let stored = toml::to_string(&base.on_display(1.5, 120)).unwrap();
+        assert_eq!(toml::from_str::<GridSpec>(&stored).unwrap(), base);
+    }
+
+    #[test]
     fn the_title_bar_and_snap_take_their_own_scale() {
         let base = GridSpec::default();
         let zoomed = base.scaled_with_title(2.0, 1.0);
@@ -673,13 +714,13 @@ mod tests {
         // Oversized space with 1 item shrinks to fit its contents.
         let mut small = space_with_items(1);
         small.rect = Rect::new(0, 0, 900, 700);
-        let small_metrics = ViewMetrics::for_view(small.view(), grid, 1.0, 100);
+        let small_metrics = ViewMetrics::for_view(small.view(), grid);
         let fitted = detach_fit_size(&small, small_metrics, None, grid, bounds);
         assert!(fitted.width < 900 && fitted.height < 700);
 
         // Huge icon grid space is capped to <= 30% of the monitor work area.
         let huge = space_with_items(200);
-        let huge_metrics = ViewMetrics::for_view(huge.view(), grid, 1.0, 100);
+        let huge_metrics = ViewMetrics::for_view(huge.view(), grid);
         let capped_grid = detach_fit_size(&huge, huge_metrics, None, grid, bounds);
         assert!(i64::from(capped_grid.width) * i64::from(capped_grid.height) <= max_area);
         assert!(capped_grid.width <= bounds.width && capped_grid.height <= bounds.height);
@@ -688,7 +729,7 @@ mod tests {
         let mut details = space_with_items(200);
         details.rect = Rect::new(0, 0, 1800, 900);
         details.view.mode = crate::view::ViewMode::Details;
-        let details_metrics = ViewMetrics::for_view(details.view(), grid, 1.0, 100);
+        let details_metrics = ViewMetrics::for_view(details.view(), grid);
         let capped_details = detach_fit_size(&details, details_metrics, None, grid, bounds);
         assert!(i64::from(capped_details.width) * i64::from(capped_details.height) <= max_area);
         assert!(capped_details.width <= bounds.width * 60 / 100);
@@ -697,13 +738,13 @@ mod tests {
         let mut list = space_with_items(200);
         list.rect = Rect::new(0, 0, 400, 900);
         list.view.mode = crate::view::ViewMode::List;
-        let list_metrics = ViewMetrics::for_view(list.view(), grid, 1.0, 100);
+        let list_metrics = ViewMetrics::for_view(list.view(), grid);
         let capped_list = detach_fit_size(&list, list_metrics, None, grid, bounds);
         assert!(i64::from(capped_list.width) * i64::from(capped_list.height) <= max_area);
 
         // Empty space never shrinks below min_space_size.
         let empty = Space::new(SpaceId(9), "Empty", Rect::new(0, 0, 500, 500));
-        let empty_metrics = ViewMetrics::for_view(empty.view(), grid, 1.0, 100);
+        let empty_metrics = ViewMetrics::for_view(empty.view(), grid);
         let empty_fit = detach_fit_size(&empty, empty_metrics, None, grid, bounds);
         let min = grid.min_space_size();
         assert!(empty_fit.width >= min.width && empty_fit.height >= min.height);

@@ -724,7 +724,7 @@ mod tests {
         let mut desktop = Desktop::default();
         let (id, grid) = (desktop.next_space_id(), desktop.layout);
         let view = SpaceView::default();
-        let metrics = ViewMetrics::for_view(&view, grid, 1.0, 100);
+        let metrics = ViewMetrics::for_view(&view, grid);
         let create = Command::CreateSpace {
             title: String::new(),
             at: Point::ZERO,
