@@ -1736,7 +1736,11 @@ exact steps, ranges, edge cases, and the code behind them.
   and only the entries `InstalledKinds` fills, from the cached list
   (`Ui::known_apps`) and Steam's registry entries. It reads no game folder,
   as a sleeping drive would hold the menu up; `SteamGame::if_present` checks
-  them for the review.
+  them for the review. The space's size is its shortcuts'
+  (`ReviewLayout::place_fitted`), measured by a `SpaceFit` from a space that
+  is on the desktop only while it is measured (`with_trial_space`), at the
+  scale of its monitor, as it has no window yet. `settle_collection` then
+  lets it size itself, unless `Placed::sizes_itself` says it cannot.
 - App suggestions (`App::suggest_apps`, D60) use the same review and
   shortcuts for a space New space made, with `WindowSettings.suggest_apps`
   on. `create_space` and `rename_space_to` call `plan_app_suggestions`, which

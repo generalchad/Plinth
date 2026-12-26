@@ -1920,6 +1920,12 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Review first.* It opens in D54's review window, with every app found
     checked and the same layouts. Nothing changes before Apply, and nothing
     found is said plainly.
+  - *Sized to its shortcuts (2026-12-25, maintainer).* The space is as large
+    as its shortcuts need and goes on fitting what it holds. The layout says
+    where it sits: Shelf at the top, Sidebar at the right edge, Grid in the
+    middle. Spotlight is the exception, large whatever it holds. A space too
+    tall for the room it has takes more columns and then scrolls, and one
+    that would grow off the screen keeps the size it opened with.
   - *Shortcuts only.* The space holds shortcuts (D3), so no app or existing
     shortcut is moved or changed. The space and its shortcuts are one Undo.
     It runs once: an app installed later is not added.

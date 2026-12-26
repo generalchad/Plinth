@@ -41,6 +41,32 @@ fn stage() -> ReviewStage {
     }
 }
 
+/// Measures an icon space of four columns of 100-pixel cells.
+fn fit() -> SpaceFit {
+    let mut desktop = crate::Desktop::default();
+    let id = desktop.next_space_id();
+    let grid = desktop.layout;
+    let create = crate::Command::CreateSpace {
+        title: String::new(),
+        at: crate::Point::ZERO,
+        size: crate::geometry::Size::new(100, 100),
+        locked: false,
+        icon: crate::SpaceIcon::None,
+        view: crate::SpaceView::default(),
+    };
+    desktop.apply(create, stage().scene.work);
+    SpaceFit {
+        like: desktop.space(id).unwrap().clone(),
+        grid,
+        metrics: crate::view_layout::ViewMetrics::for_view(
+            &crate::SpaceView::default(),
+            grid,
+            1.0,
+            100,
+        ),
+    }
+}
+
 #[test]
 fn a_store_library_makes_a_game_and_its_launcher_is_not_one() {
     for target in [
@@ -200,9 +226,9 @@ const LIBRARY: [AppFacts<'static>; 5] = [
 
 #[test]
 fn gaming_adds_the_launchers_to_the_games_and_lists_each_app_once() {
-    let games = CollectionReview::new(collection("Games"), LIBRARY, stage());
+    let games = CollectionReview::new(collection("Games"), LIBRARY, stage(), fit());
     assert_eq!(games.selected(), [3, 0], "by name, without the twin");
-    let gaming = CollectionReview::new(collection("Gaming"), LIBRARY, stage());
+    let gaming = CollectionReview::new(collection("Gaming"), LIBRARY, stage(), fit());
     assert_eq!(gaming.selected(), [3, 0, 2]);
     assert_eq!(gaming.row_apps(), [None, Some(3), Some(0), None, Some(2)]);
     let rows = gaming.rows();
@@ -224,13 +250,13 @@ fn a_game_its_store_lists_under_another_name_is_not_suggested_twice() {
         game("Alpine", "steam://rungameid/12"),
         game("Zebra Racer", "steam://rungameid/2"),
     ];
-    let review = CollectionReview::new(collection("Games"), apps, stage());
+    let review = CollectionReview::new(collection("Games"), apps, stage(), fit());
     assert_eq!(review.selected(), [0, 3], "the first listed of each");
 }
 
 #[test]
 fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
-    let mut review = CollectionReview::new(collection("Gaming"), LIBRARY, stage());
+    let mut review = CollectionReview::new(collection("Gaming"), LIBRARY, stage(), fit());
     assert_eq!(review.titles(), ["Gaming"]);
     assert_eq!(review.new_rects().len(), 1);
     review.set_checked(0, false);
@@ -246,6 +272,27 @@ fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
         "the heading waits for all of them"
     );
     assert_eq!(review.selected(), [3]);
+}
+
+#[test]
+fn a_new_space_is_as_large_as_its_shortcuts_need() {
+    let mut review = CollectionReview::new(collection("Gaming"), LIBRARY, stage(), fit());
+    let grid = fit().grid;
+    let size = |columns, rows| (grid.width_for_columns(columns), grid.height_for_rows(rows));
+    let placed = review.placed().unwrap();
+    assert_eq!((placed.rect.width, placed.rect.height), size(3, 1));
+    assert_eq!(review.new_rects(), [placed.rect]);
+    assert!(placed.sizes_itself);
+
+    review.set_checked(0, false);
+    let placed = review.placed().unwrap();
+    assert_eq!((placed.rect.width, placed.rect.height), size(1, 1));
+
+    // A Spotlight is large whatever it holds.
+    review.stage.layout = crate::review::ReviewLayout::Spotlight;
+    let placed = review.placed().unwrap();
+    assert_eq!((placed.rect.width, placed.rect.height), (960, 560));
+    assert!(!placed.sizes_itself);
 }
 
 #[test]
@@ -298,7 +345,7 @@ fn a_title_that_asks_for_no_installed_app_finds_nothing() {
 
 #[test]
 fn a_collection_without_apps_says_so() {
-    let review = CollectionReview::new(collection("Email"), LIBRARY, stage());
+    let review = CollectionReview::new(collection("Email"), LIBRARY, stage(), fit());
     assert!(review.found_nothing());
     assert!(review.is_empty());
 }

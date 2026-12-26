@@ -289,12 +289,24 @@ pub fn fit_size(
     grid: GridSpec,
     bounds: Rect,
 ) -> Size {
+    fit_size_of(space, space.items().len(), metrics, grouping, grid, bounds)
+}
+
+/// `fit_size` for a space like `space` that holds `count` items.
+pub(crate) fn fit_size_of(
+    space: &Space,
+    count: usize,
+    metrics: ViewMetrics,
+    grouping: Option<Arc<Grouping>>,
+    grid: GridSpec,
+    bounds: Rect,
+) -> Size {
     let chrome = space.unfolded_chrome();
     if !space.view().places_by_order() {
         let columns = grid
             .columns
             .min(grid.columns_for(bounds.width - chrome.width));
-        return grid_size(space, GridSpec { columns, ..grid });
+        return grid_size_of(space, count, GridSpec { columns, ..grid });
     }
     let mut rect = space.rect();
     rect.width = rect.width.min(bounds.width);
@@ -304,8 +316,7 @@ pub fn fit_size(
         (rect.height - chrome.height).max(0),
     );
     let mode = space.view().mode;
-    let layout =
-        ViewLayout::new(mode, content, space.items().len().max(1), metrics).with_grouping(grouping);
+    let layout = ViewLayout::new(mode, content, count.max(1), metrics).with_grouping(grouping);
     match layout.axis() {
         ScrollAxis::Vertical => Size::new(rect.width, chrome.height + layout.extent()),
         ScrollAxis::Horizontal => Size::new(chrome.width + layout.extent(), rect.height),
@@ -345,8 +356,13 @@ pub fn detach_fit_size(
 }
 
 pub(crate) fn grid_size(space: &Space, spec: GridSpec) -> Size {
-    let columns = (spec.columns.max(1) as usize).min(space.items.len().max(1));
-    let rows = space.items.len().div_ceil(columns).max(1) as i32;
+    grid_size_of(space, space.items.len(), spec)
+}
+
+/// `grid_size` for a space like `space` that holds `count` items.
+pub(crate) fn grid_size_of(space: &Space, count: usize, spec: GridSpec) -> Size {
+    let columns = (spec.columns.max(1) as usize).min(count.max(1));
+    let rows = count.div_ceil(columns).max(1) as i32;
     let chrome = space.unfolded_chrome();
     Size::new(
         chrome.width + spec.width_for_columns(columns as i32),

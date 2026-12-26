@@ -4,7 +4,7 @@
 //! lists the installed apps and makes the shortcuts.
 
 use crate::geometry::Rect;
-use crate::review::{Review, ReviewRow, ReviewStage, counted};
+use crate::review::{Placed, Review, ReviewRow, ReviewStage, SpaceFit, counted};
 
 mod known;
 mod titles;
@@ -427,7 +427,10 @@ fn found<'a>(
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Destination {
     /// One named after the collection, opened where the layout puts it.
-    New(Collection),
+    New {
+        collection: Collection,
+        fit: Box<SpaceFit>,
+    },
     /// One that is there already.
     Existing {
         title: String,
@@ -446,14 +449,19 @@ pub struct CollectionReview {
 }
 
 impl CollectionReview {
-    /// Suggests every one of `apps` that `collection` gathers, for a new space.
+    /// Suggests every one of `apps` that `collection` gathers, for a new
+    /// space, which `fit` measures.
     pub fn new<'a>(
         collection: Collection,
         apps: impl IntoIterator<Item = AppFacts<'a>>,
         stage: ReviewStage,
+        fit: SpaceFit,
     ) -> Self {
         Self {
-            destination: Destination::New(collection),
+            destination: Destination::New {
+                collection,
+                fit: Box::new(fit),
+            },
             groups: found(collection.kinds, apps),
             stage,
         }
@@ -478,6 +486,16 @@ impl CollectionReview {
             groups,
             stage,
         }
+    }
+
+    /// Where the space it would open goes; `None` with nothing selected, or
+    /// for a space that is there already.
+    pub fn placed(&self) -> Option<Placed> {
+        let Destination::New { fit, .. } = &self.destination else {
+            return None;
+        };
+        let count = self.selected().len();
+        (count > 0).then(|| self.stage.place_fitted(count, fit, &self.staying()))
     }
 
     /// Whether it found nothing to suggest.
@@ -564,19 +582,24 @@ impl Review for CollectionReview {
 
     fn titles(&self) -> Vec<String> {
         match &self.destination {
-            Destination::New(_) if self.is_empty() => Vec::new(),
-            Destination::New(collection) => vec![collection.name().to_owned()],
+            Destination::New { .. } if self.is_empty() => Vec::new(),
+            Destination::New { collection, .. } => vec![collection.name().to_owned()],
             Destination::Existing { title, .. } => vec![title.clone()],
         }
     }
 
     fn home(&self) -> Option<Rect> {
         match &self.destination {
-            Destination::New(_) => None,
+            Destination::New { .. } => None,
             Destination::Existing { places, .. } => {
                 places.get(self.selected().len()).or(places.last()).copied()
             }
         }
+    }
+
+    fn new_rects(&self) -> Vec<Rect> {
+        let placed = self.placed().map(|placed| placed.rect);
+        placed.or(self.home()).into_iter().collect()
     }
 
     fn is_empty(&self) -> bool {
@@ -593,7 +616,7 @@ impl Review for CollectionReview {
             count => counted(count, "shortcut"),
         };
         match &self.destination {
-            Destination::New(_) => format!("A new space will open with {shortcuts}"),
+            Destination::New { .. } => format!("A new space will open with {shortcuts}"),
             Destination::Existing { .. } => format!("The space will get {shortcuts}"),
         }
     }

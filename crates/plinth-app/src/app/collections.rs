@@ -12,11 +12,11 @@ use plinth_core::collections::{
     AppFacts, Collection, CollectionReview, InstalledKinds, title_asks_for_apps,
 };
 use plinth_core::geometry::{Point, Rect};
-use plinth_core::review::{Review, counted};
+use plinth_core::review::{Placed, Review, SpaceFit, counted};
 use plinth_core::{Command, ItemFacts, Space, SpaceId};
 use plinth_platform::{
-    CustomShortcut, Icon, InstalledApp, ReviewText, ShortcutTarget, SteamGame, Ui, steam_games,
-    work_area_at,
+    CustomShortcut, Icon, InstalledApp, ReviewText, ShortcutTarget, SteamGame, Ui, monitor_dpi_at,
+    scale_for, steam_games, work_area_at,
 };
 
 use super::App;
@@ -182,14 +182,19 @@ impl App {
         if self.lock_refuses(ui, LockedAt::Anywhere) {
             return;
         }
+        let title = format!("New collection: {}", collection.name());
+        let Some(fit) = self.collection_fit(at) else {
+            ui.alert(&title, NOT_OPENED);
+            return;
+        };
         let installed = Installed::list(ui);
         let apps = installed.apps();
         let review = CollectionReview::new(
             collection,
             apps.iter().map(FoundApp::facts),
             self.review_stage(at, None),
+            fit,
         );
-        let title = format!("New collection: {}", collection.name());
         if review.found_nothing() {
             ui.prefetch_apps();
             ui.alert(&title, NOTHING_FOUND);
@@ -204,7 +209,7 @@ impl App {
         }
         let chosen = sources.len();
         let Some((_, made)) = self.open_collection(&review, sources) else {
-            ui.alert(&title, "Plinth could not open the new space.");
+            ui.alert(&title, NOT_OPENED);
             return;
         };
         if self.committed_window().new_space_icon == NewSpaceIcon::Automatic {
@@ -230,7 +235,8 @@ impl App {
         sources: Vec<ShortcutSource>,
     ) -> Option<(SpaceId, usize)> {
         let title = review.titles().pop()?;
-        let rect = review.new_rects().pop()?;
+        let placed = review.placed()?;
+        let rect = placed.rect;
         let near = rect.center();
         let id = self.config.desktop.next_space_id();
         let command = new_space_command(self.committed_window(), rect.origin(), rect.size(), title);
@@ -238,12 +244,81 @@ impl App {
         let opened = self.dispatch(command, near).is_applied();
         let made = if opened {
             self.dispatch(Command::KeepSize { id }, near);
-            self.create_shortcuts(id, near, sources).unwrap_or(0)
+            let made = self.create_shortcuts(id, near, sources).unwrap_or(0);
+            self.settle_collection(id, placed);
+            made
         } else {
             0
         };
         self.finish_undo();
         opened.then_some((id, made))
+    }
+
+    /// Lays a filled space out for the monitor it opens on, which it has no
+    /// window on yet, and lets it size itself from now on if it may.
+    fn settle_collection(&mut self, id: SpaceId, placed: Placed) {
+        let near = placed.rect.center();
+        let dpi = scale_for(monitor_dpi_at(near));
+        let (layout, bounds) = (self.layout_at(id, dpi), work_area_at(near));
+        let fits = placed.sizes_itself && {
+            self.sync_grouping(id);
+            let space = self.config.desktop.space(id);
+            let fit = Command::FitToContents {
+                id,
+                metrics: self.view_metrics_at(id, dpi),
+                grouping: space.and_then(|space| self.shown_grouping(space)),
+            };
+            let desktop = &mut self.config.desktop;
+            desktop.apply_with_layout(fit, layout, bounds).is_applied()
+        };
+        if !fits {
+            let reflow = Command::Reflow { id };
+            self.config
+                .desktop
+                .apply_with_layout(reflow, layout, bounds);
+        }
+    }
+
+    /// What a new collection's space is measured with on the monitor at `at`.
+    fn collection_fit(&mut self, at: Point) -> Option<SpaceFit> {
+        let work = work_area_at(at);
+        let dpi = scale_for(monitor_dpi_at(at));
+        self.with_trial_space("", work, |app, id| {
+            let grid = app.layout_at(id, dpi);
+            let reflow = Command::Reflow { id };
+            app.config.desktop.apply_with_layout(reflow, grid, work);
+            Some(SpaceFit {
+                like: app.config.desktop.space(id)?.clone(),
+                grid,
+                metrics: app.view_metrics_at(id, dpi),
+            })
+        })?
+    }
+
+    /// Runs `look` while the desktop has one more space, titled `title` and
+    /// at `rect`, as New collection would open it, and takes it off again.
+    /// `None` when a space cannot be made now.
+    fn with_trial_space<R>(
+        &mut self,
+        title: &str,
+        rect: Rect,
+        look: impl FnOnce(&mut Self, SpaceId) -> R,
+    ) -> Option<R> {
+        let window = self.committed_window();
+        let command = new_space_command(window, rect.origin(), rect.size(), title.to_owned());
+        let mut trial = self.config.desktop.clone();
+        let id = trial.next_space_id();
+        if !trial
+            .apply(command, work_area_at(rect.center()))
+            .is_applied()
+        {
+            return None;
+        }
+        let desktop = std::mem::replace(&mut self.config.desktop, trial);
+        let result = look(self, id);
+        self.config.desktop = desktop;
+        self.view_cache.forget(id);
+        Some(result)
     }
 
     /// Arms the suggestions for space `id` when they are wanted.
@@ -332,6 +407,7 @@ const INTRO: &str = "Choose the apps for the new space, and a layout for it. Not
 const SUGGESTED_INTRO: &str = "You have these apps for a space with this name. Choose the ones to \
                                add as shortcuts. Nothing changes until you choose Apply. You can \
                                turn these suggestions off on the New spaces page in Settings.";
+const NOT_OPENED: &str = "Plinth could not open the new space.";
 const NOTHING_FOUND: &str = "Plinth found no installed apps of this kind.\n\nTo pick apps \
                              yourself, create a space, right-click it, and choose New shortcut, \
                              then From installed apps.";
@@ -362,13 +438,19 @@ mod tests {
         games
     }
 
-    fn game(name: &str) -> AppFacts<'_> {
+    /// Two games, each with a link of its own: one link is one app.
+    const GAMES: [AppFacts<'static>; 2] = [
         AppFacts {
-            name,
+            name: "Alpine",
             id: "",
             target: "steam://rungameid/1",
-        }
-    }
+        },
+        AppFacts {
+            name: "Zebra Racer",
+            id: "",
+            target: "steam://rungameid/2",
+        },
+    ];
 
     fn shortcut(name: &str) -> ShortcutSource {
         let game = SteamGame {
@@ -398,15 +480,24 @@ mod tests {
             },
             ..ReviewStage::default()
         };
-        let names = ["Alpine", "Zebra Racer"];
-        let review = CollectionReview::new(games(), names.map(game), stage);
-        let sources = names.map(shortcut).to_vec();
+        let fit = app.collection_fit(work.center()).unwrap();
+        assert!(app.config.desktop.spaces().is_empty(), "the trial is over");
+        let review = CollectionReview::new(games(), GAMES, stage, fit);
+        let sources = GAMES.map(|game| shortcut(game.name)).to_vec();
         let (id, made) = app.open_collection(&review, sources).unwrap();
 
         assert_eq!(made, 2);
         let space = app.config.desktop.space(id).unwrap();
         assert_eq!(space.title(), "Games");
         assert_eq!(space.rect(), review.new_rects()[0]);
+        let grid = app.layout_for(id);
+        assert_eq!(
+            space.rect().width,
+            grid.width_for_columns(2),
+            "no room left"
+        );
+        assert_eq!(space.rect().height, grid.height_for_rows(1));
+        assert!(!space.user_sized(), "it goes on fitting what it holds");
         let paths: Vec<PathBuf> = space.items().iter().map(|item| item.path.clone()).collect();
         assert_eq!(paths.len(), 2);
         assert!(paths.iter().all(|path| path.exists()));
@@ -503,7 +594,9 @@ mod tests {
     fn nothing_opens_when_nothing_is_selected() {
         let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
         let mut app = App::new(Config::new(), store, false);
-        let mut review = CollectionReview::new(games(), [game("Alpine")], ReviewStage::default());
+        let fit = app.collection_fit(Point::ZERO).unwrap();
+        let stage = ReviewStage::default();
+        let mut review = CollectionReview::new(games(), GAMES, stage, fit);
         review.set_checked(0, false);
         assert!(app.open_collection(&review, Vec::new()).is_none());
         assert!(app.config.desktop.spaces().is_empty());

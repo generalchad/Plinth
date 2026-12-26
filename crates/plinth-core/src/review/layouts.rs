@@ -3,6 +3,8 @@
 use crate::geometry::{Point, Rect, Size};
 use crate::placement::{DEFAULT_SPACE_GAP, new_space_origin};
 
+use super::fit::SpaceFit;
+
 /// A way to place the new spaces and lenses. Every one keeps clear of the
 /// spaces that are already there; none moves them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -43,6 +45,14 @@ impl Ground<'_> {
     fn size(&self, size: Size) -> Size {
         Size::new(self.px(size.width), self.px(size.height))
     }
+}
+
+/// Where a new space opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placed {
+    pub rect: Rect,
+    /// Whether the space goes on sizing itself to its items from there.
+    pub sizes_itself: bool,
 }
 
 impl ReviewLayout {
@@ -88,17 +98,76 @@ impl ReviewLayout {
         taken.split_off(ground.spaces.len())
     }
 
+    /// Whether a space it opens is as large as its items need. A Spotlight is
+    /// large whatever it holds.
+    fn fits_items(self) -> bool {
+        match self {
+            Self::Shelf | Self::Sidebar | Self::Grid => true,
+            Self::Spotlight => false,
+        }
+    }
+
+    /// Where one new space with `count` items goes: where `place` looks, in
+    /// the first area that takes all of it, and at the size its items need
+    /// when the layout says so.
+    pub(super) fn place_fitted(self, count: usize, fit: &SpaceFit, ground: Ground<'_>) -> Placed {
+        let pinned = |rect: Rect| Placed {
+            rect,
+            sizes_itself: false,
+        };
+        if !self.fits_items() {
+            return pinned(self.place(1, ground).pop().unwrap_or_default());
+        }
+        let gap = ground.px(DEFAULT_SPACE_GAP);
+        let work = ground.work.inset(gap);
+        let everything: Vec<Rect> = ground.spaces.iter().chain(ground.icons).copied().collect();
+        let usual = |room: Rect| {
+            let usual = self.arrange(1, room, gap, ground).pop();
+            usual.unwrap_or_default().size()
+        };
+        for obstacles in [&everything[..], ground.spaces] {
+            let room = largest_clear(work, obstacles, gap);
+            let fitted = fit.size(count, usual(room), room.size());
+            if fitted.whole {
+                let rect = Rect::from_point_size(self.corner(fitted.size, room), fitted.size);
+                return Placed {
+                    rect,
+                    // One that would grow off the screen stays as it is.
+                    sizes_itself: fitted.own && rect.x + fit.full_width() <= work.right(),
+                };
+            }
+        }
+        // Nothing clear takes it whole. The largest part clear of spaces lets
+        // it scroll there; a full desktop has it over the spaces.
+        let least = ground.size(MIN_SPACE);
+        let clear = largest_clear(work, ground.spaces, gap);
+        if clear.width >= least.width && clear.height >= least.height {
+            let size = fit.size(count, usual(clear), clear.size()).size;
+            return pinned(Rect::from_point_size(self.corner(size, clear), size));
+        }
+        let size = fit.size(count, usual(work), work.size()).size;
+        let at = new_space_origin(ground.spaces, size, ground.work, gap);
+        pinned(Rect::from_point_size(at.unwrap_or(work.origin()), size))
+    }
+
+    /// The upper left corner of a space of `size` in `area`.
+    fn corner(self, size: Size, area: Rect) -> Point {
+        let middle = area.x + (area.width - size.width) / 2;
+        match self {
+            Self::Shelf => Point::new(middle, area.y),
+            Self::Sidebar => Point::new(area.right() - size.width, area.y),
+            Self::Grid | Self::Spotlight => {
+                Point::new(middle, area.y + (area.height - size.height) / 2)
+            }
+        }
+    }
+
     /// The layout inside `area`, however small that makes a space.
     fn arrange(self, count: usize, area: Rect, gap: i32, ground: Ground<'_>) -> Vec<Rect> {
         let n = count as i32;
         // The length each of `parts` gets when they share `length`.
         let share = |length: i32, parts: i32| (length - (parts - 1) * gap) / parts;
-        let centered = |size: Size| {
-            Point::new(
-                area.x + (area.width - size.width) / 2,
-                area.y + (area.height - size.height) / 2,
-            )
-        };
+        let centered = |size: Size| Self::Grid.corner(size, area);
         match self {
             Self::Shelf => {
                 let width = share(area.width, n).min(ground.px(420));
@@ -280,6 +349,89 @@ mod tests {
         assert_eq!(grid[2].width, grid[1].right() - grid[0].x);
         assert_eq!(spotlight[0].bottom(), spotlight[2].bottom());
         assert!(spotlight[0].width > spotlight[1].width);
+    }
+
+    /// Measures an icon space on the default grid: four columns.
+    fn fit() -> SpaceFit {
+        let mut desktop = crate::Desktop::default();
+        let id = desktop.next_space_id();
+        let grid = desktop.layout;
+        let view = crate::SpaceView::default();
+        let metrics = crate::view_layout::ViewMetrics::for_view(&view, grid, 1.0, 100);
+        let create = crate::Command::CreateSpace {
+            title: String::new(),
+            at: Point::ZERO,
+            size: MIN_SPACE,
+            locked: false,
+            icon: crate::SpaceIcon::None,
+            view,
+        };
+        desktop.apply(create, WORK);
+        SpaceFit {
+            like: desktop.space(id).unwrap().clone(),
+            grid,
+            metrics,
+        }
+    }
+
+    #[test]
+    fn a_fitted_space_sits_where_its_layout_says_and_keeps_clear() {
+        let work = WORK.inset(DEFAULT_SPACE_GAP);
+        let fit = fit();
+        let place =
+            |layout: ReviewLayout, count| layout.place_fitted(count, &fit, ground(&[], &[]));
+        for count in [1, 6, 60] {
+            let shelf = place(ReviewLayout::Shelf, count).rect;
+            assert_eq!(shelf.y, work.y);
+            assert!((shelf.center().x - work.center().x).abs() <= 1);
+            assert_eq!(
+                place(ReviewLayout::Sidebar, count).rect.right(),
+                work.right()
+            );
+            let grid = place(ReviewLayout::Grid, count).rect;
+            assert!((grid.center().y - work.center().y).abs() <= 1);
+        }
+        let spaces = [Rect::new(700, 0, 500, 400)];
+        let icons = [Rect::new(0, 0, 80, 100)];
+        for layout in ReviewLayout::ALL {
+            let rect = layout.place_fitted(6, &fit, ground(&spaces, &icons)).rect;
+            assert!(!rect.intersects(spaces[0]) && !rect.intersects(icons[0]));
+        }
+    }
+
+    #[test]
+    fn a_space_sizes_itself_only_where_it_has_room_to_grow() {
+        let fit = fit();
+        let sizes_itself = |layout: ReviewLayout, count| {
+            layout
+                .place_fitted(count, &fit, ground(&[], &[]))
+                .sizes_itself
+        };
+        assert!(sizes_itself(ReviewLayout::Shelf, 2));
+        assert!(sizes_itself(ReviewLayout::Grid, 6));
+        // At the right edge two columns would grow off the screen, and the
+        // full four stay where they are.
+        assert!(!sizes_itself(ReviewLayout::Sidebar, 2));
+        assert!(sizes_itself(ReviewLayout::Sidebar, 6));
+        // Wider than a space makes itself.
+        assert!(!sizes_itself(ReviewLayout::Shelf, 60));
+        assert!(!sizes_itself(ReviewLayout::Spotlight, 6));
+    }
+
+    #[test]
+    fn a_fitted_space_finds_a_place_on_a_full_desktop() {
+        let (fit, spaces) = (fit(), [WORK]);
+        let most = Rect::new(0, 0, 1920, 700);
+        for layout in ReviewLayout::ALL {
+            for count in [1, 500] {
+                let rect = layout.place_fitted(count, &fit, ground(&spaces, &[])).rect;
+                assert!(!rect.is_empty());
+                assert_eq!(rect.intersection(WORK), rect);
+                // It scrolls in what is clear before it covers a space.
+                let below = layout.place_fitted(count, &fit, ground(&[most], &[])).rect;
+                assert!(!below.intersects(most), "{layout:?} {count}: {below:?}");
+            }
+        }
     }
 
     #[test]

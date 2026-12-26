@@ -8,10 +8,12 @@ use std::path::{Path, PathBuf};
 
 use crate::geometry::Rect;
 
+mod fit;
 mod layouts;
 
+pub use fit::SpaceFit;
 use layouts::Ground;
-pub use layouts::ReviewLayout;
+pub use layouts::{Placed, ReviewLayout};
 
 /// The desktop as it is before the change, in virtual-desktop pixels.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -128,14 +130,23 @@ pub trait Review {
 
 impl ReviewStage {
     fn place(&self, count: usize, icons: &[Rect]) -> Vec<Rect> {
+        self.on_ground(icons, |ground| self.layout.place(count, ground))
+    }
+
+    /// Where the chosen layout opens one space with `count` items, clear of
+    /// `icons`, at the size `fit` gives it.
+    pub(crate) fn place_fitted(&self, count: usize, fit: &SpaceFit, icons: &[Rect]) -> Placed {
+        self.on_ground(icons, |ground| self.layout.place_fitted(count, fit, ground))
+    }
+
+    fn on_ground<R>(&self, icons: &[Rect], place: impl FnOnce(Ground<'_>) -> R) -> R {
         let spaces: Vec<Rect> = self.scene.spaces.iter().map(|(rect, _)| *rect).collect();
-        let ground = Ground {
+        place(Ground {
             work: self.scene.work,
             scale: self.scene.scale,
             spaces: &spaces,
             icons,
-        };
-        self.layout.place(count, ground)
+        })
     }
 }
 
