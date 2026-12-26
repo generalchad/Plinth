@@ -15,7 +15,7 @@ use super::folder::{CanceledRead, Folder, OpenFailure, is_timeout, reason_for_pl
 use super::timing::{Bursts, millis};
 use super::{
     ADD_KEY, CHECK_MS, DRAIN_MS, LensUpdate, PendingWatch, REMOVE_KEY, RETRY_MS, STOP_KEY,
-    SharedListing, UPDATE_KEY,
+    SharedListing, UPDATE_KEY, WatchScope,
 };
 use crate::error::PlatformError;
 use crate::input::FolderListing;
@@ -96,7 +96,8 @@ impl Worker {
         }
     }
 
-    /// Opens a newly added folder and posts its first listing.
+    /// Opens a newly added folder and posts its first listing. One watched
+    /// only for changes posts nothing until its first change or failure.
     fn add(&mut self, slot: usize) {
         let pending = self
             .additions
@@ -162,7 +163,9 @@ impl Worker {
             self.close_open(slot);
         }
         self.bursts.add(slot);
-        self.publish(slot, listing);
+        if !listed || scope != WatchScope::TreeOutsideStore {
+            self.publish(slot, listing);
+        }
     }
 
     /// Takes what the UI told a lens's watch, and posts the list again when

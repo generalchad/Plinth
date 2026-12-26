@@ -75,6 +75,11 @@ pub enum WatchKey {
     /// The desktop folder every user of the PC shares, where an app installed
     /// for all of them puts its shortcut. Windows shows both as one desktop.
     PublicDesktop,
+    /// The user's Start menu folder, watched so the list of installed apps
+    /// stays current.
+    StartMenu,
+    /// The Start menu folder every user of the PC shares, watched likewise.
+    PublicStartMenu,
     /// Plinth's managed storage directory, watched to refresh stored items
     /// after outside changes (ROADMAP D3).
     Store,

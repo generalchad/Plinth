@@ -11,6 +11,7 @@ use plinth_core::{
 };
 use plinth_platform::{
     FolderListing, Ui, WatchKey, desktop_directory, is_inside, public_desktop_directory,
+    public_start_menu_directory, start_menu_directory,
 };
 
 use super::committed::Committed;
@@ -228,8 +229,8 @@ impl App {
         self.browsed.remove(&id);
     }
 
-    /// Brings the folder watches in line with the model: the Desktop folder
-    /// while the layer is drawn, and the folder every lens shows.
+    /// Brings the folder watches in line with the model: see
+    /// `desired_watches`.
     pub(super) fn sync_watches(&mut self, ui: &mut Ui) {
         // A lens whose folder changed (Change folder…, its undo) or that was
         // deleted forgets the subfolder it showed.
@@ -246,12 +247,7 @@ impl App {
             .retain(|id| spaces.space(*id).is_some_and(Space::is_lens));
         self.pending_new_lenses
             .retain(|id| spaces.space(*id).is_some_and(Space::is_lens));
-        let desktop = if self.layer_active() {
-            desktop_folders()
-        } else {
-            Vec::new()
-        };
-        let wanted = self.desired_watches(desktop);
+        let wanted = self.desired_watches(shell_folders());
         for key in ui.watched_folders() {
             if !wanted.contains_key(&key) {
                 ui.unwatch_folder(key);
@@ -274,13 +270,13 @@ impl App {
                 }
                 continue;
             }
-            let root = match key {
-                WatchKey::Desktop | WatchKey::PublicDesktop | WatchKey::Store => None,
-                WatchKey::Space(id) => self.browsed_root(id),
-            };
-            let builder = match key {
-                WatchKey::Desktop | WatchKey::PublicDesktop | WatchKey::Store => None,
-                WatchKey::Space(id) => self.new_lens_builder(id),
+            let (root, builder) = match key {
+                WatchKey::Space(id) => (self.browsed_root(id), self.new_lens_builder(id)),
+                WatchKey::Desktop
+                | WatchKey::PublicDesktop
+                | WatchKey::StartMenu
+                | WatchKey::PublicStartMenu
+                | WatchKey::Store => (None, None),
             };
             ui.watch_folder(
                 key,
@@ -323,15 +319,18 @@ impl App {
         }
     }
 
-    /// The watches the model wants. Pure: the caller passes the desktop
-    /// folders it resolved, so the set is tested without the shell.
+    /// The watches the model wants: the Start menu, the desktop while the
+    /// layer is drawn, the storage while a space keeps a file there, and the
+    /// folder every lens shows. Pure: the caller passes Windows' own folders as
+    /// it resolved them, so the set is tested without the shell.
     pub(super) fn desired_watches(
         &self,
-        desktop: impl IntoIterator<Item = (WatchKey, PathBuf)>,
+        shell: impl IntoIterator<Item = (WatchKey, PathBuf)>,
     ) -> HashMap<WatchKey, PathBuf> {
-        let mut wanted = HashMap::new();
-        if self.layer_active() {
-            wanted.extend(desktop);
+        let mut wanted: HashMap<_, _> = shell.into_iter().collect();
+        if !self.layer_active() {
+            wanted.remove(&WatchKey::Desktop);
+            wanted.remove(&WatchKey::PublicDesktop);
         }
         if self.has_stored_items() {
             wanted.insert(WatchKey::Store, self.storage.root().to_path_buf());
@@ -670,17 +669,20 @@ fn window_timer_ms(now: u64) -> u32 {
     u32::try_from(left * 1_000 + WINDOW_TIMER_SLACK_MS).unwrap_or(u32::MAX)
 }
 
-/// The two folders Windows shows as one desktop, without any it cannot name.
-fn desktop_folders() -> Vec<(WatchKey, PathBuf)> {
+/// The folders Windows itself shows as one desktop and one Start menu, without
+/// any it cannot name.
+fn shell_folders() -> Vec<(WatchKey, PathBuf)> {
     [
         (WatchKey::Desktop, desktop_directory()),
         (WatchKey::PublicDesktop, public_desktop_directory()),
+        (WatchKey::StartMenu, start_menu_directory()),
+        (WatchKey::PublicStartMenu, public_start_menu_directory()),
     ]
     .into_iter()
     .filter_map(|(key, folder)| match folder {
         Ok(folder) => Some((key, folder)),
         Err(error) => {
-            tracing::warn!(%error, "could not resolve a desktop folder to watch");
+            tracing::warn!(%error, "could not resolve a folder to watch");
             None
         }
     })
@@ -703,6 +705,25 @@ mod tests {
     fn app() -> App {
         let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
         App::new(Config::new(), store, false)
+    }
+
+    #[test]
+    fn the_start_menu_is_watched_with_or_without_takeover() {
+        let mut app = app();
+        let menus = [
+            (WatchKey::StartMenu, PathBuf::from("C:/Users/me/Start Menu")),
+            (
+                WatchKey::PublicStartMenu,
+                PathBuf::from("C:/ProgramData/Start Menu"),
+            ),
+        ];
+        for takeover in [true, false] {
+            app.config.window.take_over_desktop = takeover;
+            assert_eq!(
+                app.desired_watches(menus.clone()),
+                HashMap::from(menus.clone())
+            );
+        }
     }
 
     #[test]

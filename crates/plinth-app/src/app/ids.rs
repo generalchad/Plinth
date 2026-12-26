@@ -61,10 +61,13 @@ pub(crate) enum Timer {
     OrganizeOffer = 24,
     /// Suggesting apps for a space just made or named (`app/collections.rs`).
     AppSuggestions = 25,
+    /// Listing the installed apps again after the Start menu changed
+    /// (`app/collections.rs`).
+    AppList = 26,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 24] = [
+    pub(crate) const ALL: [Self; 25] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -89,6 +92,7 @@ impl Timer {
         Self::PresentationCheck,
         Self::OrganizeOffer,
         Self::AppSuggestions,
+        Self::AppList,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

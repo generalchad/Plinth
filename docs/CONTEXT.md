@@ -1426,22 +1426,26 @@ in `ui.rs`. What spans them:
 ### Desktop shell, shell items, DPI, hotkeys
 
 - `folder_watch/` is the one watcher: one worker on an I/O completion
-  port serves every watch (the desktop, each lens, and `WatchKey::Store` for
-  the exact managed store root without a lens builder or subtree listing),
-  so the UI thread does no IO. Its module doc and the `FolderListing` variants
-  own the debounce, the retries, the store refusal for lenses and junctions,
-  and the D19 follow rule.
+  port serves every watch, one per `WatchKey`, so the UI thread does no IO.
+  `WatchScope` says what each kind may open and reports: the store's watch
+  opens exactly the managed store root and lists nothing, and the Start
+  menu's covers its subfolders and posts only changes. Its module doc and the
+  `FolderListing` variants own the debounce, the retries, the store refusal
+  for lenses and junctions, and the D19 follow rule.
   Windows shows two folders as one desktop, the user's and the one every user
   shares, where an app installed for all of them puts its shortcut
-  (`WatchKey::PublicDesktop`). The app watches both only while the layer is
-  drawn, and each lens's
-  own folder while the lens exists (`App::sync_watches`); a browsed lens
-  lists the subfolder it shows but keeps its handle on the lens's own
-  folder, so that folder can still be renamed.
+  (`WatchKey::PublicDesktop`). `App::desired_watches` says when each is
+  watched. A browsed lens lists the subfolder it shows but keeps its handle on
+  the lens's own folder, so that folder can still be renamed.
 - A listing names the folder it read: a posted change can wait in the event
   queue while a key's watch moves, so a lens drops a stale one. The desktop
   layer re-reads the shell instead, and treats another folder as the Desktop
   having moved (`app/lens.rs`).
+- A change in either Start menu folder lists the installed apps again five
+  seconds after the last one (`Timer::AppList`), so the picker, New
+  collection, and app suggestions offer an app just installed and drop one
+  just removed. Store apps put no file there; the list picks them up at
+  startup and after each use.
 - `desktop_shell.rs` finds the host, `desktop_icons.rs` hides and restores
   Explorer's listviews, and `watchdog.rs` is the crash-safe half; each
   module doc owns its rules, and the takeover as a whole is D8's.

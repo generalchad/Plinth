@@ -145,8 +145,8 @@ impl Ui {
 
     /// Lists the installed apps and renders their icons on a background
     /// thread, so the installed-apps picker opens at once later. Call at
-    /// startup, and after another use of the list; the picker refreshes it
-    /// itself.
+    /// startup, when the Start menu changed, and after another use of the
+    /// list; the picker refreshes it itself.
     pub fn prefetch_apps(&mut self) {
         app_catalog::refresh_in_background();
     }

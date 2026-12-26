@@ -30,6 +30,11 @@ use super::menus::new_space_command;
 /// window does not open in the middle of the click or key that did it.
 const SUGGEST_DELAY_MS: u32 = 250;
 
+/// How long after the last change in the Start menu's folders the installed
+/// apps are listed again. An installer makes its shortcuts one by one, and
+/// Windows may take a moment to add each to its own list of apps.
+const LIST_APPS_DELAY_MS: u32 = 5_000;
+
 /// The new spaces that may still have apps suggested. Session-only.
 #[derive(Debug, Default)]
 pub(super) struct AppSuggestions {
@@ -127,7 +132,7 @@ fn choose_apps(
         icons: &icons,
     };
     let review = ui.review(text, review);
-    // An app installed since the last listing shows up the next time.
+    // A Store app installed since the last listing shows up the next time.
     ui.prefetch_apps();
     let review = review?;
     let selected = review.selected();
@@ -159,6 +164,18 @@ fn found_apps<'a>(listed: &'a [InstalledApp], games: &'a [SteamGame]) -> Vec<Fou
 }
 
 impl App {
+    /// Arms a new listing of the installed apps, putting off one already due.
+    pub(super) fn on_start_menu_change(ui: &mut Ui) {
+        Self::set_timer(ui, Timer::AppList, LIST_APPS_DELAY_MS);
+    }
+
+    /// Lists the installed apps again, so one just installed is offered and
+    /// one just removed is not.
+    pub(super) fn list_apps_again(ui: &mut Ui) {
+        Self::clear_timer(ui, Timer::AppList);
+        ui.prefetch_apps();
+    }
+
     /// Suggests the installed apps of `collection` and opens a space with
     /// the ones the user confirms, on the monitor at `at`.
     pub(super) fn new_collection(&mut self, ui: &mut Ui, collection: Collection, at: Point) {

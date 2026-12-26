@@ -3,14 +3,14 @@
 //! sorted by name.
 //!
 //! Listing the folder and rendering a few hundred icons takes a noticeable
-//! moment, so the app fills the cache on a background thread at startup
-//! (`Ui::prefetch_apps`), and the picker refreshes it again in the background
-//! each time it closes, so an app installed meanwhile shows up the next time.
+//! moment, so the app fills the cache on a background thread at startup and
+//! after each change in the Start menu's folders (`Ui::prefetch_apps`). A Store
+//! app puts no file there, so the picker also refreshes the cache each time it
+//! closes, and such an app shows up the next time.
 //! The cached data is plain owned data (`ShellItem`'s ID list bytes and the
 //! `Icon`'s pixels), so it crosses threads freely; COM objects never do.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::System::Com::{
@@ -55,10 +55,40 @@ pub struct InstalledApp {
 // listing runs off the UI thread and the picker reads it from here, so it
 // cannot be passed; the worker replaces it and nothing clears it.
 static CATALOG: Mutex<Option<Arc<Vec<InstalledApp>>>> = Mutex::new(None);
-// Process state: whether a background listing is already running, so a second
-// request does nothing. `refresh_in_background` sets it and its worker clears
-// it, including when the thread cannot be spawned.
-static REFRESHING: AtomicBool = AtomicBool::new(false);
+// Process state: where the background listing stands, so two never run at once.
+// `refresh_in_background` starts it and its worker ends it, or the caller does
+// when the thread cannot be spawned.
+static LISTING: Mutex<Listing> = Mutex::new(Listing::Idle);
+
+/// Where the background listing stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Listing {
+    Idle,
+    Running,
+    /// Running, and asked for again meanwhile: what it read may already be out
+    /// of date.
+    Stale,
+}
+
+impl Listing {
+    /// Notes a request. Returns whether the caller must start the listing.
+    fn ask(&mut self) -> bool {
+        let start = *self == Self::Idle;
+        *self = if start { Self::Running } else { Self::Stale };
+        start
+    }
+
+    /// Notes that a listing ended. Returns whether to list once more.
+    fn finish(&mut self) -> bool {
+        let again = *self == Self::Stale;
+        *self = if again { Self::Running } else { Self::Idle };
+        again
+    }
+}
+
+fn listing() -> MutexGuard<'static, Listing> {
+    LISTING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The cached apps, if a listing has finished.
 pub(crate) fn cached() -> Option<Arc<Vec<InstalledApp>>> {
@@ -72,10 +102,10 @@ pub(crate) fn list_now() -> Arc<Vec<InstalledApp>> {
     Arc::new(list(false))
 }
 
-/// Starts a background listing that replaces the cache when it is done. Does
-/// nothing while one is already running.
+/// Starts a background listing that replaces the cache when it is done. One
+/// already running lists once more instead, however often it is asked.
 pub(crate) fn refresh_in_background() {
-    if REFRESHING.swap(true, Ordering::SeqCst) {
+    if !listing().ask() {
         return;
     }
     let spawned = std::thread::Builder::new()
@@ -85,7 +115,16 @@ pub(crate) fn refresh_in_background() {
             // apartment, which the shell's folder and image APIs expect, and
             // uninitializes it once every COM object it made is dropped.
             let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-            let apps = list(true);
+            loop {
+                let apps = list(true);
+                tracing::debug!(count = apps.len(), "cached the installed apps");
+                if let Ok(mut catalog) = CATALOG.lock() {
+                    *catalog = Some(Arc::new(apps));
+                }
+                if !listing().finish() {
+                    break;
+                }
+            }
             // Decoding the icons leaves COM objects in this thread's
             // Direct2D/WIC state, which must be gone before COM is.
             d2d::release_graphics();
@@ -93,15 +132,10 @@ pub(crate) fn refresh_in_background() {
                 // SAFETY: balances the successful CoInitializeEx above.
                 unsafe { CoUninitialize() };
             }
-            tracing::debug!(count = apps.len(), "cached the installed apps");
-            if let Ok(mut catalog) = CATALOG.lock() {
-                *catalog = Some(Arc::new(apps));
-            }
-            REFRESHING.store(false, Ordering::SeqCst);
         });
     if let Err(error) = spawned {
         tracing::warn!(%error, "could not start listing the installed apps");
-        REFRESHING.store(false, Ordering::SeqCst);
+        *listing() = Listing::Idle;
     }
 }
 
@@ -204,11 +238,23 @@ mod tests {
         );
     }
 
+    /// An installer can add a shortcut the running listing has gone past.
+    #[test]
+    fn a_request_during_a_listing_runs_it_once_more() {
+        let mut state = Listing::Idle;
+        assert!(state.ask(), "the first request starts it");
+        assert!(!state.ask() && !state.ask(), "one thread at a time");
+        assert!(state.finish(), "listed once more for both");
+        assert!(!state.finish());
+        assert_eq!(state, Listing::Idle);
+        assert!(state.ask(), "a later request starts it again");
+    }
+
     #[test]
     fn a_background_refresh_fills_the_cache() {
         refresh_in_background();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-        while REFRESHING.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+        while *listing() != Listing::Idle && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
         let apps = cached().expect("the listing finished");

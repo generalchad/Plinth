@@ -28,13 +28,13 @@ use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Time::FileTimeToSystemTime;
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
-    FOLDERID_Profile, FOLDERID_PublicDesktop, FOLDERID_Videos, IFolderView, IShellFolder,
-    IShellItem, KF_FLAG_DEFAULT, SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT, SHCNE_CREATE,
-    SHCNE_DELETE, SHCNF_FLUSHNOWAIT, SHCNF_PATHW, SHChangeNotify, SHCreateItemFromParsingName,
-    SHCreateItemWithParent, SHFILEINFOW, SHGFI_TYPENAME, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW,
-    SHGetKnownFolderPath, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW,
-    StrFormatByteSizeEx, StrFormatKBSizeW,
+    FOLDERID_CommonStartMenu, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads,
+    FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_PublicDesktop,
+    FOLDERID_StartMenu, FOLDERID_Videos, IFolderView, IShellFolder, IShellItem, KF_FLAG_DEFAULT,
+    SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT, SHCNE_CREATE, SHCNE_DELETE, SHCNF_FLUSHNOWAIT,
+    SHCNF_PATHW, SHChangeNotify, SHCreateItemFromParsingName, SHCreateItemWithParent, SHFILEINFOW,
+    SHGFI_TYPENAME, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW, SHGetKnownFolderPath,
+    SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, StrFormatByteSizeEx, StrFormatKBSizeW,
 };
 use windows::core::{GUID, Interface, PCWSTR};
 
@@ -521,6 +521,16 @@ pub fn desktop_directory() -> Result<PathBuf, PlatformError> {
 /// The desktop folder every user of the PC shares.
 pub fn public_desktop_directory() -> Result<PathBuf, PlatformError> {
     known_folder(&FOLDERID_PublicDesktop, "shared desktop path")
+}
+
+/// The current user's Start menu folder.
+pub fn start_menu_directory() -> Result<PathBuf, PlatformError> {
+    known_folder(&FOLDERID_StartMenu, "Start menu path")
+}
+
+/// The Start menu folder every user of the PC shares.
+pub fn public_start_menu_directory() -> Result<PathBuf, PlatformError> {
+    known_folder(&FOLDERID_CommonStartMenu, "shared Start menu path")
 }
 
 /// The current user's profile folder (`C:\Users\me`).

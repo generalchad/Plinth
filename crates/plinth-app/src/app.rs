@@ -535,6 +535,7 @@ impl App {
             Timer::PresentationCheck => self.on_presentation_timer(ui),
             Timer::OrganizeOffer => self.offer_organizing(ui),
             Timer::AppSuggestions => self.suggest_apps(ui),
+            Timer::AppList => Self::list_apps_again(ui),
         }
     }
 
@@ -622,6 +623,10 @@ impl EventHandler for App {
                 key: WatchKey::PublicDesktop,
                 ..
             } => self.resync_desktop_layer(ui),
+            Event::FolderChanged {
+                key: WatchKey::StartMenu | WatchKey::PublicStartMenu,
+                ..
+            } => Self::on_start_menu_change(ui),
             Event::FolderChanged {
                 key: WatchKey::Store,
                 folder,
