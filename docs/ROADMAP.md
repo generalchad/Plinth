@@ -1930,8 +1930,7 @@ A native, lightweight, offline Windows desktop organizer that:
     as its shortcuts need and goes on fitting what it holds. The layout says
     where it sits: Shelf at the top, Sidebar at the right edge, Grid in the
     middle. Spotlight is the exception, large whatever it holds. A space too
-    tall for the room it has takes more columns and then scrolls, and one
-    that would grow off the screen keeps the size it opened with.
+    tall for the room it has takes more columns and then scrolls.
   - *Shortcuts only.* The space holds shortcuts (D3), so no app or existing
     shortcut is moved or changed. The space and its shortcuts are one Undo.
     It runs once: an app installed later is not added.
@@ -2003,6 +2002,28 @@ A native, lightweight, offline Windows desktop organizer that:
     the size it will have. Apply adds shortcuts, as one Undo of their own.
   - *Quiet otherwise.* With no app to suggest, nothing shows. Cancel ends it
     for that space.
+
+- **D61. A space sizes itself in every view (2026-12-26, maintainer)** (F-03).
+  Only the icon views sized a space by themselves. In List, Small icons,
+  Details, Tiles, and Content a space kept whatever size it had when the view
+  was chosen, and stayed that size as items came and went.
+  - *One rule.* A space the user has not sized is as large as its items need
+    in the view it shows: when the view is chosen, when an item comes or goes,
+    and at the start. A list grows to about a dozen lines before it takes
+    another column, up to as many columns as an icon view. Rows in Details and
+    Content keep the space's width, and a switch into them gives a readable one.
+  - *On the screen.* It stops at its monitor's work area and scrolls, and
+    shrinks again with its items. One that would grow over the edge moves back
+    inside. A space that once reached the edge used to keep that size for good.
+  - *Who keeps a size.* A space the user sized, a locked one, a grouped one,
+    a lens (D29), and an empty one that is not in an icon view. Fit to contents
+    makes a sized space size itself again.
+  - *Zooming keeps the size* (D52), also when Ctrl+wheel crosses into another
+    view, as it does in an Explorer window.
+  - *Undo* takes back a view change and the size that came with it in one step.
+    Before, it refused some of them.
+  - Existing spaces the user never sized change once on upgrade, on purpose
+    (section 3, "never break users"), as with D28.
 
 ## 3. Guiding principles
 

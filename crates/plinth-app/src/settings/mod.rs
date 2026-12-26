@@ -35,7 +35,7 @@ pub use backup::{
 pub use fonts::reset_fonts;
 pub use ids::field;
 pub use nav_groups::{Page, listed_pages};
-pub use session::{Session, SpaceSnapshot, needs_relayout, needs_restyle};
+pub use session::{Resized, Session, SpaceSnapshot, needs_relayout, needs_restyle};
 pub use tables::{
     AnimationCard, DETAILS_COLUMNS, EDGES, GROUP_NONE, HOTKEY_BINDINGS, HotkeyAction,
     NAME_MIN_WIDTH, SORT_KEYS, STARTUP_ORDERS, STATUS_BUTTONS, VIEW_MODES, shown_details_columns,

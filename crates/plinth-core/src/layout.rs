@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::{Point, Rect, Size};
 use crate::grouping::Grouping;
 use crate::space::{DEFAULT_TITLE_HEIGHT, ResizeEdges, Space};
-use crate::view_layout::{ScrollAxis, ViewLayout, ViewMetrics};
+use crate::view_layout::{ViewLayout, ViewMetrics};
 
 /// The bounds grid `gap` and `padding` are clamped to, in logical pixels.
 pub const GAP_RANGE: (i32, i32) = (0, 24);
@@ -22,6 +22,12 @@ pub const COLUMNS_RANGE: (i32, i32) = (1, 64);
 /// Maximum percentage of a monitor's usable work area used by auto-fit
 /// operations without prompting (D23) and when fitting a detached tab.
 pub const FIT_AREA_LIMIT_PERCENT: i64 = 30;
+/// How tall a self-sizing space's cells get in Small icons, List, and Tiles
+/// before they take another column, at 96 DPI: about a dozen lines of a list.
+const COLUMN_HEIGHT: i32 = 300;
+/// How wide a self-sizing space is in a view whose rows fill the width, at
+/// 96 DPI: a readable name beside the columns Details starts with.
+const ROWS_WIDTH: i32 = 480;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -275,7 +281,12 @@ pub(crate) fn columns_for(length: i32, cell: i32, gap: i32, padding: i32) -> i32
 /// `length` rounded down to whole `cell` steps with `padding` at both ends,
 /// the last step without a trailing `gap` (at least one cell).
 pub(crate) fn fit_length(length: i32, cell: i32, gap: i32, padding: i32) -> i32 {
-    padding * 2 + columns_for(length, cell, gap, padding) * (cell + gap) - gap
+    cells_length(columns_for(length, cell, gap, padding), cell, gap, padding)
+}
+
+/// The length `count` cells take with `padding` at both ends.
+fn cells_length(count: i32, cell: i32, gap: i32, padding: i32) -> i32 {
+    padding * 2 + count * (cell + gap) - gap
 }
 
 /// `length` rounded to the nearest whole number of `cell` steps that fits in
@@ -285,32 +296,102 @@ pub(crate) fn nearest_length(length: i32, room: i32, cell: i32, gap: i32, paddin
     fit_length(nearest.min(room), cell, gap, padding)
 }
 
-/// Sizes the space to fit its items (unless it keeps its size) and lays the
-/// items out. Locked spaces are left alone, and a view that places items by
-/// order keeps the space's size and `Item.position` (D17).
-pub fn arrange_space(space: &mut Space, spec: GridSpec) {
+/// Sizes the space to fit its items (unless it keeps its size), stopping at
+/// `bounds`, the work area it is on, and lays the items out. Locked spaces are
+/// left alone. A view that places items by order keeps `Item.position` (D17),
+/// and its size while it holds nothing, since a row alone is too little to
+/// drop on.
+pub fn arrange_space(space: &mut Space, spec: GridSpec, bounds: Rect) {
     if space.locked {
         return;
     }
     // The title height follows the grid even for user-sized spaces, so an icon
     // or DPI change reaches every space.
     space.title_height = spec.title_height;
-    if space.view().places_by_order() {
+    let empty = space.items.is_empty() && space.view().places_by_order();
+    if space.sizes_itself() && !empty {
+        let metrics = ViewMetrics::for_view(space.view(), spec);
+        let size = fit_size(space, metrics, None, spec, bounds);
+        let shown = whole_rows_in(bounds.size(), size, space, metrics);
+        resize_in_place(space, shown, bounds);
+    }
+    position_items(space, spec);
+}
+
+/// Gives `space` a `size`, moving it back inside `bounds` where growing took
+/// it over the edge of the work area it is on.
+pub(crate) fn resize_in_place(space: &mut Space, size: Size, bounds: Rect) {
+    let before = space.rect;
+    space.rect = Rect::from_point_size(before.origin(), size);
+    if !bounds.contains(before.center()) {
         return;
     }
-    if space.keeps_size() {
-        position_items(space, spec);
-    } else {
-        let size = grid_size(space, spec);
-        space.rect.width = size.width;
-        space.rect.height = size.height;
-        place_in_columns(space, spec, spec.columns);
+    let inside = clamp_to_bounds(space.rect, bounds);
+    if size.width > before.width {
+        space.rect.x = before.x.min(inside.x);
+    }
+    if size.height > before.height {
+        space.rect.y = before.y.min(inside.y);
     }
 }
 
+/// How wide a self-sizing space opens in a view whose rows fill the width.
+pub(crate) fn rows_width(grid: GridSpec) -> i32 {
+    scale_length(ROWS_WIDTH, grid.display_scale())
+}
+
+/// The size a space like `space` takes by itself in a view that places items
+/// by order, with every one of `count` items showing. Whole cells, in as few
+/// columns as keep it from getting tall and no more than an icon grid's or
+/// than `room` holds; rows that fill the width keep the space's width.
+fn ordered_size(
+    space: &Space,
+    count: usize,
+    metrics: ViewMetrics,
+    grid: GridSpec,
+    room: Size,
+) -> Size {
+    let ViewMetrics {
+        cell, gap, padding, ..
+    } = metrics;
+    let chrome = space.unfolded_chrome();
+    let above = chrome.height + metrics.header;
+    let count = count.clamp(1, i32::MAX as usize) as i32;
+    let height = |rows| above.saturating_add(cells_length(rows, cell.height, gap, padding));
+    if space.view().mode.rows_fill_width() {
+        return Size::new(space.rect.width.min(room.width), height(count));
+    }
+    let in_a_column = |height| columns_for(height, cell.height, gap, padding);
+    let tall = in_a_column(scale_length(COLUMN_HEIGHT, grid.display_scale()))
+        .min(in_a_column(room.height - above));
+    let most =
+        columns_for(room.width - chrome.width, cell.width, gap, padding).min(grid.columns.max(1));
+    let rows = div_up(count, div_up(count, tall).min(most));
+    let columns = div_up(count, rows);
+    let width = chrome.width + cells_length(columns, cell.width, gap, padding);
+    Size::new(width, height(rows))
+}
+
+fn div_up(count: i32, parts: i32) -> i32 {
+    (count as u32).div_ceil(parts as u32) as i32
+}
+
+/// As much of `size` as `room` holds, in whole rows under `space`'s chrome, so
+/// the last one shown is not cut through.
+pub(crate) fn whole_rows_in(room: Size, size: Size, space: &Space, metrics: ViewMetrics) -> Size {
+    let height = if size.height > room.height {
+        let above = space.unfolded_chrome().height + metrics.header;
+        metrics.fit_height(room.height, above).min(room.height)
+    } else {
+        size.height
+    };
+    Size::new(size.width.min(room.width), height)
+}
+
 /// The requested size before capping the scrolling axis, shared by the
-/// confirmation and the command. Wrap at the monitor's available width (or
-/// height for List), even for a space that came from a larger display.
+/// confirmation and the command: the size the space takes by itself. Groups
+/// wrap at the monitor's available width, even for a space that came from a
+/// larger display.
 pub fn fit_size(
     space: &Space,
     metrics: ViewMetrics,
@@ -337,19 +418,15 @@ pub(crate) fn fit_size_of(
             .min(grid.columns_for(bounds.width - chrome.width));
         return grid_size_of(space, count, GridSpec { columns, ..grid });
     }
-    let mut rect = space.rect();
-    rect.width = rect.width.min(bounds.width);
-    rect.height = rect.height.min(bounds.height);
-    let content = Size::new(
-        (rect.width - chrome.width).max(0),
-        (rect.height - chrome.height).max(0),
-    );
-    let mode = space.view().mode;
-    let layout = ViewLayout::new(mode, content, count.max(1), metrics).with_grouping(grouping);
-    match layout.axis() {
-        ScrollAxis::Vertical => Size::new(rect.width, chrome.height + layout.extent()),
-        ScrollAxis::Horizontal => Size::new(chrome.width + layout.extent(), rect.height),
+    if grouping.is_none() {
+        return ordered_size(space, count, metrics, grid, bounds.size());
     }
+    // Groups stack downward in every view, so only the height follows them.
+    let width = space.rect.width.min(bounds.width);
+    let content = Size::new((width - chrome.width).max(0), 0);
+    let layout =
+        ViewLayout::new(space.view().mode, content, count, metrics).with_grouping(grouping);
+    Size::new(width, chrome.height + layout.extent())
 }
 
 /// Fits a detached tab to its contents, capped to `bounds` and to
@@ -384,11 +461,8 @@ pub fn detach_fit_size(
     Size::new(width, height)
 }
 
-pub(crate) fn grid_size(space: &Space, spec: GridSpec) -> Size {
-    grid_size_of(space, space.items.len(), spec)
-}
-
-/// `grid_size` for a space like `space` that holds `count` items.
+/// The size a space like `space` takes on an icon grid when it holds `count`
+/// items.
 pub(crate) fn grid_size_of(space: &Space, count: usize, spec: GridSpec) -> Size {
     let columns = (spec.columns.max(1) as usize).min(count.max(1));
     let rows = count.div_ceil(columns).max(1) as i32;
@@ -399,24 +473,15 @@ pub(crate) fn grid_size_of(space: &Space, count: usize, spec: GridSpec) -> Size 
     )
 }
 
-/// Places items on the grid. Positions are relative to the space's content
-/// area, so moving the space never has to touch its items. Spaces that keep
-/// their size use as many columns as their width allows; others use
-/// `spec.columns`. A view that places items by order leaves the positions
-/// alone (D17).
+/// Places items on the grid, in as many columns as the space's width allows.
+/// Positions are relative to the space's content area, so moving the space
+/// never has to touch its items. A view that places items by order leaves the
+/// positions alone (D17).
 pub fn position_items(space: &mut Space, spec: GridSpec) {
     if space.view().places_by_order() {
         return;
     }
-    let columns = if space.keeps_size() {
-        spec.columns_for((space.rect.width - space.unfolded_tab_chrome_width()).max(1))
-    } else {
-        spec.columns
-    };
-    place_in_columns(space, spec, columns);
-}
-
-fn place_in_columns(space: &mut Space, spec: GridSpec, columns: i32) {
+    let columns = spec.columns_for((space.rect.width - space.unfolded_tab_chrome_width()).max(1));
     for (index, item) in space.items.iter_mut().enumerate() {
         item.position = spec.grid_position_in(index, columns);
     }
@@ -483,6 +548,8 @@ mod tests {
     use crate::item::Item;
     use crate::item::ItemFacts;
 
+    const WORK: Rect = Rect::new(0, 0, 1920, 1080);
+
     fn space_with_items(count: usize) -> Space {
         let mut space = Space::new(SpaceId(1), "Test", Rect::new(0, 0, 10, 10));
         for index in 0..count {
@@ -501,7 +568,7 @@ mod tests {
         let mut space = space_with_items(5);
         space.rect.x = 100;
         space.rect.y = 200;
-        arrange_space(&mut space, spec);
+        arrange_space(&mut space, spec, WORK);
 
         let content = space.content_rect();
         let local_content = Rect::new(0, 0, content.width, content.height);
@@ -515,7 +582,7 @@ mod tests {
     fn moving_a_space_keeps_item_positions() {
         let spec = GridSpec::default();
         let mut space = space_with_items(3);
-        arrange_space(&mut space, spec);
+        arrange_space(&mut space, spec, WORK);
         let before: Vec<Point> = space.items.iter().map(|item| item.position).collect();
         space.set_position(Point::new(500, 400));
         let after: Vec<Point> = space.items.iter().map(|item| item.position).collect();
@@ -663,7 +730,7 @@ mod tests {
         let mut space = space_with_items(5);
         space.user_sized = true;
         space.rect = Rect::new(0, 0, 226, 150);
-        arrange_space(&mut space, spec);
+        arrange_space(&mut space, spec, WORK);
         assert_eq!(space.rect, Rect::new(0, 0, 226, 150));
         assert_eq!(space.items[2].position, Point::new(12, 12 + 104 + 10));
         assert_eq!(space.items[1].position.y, space.items[0].position.y);

@@ -348,8 +348,8 @@ it replaces is freed off the UI thread (`Desktop::take_retired_items`, in
 `App::dispatch`). A lens keeps its size whatever its folder lists, and scrolls,
 unless its Folder page's "Resize to fit when contents change" is on
 (`FolderView::resize_to_fit`; ROADMAP D29). One that resizes and would need more
-than its monitor's work area stops at that edge, and stays that size for later
-listings, so a huge folder never makes a window millions of pixels tall. A list
+than its monitor's work area stops at that edge until the folder shrinks, so a
+huge folder never makes a window millions of pixels tall. A list
 names the `LensRules` it was built under, and one that
 no longer matches the lens, like one for a folder it no longer shows, is dropped.
 A change of rules goes to the worker through `App::sync_watches`, and it builds
@@ -446,18 +446,23 @@ virtual-desktop coordinates. `Desktop::layer()` reads it.
 `GridSpec` (fields documented there; defaults in its `Default`) is the grid
 every space lays out on.
 
-- `arrange_space` resizes the space to fit its items (unless it is locked or
-  `Space::keeps_size`) and lays them on the grid in content-relative cells:
-  up to `columns` wide normally, `columns_for(width)` wide for a space that keeps
-  its size. `position_items` does only the second part. A view that places items by order (Small icons and
-  List) does
-  neither: it keeps the space's size and `Item.position` (D17). It stamps `grid.title_height` onto the space, so a
-  scale change reaches the title even for user-sized spaces. It does nothing
-  for a locked space; `Command::Reflow` handles those (title height and
-  positions only, size kept).
-- Auto-sized icon grids grow and shrink with their item count, keeping at
-  least one column. Fitting a manually sized grid restores that behavior
-  unless the monitor's work area caps it.
+- `arrange_space` gives a space that sizes itself (`Space::sizes_itself`) the
+  size its items need and lays them on the grid in content-relative cells, as
+  many columns as its width holds. `position_items` does only the second part;
+  a view that places items by order leaves `Item.position` alone (D17). It
+  stamps `grid.title_height` onto the space, so a scale change reaches the
+  title even for user-sized spaces. It does nothing for a locked space;
+  `Command::Reflow` handles those (title height and positions only, size kept).
+- The size a space takes by itself is one rule for every view (D61),
+  `fit_size`, which Fit to contents and a new collection share. An icon grid
+  is up to `columns` wide. Small icons, List, and Tiles fill a column about a
+  dozen lines tall before they take another, up to as many. In Details and
+  Content the rows take the space's width, which a switch from a view with
+  cells sets to a readable one (`rows_width`). `whole_rows_in` stops the space
+  at its monitor's work area, in whole rows, and the rest scrolls; it shrinks
+  again with its items. One that grows over the edge moves back inside
+  (`resize_in_place`). A grouped space keeps its size, and so does an empty
+  one in a view that places by order.
 - `GridSpec` is the logical 96-DPI / 100 % base the config stores;
   `GridSpec::scaled(scale)` is the effective grid for a display. The app
   derives a per-space scale (the space's `Theme.icon_size` or Explorer's icon
@@ -538,10 +543,10 @@ ones a variant's doc cannot show.
   `SnapAll` skips locked spaces.
 - `ResizeSpace` also rejects folded spaces and an empty edge set, marks
   the space user-sized, and (with `fit_to_grid`) fits to whole cells of the
-  `ViewMetrics` it carries. A normal space uses `fit_size` for both the
+  `ViewMetrics` it carries. `FitToContents` uses `fit_size` for both the
   confirmation and the resize. It wraps within the current monitor's work
-  area, counting group headers and skipping folded items. A capped icon
-  grid keeps its fitted size on reflow (D23).
+  area, counting group headers and skipping folded items, and the space sizes
+  itself from then on (D23).
 - A Details lens fits horizontally (D29). `app/columns/fit.rs` measures
   batches of the current listing with the same formatting as the scene.
   A change of listing, view, size or font invalidates unfinished work.
@@ -550,13 +555,15 @@ ones a variant's doc cannot show.
   Dragging a divider releases it.
 - `KeepSize` pins the size without moving the rect. The app sends
   `KeepSize` before re-flowing a self-sizing space whose icon factor changed
-  (`App::keep_size_on_zoom`: a zoom, the icon-size setting, a preset, or
-  Explorer's own size, never a DPI move), so an icon-size change keeps every
-  space's size and re-flows its columns, as an Explorer window does. Settings
-  Cancel lets the spaces its preview pinned fit their items again
-  (`Session::pinned`). `AddItem`, `MoveItem`, and `AutoArrange` stop a space
-  at its work area's width and height too, pinning it and scrolling its items
-  (C12, D23).
+  (`App::keep_size_on_zoom`: the icon-size setting, a preset, another icon
+  view, or Explorer's own size, never a DPI move), so an icon-size change
+  keeps every space's size and re-flows its columns, as an Explorer window
+  does. A zoom of one space pins it too, whichever views it crosses
+  (`App::space_zoom_effects`). Any other view change sizes the space anew, in
+  the change's own undo step (`App::record_resizing`). Settings Cancel puts
+  the spaces its previews resized or pinned back where they were
+  (`Session::resized`). `AddItem`, `MoveItem`, and `AutoArrange` stop a space
+  that keeps its size at its work area too (C12, D23).
 - Tab groups (D45) change together. After every applied command,
   `keep_groups_whole` (`tab_group.rs`) gives each group the frame (rect,
   fold, lock, user size, title height) of the member the command changed,
@@ -2039,7 +2046,8 @@ section numbers stable.
 - **Shell file operation**: `IFileOperation`, Explorer's copy, move, and
   delete engine with its progress and conflict dialogs (`win32/file_op.rs`).
 - **User-sized**: a space the user resized; it keeps its size, re-flows items
-  to its width, and scrolls instead of growing.
+  to its width, and scrolls instead of growing. Fit to contents makes it size
+  itself again.
 - **Fold**: collapsing a space to its title bar (called roll-up before D12;
   the config key is still `rolled_up`).
 - **Auto-hide**: hiding all spaces and desktop icons until the desktop is

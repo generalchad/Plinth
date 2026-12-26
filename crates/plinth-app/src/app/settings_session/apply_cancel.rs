@@ -2,11 +2,10 @@
 //! previewed.
 
 use plinth_config::{Config, ConfigStore, IconDownloads, WindowSettings};
-use plinth_core::geometry::Rect;
-use plinth_core::{Command, SpaceId};
+use plinth_core::Command;
 use plinth_platform::Ui;
 
-use crate::settings::{self, HOTKEY_BINDINGS, Restore, SpaceSnapshot};
+use crate::settings::{self, HOTKEY_BINDINGS, Resized, Restore, SpaceSnapshot};
 
 use super::super::effect::Effect;
 use super::super::hotkeys::Registrar;
@@ -233,25 +232,46 @@ impl App {
         if relayout {
             effects.push(Effect::RelayoutAll);
         }
-        if !session.pinned.is_empty() {
-            effects.push(Effect::UnpinSpaces(session.pinned));
+        if !session.resized.is_empty() {
+            effects.push(Effect::RestoreSizes(session.resized));
         }
         Some(effects)
     }
 
-    /// Cancel: spaces an icon-size preview pinned fit their items again,
-    /// unless they were resized since.
-    pub(in crate::app) fn unpin_spaces(&mut self, ui: &mut Ui, pinned: &[(SpaceId, Rect)]) {
-        for (id, rect) in pinned {
-            let still_pinned = self
-                .config
-                .desktop
-                .space(*id)
-                .is_some_and(|space| space.user_sized() && space.rect() == *rect);
-            if still_pinned {
-                self.commit(ui, Command::ResumeAutoSize { id: *id }, rect.center());
+    /// Cancel: spaces a preview resized or pinned size themselves from where
+    /// they were, unless they were moved or resized since.
+    pub(in crate::app) fn restore_sizes(&mut self, ui: &mut Ui, resized: &[Resized]) {
+        for resized in resized {
+            if self.restore_size(resized) {
+                self.refresh_space(ui, resized.id);
+                self.schedule_save(ui);
             }
         }
+    }
+
+    /// The model's half of `restore_sizes`, for one space. Reports whether
+    /// it was still where the preview put it.
+    pub(super) fn restore_size(&mut self, resized: &Resized) -> bool {
+        let &Resized { id, before, after } = resized;
+        let Some(space) = self
+            .config
+            .desktop
+            .space(id)
+            .filter(|space| space.rect() == after)
+        else {
+            return false;
+        };
+        if space.user_sized() {
+            self.dispatch(Command::ResumeAutoSize { id }, after.center());
+        }
+        let back = Command::PlaceSpace {
+            id,
+            rect: before,
+            resized: false,
+        };
+        self.dispatch(back, before.center());
+        self.reflow(id);
+        true
     }
 
     /// Cancel: puts back every space whose customization changed while the

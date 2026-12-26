@@ -23,6 +23,8 @@ Notable changes to Plinth, newest first. The format follows
 
 - A space's right-click menu is shorter. New space, New lens, Settings, Hide spaces, and Exit are under **Plinth**; Lock position, Monitor, and **Keep visible in Quick-hide** (it was **Never hide**) are under **Position**; and Add to group and Detach tab are under **Tabs**. **Space settings…** is now in the menu itself, and **Icon size** is under **View**.
 
+- A space you never resized now fits its items in every view. In List, Small icons, Details, Tiles, and Content it used to keep its old size when you switched views or added and removed items, so such spaces may change size once after this update. A space you resized keeps its size until you choose **Fit to contents**, and zooming with `Ctrl` + mouse wheel still keeps it too.
+
 - The desktop's right-click menu now offers **Undo** and **Redo** when Plinth has something to undo or redo, so you can undo **Organize desktop…** where you started it.
 
 - **Add files…** is now only in a lens's menu, where it moves files into the folder. On a space, use **New shortcut** or drop files on it.
@@ -36,6 +38,10 @@ Notable changes to Plinth, newest first. The format follows
 - Desktop shortcuts from apps installed for all users now appear at once, and go at once when the app is removed. With takeover on, they used to wait until something else on the desktop changed or Plinth restarted.
 
 - A desktop app you just installed is offered the first time you open **New shortcut → From installed apps…**, a new collection, or app suggestions, and one you removed is not. The list used to catch up only after you had used it once. Apps from the Microsoft Store still do.
+
+- **Undo** takes back a change of view together with the size it gave the space. It used to say that the space had changed since.
+
+- A space that once filled the screen shrinks again when you remove items, and a space that grows near the edge of the screen stays on it.
 
 - Resizing a space now lines it up with a nearby space even when **Snap resized spaces to whole columns and rows** is on. It used to jump back to a whole row, a few pixels off its neighbor. A short drag is enough to correct it.
 

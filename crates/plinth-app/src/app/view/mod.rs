@@ -591,7 +591,22 @@ impl App {
     /// Re-flows one space for its current grid (icon size and monitor DPI) and
     /// repaints it.
     pub(super) fn reflow_space(&mut self, ui: &mut Ui, id: SpaceId) {
+        self.reflow(id);
+        self.refresh_space(ui, id);
+    }
+
+    /// The model's half of `reflow_space`, for an undo step that must hold the
+    /// size a change gives the space.
+    pub(super) fn reflow(&mut self, id: SpaceId) {
+        let before = self.sizes_shown(&[id]);
         self.keep_size_on_zoom(id);
+        self.apply_near(id, Command::Reflow { id });
+        self.note_resized(before);
+    }
+
+    /// Applies `command` to space `id` on its own grid and monitor, outside
+    /// any undo step.
+    fn apply_near(&mut self, id: SpaceId, command: Command) {
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
@@ -599,8 +614,15 @@ impl App {
         let layout = self.layout_for(id);
         self.config
             .desktop
-            .apply_with_layout(Command::Reflow { id }, layout, bounds);
-        self.refresh_space(ui, id);
+            .apply_with_layout(command, layout, bounds);
+    }
+
+    /// Pins space `id`, if it sizes itself, to the size it has.
+    pub(super) fn pin_size(&mut self, id: SpaceId) {
+        let sizes_itself = |space: &Space| !space.keeps_size();
+        if self.config.desktop.space(id).is_some_and(sizes_itself) {
+            self.apply_near(id, Command::KeepSize { id });
+        }
     }
 
     /// The command that fits space `id` to its contents, with the cells it is
@@ -620,32 +642,24 @@ impl App {
     /// a DPI move, which the factor leaves out), pins a space that sizes
     /// itself to its current size first. It then re-flows into fewer or more
     /// columns, as an Explorer window does when its icon size changes.
-    /// An order-placed view draws a fixed icon size, so it is
-    /// never pinned.
+    /// An order-placed view has no such factor, so a space sizes itself anew
+    /// on the way into one and out of it; Ctrl+wheel pins it by itself
+    /// (`App::space_zoom_effects`).
     fn keep_size_on_zoom(&mut self, id: SpaceId) {
         let Some(space) = self.config.desktop.space(id) else {
             return;
         };
-        let mode = space.view().mode;
+        if space.view().mode.places_by_order() {
+            self.view_cache.forget_icon_scale(id);
+            return;
+        }
         let factor = space.view().icon_px().map_or_else(
             || self.icon_scale(self.theme_for(id)),
             |px| px as f32 / ITEM_ICON_SIZE as f32,
         );
         let previous = self.view_cache.record_icon_scale(id, factor);
-        if mode.places_by_order() {
-            return;
-        }
-        if space.keeps_size() || previous.is_none_or(|previous| previous == factor) {
-            return;
-        }
-        let rect = space.rect();
-        self.config.desktop.apply_with_layout(
-            Command::KeepSize { id },
-            self.layout_for(id),
-            work_area_at(rect.center()),
-        );
-        if let Some(session) = self.settings_ui.session_mut() {
-            session.pinned.push((id, rect));
+        if previous.is_some_and(|previous| previous != factor) {
+            self.pin_size(id);
         }
     }
 

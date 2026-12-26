@@ -191,11 +191,11 @@ impl App {
             Some(MenuId::AddFiles) => self.add_files(ui, id, at),
             Some(MenuId::TabsToggle) => {
                 if let Some(command) = self.toggle_space_tabs_command(id) {
+                    let change = Change::Committed;
                     let (applied, effects) =
-                        self.record_outcome("Toggle tabs", command, at, Vec::new());
+                        self.record_resizing("Toggle tabs", id, command, at, change);
                     self.run(ui, effects);
                     if applied {
-                        self.reflow_space(ui, id);
                         self.refresh_settings(ui);
                     }
                 }

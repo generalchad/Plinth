@@ -552,7 +552,9 @@ impl Desktop {
             .then(|| self.touched_directly(&command));
         let frames = self.group_frames();
         let outcome = match command {
-            Command::SetSpaceView { id, view } => self.apply_set_space_view(id, view, layout),
+            Command::SetSpaceView { id, view } => {
+                self.apply_set_space_view(id, view, layout, bounds)
+            }
             Command::SetSpaceTabs { id, tabs } => self.apply_set_space_tabs(id, tabs),
             Command::SetSpacePage { id, page } => self.apply_set_space_page(id, page),
             Command::SetSpaceIcon { id, icon } => self.apply_set_space_icon(id, icon),
@@ -624,7 +626,7 @@ impl Desktop {
             } => self.apply_fit_lens_columns(id, columns, content_width, bounds),
             Command::KeepSize { id } => self.apply_keep_size(id),
             Command::ResumeAutoSize { id } => self.apply_resume_auto_size(id, layout, bounds),
-            Command::Reflow { id } => self.apply_reflow(id, layout),
+            Command::Reflow { id } => self.apply_reflow(id, layout, bounds),
             Command::SortSpace { id, rule } => self.apply_sort_space(id, rule, layout),
             Command::CustomizeSpace { id, on, seed } => self.apply_customize_space(id, on, seed),
             Command::SetSpaceLook { id, custom, look } => {
@@ -654,7 +656,7 @@ impl Desktop {
             Command::AddItem { space, path, facts } => {
                 self.apply_add_item(space, path, facts, layout, bounds)
             }
-            Command::RemoveItem { id } => self.apply_remove_item(id, layout),
+            Command::RemoveItem { id } => self.apply_remove_item(id, layout, bounds),
             Command::MoveItem { id, target } => self.apply_move_item(id, target, layout, bounds),
             Command::ReorderItem { id, index } => self.apply_reorder_item(id, index, layout),
             Command::ReorderItems { ids, index } => self.apply_reorder_items(&ids, index, layout),
@@ -665,7 +667,7 @@ impl Desktop {
                 self.apply_refresh_item_facts(space, &facts, layout)
             }
             Command::SyncDesktop { items } => self.apply_sync_desktop(items),
-            Command::MoveToDesktop { item } => self.apply_move_to_desktop(item, layout),
+            Command::MoveToDesktop { item } => self.apply_move_to_desktop(item, layout, bounds),
             Command::SetDesktopItemPosition { item, position } => {
                 self.apply_set_desktop_item_position(item, position)
             }
@@ -703,7 +705,7 @@ impl Desktop {
     fn rearrange(&mut self, id: SpaceId, layout: GridSpec, bounds: Rect) {
         if let Some(space) = self.space_mut(id) {
             let sorted = hold_kept_order(space);
-            arrange_space(space, layout);
+            arrange_space(space, layout, bounds);
             // `arrange_space` leaves a locked space alone, so a held order
             // still needs its items placed.
             if sorted && space.locked {
@@ -716,10 +718,10 @@ impl Desktop {
     }
 
     /// Closes the gap an item left, resizing only an auto-sized space.
-    fn close_gap(&mut self, id: SpaceId, layout: GridSpec) {
+    fn close_gap(&mut self, id: SpaceId, layout: GridSpec, bounds: Rect) {
         if let Some(space) = self.space_mut(id) {
-            if !space.locked && !space.keeps_size() {
-                arrange_space(space, layout);
+            if space.sizes_itself() {
+                arrange_space(space, layout, bounds);
             } else {
                 position_items(space, layout);
             }
@@ -738,14 +740,13 @@ fn hold_kept_order(space: &mut Space) -> bool {
     true
 }
 
-/// Stops a space that would grow past the work area there, pinning it so later
-/// layouts keep its size, and places its items for the narrower rect.
+/// Stops a space that keeps a size larger than the work area there, and places
+/// its items for the narrower rect. One that sizes itself stops by itself.
 fn cap_to_bounds(space: &mut Space, layout: GridSpec, bounds: Rect) {
     if space.rect.width > bounds.width || space.rect.height > bounds.height {
         space.rect.width = space.rect.width.min(bounds.width);
         space.rect.height = space.rect.height.min(bounds.height);
         space.rect = clamp_to_bounds(space.rect, bounds);
-        space.user_sized = true;
         position_items(space, layout);
     }
 }
@@ -1037,26 +1038,184 @@ mod tests {
         let space = desktop.space(id).unwrap();
         let fitted = space.rect;
         assert_eq!(fitted.width, work.width);
-        assert!(space.user_sized());
+        assert!(space.sizes_itself());
         desktop.apply(Command::Reflow { id }, work);
         assert_eq!(desktop.space(id).unwrap().rect, fitted);
     }
 
+    const BY_ORDER: [ViewMode; 5] = [
+        ViewMode::SmallIcons,
+        ViewMode::List,
+        ViewMode::Details,
+        ViewMode::Tiles,
+        ViewMode::Content,
+    ];
+
     #[test]
-    fn fitting_a_row_view_keeps_the_width_and_hugs_the_rows() {
-        for mode in [
-            ViewMode::SmallIcons,
-            ViewMode::Details,
-            ViewMode::Tiles,
-            ViewMode::Content,
-        ] {
+    fn fitting_a_view_that_places_by_order_hugs_its_items() {
+        for mode in BY_ORDER {
             let tall = Rect::new(10, 10, 500, 700);
             let (mut desktop, id) = space_in_view(mode, tall, 3);
             let (rect, scroll) = fit(&mut desktop, id, mode);
-            assert_eq!(rect.width, tall.width, "{mode:?}");
+            if mode.rows_fill_width() {
+                assert_eq!(rect.width, tall.width, "{mode:?}");
+            } else {
+                assert!(rect.width < tall.width, "{mode:?}: {rect:?}");
+            }
             assert!(rect.height < tall.height, "{mode:?}: {rect:?}");
             assert_eq!(scroll, 0, "{mode:?}: every row shows");
             assert_eq!(rect.origin(), tall.origin(), "{mode:?}");
+            assert!(!desktop.space(id).unwrap().can_fit(), "{mode:?}");
+
+            desktop.apply(Command::Reflow { id }, bounds());
+            let reflowed = desktop.space(id).unwrap().rect;
+            assert_eq!(reflowed, rect, "{mode:?}: a reflow changes nothing");
+        }
+    }
+
+    /// A self-sizing space of `count` items, in an icon view.
+    fn auto_space(at: Point, count: usize) -> (Desktop, SpaceId) {
+        let mut desktop = Desktop::new();
+        let id = desktop.add_space("A", Rect::new(at.x, at.y, 300, 200));
+        for index in 0..count {
+            add(&mut desktop, id, index);
+        }
+        (desktop, id)
+    }
+
+    fn add(desktop: &mut Desktop, space: SpaceId, index: usize) {
+        let add = Command::AddItem {
+            space,
+            path: format!("file{index}.txt").into(),
+            facts: ItemFacts::default(),
+        };
+        assert!(desktop.apply(add, bounds()).is_applied());
+    }
+
+    /// Switches the space to `mode` as the app does.
+    fn show_as(desktop: &mut Desktop, id: SpaceId, mode: ViewMode) {
+        let view = desktop.space(id).unwrap().view().with_mode(mode);
+        desktop.apply(Command::SetSpaceView { id, view }, bounds());
+        desktop.apply(Command::Reflow { id }, bounds());
+    }
+
+    /// How far the space can scroll, and the parts of a cell and of a row its
+    /// size leaves over.
+    fn slack(desktop: &Desktop, id: SpaceId) -> (i32, Size) {
+        let space = desktop.space(id).unwrap();
+        let metrics = ViewMetrics::for_view(space.view(), desktop.layout);
+        let chrome = space.unfolded_chrome();
+        let layout = ViewLayout::for_space(space, metrics);
+        let size = space.rect.size();
+        let whole = Size::new(
+            chrome.width + metrics.fit_width(size.width - chrome.width),
+            metrics.fit_height(size.height, chrome.height + metrics.header),
+        );
+        let over = Size::new(size.width - whole.width, size.height - whole.height);
+        (layout.max_scroll(space.content_rect().size()), over)
+    }
+
+    #[test]
+    fn a_space_sizes_itself_in_every_view() {
+        for mode in BY_ORDER {
+            let (mut desktop, id) = auto_space(Point::new(10, 10), 5);
+            let icons = desktop.space(id).unwrap().rect;
+            show_as(&mut desktop, id, mode);
+            assert_ne!(desktop.space(id).unwrap().rect, icons, "{mode:?}");
+            for index in 5..30 {
+                assert_eq!(slack(&desktop, id), (0, Size::new(0, 0)), "{mode:?}");
+                add(&mut desktop, id, index);
+            }
+            for _ in 5..30 {
+                let last = desktop.space(id).unwrap().items().last().unwrap().id;
+                desktop.apply(Command::RemoveItem { id: last }, bounds());
+                assert_eq!(slack(&desktop, id), (0, Size::new(0, 0)), "{mode:?}");
+            }
+            show_as(&mut desktop, id, ViewMode::Icons);
+            assert_eq!(desktop.space(id).unwrap().rect, icons, "{mode:?}: and back");
+        }
+    }
+
+    #[test]
+    fn a_list_fills_a_column_before_it_takes_another() {
+        let columns = |count| {
+            let (mut desktop, id) = auto_space(Point::new(10, 10), count);
+            show_as(&mut desktop, id, ViewMode::List);
+            let space = desktop.space(id).unwrap();
+            let metrics = ViewMetrics::for_view(space.view(), desktop.layout);
+            space.rect.width / metrics.cell.width
+        };
+        assert_eq!([1, 12, 13, 25, 60].map(columns), [1, 1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn a_full_view_that_places_by_order_stops_at_the_work_area_and_shrinks_again() {
+        for mode in BY_ORDER {
+            let (mut desktop, id) = auto_space(Point::new(600, 400), 1);
+            show_as(&mut desktop, id, mode);
+            for index in 1..400 {
+                add(&mut desktop, id, index);
+            }
+            let space = desktop.space(id).unwrap();
+            assert!(!space.user_sized(), "{mode:?}");
+            assert_eq!(space.rect.intersection(bounds()), space.rect, "{mode:?}");
+            let (scroll, over) = slack(&desktop, id);
+            assert!(scroll > 0, "{mode:?}: the rest scrolls");
+            assert_eq!(over, Size::new(0, 0), "{mode:?}: no row is cut through");
+
+            let full = space.rect.height;
+            while desktop.space(id).unwrap().items().len() > 3 {
+                let last = desktop.space(id).unwrap().items().last().unwrap().id;
+                desktop.apply(Command::RemoveItem { id: last }, bounds());
+            }
+            assert!(desktop.space(id).unwrap().rect.height < full, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn a_growing_space_moves_back_inside_its_own_work_area() {
+        let corner = Point::new(1700, 860);
+        let (mut desktop, id) = auto_space(corner, 1);
+        let one = desktop.space(id).unwrap().rect;
+        assert_eq!(one.origin(), corner);
+        for index in 1..5 {
+            add(&mut desktop, id, index);
+        }
+        let grown = desktop.space(id).unwrap().rect;
+        assert_eq!((grown.right(), grown.bottom()), (1920, 1080));
+
+        // Another monitor's work area says nothing about where it belongs.
+        let other = Rect::new(1920, 0, 1920, 1080);
+        for index in 5..9 {
+            let command = Command::AddItem {
+                space: id,
+                path: format!("file{index}.txt").into(),
+                facts: ItemFacts::default(),
+            };
+            desktop.apply(command, other);
+            assert_eq!(desktop.space(id).unwrap().rect.origin(), grown.origin());
+        }
+    }
+
+    #[test]
+    fn a_view_change_leaves_a_size_somebody_chose() {
+        for mode in BY_ORDER {
+            let rect = Rect::new(10, 10, 700, 500);
+            let (mut sized, id) = space_in_view(ViewMode::Icons, rect, 5);
+            show_as(&mut sized, id, mode);
+            assert_eq!(sized.space(id).unwrap().rect, rect, "{mode:?}: sized");
+
+            let (mut locked, id) = auto_space(Point::new(10, 10), 5);
+            locked.apply(Command::ToggleLock { id }, bounds());
+            let before = locked.space(id).unwrap().rect;
+            show_as(&mut locked, id, mode);
+            assert_eq!(locked.space(id).unwrap().rect, before, "{mode:?}: locked");
+
+            let (mut empty, id) = auto_space(Point::new(10, 10), 0);
+            let before = empty.space(id).unwrap().rect;
+            show_as(&mut empty, id, mode);
+            let after = empty.space(id).unwrap().rect;
+            assert_eq!(after.height, before.height, "{mode:?}: empty");
         }
     }
 
@@ -1127,8 +1286,8 @@ mod tests {
         let (mut desktop, id) =
             space_in_view(ViewMode::SmallIcons, Rect::new(10, 300, 300, 200), 500);
         let (rect, scroll) = fit(&mut desktop, id, ViewMode::SmallIcons);
-        assert_eq!(rect.height, bounds().height);
-        assert_eq!(rect.y, bounds().y, "moved up to stay on the work area");
+        assert!(rect.height <= bounds().height && rect.height > bounds().height - 24);
+        assert!(rect.bottom() <= bounds().bottom(), "moved up: {rect:?}");
         assert!(scroll > 0, "the rest scrolls");
     }
 
@@ -1160,19 +1319,20 @@ mod tests {
     }
 
     #[test]
-    fn fitting_list_keeps_the_height_and_hugs_the_columns() {
+    fn fitting_a_list_hugs_its_rows_and_columns() {
         let wide = Rect::new(10, 10, 900, 200);
         let (mut desktop, id) = space_in_view(ViewMode::List, wide, 3);
-        let (rect, scroll) = fit(&mut desktop, id, ViewMode::List);
-        assert_eq!(rect.height, wide.height);
-        assert!(rect.width < wide.width, "a few items shrink it: {rect:?}");
+        let (few, scroll) = fit(&mut desktop, id, ViewMode::List);
+        assert!(
+            few.width < wide.width && few.height < wide.height,
+            "{few:?}"
+        );
         assert_eq!(scroll, 0);
 
         let narrow = Rect::new(10, 10, 210, 200);
         let (mut desktop, id) = space_in_view(ViewMode::List, narrow, 20);
-        let (rect, scroll) = fit(&mut desktop, id, ViewMode::List);
-        assert_eq!(rect.height, narrow.height);
-        assert!(rect.width > narrow.width, "more columns grow it: {rect:?}");
+        let (more, scroll) = fit(&mut desktop, id, ViewMode::List);
+        assert!(more.width > narrow.width, "more columns grow it: {more:?}");
         assert_eq!(scroll, 0);
     }
 
@@ -1419,11 +1579,10 @@ mod tests {
         let rect = desktop.space(id).unwrap().rect;
         assert_eq!(
             rect,
-            Rect::new(0, 0, 226, 200),
-            "two whole columns fit the width; the rows scroll"
+            Rect::new(0, 0, 226, desktop.layout.height_for_rows(1)),
+            "two whole columns and one whole row fit; the rest scrolls"
         );
         assert!(small.contains(Point::new(rect.right() - 1, rect.bottom() - 1)));
-        assert!(!small.contains(Point::new(rect.right(), rect.bottom())));
         desktop.apply(Command::Reflow { id }, small);
         assert_eq!(desktop.space(id).unwrap().rect(), rect);
     }
@@ -2829,7 +2988,7 @@ mod tests {
         );
         let space = desktop.space(id).unwrap();
         assert!(space.rect.width <= narrow.width);
-        assert!(space.user_sized(), "the overflow pins the space");
+        assert!(space.sizes_itself(), "it shrinks again with fewer items");
     }
 
     #[test]
@@ -2856,7 +3015,7 @@ mod tests {
         );
         let space = desktop.space(target).unwrap();
         assert!(space.rect.width <= narrow.width);
-        assert!(space.user_sized(), "the overflow pins the space");
+        assert!(space.sizes_itself(), "it shrinks again with fewer items");
     }
 
     #[test]
@@ -2870,7 +3029,7 @@ mod tests {
         );
         let space = desktop.space(id).unwrap();
         assert!(space.rect.width <= narrow.width);
-        assert!(space.user_sized(), "the overflow pins the space");
+        assert!(space.sizes_itself(), "it shrinks again with fewer items");
     }
 
     #[test]

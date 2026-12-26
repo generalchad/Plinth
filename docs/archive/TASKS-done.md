@@ -628,3 +628,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C50.** Tint from the wallpaper (ROADMAP F-91, D37; core, platform, app, needs human).
 - **C65.** Size a new collection's space to its shortcuts (core, app, needs human).
 - **C66.** Pick a collection in one window with a preview of its space (core, platform, app, needs human).
+- **C67.** A space sizes itself in every view (ROADMAP D61; core, app, needs human).

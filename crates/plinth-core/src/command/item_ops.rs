@@ -32,12 +32,17 @@ impl Desktop {
         CommandOutcome::Applied
     }
 
-    pub(super) fn apply_remove_item(&mut self, id: ItemId, layout: GridSpec) -> CommandOutcome {
+    pub(super) fn apply_remove_item(
+        &mut self,
+        id: ItemId,
+        layout: GridSpec,
+        bounds: Rect,
+    ) -> CommandOutcome {
         let Some(source) = self.space_containing(id) else {
             return CommandOutcome::NotFound;
         };
         self.remove_item(id);
-        self.close_gap(source, layout);
+        self.close_gap(source, layout, bounds);
         CommandOutcome::Applied
     }
 
@@ -68,7 +73,7 @@ impl Desktop {
         }
         self.rearrange(target, layout, bounds);
         if let Some(source) = source {
-            self.close_gap(source, layout);
+            self.close_gap(source, layout, bounds);
         }
         CommandOutcome::Applied
     }

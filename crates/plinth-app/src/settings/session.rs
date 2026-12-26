@@ -10,6 +10,14 @@ use super::backup::Restore;
 use super::tables::HOTKEY_BINDINGS;
 use super::*;
 
+/// Where a self-sizing space was before a preview, and where that put it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Resized {
+    pub id: SpaceId,
+    pub before: Rect,
+    pub after: Rect,
+}
+
 /// A space's committed settings, which Cancel restores.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceSnapshot {
@@ -134,9 +142,9 @@ pub struct Session {
     /// during a preview writes: as the window opened or was last applied,
     /// with the edits made outside it since.
     pub saved_spaces: Vec<SpaceSnapshot>,
-    /// Spaces an icon-size preview pinned at the size they had (`TASKS.md`
-    /// F15). Cancel lets those still at that size fit their items again.
-    pub pinned: Vec<(SpaceId, Rect)>,
+    /// Self-sizing spaces a preview resized or pinned. Cancel puts back those
+    /// nobody has moved or resized since.
+    pub resized: Vec<Resized>,
     /// The color picker's recent colors as the window opened with them, kept
     /// once an import or reset replaces them, which Cancel then puts back.
     /// A color picked by hand stays in the list after Cancel.
@@ -187,7 +195,7 @@ impl Session {
             scope_kind: ScopeKind::AllSpaces,
             page: Page::Theme,
             saved_spaces: snapshot_spaces(config),
-            pinned: Vec::new(),
+            resized: Vec::new(),
             saved_recent_colors: None,
             restore: None,
         }
@@ -200,7 +208,7 @@ impl Session {
         self.saved_layout = config.desktop.layout;
         self.saved_typography = config.typography.clone();
         self.saved_spaces = snapshot_spaces(config);
-        self.pinned.clear();
+        self.resized.clear();
         self.hotkey_texts = saved_hotkey_texts(&config.window);
         self.hotkey_errors = Default::default();
         self.saved_recent_colors = None;
@@ -263,6 +271,17 @@ impl Session {
             .iter_mut()
             .find(|saved| saved.id == id)
             .map(|saved| &mut saved.settings)
+    }
+
+    /// Notes that a preview took the self-sizing space `id` from `before` to
+    /// `after`. A space the user moved or resized between two previews starts
+    /// again from there.
+    pub fn note_resized(&mut self, id: SpaceId, before: Rect, after: Rect) {
+        match self.resized.iter_mut().find(|known| known.id == id) {
+            Some(known) if known.after == before => known.after = after,
+            Some(known) => *known = Resized { id, before, after },
+            None => self.resized.push(Resized { id, before, after }),
+        }
     }
 
     /// Keeps `settings` as space `id`'s committed ones unless it has some:
@@ -456,12 +475,19 @@ mod tests {
     }
 
     #[test]
-    fn apply_forgets_the_spaces_a_preview_pinned() {
+    fn a_resized_space_is_remembered_from_before_its_first_preview() {
         let (config, id) = config_with_space("Work");
         let mut session = Session::new(&config);
-        session.pinned.push((id, Rect::new(0, 0, 200, 150)));
+        let [first, second, third, dragged] =
+            [150, 200, 250, 600].map(|width| Rect::new(0, 0, width, 150));
+        session.note_resized(id, first, second);
+        session.note_resized(id, second, third);
+        let resized = |before, after| [Resized { id, before, after }];
+        assert_eq!(session.resized, resized(first, third));
+        session.note_resized(id, dragged, second);
+        assert_eq!(session.resized, resized(dragged, second));
         session.commit(&config);
-        assert!(session.pinned.is_empty());
+        assert!(session.resized.is_empty(), "Apply keeps the sizes");
     }
 
     #[test]

@@ -34,6 +34,10 @@ impl App {
             self.undo.note_space(committed, *id);
         }
         let shown = self.shown_settings(&touched.spaces);
+        let sizes = match &change {
+            Change::Preview => self.sizes_shown(&touched.spaces),
+            Change::Committed | Change::Choice(..) | Change::Restored => Vec::new(),
+        };
         // Lay the command out on the grid of the space it changes (for a move,
         // the destination), so the result matches that space's monitor scale
         // and icon size even when another space overlaps it at `near`. A
@@ -53,6 +57,7 @@ impl App {
             .apply_with_layout(command, layout, bounds);
         if outcome.is_applied() {
             self.settle(shown, change);
+            self.note_resized(sizes);
         } else {
             tracing::debug!(?outcome, "command not applied");
         }

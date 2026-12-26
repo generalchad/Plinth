@@ -130,6 +130,39 @@ impl App {
         }
     }
 
+    /// Where `ids` are and whether each keeps its size, to tell
+    /// `note_resized` what a preview changed. Nothing to tell while no
+    /// settings window is open.
+    pub(super) fn sizes_shown(&self, ids: &[SpaceId]) -> Vec<(SpaceId, Rect, bool)> {
+        if !self.settings_ui.is_open() {
+            return Vec::new();
+        }
+        ids.iter()
+            .filter_map(|&id| {
+                let space = self.config.desktop.space(id)?;
+                Some((id, space.rect(), space.user_sized()))
+            })
+            .collect()
+    }
+
+    /// Has the settings window remember the spaces that changed size by
+    /// themselves since `sizes_shown` gave `before`, so Cancel can put them
+    /// back.
+    pub(super) fn note_resized(&mut self, before: Vec<(SpaceId, Rect, bool)>) {
+        for (id, rect, user_sized) in before {
+            let Some(space) = self.config.desktop.space(id) else {
+                continue;
+            };
+            let now = space.rect();
+            if (now, space.user_sized()) == (rect, user_sized) {
+                continue;
+            }
+            if let Some(session) = self.settings_ui.session_mut() {
+                session.note_resized(id, rect, now);
+            }
+        }
+    }
+
     /// Closes the open undo entry, recording what is committed.
     pub(super) fn finish_undo(&mut self) {
         if !self.monitors.is_empty() && self.config.desktop.has_missing_space_homes() {

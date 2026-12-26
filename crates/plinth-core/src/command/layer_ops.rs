@@ -3,7 +3,7 @@
 
 use super::CommandOutcome;
 use crate::desktop::Desktop;
-use crate::geometry::Point;
+use crate::geometry::{Point, Rect};
 use crate::id::ItemId;
 use crate::item::Item;
 use crate::layout::GridSpec;
@@ -29,6 +29,7 @@ impl Desktop {
         &mut self,
         item: ItemId,
         layout: GridSpec,
+        bounds: Rect,
     ) -> CommandOutcome {
         let Some(source) = self.space_containing(item) else {
             return CommandOutcome::NotFound;
@@ -38,7 +39,7 @@ impl Desktop {
         };
         moved.position = Point::ZERO;
         self.layer.push_item(moved);
-        self.close_gap(source, layout);
+        self.close_gap(source, layout, bounds);
         CommandOutcome::Applied
     }
 

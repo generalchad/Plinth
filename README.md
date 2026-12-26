@@ -72,9 +72,9 @@ Each space and lens offers Explorer's views: icons at any size, List, Details,
 Tiles, and Content. `Ctrl` + mouse wheel moves smoothly through all of them.
 `Ctrl+Shift+1` to `Ctrl+Shift+8` jump straight to one, as in Explorer.
 
-Right-click a space and choose **Fit to contents** to fit its items. An
-uncapped icon-view space then grows and shrinks as items change, up to its
-configured column count. For a lens, switch to **Details** first. Fit adjusts
+A space fits its items in every view, and grows and shrinks as they change.
+Once you resize it, it keeps your size; right-click it and choose **Fit to
+contents** to have it fit again. For a lens, switch to **Details** first. Fit adjusts
 the columns and the lens width to the folder's data while keeping its height and your place in the
 list. Plinth asks before using more than 30% of the available screen area
 or when the content would extend past it. Choose **Continue** to fit within
