@@ -72,6 +72,9 @@ pub enum DropAction {
 pub enum WatchKey {
     /// The user's Desktop folder, watched for the desktop layer.
     Desktop,
+    /// The desktop folder every user of the PC shares, where an app installed
+    /// for all of them puts its shortcut. Windows shows both as one desktop.
+    PublicDesktop,
     /// Plinth's managed storage directory, watched to refresh stored items
     /// after outside changes (ROADMAP D3).
     Store,

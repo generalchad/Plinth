@@ -619,6 +619,10 @@ impl EventHandler for App {
                 ..
             } => self.on_desktop_listing(ui, &folder),
             Event::FolderChanged {
+                key: WatchKey::PublicDesktop,
+                ..
+            } => self.resync_desktop_layer(ui),
+            Event::FolderChanged {
                 key: WatchKey::Store,
                 folder,
                 listing,

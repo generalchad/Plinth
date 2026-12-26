@@ -9,7 +9,9 @@ use plinth_core::{
     Column, Command, Item, ItemId, ItemKind, LensBuilder, LensList, MODIFIED_WINDOW_STEP_SECS,
     Space, SpaceId, UnavailableReason, lens_title,
 };
-use plinth_platform::{FolderListing, Ui, WatchKey, desktop_directory, is_inside};
+use plinth_platform::{
+    FolderListing, Ui, WatchKey, desktop_directory, is_inside, public_desktop_directory,
+};
 
 use super::committed::Committed;
 use super::update::now_unix;
@@ -245,15 +247,9 @@ impl App {
         self.pending_new_lenses
             .retain(|id| spaces.space(*id).is_some_and(Space::is_lens));
         let desktop = if self.layer_active() {
-            match desktop_directory() {
-                Ok(directory) => Some(directory),
-                Err(error) => {
-                    tracing::warn!(%error, "could not resolve the Desktop folder to watch");
-                    None
-                }
-            }
+            desktop_folders()
         } else {
-            None
+            Vec::new()
         };
         let wanted = self.desired_watches(desktop);
         for key in ui.watched_folders() {
@@ -279,11 +275,11 @@ impl App {
                 continue;
             }
             let root = match key {
-                WatchKey::Desktop | WatchKey::Store => None,
+                WatchKey::Desktop | WatchKey::PublicDesktop | WatchKey::Store => None,
                 WatchKey::Space(id) => self.browsed_root(id),
             };
             let builder = match key {
-                WatchKey::Desktop | WatchKey::Store => None,
+                WatchKey::Desktop | WatchKey::PublicDesktop | WatchKey::Store => None,
                 WatchKey::Space(id) => self.new_lens_builder(id),
             };
             ui.watch_folder(
@@ -327,12 +323,15 @@ impl App {
         }
     }
 
-    /// The watches the model wants. Pure: the caller passes the Desktop folder
-    /// it resolved, so the set is tested without the shell.
-    pub(super) fn desired_watches(&self, desktop: Option<PathBuf>) -> HashMap<WatchKey, PathBuf> {
+    /// The watches the model wants. Pure: the caller passes the desktop
+    /// folders it resolved, so the set is tested without the shell.
+    pub(super) fn desired_watches(
+        &self,
+        desktop: impl IntoIterator<Item = (WatchKey, PathBuf)>,
+    ) -> HashMap<WatchKey, PathBuf> {
         let mut wanted = HashMap::new();
-        if let Some(directory) = desktop.filter(|_| self.layer_active()) {
-            wanted.insert(WatchKey::Desktop, directory);
+        if self.layer_active() {
+            wanted.extend(desktop);
         }
         if self.has_stored_items() {
             wanted.insert(WatchKey::Store, self.storage.root().to_path_buf());
@@ -671,6 +670,23 @@ fn window_timer_ms(now: u64) -> u32 {
     u32::try_from(left * 1_000 + WINDOW_TIMER_SLACK_MS).unwrap_or(u32::MAX)
 }
 
+/// The two folders Windows shows as one desktop, without any it cannot name.
+fn desktop_folders() -> Vec<(WatchKey, PathBuf)> {
+    [
+        (WatchKey::Desktop, desktop_directory()),
+        (WatchKey::PublicDesktop, public_desktop_directory()),
+    ]
+    .into_iter()
+    .filter_map(|(key, folder)| match folder {
+        Ok(folder) => Some((key, folder)),
+        Err(error) => {
+            tracing::warn!(%error, "could not resolve a desktop folder to watch");
+            None
+        }
+    })
+    .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::ffi::OsStr;
@@ -692,14 +708,20 @@ mod tests {
     #[test]
     fn the_default_desktop_watch_stops_when_takeover_is_disabled() {
         let mut app = app();
-        let desktop = PathBuf::from("C:/Users/me/Desktop");
+        let desktop = [
+            (WatchKey::Desktop, PathBuf::from("C:/Users/me/Desktop")),
+            (
+                WatchKey::PublicDesktop,
+                PathBuf::from("C:/Users/Public/Desktop"),
+            ),
+        ];
         assert_eq!(
-            app.desired_watches(Some(desktop.clone()))
-                .get(&WatchKey::Desktop),
-            Some(&desktop)
+            app.desired_watches(desktop.clone()),
+            HashMap::from(desktop.clone()),
+            "an app installed for everyone puts its shortcut in the shared one"
         );
         app.config.window.take_over_desktop = false;
-        assert!(app.desired_watches(Some(desktop)).is_empty());
+        assert!(app.desired_watches(desktop).is_empty());
     }
 
     #[test]
@@ -710,14 +732,14 @@ mod tests {
             fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 120));
         fixtures::add_item(&mut app.config.desktop, work, "C:/outside/note.txt");
         assert!(
-            !app.desired_watches(None).contains_key(&WatchKey::Store),
+            !app.desired_watches([]).contains_key(&WatchKey::Store),
             "items listed in place do not watch storage"
         );
 
         let stored = app.storage.root().join("app.lnk");
         fixtures::add_item(&mut app.config.desktop, work, &stored.to_string_lossy());
         assert_eq!(
-            app.desired_watches(None).get(&WatchKey::Store),
+            app.desired_watches([]).get(&WatchKey::Store),
             Some(&app.storage.root().to_path_buf())
         );
     }
@@ -881,7 +903,7 @@ mod tests {
         );
         assert_eq!(app.lens_folder(lens), Some(shown.clone()));
         assert_eq!(
-            app.desired_watches(None).get(&WatchKey::Space(lens)),
+            app.desired_watches([]).get(&WatchKey::Space(lens)),
             Some(&shown)
         );
         assert!(app.lens_shows(lens, &shown));
@@ -1171,7 +1193,7 @@ mod tests {
         let mut app = app();
         app.config.window.take_over_desktop = false;
         app.layer = LayerState::new(true, false);
-        let wanted = app.desired_watches(Some("C:/Users/me/Desktop".into()));
+        let wanted = app.desired_watches([(WatchKey::Desktop, "C:/Users/me/Desktop".into())]);
         assert_eq!(
             wanted.get(&WatchKey::Desktop),
             Some(&PathBuf::from("C:/Users/me/Desktop"))
@@ -1192,7 +1214,7 @@ mod tests {
             "Space",
             Rect::new(300, 0, 240, 120),
         );
-        let wanted = app.desired_watches(None);
+        let wanted = app.desired_watches([]);
         assert_eq!(
             wanted.get(&WatchKey::Space(lens)),
             Some(&PathBuf::from("C:/Users/me/Downloads"))
@@ -1211,10 +1233,7 @@ mod tests {
             &root,
         );
         // Checking the folder here would resolve it on the UI thread.
-        assert!(
-            app.desired_watches(None)
-                .contains_key(&WatchKey::Space(lens))
-        );
+        assert!(app.desired_watches([]).contains_key(&WatchKey::Space(lens)));
     }
 
     #[test]

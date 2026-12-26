@@ -54,7 +54,7 @@ pub use win32::desktop_icons::{
 pub use win32::desktop_items::{
     DesktopEntry, cleanup_folder, desktop_directory, downloads_directory, enumerate_desktop_items,
     file_is_gone, format_bytes, format_date, format_kb, item_facts, local_today,
-    loose_desktop_files, notify_moved, profile_directory, type_name,
+    loose_desktop_files, notify_moved, profile_directory, public_desktop_directory, type_name,
 };
 pub use win32::display_settings::{
     CheckBoxMode, DESKTOP_ICON_RANGE, DESKTOP_ICON_STEP, ShellDisplay, desktop_display,

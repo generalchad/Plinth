@@ -1426,12 +1426,15 @@ in `ui.rs`. What spans them:
 ### Desktop shell, shell items, DPI, hotkeys
 
 - `folder_watch/` is the one watcher: one worker on an I/O completion
-  port serves every watch (the Desktop, each lens, and `WatchKey::Store` for
+  port serves every watch (the desktop, each lens, and `WatchKey::Store` for
   the exact managed store root without a lens builder or subtree listing),
   so the UI thread does no IO. Its module doc and the `FolderListing` variants
   own the debounce, the retries, the store refusal for lenses and junctions,
   and the D19 follow rule.
-  The app watches the Desktop only while the layer is drawn and each lens's
+  Windows shows two folders as one desktop, the user's and the one every user
+  shares, where an app installed for all of them puts its shortcut
+  (`WatchKey::PublicDesktop`). The app watches both only while the layer is
+  drawn, and each lens's
   own folder while the lens exists (`App::sync_watches`); a browsed lens
   lists the subfolder it shows but keeps its handle on the lens's own
   folder, so that folder can still be renamed.
@@ -1854,14 +1857,15 @@ section numbers stable.
   foreground window (Debug → Windows → Taskbars shows them live). If the
   repair does not hold, the robust fix is one layer per monitor sized to
   its work area.
-- **Stored files are not watched.** Deleting a space moves its stored
+- **Items listed in place are not watched.** Deleting a space moves its stored
   files to the desktop or recycles them. If a step fails, the space stays.
   Plinth reverses completed steps newest first, even with Undo off.
   It reports files it cannot put back, unlists items whose old paths are
   missing or occupied by replacements, and keeps unreachable items (D11).
-  Only the Desktop folder is watched (while the layer is drawn), so a stored
-  file deleted, moved, or restored by an undo outside Plinth stays listed
-  until an item action or the next startup prunes it. An item whose drive
+  Only the desktop (while the layer is drawn), the lenses' folders, and the
+  storage are watched, so a file a normal space lists from anywhere else and
+  that is deleted or moved outside Plinth stays listed until an item action
+  or the next startup prunes it. An item whose drive
   or share cannot be reached is never pruned, so one whose drive is gone
   for good stays until the user deletes it. A normal space's item
   facts (its size, dates, and attributes, which sorting, grouping, and

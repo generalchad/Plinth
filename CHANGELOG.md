@@ -29,6 +29,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Desktop shortcuts from apps installed for all users now appear at once, and go at once when the app is removed. With takeover on, they used to wait until something else on the desktop changed or Plinth restarted.
+
 - Resizing a space now lines it up with a nearby space even when **Snap resized spaces to whole columns and rows** is on. It used to jump back to a whole row, a few pixels off its neighbor. A short drag is enough to correct it.
 
 - Spaces that line up stay lined up. At 125 %, 150 %, and similar display scales, restarting Plinth could move an edge by a pixel.

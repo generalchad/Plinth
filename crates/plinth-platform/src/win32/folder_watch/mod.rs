@@ -265,7 +265,9 @@ impl FolderWatch {
         }
         let scope = match key {
             WatchKey::Store => WatchScope::ExactStoreRoot,
-            WatchKey::Desktop | WatchKey::Space(_) => WatchScope::OutsideStore,
+            WatchKey::Desktop | WatchKey::PublicDesktop | WatchKey::Space(_) => {
+                WatchScope::OutsideStore
+            }
         };
         let (root, builder) = match scope {
             WatchScope::ExactStoreRoot => (None, None),
@@ -567,6 +569,40 @@ mod tests {
         assert_eq!(
             named.lock().unwrap().take(),
             Some((WatchKey::Desktop, folder))
+        );
+    }
+
+    /// An installer that serves every user puts its shortcut in the shared
+    /// desktop folder, which must reach the app as the user's own does.
+    #[test]
+    fn a_shortcut_in_the_shared_desktop_is_reported() {
+        let scratch = scratch_folder("shared-desktop");
+        let (own, shared) = (scratch.join("own"), scratch.join("shared"));
+        std::fs::create_dir(&own).unwrap();
+        std::fs::create_dir(&shared).unwrap();
+        let folder = shared.clone();
+        let named = Arc::new(Mutex::new(None));
+        let seen = Arc::clone(&named);
+        let finished = finishes(move || {
+            let mut watch = FolderWatch::start(HWND::default(), 0).unwrap();
+            for (key, path) in [
+                (WatchKey::Desktop, &own),
+                (WatchKey::PublicDesktop, &folder),
+            ] {
+                watch.watch(key, path, &no_store(), None, None).unwrap();
+            }
+            let slot = FIRST_SLOT + 1;
+            assert!(first_change(&watch, slot).is_some(), "the first listing");
+            std::fs::write(folder.join("App.lnk"), b"").unwrap();
+            *seen.lock().unwrap() =
+                first_change(&watch, slot).map(|(key, folder, _)| (key, folder));
+            watch.stop();
+        });
+        let _ = std::fs::remove_dir_all(&scratch);
+        assert!(finished, "the watch did not finish");
+        assert_eq!(
+            named.lock().unwrap().take(),
+            Some((WatchKey::PublicDesktop, shared))
         );
     }
 
