@@ -384,7 +384,9 @@ impl App {
     }
 
     /// Applies a per-space zoom step with `Command::SetSpaceView`, outside any
-    /// undo entry, reflowing only `id` and debouncing saves.
+    /// undo entry, reflowing only `id` and debouncing saves. The space keeps
+    /// its size whichever views the step crosses, as an Explorer window does
+    /// (D52).
     fn space_zoom_effects(&mut self, id: SpaceId, next: SpaceView) -> Vec<Effect> {
         self.zoom_target = Some(Surface::Space(id));
         let Some(space) = self.config.desktop.space(id) else {
@@ -394,6 +396,7 @@ impl App {
         let mut effects = Vec::new();
         if current != next {
             let at = space.rect().center();
+            self.pin_size(id);
             let command = Command::SetSpaceView {
                 id,
                 view: next.clone(),
@@ -937,6 +940,32 @@ mod tests {
             app.zoom_effects_on(Surface::Space(a), ZoomAction::Reset),
             then_show_bar(vec![])
         );
+    }
+
+    #[test]
+    fn zooming_through_the_views_keeps_the_size_and_choosing_one_does_not() {
+        let mut app = zoom_app(Preset::MatchExplorer, ICON_SIZE_DEFAULT, Some(48));
+        let id = space_in_app(&mut app, "A", ViewMode::Icons);
+        for index in 0..6 {
+            let path = format!("C:/missing/{index}.txt");
+            crate::fixtures::add_item(&mut app.config.desktop, id, &path);
+        }
+        app.reflow(id);
+        let choose = |app: &mut App, mode| {
+            let view = SpaceView::default().with_mode(mode);
+            app.change_view(id, view, Point::ZERO, "Change view");
+            app.config.desktop.space(id).unwrap().rect()
+        };
+        let small = choose(&mut app, ViewMode::SmallIcons);
+        assert_ne!(choose(&mut app, ViewMode::List), small);
+        let small = choose(&mut app, ViewMode::SmallIcons);
+        for mode in [ViewMode::List, ViewMode::Details, ViewMode::Tiles] {
+            app.wheel_zoom_effects_on(Surface::Space(id), -WHEEL_DELTA);
+            app.reflow(id);
+            let space = app.config.desktop.space(id).unwrap();
+            assert_eq!(space.view().mode, mode);
+            assert_eq!(space.rect(), small, "{mode:?}");
+        }
     }
 
     #[test]

@@ -139,6 +139,12 @@ impl ViewCache {
         self.icon_scales.insert(id, factor)
     }
 
+    /// Drops `id`'s icon factor: a view that draws no icons at that size came
+    /// between, so the next icon view starts afresh.
+    pub(super) fn forget_icon_scale(&mut self, id: SpaceId) {
+        self.icon_scales.remove(&id);
+    }
+
     /// Drops everything kept for a deleted space.
     pub(in crate::app) fn forget(&mut self, id: SpaceId) {
         self.pages.forget(id);

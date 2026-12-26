@@ -323,7 +323,7 @@ mod tests {
 
     fn grid_metrics() -> ViewMetrics {
         let grid = crate::layout::GridSpec::default();
-        ViewMetrics::for_view(&SpaceView::default(), grid, 1.0, 100)
+        ViewMetrics::for_view(&SpaceView::default(), grid)
     }
 
     #[test]
@@ -445,7 +445,7 @@ mod tests {
     fn pagination_handles_details_header_list_flow_and_active_filter() {
         let grid = crate::layout::GridSpec::default();
         let details_view = SpaceView::default().with_mode(ViewMode::Details);
-        let details_metrics = ViewMetrics::for_view(&details_view, grid, 1.0, 100);
+        let details_metrics = ViewMetrics::for_view(&details_view, grid);
         // Header + 2 rows fit inside content height.
         let details_content = Size::new(
             300,
@@ -457,7 +457,7 @@ mod tests {
         );
 
         let list_view = SpaceView::default().with_mode(ViewMode::List);
-        let list_metrics = ViewMetrics::for_view(&list_view, grid, 1.0, 100);
+        let list_metrics = ViewMetrics::for_view(&list_view, grid);
         let list_content = Size::new(
             list_metrics.padding * 2 + list_metrics.cell.width * 2 + list_metrics.gap,
             list_metrics.padding * 2 + list_metrics.cell.height * 3 + list_metrics.gap * 2,

@@ -11,7 +11,7 @@ Notable changes to Plinth, newest first. The format follows
 
 - **Organize desktop…** in the tray menu sorts loose files off your desktop: pictures, documents, music, and videos go to their own folders, each with a lens if you like. Pick the files, compare four layouts in a preview of your desktop, and choose **Apply**. Nothing is deleted or replaced, and one **Undo** puts it all back. After the welcome window, Plinth offers this once if more than ten files could move.
 
-- **New collection…** in the tray menu makes a space from the apps you have installed. One window lists about a hundred collections in eight themes, from Games, Productivity, and Web browsers to Photo editing, Developer tools, and Smart home, and shows the space each would open. It lists only those you have apps for. Games in your Steam libraries are found even without a Start menu entry. Check the apps you want and pick a layout, then choose **Apply**. The space opens just large enough for its shortcuts, or large with the **Spotlight** layout.
+- **New collection…** in the tray menu makes a space from the apps you have installed. One window lists about a hundred collections in eight themes, from Games, Productivity, and Web browsers to Photo editing, Developer tools, and Smart home, and shows the space each would open. It lists only those you have apps for. Games in your Steam libraries are found even without a Start menu entry. Check the apps you want, pick a view and a layout, then choose **Apply**. Games start as a list and other apps as icons. The space opens just large enough for its shortcuts, or large with the **Spotlight** layout. The last theme, **Folders**, opens a lens on your Downloads, Documents, Pictures, Music, or Videos folder instead, in a view that suits it, with a preview of your real files.
 
 - Plinth can suggest apps for a new space from its name. Turn on **Suggest apps for a new space** on the New spaces page in Settings, then name a new space Games, Photo editing, or School, and pick from the apps you have installed. It is off until you turn it on, and never asks about lenses.
 
@@ -22,6 +22,8 @@ Notable changes to Plinth, newest first. The format follows
 ### Changed
 
 - A space's right-click menu is shorter. New space, New lens, Settings, Hide spaces, and Exit are under **Plinth**; Lock position, Monitor, and **Keep visible in Quick-hide** (it was **Never hide**) are under **Position**; and Add to group and Detach tab are under **Tabs**. **Space settings…** is now in the menu itself, and **Icon size** is under **View**.
+
+- A space you never resized now fits its items in every view. In List, Small icons, Details, Tiles, and Content it used to keep its old size when you switched views or added and removed items, so such spaces may change size once after this update. A space you resized keeps its size until you choose **Fit to contents**, and zooming with `Ctrl` + mouse wheel still keeps it too.
 
 - The desktop's right-click menu now offers **Undo** and **Redo** when Plinth has something to undo or redo, so you can undo **Organize desktop…** where you started it.
 
@@ -36,6 +38,10 @@ Notable changes to Plinth, newest first. The format follows
 - Desktop shortcuts from apps installed for all users now appear at once, and go at once when the app is removed. With takeover on, they used to wait until something else on the desktop changed or Plinth restarted.
 
 - A desktop app you just installed is offered the first time you open **New shortcut → From installed apps…**, a new collection, or app suggestions, and one you removed is not. The list used to catch up only after you had used it once. Apps from the Microsoft Store still do.
+
+- **Undo** takes back a change of view together with the size it gave the space. It used to say that the space had changed since.
+
+- A space that once filled the screen shrinks again when you remove items, and a space that grows near the edge of the screen stays on it.
 
 - Resizing a space now lines it up with a nearby space even when **Snap resized spaces to whole columns and rows** is on. It used to jump back to a whole row, a few pixels off its neighbor. A short drag is enough to correct it.
 

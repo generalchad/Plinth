@@ -1,20 +1,22 @@
-//! The two lists of a review with several things to look through: its groups,
-//! and the entries of the chosen one.
+//! The two lists of a review with several things to look through, its groups
+//! and the entries of the chosen one, and the drop-down of views.
 
 use plinth_core::review::{ReviewChoice, ReviewChoices};
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateSolidBrush, DT_END_ELLIPSIS, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, DeleteObject,
     HGDIOBJ, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
 };
 use windows::Win32::UI::Controls::DRAWITEMSTRUCT;
-use windows::Win32::UI::WindowsAndMessaging::{LB_GETCURSEL, SendMessageW};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, LB_GETCURSEL, SendMessageW,
+};
 
 use crate::win32::rail;
 use crate::win32::settings_window::colorref;
-use crate::win32::system::draw_text;
+use crate::win32::system::{draw_text, wide};
 
-use super::{ID_ENTRIES, ID_GROUPS, refresh, reload_rows, with_state};
+use super::{ID_ENTRIES, ID_GROUPS, ID_VIEW, refresh, reload_rows, with_state};
 
 /// What list `id` shows of `choices`: its labels, and the chosen one.
 fn shown(choices: &ReviewChoices, id: usize) -> (&[&'static str], usize) {
@@ -32,43 +34,69 @@ pub(super) unsafe fn fill(list: HWND, id: usize, choices: &ReviewChoices) {
     unsafe { rail::refill(list, labels.iter().copied(), Some(chosen), None) };
 }
 
-/// Passes the row the user selected in list `id` to the review, and shows
-/// what it chose.
+/// Adds the views to the drop-down `view` and selects the chosen one.
+pub(super) unsafe fn fill_views(view: HWND, choices: &ReviewChoices) {
+    // SAFETY: a live combo box of ours, which copies each label.
+    unsafe {
+        for label in &choices.views {
+            let label = wide(label);
+            let text = LPARAM(label.as_ptr() as isize);
+            SendMessageW(view, CB_ADDSTRING, None, Some(text));
+        }
+        select_view(view, choices);
+    }
+}
+
+unsafe fn select_view(view: HWND, choices: &ReviewChoices) {
+    // SAFETY: a live combo box of ours; this sends no notification.
+    unsafe { SendMessageW(view, CB_SETCURSEL, Some(WPARAM(choices.view)), None) };
+}
+
+/// Passes the row the user selected in list or drop-down `id` to the review,
+/// and shows what it chose.
 pub(super) unsafe fn on_select(window: HWND, id: usize) {
     // SAFETY: the borrows end before any control is touched.
     unsafe {
-        let list_of = |id: usize| {
-            with_state(window, |state| {
-                state.rails.get(id.checked_sub(ID_GROUPS)?).copied()
+        let control_of = |id: usize| {
+            with_state(window, |state| match id {
+                ID_VIEW => state.view,
+                _ => state.rails.get(id.checked_sub(ID_GROUPS)?).copied(),
             })
             .flatten()
         };
-        let Some(list) = list_of(id) else {
+        let Some(control) = control_of(id) else {
             return;
         };
-        let Ok(row) = usize::try_from(SendMessageW(list, LB_GETCURSEL, None, None).0) else {
-            return;
+        let (selected, choice): (_, fn(usize) -> ReviewChoice) = match id {
+            ID_GROUPS => (LB_GETCURSEL, ReviewChoice::Group),
+            ID_ENTRIES => (LB_GETCURSEL, ReviewChoice::Entry),
+            _ => (CB_GETCURSEL, ReviewChoice::View),
         };
-        let choice = if id == ID_GROUPS {
-            ReviewChoice::Group(row)
-        } else {
-            ReviewChoice::Entry(row)
+        let Ok(row) = usize::try_from(SendMessageW(control, selected, None, None).0) else {
+            return;
         };
         let chosen = with_state(window, |state| {
             let mut review = state.review.borrow_mut();
             let before = review.choices();
-            review.choose(choice);
+            review.choose(choice(row));
             review.choices().filter(|now| before.as_ref() != Some(now))
         });
         let Some(choices) = chosen.flatten() else {
             return;
         };
         if id == ID_GROUPS
-            && let Some(entries) = list_of(ID_ENTRIES)
+            && let Some(entries) = control_of(ID_ENTRIES)
         {
             fill(entries, ID_ENTRIES, &choices);
         }
-        reload_rows(window);
+        // A view leaves the rows as they are, and the list where it is
+        // scrolled to.
+        if id != ID_VIEW {
+            if let Some(view) = control_of(ID_VIEW) {
+                select_view(view, &choices);
+            }
+            reload_rows(window);
+        }
         refresh(window);
     }
 }

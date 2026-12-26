@@ -121,19 +121,13 @@ impl ReviewLayout {
         let gap = ground.px(DEFAULT_SPACE_GAP);
         let work = ground.work.inset(gap);
         let everything: Vec<Rect> = ground.spaces.iter().chain(ground.icons).copied().collect();
-        let usual = |room: Rect| {
-            let usual = self.arrange(1, room, gap, ground).pop();
-            usual.unwrap_or_default().size()
-        };
         for obstacles in [&everything[..], ground.spaces] {
             let room = largest_clear(work, obstacles, gap);
-            let fitted = fit.size(count, usual(room), room.size());
+            let fitted = fit.size(count, room.size());
             if fitted.whole {
-                let rect = Rect::from_point_size(self.corner(fitted.size, room), fitted.size);
                 return Placed {
-                    rect,
-                    // One that would grow off the screen stays as it is.
-                    sizes_itself: fitted.own && rect.x + fit.full_width() <= work.right(),
+                    rect: Rect::from_point_size(self.corner(fitted.size, room), fitted.size),
+                    sizes_itself: fitted.own,
                 };
             }
         }
@@ -142,10 +136,10 @@ impl ReviewLayout {
         let least = ground.size(MIN_SPACE);
         let clear = largest_clear(work, ground.spaces, gap);
         if clear.width >= least.width && clear.height >= least.height {
-            let size = fit.size(count, usual(clear), clear.size()).size;
+            let size = fit.size(count, clear.size()).size;
             return pinned(Rect::from_point_size(self.corner(size, clear), size));
         }
-        let size = fit.size(count, usual(work), work.size()).size;
+        let size = fit.size(count, work.size()).size;
         let at = new_space_origin(ground.spaces, size, ground.work, gap);
         pinned(Rect::from_point_size(at.unwrap_or(work.origin()), size))
     }
@@ -357,7 +351,7 @@ mod tests {
         let id = desktop.next_space_id();
         let grid = desktop.layout;
         let view = crate::SpaceView::default();
-        let metrics = crate::view_layout::ViewMetrics::for_view(&view, grid, 1.0, 100);
+        let metrics = crate::view_layout::ViewMetrics::for_view(&view, grid);
         let create = crate::Command::CreateSpace {
             title: String::new(),
             at: Point::ZERO,
@@ -400,7 +394,7 @@ mod tests {
     }
 
     #[test]
-    fn a_space_sizes_itself_only_where_it_has_room_to_grow() {
+    fn a_space_sizes_itself_unless_it_opens_larger_than_it_would() {
         let fit = fit();
         let sizes_itself = |layout: ReviewLayout, count| {
             layout
@@ -409,10 +403,8 @@ mod tests {
         };
         assert!(sizes_itself(ReviewLayout::Shelf, 2));
         assert!(sizes_itself(ReviewLayout::Grid, 6));
-        // At the right edge two columns would grow off the screen, and the
-        // full four stay where they are.
-        assert!(!sizes_itself(ReviewLayout::Sidebar, 2));
-        assert!(sizes_itself(ReviewLayout::Sidebar, 6));
+        // At the right edge it moves left as it grows.
+        assert!(sizes_itself(ReviewLayout::Sidebar, 2));
         // Wider than a space makes itself.
         assert!(!sizes_itself(ReviewLayout::Shelf, 60));
         assert!(!sizes_itself(ReviewLayout::Spotlight, 6));

@@ -10,12 +10,13 @@
 //! direct call. Grow the enum one event family at a time.
 
 use plinth_core::animation::Kind;
-use plinth_core::{Rect, SpaceId, Touched};
+use plinth_core::{SpaceId, Touched};
 use plinth_platform::{Play, Ui, Way, set_desktop_icon_size};
 
 use super::animation::EXIT_LIMIT;
 use super::desktop_lock::LockedAt;
 use super::{App, Preview, Surface, Timer};
+use crate::settings::Resized;
 
 /// One thing an event asks the shell to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,9 +42,9 @@ pub(super) enum Effect {
     SyncUiLook,
     /// Bring the folder watches and the lenses' lists in line with the model.
     SyncWatches,
-    /// Let spaces an icon-size preview pinned at a rect fit their items
-    /// again. It goes after the re-flow, which would pin them anew.
-    UnpinSpaces(Vec<(SpaceId, Rect)>),
+    /// Put spaces a preview resized back at the size they had. It goes after
+    /// the re-flow, which would pin them anew.
+    RestoreSizes(Vec<Resized>),
     /// Show and hide the spaces a "Keep visible in Quick-hide" change concerns.
     SyncQuickHide,
     /// Show or hide the loose desktop icons as the settings ask.
@@ -117,7 +118,7 @@ impl App {
                     self.sync_typography(ui);
                 }
                 Effect::SyncWatches => self.sync_watches(ui),
-                Effect::UnpinSpaces(pinned) => self.unpin_spaces(ui, &pinned),
+                Effect::RestoreSizes(resized) => self.restore_sizes(ui, &resized),
                 Effect::SyncQuickHide => self.sync_quick_hide_visibility(ui),
                 Effect::SyncDesktopIcons => self.sync_desktop_icons_visibility(ui),
                 Effect::ArmFoldTimer => self.arm_fold_timer(ui, std::time::Instant::now()),

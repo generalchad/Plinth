@@ -52,10 +52,10 @@ pub use win32::desktop_icons::{
     restore as restore_desktop_icons, take_explorer_rename,
 };
 pub use win32::desktop_items::{
-    DesktopEntry, cleanup_folder, desktop_directory, downloads_directory, enumerate_desktop_items,
-    file_is_gone, format_bytes, format_date, format_kb, item_facts, local_today,
-    loose_desktop_files, notify_moved, profile_directory, public_desktop_directory,
-    public_start_menu_directory, start_menu_directory, type_name,
+    DesktopEntry, cleanup_folder, desktop_directory, enumerate_desktop_items, file_is_gone,
+    format_bytes, format_date, format_kb, item_facts, local_today, loose_desktop_files,
+    notify_moved, profile_directory, public_desktop_directory, public_start_menu_directory,
+    standard_folder, start_menu_directory, type_name,
 };
 pub use win32::display_settings::{
     CheckBoxMode, DESKTOP_ICON_RANGE, DESKTOP_ICON_STEP, ShellDisplay, desktop_display,
@@ -65,13 +65,14 @@ pub use win32::dpi::{enable_per_monitor_awareness, monitor_dpi_at, scale_for};
 pub use win32::drag_image::DragImage;
 pub use win32::file_move::move_no_replace;
 pub use win32::file_op::OnCollision;
+pub use win32::folder_peek::FolderPeek;
 pub use win32::glyphs::GlyphCache;
 pub use win32::hotkey::{Hotkey, HotkeySpec, hotkey_id, parse as parse_hotkey};
 pub use win32::icons::{IconCache, IconUser, ThumbnailMode};
 pub use win32::instance::{InstanceGuard, claim as claim_instance, instance_key};
 pub use win32::monitors::monitor_infos;
 pub use win32::names::{is_inside, same_name_ignoring_case, upper_name};
-pub use win32::review_dialog::{OpenedSpace, ReviewPictures, ReviewText, SpacePicture};
+pub use win32::review_dialog::{ReviewPictures, ReviewText, SpacePicture};
 pub use win32::shell_items::{DragEffect, DragResult, ItemMenuChoice};
 pub use win32::shortcuts::{create_custom_shortcut, create_shortcut, resolve_path, shell_item_at};
 pub use win32::steam::{SteamGame, steam_games};

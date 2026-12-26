@@ -1,14 +1,19 @@
 //! Collections (ROADMAP D58): spaces filled with the installed apps of a
 //! kind or several, such as games or web browsers, and the apps a space's own
 //! title asks for (D60). Core knows which app is of which kind; the caller
-//! lists the installed apps and makes the shortcuts.
+//! lists the installed apps and makes the shortcuts. The user's own folders
+//! are offered beside them, as lenses (D62).
 
+mod folders;
 mod known;
 mod review;
 mod titles;
 
+pub use folders::{FolderFacts, StandardFolder};
 use known::{AppKind, Lookup};
-pub use review::{CollectionReview, SuggestionReview};
+pub use review::{CollectionReview, OfferedView, SuggestionReview};
+
+use crate::view::ViewMode;
 
 /// What Windows says about an installed app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +38,8 @@ struct Collection {
 #[derive(Debug, Clone, Copy)]
 struct CollectionGroup {
     name: &'static str,
+    /// The view their spaces open in unless the user picks another.
+    view: ViewMode,
     /// Collections that gather several kinds.
     broad: &'static [Collection],
     /// Kinds that are each a collection of their own.
@@ -105,11 +112,13 @@ const COLLECTIONS: &[CollectionGroup] = {
     &[
         CollectionGroup {
             name: "Games",
+            view: ViewMode::List,
             broad: &[broad("Gaming", GAMING)],
             kinds: &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr],
         },
         CollectionGroup {
             name: "Work and office",
+            view: ViewMode::Icons,
             broad: &[broad("Productivity", PRODUCTIVITY)],
             kinds: &[
                 Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Business, Focus, Dictation,
@@ -118,6 +127,7 @@ const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Internet and communication",
+            view: ViewMode::Icons,
             broad: &[
                 broad("Communication", &[Chat, Meeting]),
                 broad("Email & communication", MESSAGES),
@@ -141,6 +151,7 @@ const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Creating",
+            view: ViewMode::Icons,
             broad: &[broad("Creativity", CREATIVITY)],
             kinds: &[
                 Photo,
@@ -158,6 +169,7 @@ const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Music, video, and reading",
+            view: ViewMode::Icons,
             broad: &[broad("Entertainment", ENTERTAINMENT)],
             kinds: &[
                 Music,
@@ -172,6 +184,7 @@ const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Development",
+            view: ViewMode::Icons,
             broad: &[broad("Developer tools", DEVELOPER_TOOLS)],
             kinds: &[
                 Code,
@@ -189,6 +202,7 @@ const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "System and tools",
+            view: ViewMode::Icons,
             broad: &[
                 broad("Utilities", UTILITIES),
                 broad("Security & privacy", SECURITY),
@@ -214,6 +228,7 @@ const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Learning and life",
+            view: ViewMode::Icons,
             broad: &[broad("Study", STUDY), broad("Finance", FINANCE)],
             kinds: &[
                 Education, Language, Research, Science, Space, Gis, Money, Investing, Health, Home,

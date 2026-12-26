@@ -1,6 +1,7 @@
 //! The pictures in the review window, and those it asks its caller to draw.
 
-use plinth_core::geometry::{Rect, Size};
+use plinth_core::geometry::Size;
+use plinth_core::review::OpenedSpace;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{DeleteObject, HBITMAP, HGDIOBJ, InvalidateRect};
 use windows::Win32::UI::Controls::I_IMAGENONE;
@@ -22,20 +23,17 @@ pub trait ReviewPictures {
     /// The icon of an app, by its place in the list the review was made from.
     fn icon(&mut self, app: usize) -> Option<Icon>;
 
+    /// Whether the last picture of the space can be better now, since more of
+    /// what it shows has loaded.
+    fn changed(&mut self) -> bool {
+        false
+    }
+
     /// The space the review would open. Asked for only by a review with
     /// choices to look through.
     fn space(&mut self, _: &OpenedSpace) -> Option<SpacePicture> {
         None
     }
-}
-
-/// The space a review would open.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpenedSpace {
-    pub title: String,
-    pub rect: Rect,
-    /// What it would hold, by place in the list the review was made from.
-    pub apps: Vec<usize>,
 }
 
 /// A space to draw as its window would.
@@ -103,8 +101,10 @@ pub(super) struct Stale {
 /// it between messages, so what the caller does to draw them never happens
 /// inside the window procedure.
 pub(super) unsafe fn dress(window: HWND, pictures: &mut dyn ReviewPictures) {
-    // SAFETY: as `dress_rows` and `dress_space` require.
+    let changed = pictures.changed();
+    // SAFETY: as `dress_rows` and `dress_space` require; the borrow is short.
     unsafe {
+        with_state(window, |state| state.stale.space |= changed);
         dress_rows(window, pictures);
         dress_space(window, pictures);
     }
@@ -158,16 +158,7 @@ unsafe fn dress_space(window: HWND, pictures: &mut dyn ReviewPictures) {
             if !std::mem::take(&mut state.stale.space) {
                 return None;
             }
-            let review = state.review.borrow();
-            let place = review.titles().pop().zip(review.new_rects().pop());
-            let opened = place.map(|(title, rect)| {
-                let rows = review.rows().into_iter().filter(|row| row.checked);
-                OpenedSpace {
-                    title,
-                    rect,
-                    apps: rows.filter_map(|row| row.app).collect(),
-                }
-            });
+            let opened = state.review.borrow().opened();
             Some((opened, state.space.pixels(), state.look()))
         })
         .flatten() else {

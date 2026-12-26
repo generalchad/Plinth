@@ -289,7 +289,7 @@ pub fn space_scene_with_details(
     let raw_local = Rect::new(raw.x - origin.x, raw.y - origin.y, raw.width, raw.height);
     let (content_top, content_area) = (raw_local.y, raw_local);
     let content = content_area;
-    let view_metrics = ViewMetrics::for_view(space.view(), layout, scale, theme.label_size);
+    let view_metrics = ViewMetrics::for_view(space.view(), layout);
     let view_layout = ViewLayout::new(
         space.view().mode,
         content.size(),

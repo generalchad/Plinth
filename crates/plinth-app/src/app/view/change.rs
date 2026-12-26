@@ -6,6 +6,7 @@ use plinth_core::{Command, SpaceId, SpaceView};
 use plinth_platform::Ui;
 
 use super::super::committed::Change;
+use super::super::effect::Effect;
 use super::super::{App, Surface};
 use crate::settings::view_for_digit;
 
@@ -64,14 +65,34 @@ impl App {
             return false;
         }
         let command = Command::SetSpaceView { id, view };
-        let (applied, effects) = self.record_change(label, command, at, Vec::new(), change);
-        self.run(ui, effects);
+        let (applied, effects) = self.record_resizing(label, id, command, at, change);
         if applied {
             self.view_cache.set_scroll_x(id, 0);
-            self.reflow_space(ui, id);
+        }
+        self.run(ui, effects);
+        if applied {
             self.refresh_settings(ui);
         }
         applied
+    }
+
+    /// `record_change` for a command that can change the size space `id`
+    /// takes by itself: the undo step holds the new size too.
+    pub(in crate::app) fn record_resizing(
+        &mut self,
+        label: &str,
+        id: SpaceId,
+        command: Command,
+        at: Point,
+        change: Change,
+    ) -> (bool, Vec<Effect>) {
+        self.undo.begin(label);
+        let (applied, effects) = self.record_change(label, command, at, Vec::new(), change);
+        if applied {
+            self.reflow(id);
+        }
+        self.finish_undo();
+        (applied, effects)
     }
 
     /// `set_space_view_labelled` under the name the menus show.
@@ -94,8 +115,9 @@ impl App {
         view: SpaceView,
         at: Point,
         label: &str,
-    ) -> (bool, Vec<crate::app::effect::Effect>) {
-        self.record_outcome(label, Command::SetSpaceView { id, view }, at, Vec::new())
+    ) -> (bool, Vec<Effect>) {
+        let command = Command::SetSpaceView { id, view };
+        self.record_resizing(label, id, command, at, Change::Committed)
     }
 
     /// Ctrl+Shift+1 through 8: switches the current space to the view
@@ -126,7 +148,38 @@ mod tests {
     use plinth_core::{Rect, ViewMode};
 
     use super::*;
-    use crate::fixtures::{apply, create_space};
+    use crate::app::undo::StepOutcome;
+    use crate::fixtures::{add_item, apply, create_space};
+
+    #[test]
+    fn undo_puts_back_the_size_a_view_change_gave_up() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 100, 100));
+        for index in 0..6 {
+            let path = format!("C:/missing/{index}.txt");
+            add_item(&mut app.config.desktop, id, &path);
+        }
+        app.reflow(id);
+        let rect = |app: &App| app.config.desktop.space(id).unwrap().rect();
+        let mut last = rect(&app);
+        for mode in [
+            ViewMode::List,
+            ViewMode::Details,
+            ViewMode::Tiles,
+            ViewMode::LargeIcons,
+        ] {
+            let view = SpaceView::default().with_mode(mode);
+            assert!(app.change_view(id, view, Point::ZERO, CHANGE_VIEW).0);
+            let resized = rect(&app);
+            assert_ne!(resized, last, "{mode:?} sizes the space anew");
+            assert!(matches!(app.apply_undo(), StepOutcome::Applied { .. }));
+            assert_eq!(rect(&app), last, "{mode:?}");
+            assert!(matches!(app.apply_redo(), StepOutcome::Applied { .. }));
+            assert_eq!(rect(&app), resized, "{mode:?}");
+            last = resized;
+        }
+    }
 
     #[test]
     fn a_view_key_keeps_the_sort_rule() {

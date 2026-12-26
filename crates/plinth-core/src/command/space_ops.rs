@@ -6,14 +6,14 @@ use std::sync::Arc;
 use super::{CommandOutcome, cap_to_bounds};
 use crate::desktop::Desktop;
 use crate::fold::FoldSettings;
-use crate::geometry::{Point, Rect};
+use crate::geometry::{Point, Rect, Size};
 use crate::grouping::Grouping;
 use crate::icon::SpaceIcon;
 use crate::id::SpaceId;
 use crate::item::Item;
 use crate::layout::{
-    GridSpec, arrange_space, clamp_to_bounds, fit_size, grid_size, position_items, resize_rect,
-    resolve_collisions, snap_rect,
+    GridSpec, arrange_space, clamp_to_bounds, fit_size, position_items, resize_in_place,
+    resize_rect, resolve_collisions, rows_width, snap_rect, whole_rows_in,
 };
 use crate::sort::SortRule;
 use crate::source::{LensTitle, SpaceSource};
@@ -121,12 +121,20 @@ impl Desktop {
         id: SpaceId,
         view: SpaceView,
         layout: GridSpec,
+        bounds: Rect,
     ) -> CommandOutcome {
         self.with_space(id, |space| {
             let view = view.clamped();
             let kept = space.keeps_sorted();
             let previous = space.view.sort;
+            let had_cells = !space.view.mode.rows_fill_width();
             space.view = view;
+            // Its rows are as wide as the space, so a width that hugged a few
+            // icons would cut them short.
+            if had_cells && space.view.mode.rows_fill_width() && space.sizes_itself() {
+                let size = Size::new(rows_width(layout), space.rect.height);
+                resize_in_place(space, size, bounds);
+            }
             // Turning the choice on, or changing the rule it holds, sorts at
             // once, so a space never claims an order it does not hold. A lens
             // leaves it to the watch worker, which rebuilds the list.
@@ -290,14 +298,15 @@ impl Desktop {
                 return CommandOutcome::Rejected;
             }
             space.title_height = layout.title_height;
+            space.user_sized = false;
             let size = fit_size(space, metrics, grouping, layout, bounds);
-            space.rect.width = size.width.min(bounds.width);
-            space.rect.height = size.height.min(bounds.height);
-            space.rect = clamp_to_bounds(space.rect, bounds);
-            // A later reflow must not grow a capped grid past the work area.
-            space.user_sized = !space.view.places_by_order()
-                && (size.height > bounds.height
-                    || space.rect.width < grid_size(space, layout).width);
+            let shown = if space.sizes_itself() {
+                whole_rows_in(bounds.size(), size, space, metrics)
+            } else {
+                Size::new(size.width.min(bounds.width), size.height.min(bounds.height))
+            };
+            let rect = Rect::from_point_size(space.rect.origin(), shown);
+            space.rect = clamp_to_bounds(rect, bounds);
             position_items(space, layout);
             space.invalidate_home();
             CommandOutcome::Applied
@@ -315,8 +324,7 @@ impl Desktop {
                 return CommandOutcome::Rejected;
             }
             space.user_sized = false;
-            arrange_space(space, layout);
-            cap_to_bounds(space, layout, bounds);
+            arrange_space(space, layout, bounds);
             space.invalidate_home();
             CommandOutcome::Applied
         })
@@ -329,7 +337,12 @@ impl Desktop {
         })
     }
 
-    pub(super) fn apply_reflow(&mut self, id: SpaceId, layout: GridSpec) -> CommandOutcome {
+    pub(super) fn apply_reflow(
+        &mut self,
+        id: SpaceId,
+        layout: GridSpec,
+        bounds: Rect,
+    ) -> CommandOutcome {
         self.with_space(id, |space| {
             if space.locked {
                 // A locked space keeps its size; the scale still reaches its
@@ -339,7 +352,7 @@ impl Desktop {
             } else {
                 // `arrange_space` resizes auto spaces, reflows user-sized
                 // ones, and applies the title height either way.
-                arrange_space(space, layout);
+                arrange_space(space, layout, bounds);
             }
             CommandOutcome::Applied
         })
@@ -448,7 +461,7 @@ impl Desktop {
         bounds: Rect,
     ) -> CommandOutcome {
         self.with_space(id, |space| {
-            arrange_space(space, layout);
+            arrange_space(space, layout, bounds);
             if !space.locked {
                 cap_to_bounds(space, layout, bounds);
             }

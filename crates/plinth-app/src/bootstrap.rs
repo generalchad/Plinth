@@ -3,11 +3,12 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use plinth_config::{Config, ConfigError, ConfigStore, PackKind, SettingsBackup, ThemeFile};
+use plinth_core::collections::StandardFolder;
 use plinth_core::placement::{DEFAULT_SPACE_GAP, new_space_origin};
 use plinth_core::{Command, Rect, Size, SpaceIcon, app_icon_for_date, lens_title};
 use plinth_platform::{
-    Placement, RunOptions, Verb, VerbDelivery, claim_instance, cursor_pos, downloads_directory,
-    instance_key, local_today, system_uses_dark_mode, work_area_at,
+    Placement, RunOptions, Verb, VerbDelivery, claim_instance, cursor_pos, instance_key,
+    local_today, standard_folder, system_uses_dark_mode, work_area_at,
 };
 
 use crate::app::{App, DebugTools, LayerState, tray_tooltip};
@@ -59,7 +60,7 @@ fn welcome(config: &mut Config, store: &ConfigStore) -> anyhow::Result<()> {
     config.window.start_with_windows = choice.start_with_windows;
     config.window.check_for_updates = choice.check_for_updates;
     if choice.starter {
-        let downloads = downloads_directory()
+        let downloads = standard_folder(StandardFolder::Downloads)
             .inspect_err(|error| tracing::warn!(%error, "could not locate Downloads"))
             .ok()
             .filter(|path| ItemStore::new(store.storage_dir()).allows_lens(path));

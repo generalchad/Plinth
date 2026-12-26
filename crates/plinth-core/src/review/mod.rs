@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::geometry::Rect;
+use crate::view::ViewMode;
 
 mod fit;
 mod layouts;
@@ -67,13 +68,15 @@ pub struct ReviewRow {
 }
 
 /// What a review offers to look through, in two lists: groups, and the
-/// entries of the chosen one.
+/// entries of the chosen one. Then the views that entry can open in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReviewChoices {
     pub groups: Vec<&'static str>,
     pub group: usize,
     pub entries: Vec<&'static str>,
     pub entry: usize,
+    pub views: Vec<&'static str>,
+    pub view: usize,
 }
 
 /// A line picked in one of the lists of `ReviewChoices`.
@@ -81,6 +84,26 @@ pub struct ReviewChoices {
 pub enum ReviewChoice {
     Group(usize),
     Entry(usize),
+    View(usize),
+}
+
+/// The space or lens a review would open. The picture of it and confirming
+/// both go by this.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenedSpace {
+    pub title: String,
+    pub placed: Placed,
+    pub view: ViewMode,
+    pub holds: Contents,
+}
+
+/// What a space a review opens is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Contents {
+    /// Shortcuts to these apps, by place in the list the review was made from.
+    Apps(Vec<usize>),
+    /// It is a lens on this folder.
+    Folder(PathBuf),
 }
 
 /// Something the user looks over, adjusts, and then confirms or cancels.
@@ -107,6 +130,17 @@ pub trait Review {
 
     /// Takes a choice; one that is not there changes nothing.
     fn choose(&mut self, _: ReviewChoice) {}
+
+    /// The space the chosen entry would open as the selection is, for a
+    /// review with choices.
+    fn opened(&self) -> Option<OpenedSpace> {
+        None
+    }
+
+    /// What there is to say of the chosen entry when it has no rows to check.
+    fn note(&self) -> Option<String> {
+        None
+    }
 
     /// The place of the space the review fills, as the selection would leave
     /// it, when that space is there already. It has no layouts to choose from.

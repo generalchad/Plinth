@@ -1930,8 +1930,12 @@ A native, lightweight, offline Windows desktop organizer that:
     as its shortcuts need and goes on fitting what it holds. The layout says
     where it sits: Shelf at the top, Sidebar at the right edge, Grid in the
     middle. Spotlight is the exception, large whatever it holds. A space too
-    tall for the room it has takes more columns and then scrolls, and one
-    that would grow off the screen keeps the size it opened with.
+    tall for the room it has takes more columns and then scrolls.
+  - *A view to start in (2026-12-26, maintainer).* Each theme names the view
+    its collections start in: games in List, the others as icons at the usual
+    desktop size. A drop-down of views beside the layouts changes it for one
+    collection, and the picture follows. The default view on the New spaces
+    page is for New space, not for these.
   - *Shortcuts only.* The space holds shortcuts (D3), so no app or existing
     shortcut is moved or changed. The space and its shortcuts are one Undo.
     It runs once: an app installed later is not added.
@@ -2003,6 +2007,47 @@ A native, lightweight, offline Windows desktop organizer that:
     the size it will have. Apply adds shortcuts, as one Undo of their own.
   - *Quiet otherwise.* With no app to suggest, nothing shows. Cancel ends it
     for that space.
+
+- **D61. A space sizes itself in every view (2026-12-26, maintainer)** (F-03).
+  Only the icon views sized a space by themselves. In List, Small icons,
+  Details, Tiles, and Content a space kept whatever size it had when the view
+  was chosen, and stayed that size as items came and went.
+  - *One rule.* A space the user has not sized is as large as its items need
+    in the view it shows: when the view is chosen, when an item comes or goes,
+    and at the start. A list grows to about a dozen lines before it takes
+    another column, up to as many columns as an icon view. Rows in Details and
+    Content keep the space's width, and a switch into them gives a readable one.
+  - *On the screen.* It stops at its monitor's work area and scrolls, and
+    shrinks again with its items. One that would grow over the edge moves back
+    inside. A space that once reached the edge used to keep that size for good.
+  - *Who keeps a size.* A space the user sized, a locked one, a grouped one,
+    a lens (D29), and an empty one that is not in an icon view. Fit to contents
+    makes a sized space size itself again.
+  - *Zooming keeps the size* (D52), also when Ctrl+wheel crosses into another
+    view, as it does in an Explorer window.
+  - *Undo* takes back a view change and the size that came with it in one step.
+    Before, it refused some of them.
+  - Existing spaces the user never sized change once on upgrade, on purpose
+    (section 3, "never break users"), as with D28.
+
+- **D62. The user's folders in New collection (2026-12-26, maintainer)**
+  (F-107, M7).
+  The window's last theme is Folders: Downloads, Documents, Pictures, Music,
+  and Videos. Each opens a lens on that folder instead of a space of shortcuts.
+  - *A view to start in,* as D58's themes have. Downloads, Documents, and Music
+    start in Content, whose rows show size and date. Pictures and Videos start
+    in Large icons, which show what is in them.
+  - *One size.* A lens keeps its size (D29) and its folder may hold any number
+    of files, so each opens at the same size, cut to whole rows and columns, and
+    scrolls. Spotlight opens it large.
+  - *A note, not a check list.* A lens shows everything in its folder, so there
+    is nothing to check. The window says what the lens does and where the folder
+    is, and names a lens that shows it already. A second one is allowed, as with
+    New lens.
+  - *The picture shows the real files,* read in the background, so a slow folder
+    never holds up the window. Files that are only online are not downloaded.
+  - The folders are offered even when no app is found. Files are never moved;
+    sorting loose ones into these folders is D54's.
 
 ## 3. Guiding principles
 
@@ -2411,7 +2456,7 @@ Remaining:
      name collision leaves both files intact and Undo returns the moved
      files and removes only the lens created by this run.
 9. Collections (F-107, D58). A space made from the installed apps of a kind,
-   through the same review. C62c adds the Epic and GOG games the Start menu
+   or a lens on one of the user's folders (D62), through the same review. C62c adds the Epic and GOG games the Start menu
    does not list.
 10. App suggestions (F-108, D60). With the setting on, a new space offers the
     installed apps its name asks for, through the same review.
@@ -2704,7 +2749,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. F-103 adds the cleanup offer. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
-| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, picked in a window with a preview | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
+| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, or a lens on one of the user's folders, picked in a window with a preview | M7 | Partial (D58, D62): installed apps, Steam libraries, and folders are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
 | F-108 | App suggestions: a new space offers the installed apps that fit its name, after a review, when the setting is on | M7 | Built (D60); check pending (`TASKS.md` V: C64). |
 
 

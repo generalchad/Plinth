@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use plinth_config::{Config, ConfigStore, ThemeFile};
 use plinth_core::geometry::Point;
-use plinth_core::{Backdrop, Rect, Space, SpaceId, Touched};
+use plinth_core::{Backdrop, Command, Rect, Space, SpaceId, Touched, ViewMode};
 use plinth_platform::FieldValue;
 
 use super::super::effect::Effect;
@@ -55,6 +55,10 @@ impl Edit {
         self.app.settings_ui.set_windowless(Some(session));
     }
 
+    fn space(&self) -> &Space {
+        self.app.config.desktop.space(self.id).unwrap()
+    }
+
     /// Previews Privacy mode from the View page's row.
     fn preview_privacy(&mut self) -> Vec<Effect> {
         self.app
@@ -73,7 +77,7 @@ impl Edit {
 
     /// Privacy mode and "Keep visible in Quick-hide", as the desktop shows them.
     fn shown(&self) -> (bool, bool) {
-        both(self.app.config.desktop.space(self.id).unwrap())
+        both(self.space())
     }
 
     /// Privacy mode and "Keep visible in Quick-hide", as the next start would load them.
@@ -180,6 +184,79 @@ fn cancel_drops_the_edit_and_undo_then_takes_back_the_menu_change() {
     assert_eq!(edit.shown(), (false, false));
     edit.app.write_config().unwrap();
     assert_eq!(edit.on_disk(), (false, false));
+}
+
+#[test]
+fn cancel_puts_a_space_back_at_the_size_and_place_previews_took() {
+    let modes = [
+        ViewMode::Details,
+        ViewMode::List,
+        ViewMode::ExtraLargeIcons,
+        ViewMode::Icons,
+    ];
+    for first in modes {
+        for moved_since in [false, true] {
+            let mut edit = Edit::new("sizes");
+            let id = edit.id;
+            let rect = |edit: &Edit| edit.space().rect();
+            for index in 0..5 {
+                let path = format!("C:/missing/{index}.txt");
+                crate::fixtures::add_item(&mut edit.app.config.desktop, id, &path);
+            }
+            let show = |edit: &mut Edit, mode| Command::SetSpaceView {
+                id,
+                view: edit.space().view().with_mode(mode),
+            };
+            let command = show(&mut edit, first);
+            crate::fixtures::apply(&mut edit.app.config.desktop, command);
+            edit.app.reflow(id);
+            // At the edge, so a larger view moves it.
+            let work = plinth_platform::work_area_at(AT);
+            let size = rect(&edit).size();
+            let corner = Rect::new(
+                work.right() - size.width,
+                work.bottom() - size.height,
+                size.width,
+                size.height,
+            );
+            let place = |rect| Command::PlaceSpace {
+                id,
+                rect,
+                resized: false,
+            };
+            crate::fixtures::apply(&mut edit.app.config.desktop, place(corner));
+            let session = Session::new(&edit.app.config);
+            edit.app.settings_ui.set_windowless(Some(session));
+
+            for mode in modes {
+                let command = show(&mut edit, mode);
+                edit.app.dispatch_preview(command, corner.center());
+                edit.app.reflow(id);
+            }
+            let moved = rect(&edit).offset(-40, -40);
+            if moved_since {
+                crate::fixtures::apply(&mut edit.app.config.desktop, place(moved));
+            }
+            for effect in edit.app.revert_settings().unwrap() {
+                match effect {
+                    Effect::ReflowSpace(id) => edit.app.reflow(id),
+                    Effect::RestoreSizes(resized) => {
+                        for resized in &resized {
+                            edit.app.restore_size(resized);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(edit.space().view().mode, first);
+            if moved_since {
+                assert_ne!(rect(&edit), corner, "{first:?}: where it was put");
+            } else {
+                assert_eq!(rect(&edit), corner, "{first:?}");
+                assert!(edit.space().sizes_itself(), "{first:?}");
+            }
+        }
+    }
 }
 
 #[test]

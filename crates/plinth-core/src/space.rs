@@ -621,15 +621,21 @@ impl Space {
         self.user_sized || self.folder_view().is_some_and(|view| !view.resize_to_fit)
     }
 
-    /// A folder can grow without limit. Only Details has columns to fit
-    /// independently of the folder's row count.
+    /// Whether layouts give the space the size its items need. A grouped one
+    /// keeps its size, so folding a group never moves the space's edge.
+    pub fn sizes_itself(&self) -> bool {
+        !self.locked && !self.keeps_size() && self.view.group.is_none()
+    }
+
+    /// Whether Fit to contents has something to do. A folder can grow without
+    /// limit, so a lens fits only the columns of Details.
     pub fn can_fit(&self) -> bool {
         if self.locked {
             return false;
         }
         match self.source {
             SpaceSource::Folder(_) => self.view.mode == ViewMode::Details,
-            SpaceSource::Items => self.keeps_size() || self.view.places_by_order(),
+            SpaceSource::Items => !self.sizes_itself(),
         }
     }
 
@@ -818,7 +824,12 @@ mod tests {
         assert!(space.can_fit());
         space.user_sized = false;
         space.view = SpaceView::default().with_mode(crate::view::ViewMode::List);
-        assert!(space.can_fit(), "an order-placed view fits only when asked");
+        assert!(!space.can_fit(), "and so does a list");
+        space.view.group = Some(crate::view::GroupBy {
+            key: crate::item::SortKey::Name,
+            descending: false,
+        });
+        assert!(space.can_fit(), "a grouped space fits only when asked");
         space.locked = true;
         assert!(!space.can_fit());
     }

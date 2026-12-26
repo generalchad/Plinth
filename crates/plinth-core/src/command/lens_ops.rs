@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use super::{CommandOutcome, cap_to_bounds};
+use super::CommandOutcome;
 use crate::desktop::Desktop;
 use crate::geometry::Rect;
 use crate::id::SpaceId;
@@ -139,11 +139,7 @@ impl Desktop {
         if space.locked {
             position_items(space, layout);
         } else {
-            let keeps_size = space.keeps_size();
-            arrange_space(space, layout);
-            if !keeps_size {
-                cap_to_bounds(space, layout, bounds);
-            }
+            arrange_space(space, layout, bounds);
         }
         self.retire_items(replaced);
         CommandOutcome::Applied
@@ -324,13 +320,15 @@ mod tests {
             "a big lens stays inside the work area"
         );
         assert!(
-            space.user_sized(),
-            "the overflow pins the lens so later listings scroll"
-        );
-        assert!(
             space.items().last().unwrap().position.y > space.content_rect().height,
             "the rest of the list is below the visible content"
         );
+
+        let full = space.rect.height;
+        let items = space.items()[..3].to_vec();
+        desktop.apply(Command::SyncLens { id, items }, bounds());
+        let few = desktop.space(id).unwrap().rect.height;
+        assert!(few < full, "and it shrinks again with the folder");
     }
 
     #[test]

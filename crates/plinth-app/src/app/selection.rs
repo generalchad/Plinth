@@ -635,8 +635,6 @@ mod tests {
         let metrics = plinth_core::ViewMetrics::for_view(
             &plinth_core::SpaceView::default().with_mode(mode),
             plinth_core::GridSpec::default(),
-            1.0,
-            100,
         );
         let layout =
             plinth_core::ViewLayout::new(mode, plinth_core::Size::new(640, 400), 7, metrics);
