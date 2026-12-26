@@ -3,6 +3,7 @@ mod color;
 mod icon_tint;
 mod palette;
 mod presets;
+mod wallpaper_tint;
 
 use serde::{Deserialize, Serialize};
 
@@ -266,6 +267,10 @@ pub struct Theme {
     pub tint: Color,
     /// The custom title and item text color; used only with `custom_colors`.
     pub text: Color,
+    /// Take the background tint from the wallpaper under the space, softened
+    /// so the text stays readable (ROADMAP D37), instead of `tint` or the color
+    /// mode's.
+    pub tint_from_wallpaper: bool,
     /// The rubber-band selection box color. Explorer draws the box in the
     /// system highlight color; this defaults to Windows blue and follows the
     /// accent while `use_accent` is on.
@@ -390,6 +395,7 @@ impl Default for Theme {
             custom_colors: false,
             tint: palette::DARK_TINT,
             text: palette::DARK_TEXT,
+            tint_from_wallpaper: false,
             marquee_color: MARQUEE_COLOR_DEFAULT,
             show_marquee_border: true,
             preset: Preset::MatchExplorer,
@@ -509,7 +515,9 @@ impl Theme {
     /// Whether the look has to be drawn again when the wallpaper changes or a
     /// space moves over another part of it.
     pub fn follows_wallpaper(&self) -> bool {
-        self.backdrop == Backdrop::Wallpaper || self.icon_tint == IconTint::FromWallpaper
+        self.backdrop == Backdrop::Wallpaper
+            || self.tint_from_wallpaper
+            || self.icon_tint == IconTint::FromWallpaper
     }
 
     /// Whether the theme mirrors Explorer's item rendering.

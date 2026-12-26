@@ -45,8 +45,8 @@ use windows_numerics::Matrix3x2;
 use crate::error::PlatformError;
 use crate::render::d2d;
 use crate::render::wallpaper::{
-    WALLPAPER_SCALE, WallpaperDraw, WallpaperPosition, average_color, baked_size,
-    colorref_to_color, compute_placement, virtual_screen_rect,
+    WALLPAPER_SCALE, WallpaperDraw, WallpaperPosition, average_color, average_color_under,
+    baked_size, colorref_to_color, compute_placement, virtual_screen_rect,
 };
 use crate::win32::system::{monitor_rect_at, transparency_enabled};
 
@@ -79,6 +79,16 @@ impl WallpaperCache {
             .find(|(monitor, _)| monitor.contains(point))
             .map(|(_, color)| *color)
     }
+
+    /// The average color under `rect` on the monitor at `point`, or of that
+    /// whole monitor when it has one color or `rect` is off it.
+    fn color_under(&self, point: Point, rect: Rect) -> Option<Color> {
+        self.monitors
+            .iter()
+            .find(|baked| baked.rect.contains(point))
+            .and_then(|baked| average_color_under(&baked.pixels, baked.width, baked.rect, rect))
+            .or_else(|| self.color_at(point))
+    }
 }
 
 thread_local! {
@@ -102,6 +112,13 @@ pub(crate) fn snapshot() -> Option<Rc<WallpaperCache>> {
 /// reads the pictures.
 pub fn wallpaper_color_at(point: Point) -> Option<Color> {
     current()?.color_at(monitor_rect_at(point).center())
+}
+
+/// `wallpaper_color_at` for only the part of that monitor's wallpaper under
+/// `rect`, blurred as Mica's is.
+pub fn wallpaper_color_under(rect: Rect) -> Option<Color> {
+    let monitor = monitor_rect_at(rect.center()).center();
+    current()?.color_under(monitor, rect)
 }
 
 fn current() -> Option<Rc<WallpaperCache>> {
@@ -491,6 +508,11 @@ mod tests {
         let cache = bake_all(source, 1).unwrap();
         assert_eq!(cache.color_at(monitor.center()), Some(cache.bg_color));
         assert_eq!(cache.color_at(Point::new(5, 5)), None, "another monitor");
+        let space = Rect::new(-900, 200, 300, 200);
+        assert_eq!(
+            cache.color_under(monitor.center(), space),
+            Some(cache.bg_color)
+        );
     }
 
     #[test]

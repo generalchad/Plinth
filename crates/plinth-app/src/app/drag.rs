@@ -178,7 +178,11 @@ impl App {
                 }
                 let (rect, snapped) = self.drag_space_to(id, grab, point);
                 if let Some(rect) = rect {
-                    ui.set_space_rect(id.0, rect);
+                    if self.theme_for(id).tint_from_wallpaper {
+                        self.refresh_space(ui, id);
+                    } else {
+                        ui.set_space_rect(id.0, rect);
+                    }
                 }
                 self.update_title_drop(ui, id, point);
                 self.update_snap_guides(ui, snapped, self.pointer.title_drop.is_some());

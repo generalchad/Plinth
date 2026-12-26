@@ -343,4 +343,8 @@ pub mod field {
     pub const ICON_TINT_COLOR: u32 = 347;
     pub const ICON_TINT_STRENGTH: u32 = 348;
     pub const ICON_TINT_NOTE: u32 = 349;
+
+    // The wallpaper's color as the tint on the Theme & colors page (F-91, D37).
+    pub const TINT_FROM_WALLPAPER: u32 = 350;
+    pub const TINT_FROM_WALLPAPER_NOTE: u32 = 351;
 }

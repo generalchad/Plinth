@@ -81,7 +81,7 @@ pub use win32::system::{
     windows_build, work_area_at,
 };
 pub use win32::verb_signal::{VerbDelivery, signal_verb};
-pub use win32::wallpaper::wallpaper_color_at;
+pub use win32::wallpaper::{wallpaper_color_at, wallpaper_color_under};
 pub use win32::watchdog::{
     arm as arm_watchdog, is_running as watchdog_running, is_watchdog, run_watchdog,
     signal_clean_exit as signal_watchdog_clean_exit, watchdog_pid,

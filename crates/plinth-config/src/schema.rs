@@ -1236,7 +1236,7 @@ show_border = true
     }
 
     #[test]
-    fn icon_tint_round_trips_and_an_older_or_newer_config_leaves_icons_alone() {
+    fn wallpaper_and_icon_tints_round_trip_and_stay_off_in_other_configs() {
         use plinth_core::{Color, IconTint};
 
         let theme = |settings: &str| {
@@ -1244,12 +1244,14 @@ show_border = true
             toml::from_str::<Config>(&text).unwrap().theme
         };
         assert_eq!(theme("show_border = true").icon_tint, IconTint::Off);
+        assert!(!theme("show_border = true").tint_from_wallpaper);
         assert_eq!(theme("icon_tint = \"sepia\"").icon_tint, IconTint::Off);
 
         let mut config = Config::new();
         config.theme.icon_tint = IconTint::FromWallpaper;
         config.theme.icon_tint_color = Color::rgb(10, 20, 30);
         config.theme.icon_tint_strength = 45;
+        config.theme.tint_from_wallpaper = true;
         let text = toml::to_string_pretty(&config).unwrap();
         assert!(text.contains("icon_tint = \"from_wallpaper\""), "{text}");
         let parsed: Config = toml::from_str(&text).unwrap();

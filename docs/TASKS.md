@@ -36,9 +36,9 @@ explain the order. Skip a blocked task and take the next independent one.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
    section V), and so are `C27c` (layout snapshot export, restore, and
    automatic safety snapshots) and the desktop cleanup (`C61e`, `C61f`).
-3. **Continue M5.** Take C50 (wallpaper tint) when the higher priorities are
-   complete or blocked. Keep using shared settings rows (D47) and the pack
-   loader (D46).
+3. **Continue M5.** Take the graduated ideas (C47, C51) when the higher
+   priorities are complete or blocked. Keep using shared settings rows (D47)
+   and the pack loader (D46).
 
 Section P's "Seniors only" list is for experienced contributors.
 
@@ -878,12 +878,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 - [ ] **C49. Light and dark theme-file pairs (ROADMAP F-90; config, app).**
   After: C10c, N3. From idea Y6. Allow a scope to name light and dark theme
   files and switch automatically on `Event::SystemThemeChanged`.
-
-- [ ] **C50. Tint from the wallpaper (ROADMAP F-91, D37; core, platform, app).**
-  After: C38b. From idea Y7. Add a `"From the wallpaper"` space tint source
-  reusing `C38`'s `IDesktopWallpaper` sampler to compute a softened average
-  wallpaper color under each space. **[needs human]** check: move a space
-  across contrasting wallpaper regions and verify tint adapts.
 
 - [ ] **C51. Undo history submenu (ROADMAP F-92; app).** From idea Y9. Add an
   `"Undo ▸"` submenu in the tray and space menus listing recent labelled
@@ -2197,6 +2191,7 @@ that has it.
 | Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between Plinth, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 | C39 (F-80, D37) | **[needs human]** In Settings → All spaces → Icons & labels set **Icon tint** to **Shades of one color**. Every icon in the spaces and lenses turns to light and dark shades of the color, still recognizable, shortcut arrows included; picture and video thumbnails, the title bars' icons, and loose icons on the desktop keep their colors. Drag the strength from 100 % to 10 %: the icons' own colors come back smoothly, with no lag on a space of about 100 icons. The Items page's preview shows the same icons. Drag a tinted item: the drag image is tinted. Then choose **Shades of the wallpaper's color**: with a different wallpaper on each monitor each takes its own, a space dropped on the other monitor changes to that one's, a new wallpaper or a plain background color changes them within a moment, and it still works with Windows' Transparency effects off. Look at a nearly black and a nearly white wallpaper: icons stay readable. Give one space its own look without a tint: only that space is plain. |
+| C50 (F-91, D37) | **[needs human]** In Settings → All spaces → Theme & colors turn on **Tint the background with the wallpaper's color**, with a colorful wallpaper and **Tint opacity** near 80 %. Each space takes the color under it, spaces over different parts differ, and titles and labels stay easy to read in light and dark mode. Drag a space slowly across the picture: its color follows as it goes, without stutter or flicker. Resize it, and fold and unfold it: the color stays sensible and folding alone does not change it. Change the wallpaper, then use a plain background color: the spaces follow within a moment. Repeat over a nearly white and a nearly black wallpaper, on a second monitor, and with Transparency effects off. Then choose **Appearance ▸ Custom tint…** on one space: it takes the picked color and no longer follows the wallpaper. |
 | C38 (D37) | Place an **Acrylic (frosted)** space beside a **Blur** space and a **Mica** space over a colorful high-contrast window and over the desktop at 100 % and 150 %, light and dark: Acrylic shows subtle frosted grain and luminosity over live behind-window blur, Blur stays smooth and grain-free, and Mica shows only the blurred desktop wallpaper (never the window behind it), shifting smoothly while dragged/resized, updating on wallpaper change (`Fill`, `Fit`, `Stretch`, `Tile`, `Span`, and solid-color background) and across multi-monitor boundaries, supporting 16/24 px rounded corners and drawn shadows, falling back to solid tint when Windows' Transparency effects are off, and animating cleanly on Startup, Delete, and Fold. |
 | C37 (D36) | On folded spaces at 100 % and 150 %, test **Manual**, **Hover** (delay slider), and **Single click** open modes plus **Auto-fold after idle**: Hover/Click unfold without recording an undo entry, moving out re-folds smoothly after the 400 ms grace delay, dragging files over any folded space unfolds it after ~400 ms, and an open space menu, inline title rename, open filter bar, or active drag pauses auto-refold while **Unfold (keep open)** pins it permanently open. Toggle **Compact when folded** with **Left**, **Center**, and **Right** anchors (drag keeps anchor delta, inline rename expands to full bar and shrinks back), check Look > **Fold button** (`On hover` / `Always` / `Hidden`) before lock glyph, and verify clicking the chevron (`^` / `v`) or double-clicking while temporarily open folds immediately. |
 | C58 (D51) | In a lens, a normal space, and on the taken-over desktop (100 % and 150 %, light and dark), open a folder with landscape/portrait JPGs, transparent PNGs, videos, PDFs, `.lnk` shortcuts to images, and subfolders with images; verify thumbnails show in Extra large / Large / Medium / Custom (>= 32 px) / Tiles and fall back to icons in Small / List / Details / Content and < 32 px; verify aspect ratio, bottom-alignment, shortcut arrows, live invalidation on file edit, toggling `"File thumbnails"` in View menu and Settings (with Undo and Cancel), toggling Windows' `"Always show icons, never thumbnails"` under `Automatic`, smooth scrolling over hundreds of photos without UI stalls, and OneDrive `OnlineOnly` placeholders never hydrating. |

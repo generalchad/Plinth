@@ -89,6 +89,13 @@ impl LookView<'_> {
                 Field::button(field::RESET, "", reset),
                 Field::heading(field::COLORS_HEADING, "Colors"),
                 MODE.field(look, env),
+                TINT_FROM_WALLPAPER.field(look, env),
+                Field::note(
+                    field::TINT_FROM_WALLPAPER_NOTE,
+                    "Each space takes the color of the wallpaper it is over, softened so \
+                     its text stays readable. Tint opacity, on the Background page, sets \
+                     how much of it shows.",
+                ),
                 CUSTOM_COLORS.field(look, env),
                 TINT.field(look, env),
                 TEXT.field(look, env),
@@ -221,6 +228,7 @@ impl LookView<'_> {
 /// The look pages' fields that are rows, which `apply_look_field` applies.
 pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     MODE,
+    TINT_FROM_WALLPAPER,
     CUSTOM_COLORS,
     TINT,
     TEXT,
@@ -293,6 +301,17 @@ const MODE: Setting<SpaceLook> = Setting {
     },
 };
 
+const TINT_FROM_WALLPAPER: Setting<SpaceLook> = Setting {
+    id: field::TINT_FROM_WALLPAPER,
+    label: "Tint the background with the wallpaper's color",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |look, _| look.theme.tint_from_wallpaper,
+        set: |look, on, _| look.theme.tint_from_wallpaper = on,
+    },
+};
+
 /// Turning custom colors on starts them from the colors on screen rather
 /// than stale ones.
 const CUSTOM_COLORS: Setting<SpaceLook> = Setting {
@@ -314,12 +333,13 @@ const CUSTOM_COLORS: Setting<SpaceLook> = Setting {
     },
 };
 
-/// Shows the mode's tint, greyed, until custom colors are on.
+/// Shows the mode's tint, greyed, until custom colors are on, and the one the
+/// wallpaper's replaces while it does.
 const TINT: Setting<SpaceLook> = Setting {
     id: field::TINT,
     label: "Background tint",
     effect: FieldEffect::Appearance,
-    enabled: |look, _| look.theme.custom_colors,
+    enabled: |look, _| look.theme.custom_colors && !look.theme.tint_from_wallpaper,
     control: Control::Color {
         get: |look, env| look.theme.palette(env.system_dark).tint.with_alpha(255),
         set: |look, color, _| look.theme.tint = color.with_alpha(255),
@@ -818,6 +838,12 @@ mod tests {
         for row in [&TINT, &TEXT, &MARQUEE_COLOR] {
             assert!(row.field(&look, &env).enabled, "{}", row.label);
         }
+        look.theme.tint_from_wallpaper = true;
+        assert!(
+            !TINT.field(&look, &env).enabled,
+            "the wallpaper's replaces it"
+        );
+        assert!(TEXT.field(&look, &env).enabled);
     }
 
     #[test]

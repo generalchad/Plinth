@@ -1411,7 +1411,12 @@ A native, lightweight, offline Windows desktop organizer that:
     they are part of, and no dependence on Transparency effects.
   - *Wallpaper tint (`F-91`, `C50`):* Adds a `"From the wallpaper"` tint source
     that computes a softened average color of the wallpaper under each space,
-    sharing `C38`'s `IDesktopWallpaper` sampler.
+    sharing `C38`'s `IDesktopWallpaper` sampler. Built 2026-12-25 as a switch
+    beside the custom colors, because the text color stays the color mode's or
+    the custom one: softened means at least half the plain dark or light tint
+    that text reads on, and as much more as WCAG AA contrast needs. It follows
+    a space while it is dragged, and choosing a custom tint from the menu turns
+    it off for that space.
 
 - **D38. Multi-monitor and display-topology resilience (2026-12-07,
   maintainer)** (`F-19`, `C26`):
@@ -2141,8 +2146,8 @@ and attribute idle wake-ups (O11) before tuning them.
 
 M2's stored-file watch (F-105) is built and awaiting its on-screen check in
 section V, and so are assisted organization (F-103, D54), Quick-hide's
-gesture (C36e), and icon tint (C39). Return to M5's wallpaper tint (C50). See
-[the task order](TASKS.md#tasks) for independent work.
+gesture (C36e), icon tint (C39), and wallpaper tint (C50). See
+[the task order](TASKS.md#tasks) for what is next.
 
 ## 5. Milestones
 
@@ -2671,7 +2676,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-88 | What's new in a lens: fading dot on newly arrived items and count on folded title | M5 | Open; approved from idea Y3 (`TASKS.md` C47) |
 | F-89 | Step aside while presenting: auto-hide spaces during full-screen apps or presentation mode | M5 | Built: `step_aside_while_presenting` polls `user_is_presenting()` via `Timer::PresentationCheck` and hides/restores spaces with Startup Out/In; check pending (`TASKS.md` V: C48) |
 | F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Open; approved from idea Y6 (`TASKS.md` C49) |
-| F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Open; decided in D37, approved from idea Y7 (`TASKS.md` C50) |
+| F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Built (D37); check pending (`TASKS.md` V: C50) |
 | F-92 | Undo history submenu: "Undo ▸" lists recent entries to roll back to | M5 | Open; approved from idea Y9 (`TASKS.md` C51) |
 | F-93 | Portable mode: `plinth.portable` marker keeps config and store local with zero registry writes | M8 | Open; approved from idea Y10 (`TASKS.md` C52) |
 | F-94 | Spaces per Windows Virtual Desktop: show a space on all virtual desktops or one | M6 | Open; decided in D40, approved from idea Y11 (`TASKS.md` C53; spike first) |

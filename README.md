@@ -179,7 +179,8 @@ In Settings, press **Ctrl+F** to find a setting by name or choice. Try
 Style every space at once from **All spaces**, or give one space its own look.
 Choose the backdrop (Acrylic, Blur, Mica, Clear glass, or Solid), tint, corners,
 border, shadow, icon size, labels, and a font for each kind of text. **Icon
-tint** draws every icon in shades of one color, your own or your wallpaper's.
+tint** draws every icon in shades of one color, your own or your wallpaper's,
+and a space's background can take the color of the wallpaper it is over.
 Save the look as a theme file to share it, then load it from Settings or apply
 it from a script.
 

@@ -29,7 +29,8 @@ pub(super) fn space_appearance_menu(space: &Space, theme: &Theme) -> MenuEntry {
         .map(|(id, label, value)| menu_item(*id, *label).checked(theme.tint_opacity == *value))
         .collect();
     entries.push(MenuEntry::Separator);
-    entries.push(menu_item(MenuId::SpaceTint, "Custom tint\u{2026}").checked(theme.custom_colors));
+    let custom_tint = theme.custom_colors && !theme.tint_from_wallpaper;
+    entries.push(menu_item(MenuId::SpaceTint, "Custom tint\u{2026}").checked(custom_tint));
     entries.push(menu_item(MenuId::SpaceText, "Custom text\u{2026}").checked(theme.custom_colors));
     entries.push(menu_item(MenuId::ResetAppearance, "Follow All spaces").enabled(space.custom()));
     MenuEntry::submenu("Appearance", entries)

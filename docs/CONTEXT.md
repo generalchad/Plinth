@@ -647,6 +647,11 @@ beside it.
   effects are off. The painter prepares Mica before opening the composition
   surface. A wallpaper query can dispatch another space's paint, and the
   shared composition device allows only one active draw at a time.
+- `Theme::tint_from_wallpaper` (D37) puts the softened color of the wallpaper
+  under a space in place of its tint: `App::surface_palette` passes the look
+  through `Theme::tinted` before asking for its palette, so everything derived
+  from the tint follows. `wallpaper_color_under` averages that part of the same
+  bake, and a dragged space is drawn again at each step.
 - `IconTint` draws item icons in shades of one color (D37), chosen or taken
   from the wallpaper. `Theme::icon_shade` resolves it to an `IconShade`, the
   scene builder hands it to `IconCache::shaded`, and `render/icon_tint.rs`

@@ -151,7 +151,10 @@ impl App {
                 theme.text = palette.title_text;
             }
             match which {
-                SpaceColor::Tint => theme.tint = color.with_alpha(255),
+                SpaceColor::Tint => {
+                    theme.tint = color.with_alpha(255);
+                    theme.tint_from_wallpaper = false;
+                }
                 SpaceColor::Text => theme.text = color.with_alpha(255),
             }
         });
