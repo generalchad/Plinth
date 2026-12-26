@@ -3,12 +3,13 @@
 //! it names, so nothing about one thing is on two pages (ROADMAP D26).
 
 mod chrome_rows;
+mod icon_rows;
 
 use super::ids::field;
 use super::setting::{Control, Env, Setting};
 use super::tables::{
-    BACKDROPS, BORDER_SOURCES, CORNER_MARKS, FOLD_BUTTON_VISIBILITIES, LABEL_LINES_OPTIONS,
-    LABEL_SHADOW_OPTIONS, MODES, PRESETS, SCROLL_BAR_SHAPES, SCROLL_BAR_SOURCES, SCROLL_BAR_WIDTHS,
+    BACKDROPS, BORDER_SOURCES, CORNER_MARKS, FOLD_BUTTON_VISIBILITIES, MODES, SCROLL_BAR_SHAPES,
+    SCROLL_BAR_SOURCES, SCROLL_BAR_WIDTHS,
 };
 use super::*;
 use chrome_rows::{
@@ -16,6 +17,9 @@ use chrome_rows::{
     SCROLL_BAR_STYLE, SCROLL_BAR_TRACK_COLOR, SURFACE_SHEEN, TITLE_ALIGNMENT, TITLE_BAR_STYLE,
     TITLE_COLOR_SOURCE, TITLE_DIVIDER, TITLE_FILL_COLOR, TITLE_FILL_END, TITLE_HEIGHT,
     TITLE_TEXT_COLOR, TITLE_TEXT_EFFECT, TITLE_TEXT_SOURCE,
+};
+use icon_rows::{
+    GRID_GAP, GRID_PADDING, ICON_SIZE, LABEL_LINES, LABEL_SHADOW, LABEL_SIZE, OVERLAY_SIZE, PRESET,
 };
 
 /// The look the pages show, and what they offer to do with it.
@@ -629,131 +633,6 @@ const SHADOW_OPACITY: Setting<SpaceLook> = Setting {
         suffix: "%",
         editable: false,
         marks: &[],
-    },
-};
-
-/// Explorer's display, while matched, sets the icon size.
-const ICON_SIZE: Setting<SpaceLook> = Setting {
-    id: field::ICON_SIZE,
-    label: "Icon size (%)",
-    effect: FieldEffect::Layout,
-    enabled: |look, _| !look.theme.match_explorer(),
-    control: Control::Range {
-        range: (ICON_SIZE_RANGE.0 as i32, ICON_SIZE_RANGE.1 as i32),
-        get: |look, _| look.theme.icon_size.into(),
-        set: |look, value, _| look.theme.icon_size = value as u8,
-        suffix: "%",
-        editable: true,
-        marks: &[
-            (ICON_SIZE_RANGE.0 as i32, "Small"),
-            (100, "Default"),
-            (ICON_SIZE_RANGE.1 as i32, "Large"),
-        ],
-    },
-};
-
-/// Matching Explorer's display also takes its icon size and spacing, so the
-/// grid re-flows rather than only restyling.
-const PRESET: Setting<SpaceLook> = Setting {
-    id: field::PRESET,
-    label: "Item preset",
-    effect: FieldEffect::Layout,
-    enabled: |_, _| true,
-    control: Control::Choice {
-        options: || labels(&PRESETS),
-        get: |look, _| index_of(&PRESETS, look.theme.preset),
-        set: |look, index, _| look.theme.preset = PRESETS[index].0,
-    },
-};
-
-/// Explorer's display, while matched, sets the spacing.
-const GRID_GAP: Setting<SpaceLook> = Setting {
-    id: field::GRID_GAP,
-    label: "Icon spacing",
-    effect: FieldEffect::Layout,
-    enabled: |look, _| !look.theme.match_explorer(),
-    control: Control::Range {
-        range: GAP_RANGE,
-        get: |look, _| look.gap,
-        set: |look, value, _| look.gap = value,
-        suffix: " px",
-        editable: false,
-        marks: &[],
-    },
-};
-
-/// Explorer's display, while matched, sets the padding.
-const GRID_PADDING: Setting<SpaceLook> = Setting {
-    id: field::GRID_PADDING,
-    label: "Edge padding",
-    effect: FieldEffect::Layout,
-    enabled: |look, _| !look.theme.match_explorer(),
-    control: Control::Range {
-        range: GAP_RANGE,
-        get: |look, _| look.padding,
-        set: |look, value, _| look.padding = value,
-        suffix: " px",
-        editable: false,
-        marks: &[],
-    },
-};
-
-/// A stored count outside one or two lines shows as the nearer.
-const LABEL_LINES: Setting<SpaceLook> = Setting {
-    id: field::LABEL_LINES,
-    label: "Label lines",
-    effect: FieldEffect::Appearance,
-    enabled: |_, _| true,
-    control: Control::Choice {
-        options: || labels(&LABEL_LINES_OPTIONS),
-        get: |look, _| index_of(&LABEL_LINES_OPTIONS, look.theme.label_lines.clamp(1, 2)),
-        set: |look, index, _| look.theme.label_lines = LABEL_LINES_OPTIONS[index].0,
-    },
-};
-
-const LABEL_SIZE: Setting<SpaceLook> = Setting {
-    id: field::LABEL_SIZE,
-    label: "Label size",
-    effect: FieldEffect::Appearance,
-    enabled: |_, _| true,
-    control: Control::Range {
-        range: (LABEL_SIZE_RANGE.0 as i32, LABEL_SIZE_RANGE.1 as i32),
-        get: |look, _| look.theme.label_size.into(),
-        set: |look, value, _| look.theme.label_size = value as u8,
-        suffix: "%",
-        editable: false,
-        marks: &[],
-    },
-};
-
-const LABEL_SHADOW: Setting<SpaceLook> = Setting {
-    id: field::LABEL_SHADOW,
-    label: "Label shadow",
-    effect: FieldEffect::Appearance,
-    enabled: |_, _| true,
-    control: Control::Choice {
-        options: || labels(&LABEL_SHADOW_OPTIONS),
-        get: |look, _| index_of(&LABEL_SHADOW_OPTIONS, look.theme.label_shadow),
-        set: |look, index, _| look.theme.label_shadow = LABEL_SHADOW_OPTIONS[index].0,
-    },
-};
-
-const OVERLAY_SIZE: Setting<SpaceLook> = Setting {
-    id: field::OVERLAY_SIZE,
-    label: "Shortcut overlay size (%)",
-    effect: FieldEffect::Appearance,
-    enabled: |_, _| true,
-    control: Control::Range {
-        range: (OVERLAY_SIZE_RANGE.0 as i32, OVERLAY_SIZE_RANGE.1 as i32),
-        get: |look, _| look.theme.overlay_size.into(),
-        set: |look, value, _| look.theme.overlay_size = value as u8,
-        suffix: "%",
-        editable: true,
-        marks: &[
-            (OVERLAY_SIZE_RANGE.0 as i32, "Small"),
-            (OVERLAY_SIZE_DEFAULT as i32, "Default"),
-            (OVERLAY_SIZE_RANGE.1 as i32, "Explorer"),
-        ],
     },
 };
 
