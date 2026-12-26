@@ -14,7 +14,7 @@ use plinth_core::cleanup::{
 };
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::review::{Review, counted};
-use plinth_core::{Command, LensTitle, SpaceId};
+use plinth_core::{Command, SpaceId};
 use plinth_platform::{
     OnCollision, PlatformError, ReviewText, Ui, cleanup_folder, cursor_pos, loose_desktop_files,
     notify_moved,
@@ -181,7 +181,7 @@ impl App {
     }
 
     /// The title of the lens that shows `folder`.
-    fn lens_on(&self, folder: &Path) -> Option<String> {
+    pub(super) fn lens_on(&self, folder: &Path) -> Option<String> {
         self.config
             .desktop
             .spaces()
@@ -261,12 +261,7 @@ impl App {
         if !self.storage.allows_lens(&group.folder) {
             return None;
         }
-        let mut command = self.new_lens_command(group.folder.clone(), rect.origin(), rect.size());
-        if let Command::CreateLens { title, folder, .. } = &mut command {
-            title.clear();
-            title.push_str(group.name);
-            folder.title = LensTitle::Custom;
-        }
+        let command = self.named_lens_command(group.name.into(), group.folder.clone(), rect);
         let id = self.config.desktop.next_space_id();
         if !self.dispatch(command, rect.center()).is_applied() {
             return None;

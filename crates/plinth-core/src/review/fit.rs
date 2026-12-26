@@ -1,17 +1,22 @@
-//! How large a new space is for what it opens with (ROADMAP D58).
+//! How large a new space is for what it opens with (ROADMAP D58), and a new
+//! lens (D62).
 
 use crate::geometry::{Point, Rect, Size};
-use crate::layout::{GridSpec, fit_size_of, grid_size_of, rows_width, whole_rows_in};
+use crate::layout::{GridSpec, fit_size_of, grid_size_of, rows_width, scale_length, whole_rows_in};
 use crate::space::Space;
 use crate::view_layout::ViewMetrics;
 
 /// More room than a space ever needs.
 const ANY_ROOM: Size = Size::new(i32::MAX / 2, i32::MAX / 2);
 
+/// The most a new lens takes, at 96 DPI, and more items than fill it.
+const LENS_SIZE: Size = Size::new(480, 400);
+const MANY: usize = 10_000;
+
 /// What a new space is measured with before it opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceFit {
-    /// A space like it, whose items do not count.
+    /// A space or lens like it, whose items do not count.
     pub like: Space,
     /// The grid and the cells it draws with, for its monitor.
     pub grid: GridSpec,
@@ -31,10 +36,33 @@ pub(super) struct Fitted {
 }
 
 impl SpaceFit {
+    /// The size a space with `count` items takes in `room`, or a lens, whose
+    /// folder may hold any number.
+    pub(super) fn size(&self, count: usize, room: Size) -> Fitted {
+        if self.like.is_lens() {
+            self.lens(room)
+        } else {
+            self.holding(count, room)
+        }
+    }
+
+    /// A lens never sizes itself, so it opens at one size, in whole cells, and
+    /// scrolls.
+    fn lens(&self, room: Size) -> Fitted {
+        let px = |value| scale_length(value, self.grid.display_scale());
+        let most = Size::new(px(LENS_SIZE.width), px(LENS_SIZE.height));
+        let held = Size::new(most.width.min(room.width), most.height.min(room.height));
+        Fitted {
+            size: self.holding(MANY, held).size,
+            whole: held == most,
+            own: false,
+        }
+    }
+
     /// The size `count` items need in `room`: what the space takes by itself.
     /// An icon grid takes more columns than that when it would be taller than
     /// `room`.
-    pub(super) fn size(&self, count: usize, room: Size) -> Fitted {
+    fn holding(&self, count: usize, room: Size) -> Fitted {
         if self.like.view().places_by_order() {
             return self.ordered(count, room);
         }
@@ -96,18 +124,33 @@ mod tests {
 
     /// Measures a space in `mode` on the default grid: four columns.
     fn fit(mode: ViewMode) -> SpaceFit {
-        let mut desktop = Desktop::default();
-        let id = desktop.next_space_id();
-        let (grid, view) = (desktop.layout, SpaceView::default().with_mode(mode));
-        let metrics = ViewMetrics::for_view(&view, grid);
-        let create = Command::CreateSpace {
+        fit_like(mode, |view| Command::CreateSpace {
             title: String::new(),
             at: Point::ZERO,
             size: USUAL,
             locked: false,
             icon: SpaceIcon::None,
             view,
-        };
+        })
+    }
+
+    fn lens_fit(mode: ViewMode) -> SpaceFit {
+        fit_like(mode, |view| Command::CreateLens {
+            title: String::new(),
+            at: Point::ZERO,
+            size: USUAL,
+            folder: crate::source::FolderView::default(),
+            locked: false,
+            view,
+        })
+    }
+
+    fn fit_like(mode: ViewMode, create: impl FnOnce(SpaceView) -> Command) -> SpaceFit {
+        let mut desktop = Desktop::default();
+        let id = desktop.next_space_id();
+        let (grid, view) = (desktop.layout, SpaceView::default().with_mode(mode));
+        let metrics = ViewMetrics::for_view(&view, grid);
+        let create = create(view);
         desktop.apply(create, Rect::from_point_size(Point::ZERO, ROOM));
         SpaceFit {
             like: desktop.space(id).unwrap().clone(),
@@ -171,6 +214,28 @@ mod tests {
         assert!(long.size.height <= ROOM.height && long.size.height > ROOM.height - 40);
         let narrow = fit.size(5, Size::new(300, 1000));
         assert_eq!((narrow.size.width, narrow.own), (300, false));
+    }
+
+    #[test]
+    fn a_lens_opens_at_one_size_in_whole_cells() {
+        for mode in [ViewMode::Content, ViewMode::LargeIcons, ViewMode::List] {
+            let fit = lens_fit(mode);
+            let lens = fit.size(0, ROOM);
+            assert_eq!(lens, fit.size(5_000, ROOM), "whatever it lists");
+            assert!(lens.whole && !lens.own, "{mode:?}");
+            let Size { width, height } = lens.size;
+            let Size {
+                width: most_wide,
+                height: most_tall,
+            } = LENS_SIZE;
+            assert!(width <= most_wide && width > most_wide - 200, "{mode:?}");
+            assert!(height <= most_tall && height > most_tall - 200, "{mode:?}");
+            assert_eq!(lens.size, fit.size(0, lens.size).size, "no cut cell");
+
+            let small = fit.size(0, Size::new(300, 200));
+            assert!(!small.whole);
+            assert!(small.size.width <= 300 && small.size.height <= 200);
+        }
     }
 
     #[test]

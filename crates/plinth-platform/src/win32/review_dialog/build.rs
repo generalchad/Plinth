@@ -33,10 +33,14 @@ const VIEW_LABEL_WIDTH: i32 = 40;
 const RAIL_WIDTH: i32 = 200;
 /// How much of its pane's height the picture of the space takes, in percent.
 const SPACE_SHARE: i32 = 45;
-/// SS_NOPREFIX, SS_CENTERIMAGE and SS_OWNERDRAW (WinUser.h).
+/// The room between the note and the frame around it.
+const NOTE_INSET: i32 = 12;
+/// SS_NOPREFIX, SS_CENTERIMAGE, SS_OWNERDRAW, and SS_EDITCONTROL, which breaks
+/// a path too long for its line (WinUser.h).
 const SS_NOPREFIX: u32 = 0x80;
 const SS_CENTERIMAGE: u32 = 0x200;
 const SS_OWNERDRAW: u32 = 0x0D;
+const SS_EDITCONTROL: u32 = 0x2000;
 
 /// A control's x, y, width, and height.
 type Bounds = (i32, i32, i32, i32);
@@ -121,8 +125,8 @@ fn rect_of((x, y, width, height): Bounds) -> RECT {
     }
 }
 
-/// Creates the intro, the lists of choices, the check list, the views, the
-/// layout tabs, the pictures, and the command bar's summary and buttons.
+/// Creates the intro, the lists of choices, the check list and the note in its
+/// place, the views, the layout tabs, the pictures, and the command bar's summary and buttons.
 pub(super) unsafe fn build(window: HWND, state: &mut ReviewState, client: (i32, i32), intro: &str) {
     let s = |value| state.chrome.s(value);
     let font = state.chrome.font;
@@ -187,6 +191,18 @@ pub(super) unsafe fn build(window: HWND, state: &mut ReviewState, client: (i32, 
                 Some(LPARAM(style as isize)),
             );
             dialog_controls::color_list(list, state.chrome.colors);
+        }
+
+        if has_choices {
+            let (left, top, width, height) = places.list;
+            let inset = s(NOTE_INSET);
+            let bounds = (
+                left + inset,
+                top + inset,
+                (width - 2 * inset).max(1),
+                (height - 2 * inset).max(1),
+            );
+            state.note = make(label, "", SS_NOPREFIX | SS_EDITCONTROL, bounds, 0);
         }
 
         if let Some([word, (left, top, width, _)]) = places.view {

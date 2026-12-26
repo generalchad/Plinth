@@ -103,6 +103,10 @@ open a space with shortcuts to the rest. Games start as a list and other apps
 as icons. Your apps and their own shortcuts are not changed, and one **Undo**
 removes the space.
 
+The last theme, **Folders**, opens a lens instead, on your **Downloads**,
+**Documents**, **Pictures**, **Music**, or **Videos** folder. Pictures and
+videos start as large thumbnails, and the others as rows with sizes and dates.
+
 Plinth can also suggest apps for a new space from its name. Turn on **Suggest
 apps for a new space** in **Settings → All spaces → New spaces**, then name a new
 space **Games**, **Photo editing**, or **School**, and choose from the apps you

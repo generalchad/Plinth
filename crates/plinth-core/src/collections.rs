@@ -1,12 +1,15 @@
 //! Collections (ROADMAP D58): spaces filled with the installed apps of a
 //! kind or several, such as games or web browsers, and the apps a space's own
 //! title asks for (D60). Core knows which app is of which kind; the caller
-//! lists the installed apps and makes the shortcuts.
+//! lists the installed apps and makes the shortcuts. The user's own folders
+//! are offered beside them, as lenses (D62).
 
+mod folders;
 mod known;
 mod review;
 mod titles;
 
+pub use folders::{FolderFacts, StandardFolder};
 use known::{AppKind, Lookup};
 pub use review::{CollectionReview, OfferedView, SuggestionReview};
 

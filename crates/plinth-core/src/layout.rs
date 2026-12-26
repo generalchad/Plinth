@@ -219,7 +219,7 @@ impl GridSpec {
 }
 
 /// `value` scaled by `scale` and rounded, at least 1 pixel.
-fn scale_length(value: i32, scale: f32) -> i32 {
+pub(crate) fn scale_length(value: i32, scale: f32) -> i32 {
     ((value as f32 * scale.max(0.1)).round() as i32).max(1)
 }
 

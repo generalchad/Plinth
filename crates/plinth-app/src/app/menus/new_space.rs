@@ -72,6 +72,22 @@ impl App {
         }
     }
 
+    /// `new_lens_command` for a lens at `rect` that is called `name` whatever
+    /// its folder is called, as a review names it.
+    pub(in crate::app) fn named_lens_command(
+        &self,
+        name: String,
+        path: PathBuf,
+        rect: Rect,
+    ) -> Command {
+        let mut command = self.new_lens_command(path, rect.origin(), rect.size());
+        if let Command::CreateLens { title, folder, .. } = &mut command {
+            *title = name;
+            folder.title = LensTitle::Custom;
+        }
+        command
+    }
+
     /// Why a lens cannot show Plinth's storage folder.
     pub(super) fn storage_refusal(&self) -> String {
         format!(

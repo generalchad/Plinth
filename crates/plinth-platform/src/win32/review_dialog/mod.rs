@@ -23,9 +23,10 @@ use windows::Win32::UI::Controls::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CBN_SELCHANGE, DefWindowProcW, GetCursorPos, LBN_SELCHANGE, SendMessageW, SetWindowTextW,
-    WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC,
-    WM_DRAWITEM, WM_ERASEBKGND, WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT,
+    CBN_SELCHANGE, DefWindowProcW, GetCursorPos, LBN_SELCHANGE, SW_HIDE, SW_SHOWNA, SendMessageW,
+    SetWindowTextW, ShowWindow, WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT,
+    WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC, WM_DRAWITEM, WM_ERASEBKGND, WM_NCCREATE, WM_NCDESTROY,
+    WM_NOTIFY, WM_PAINT,
 };
 use windows::core::{PCWSTR, w};
 
@@ -96,6 +97,8 @@ struct ReviewState {
     /// The drop-down of views, beside the lists of choices.
     view: Option<HWND>,
     list: Option<HWND>,
+    /// What there is to say of a choice without rows, in the list's place.
+    note: Option<HWND>,
     /// The lists' rectangles, which each get a frame.
     frames: Vec<RECT>,
     desktop: Canvas,
@@ -233,6 +236,7 @@ unsafe fn create(
             rails: Vec::new(),
             view: None,
             list: None,
+            note: None,
             frames: Vec::new(),
             desktop: Canvas::default(),
             space: Canvas::default(),
@@ -284,20 +288,34 @@ unsafe fn create(
     }
 }
 
-/// Fills the check list with the review's rows; `refresh` checks them.
+/// Fills the check list with the review's rows, which `refresh` checks, or
+/// shows its note instead.
 unsafe fn reload_rows(window: HWND) {
-    // SAFETY: the borrow ends before the list is touched, and `syncing` marks
-    // the notifications that raises as our own.
+    // SAFETY: the borrow ends before the controls are touched, and `syncing`
+    // marks the notifications that raises as our own.
     unsafe {
         let filled = with_state(window, |state| {
-            let rows = state.review.borrow().rows();
+            let (rows, note) = {
+                let review = state.review.borrow();
+                (review.rows(), review.note())
+            };
             state.syncing = true;
             state.stale.icons = true;
             state.headings = rows.iter().map(|row| row.heading).collect();
-            state.list.map(|list| (list, rows))
+            (state.list, rows, state.note, note)
         });
-        if let Some((list, rows)) = filled.flatten() {
+        let Some((list, rows, note, says)) = filled else {
+            return;
+        };
+        let show = |shown| if shown { SW_SHOWNA } else { SW_HIDE };
+        if let Some(list) = list {
+            let _ = ShowWindow(list, show(says.is_none()));
             rows::fill(list, &rows);
+        }
+        if let Some(note) = note {
+            let text = wide(says.as_deref().unwrap_or_default());
+            let _ = SetWindowTextW(note, PCWSTR(text.as_ptr()));
+            let _ = ShowWindow(note, show(says.is_some()));
         }
     }
 }
@@ -546,17 +564,20 @@ unsafe fn with_state<R>(window: HWND, f: impl FnOnce(&mut ReviewState) -> R) -> 
 #[cfg(test)]
 mod tests {
     use plinth_core::cleanup::{CleanupDestination, CleanupKind, CleanupPlan, CleanupReview};
-    use plinth_core::collections::{AppFacts, CollectionReview, OfferedView, SuggestionReview};
+    use plinth_core::collections::{
+        AppFacts, CollectionReview, FolderFacts, OfferedView, StandardFolder, SuggestionReview,
+    };
     use plinth_core::geometry::{Rect, Size};
-    use plinth_core::review::{DesktopScene, OpenedSpace, ReviewStage, SpaceFit};
+    use plinth_core::review::{Contents, DesktopScene, OpenedSpace, ReviewStage, SpaceFit};
+    use plinth_core::source::FolderView;
     use plinth_core::view_layout::ViewMetrics;
     use plinth_core::{Command, Desktop, SpaceIcon, SpaceView, ViewMode};
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
     use windows::Win32::UI::Controls::LVM_GETITEMCOUNT;
     use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
     use windows::Win32::UI::WindowsAndMessaging::{
-        BM_CLICK, CB_GETCOUNT, CB_GETCURSEL, CB_SETCURSEL, DestroyWindow, GetDlgItem, IsWindow,
-        LB_GETCOUNT, LB_GETCURSEL, LB_SETCURSEL,
+        BM_CLICK, CB_GETCOUNT, CB_GETCURSEL, CB_SETCURSEL, DestroyWindow, GWL_STYLE, GetDlgItem,
+        GetWindowLongPtrW, IsWindow, LB_GETCOUNT, LB_GETCURSEL, LB_SETCURSEL, WS_VISIBLE,
     };
 
     use crate::render::Icon;
@@ -701,12 +722,17 @@ mod tests {
     struct FakePictures {
         icons: Vec<usize>,
         spaces: Vec<OpenedSpace>,
+        changed: bool,
     }
 
     impl ReviewPictures for FakePictures {
         fn icon(&mut self, app: usize) -> Option<Icon> {
             self.icons.push(app);
             Some(Icon::new(1, 1, [0xFF; 4].into()))
+        }
+
+        fn changed(&mut self) -> bool {
+            std::mem::take(&mut self.changed)
         }
 
         fn space(&mut self, opened: &OpenedSpace) -> Option<SpacePicture> {
@@ -719,31 +745,46 @@ mod tests {
         }
     }
 
-    /// What a new space in `mode` is measured with on the default grid.
+    /// What a new space and a new lens in `mode` are measured with on the
+    /// default grid.
     fn view(name: &'static str, mode: ViewMode, work: Rect) -> OfferedView {
-        let mut desktop = Desktop::default();
-        let (id, grid) = (desktop.next_space_id(), desktop.layout);
         let view = SpaceView::default().with_mode(mode);
-        let metrics = ViewMetrics::for_view(&view, grid);
-        let create = Command::CreateSpace {
-            title: String::new(),
-            at: Point::ZERO,
-            size: Size::new(100, 100),
-            locked: false,
-            icon: SpaceIcon::None,
-            view,
+        let fit = |create: Command| {
+            let mut desktop = Desktop::default();
+            let (id, grid) = (desktop.next_space_id(), desktop.layout);
+            desktop.apply(create, work);
+            let like = desktop.space(id).unwrap().clone();
+            let metrics = ViewMetrics::for_view(like.view(), grid);
+            SpaceFit {
+                like,
+                grid,
+                metrics,
+            }
         };
-        desktop.apply(create, work);
-        let like = desktop.space(id).unwrap().clone();
-        let fit = SpaceFit {
-            like,
-            grid,
-            metrics,
-        };
-        OfferedView { mode, name, fit }
+        let (title, at, size, locked) = (String::new(), Point::ZERO, Size::new(100, 100), false);
+        OfferedView {
+            mode,
+            name,
+            space: fit(Command::CreateSpace {
+                title: title.clone(),
+                at,
+                size,
+                locked,
+                icon: SpaceIcon::None,
+                view: view.clone(),
+            }),
+            lens: fit(Command::CreateLens {
+                title,
+                at,
+                size,
+                folder: FolderView::default(),
+                locked,
+                view,
+            }),
+        }
     }
 
-    /// Two games and a browser.
+    /// Two games, a browser, and the Downloads folder.
     fn collections() -> CollectionReview {
         let app = |name, target| AppFacts {
             name,
@@ -758,7 +799,12 @@ mod tests {
         let stage = review().stage;
         let views = [("Icons", ViewMode::Icons), ("List", ViewMode::List)];
         let views = views.map(|(name, mode)| view(name, mode, stage.scene.work));
-        CollectionReview::new(apps, stage, views.to_vec()).unwrap()
+        let downloads = FolderFacts {
+            folder: StandardFolder::Downloads,
+            path: r"C:\Users\me\Downloads".into(),
+            lens: None,
+        };
+        CollectionReview::new(apps, vec![downloads], stage, views.to_vec()).unwrap()
     }
 
     #[test]
@@ -790,7 +836,7 @@ mod tests {
                 let selected = WPARAM(id | (selected as usize) << 16);
                 SendMessageW(window, WM_COMMAND, Some(selected), Some(LPARAM(0)));
             };
-            assert_eq!(ask(groups, LB_GETCOUNT), 2);
+            assert_eq!(ask(groups, LB_GETCOUNT), 3);
             assert_eq!(ask(entries, LB_GETCOUNT), 2, "Gaming and Games");
             assert_eq!((ask(view, CB_GETCOUNT), ask(view, CB_GETCURSEL)), (2, 1));
             assert!(state.space.bitmap.is_none(), "not drawn yet");
@@ -798,7 +844,7 @@ mod tests {
             assert!(state.space.bitmap.is_some());
             assert_eq!(pictures.icons, [0, 2]);
             assert_eq!(pictures.spaces[0].title, "Gaming");
-            assert_eq!(pictures.spaces[0].apps, [0, 2]);
+            assert_eq!(pictures.spaces[0].holds, Contents::Apps(vec![0, 2]));
             assert_eq!(pictures.spaces[0].view, ViewMode::List);
 
             // Without a game, the space shrinks; nothing else is drawn again.
@@ -807,7 +853,7 @@ mod tests {
             pictures::dress(window, &mut pictures);
             assert_eq!(pictures.icons.len(), 2, "each icon is drawn once");
             assert_eq!(pictures.spaces.len(), 2, "drawn only when it changed");
-            assert_eq!(pictures.spaces[1].apps, [0]);
+            assert_eq!(pictures.spaces[1].holds, Contents::Apps(vec![0]));
             let height = |space: usize| pictures.spaces[space].placed.rect.height;
             assert!(height(1) < height(0));
 
@@ -834,6 +880,59 @@ mod tests {
             let _ = DestroyWindow(window);
         }
         assert_eq!(shared.borrow().titles(), ["Games"]);
+    }
+
+    #[test]
+    fn a_folder_has_a_note_in_place_of_the_check_list() {
+        let shared = Rc::new(RefCell::new(collections()));
+        let text = ReviewText {
+            title: "New collection",
+            intro: "",
+        };
+        let mut pictures = FakePictures::default();
+        // SAFETY: COM for this test thread, as WIC needs, then a window of
+        // this thread without an owner, destroyed before its state.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let (window, state) =
+                create(HWND::default(), text, shared.clone(), true).expect("window");
+            let (list, note) = (state.list.unwrap(), state.note.unwrap());
+            // Each control's own style: the window itself is never shown.
+            let shows = || {
+                let shown = |control| {
+                    let style = GetWindowLongPtrW(control, GWL_STYLE) as u32;
+                    style & WS_VISIBLE.0 != 0
+                };
+                (shown(list), shown(note))
+            };
+            let mut select = |row: usize| {
+                SendMessageW(state.rails[0], LB_SETCURSEL, Some(WPARAM(row)), None);
+                let selected = WPARAM(ID_GROUPS | (LBN_SELCHANGE as usize) << 16);
+                SendMessageW(window, WM_COMMAND, Some(selected), Some(LPARAM(0)));
+                pictures::dress(window, &mut pictures);
+            };
+            assert_eq!(shows(), (true, false));
+            select(2);
+            assert_eq!(shows(), (false, true));
+            assert!(window_text(note).contains(r"C:\Users\me\Downloads"));
+            assert!(IsWindowEnabled(state.confirm.unwrap()).as_bool());
+            select(0);
+            assert_eq!(shows(), (true, false));
+            select(2);
+
+            // The folder's files arrive: it is drawn again, once.
+            let drawn = pictures.spaces.len();
+            let downloads = Contents::Folder(r"C:\Users\me\Downloads".into());
+            assert_eq!(pictures.spaces[drawn - 1].holds, downloads);
+            pictures::dress(window, &mut pictures);
+            assert_eq!(pictures.spaces.len(), drawn);
+            pictures.changed = true;
+            pictures::dress(window, &mut pictures);
+            pictures::dress(window, &mut pictures);
+            assert_eq!(pictures.spaces.len(), drawn + 1);
+            let _ = DestroyWindow(window);
+        }
+        assert_eq!(shared.borrow().titles(), ["Downloads"]);
     }
 
     #[test]

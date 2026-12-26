@@ -2030,6 +2030,25 @@ A native, lightweight, offline Windows desktop organizer that:
   - Existing spaces the user never sized change once on upgrade, on purpose
     (section 3, "never break users"), as with D28.
 
+- **D62. The user's folders in New collection (2026-12-26, maintainer)**
+  (F-107, M7).
+  The window's last theme is Folders: Downloads, Documents, Pictures, Music,
+  and Videos. Each opens a lens on that folder instead of a space of shortcuts.
+  - *A view to start in,* as D58's themes have. Downloads, Documents, and Music
+    start in Content, whose rows show size and date. Pictures and Videos start
+    in Large icons, which show what is in them.
+  - *One size.* A lens keeps its size (D29) and its folder may hold any number
+    of files, so each opens at the same size, cut to whole rows and columns, and
+    scrolls. Spotlight opens it large.
+  - *A note, not a check list.* A lens shows everything in its folder, so there
+    is nothing to check. The window says what the lens does and where the folder
+    is, and names a lens that shows it already. A second one is allowed, as with
+    New lens.
+  - *The picture shows the real files,* read in the background, so a slow folder
+    never holds up the window. Files that are only online are not downloaded.
+  - The folders are offered even when no app is found. Files are never moved;
+    sorting loose ones into these folders is D54's.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All new behavior is a `Command` variant in
@@ -2437,7 +2456,7 @@ Remaining:
      name collision leaves both files intact and Undo returns the moved
      files and removes only the lens created by this run.
 9. Collections (F-107, D58). A space made from the installed apps of a kind,
-   through the same review. C62c adds the Epic and GOG games the Start menu
+   or a lens on one of the user's folders (D62), through the same review. C62c adds the Epic and GOG games the Start menu
    does not list.
 10. App suggestions (F-108, D60). With the setting on, a new space offers the
     installed apps its name asks for, through the same review.
@@ -2730,7 +2749,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. F-103 adds the cleanup offer. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
-| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, picked in a window with a preview | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
+| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, or a lens on one of the user's folders, picked in a window with a preview | M7 | Partial (D58, D62): installed apps, Steam libraries, and folders are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
 | F-108 | App suggestions: a new space offers the installed apps that fit its name, after a review, when the setting is on | M7 | Built (D60); check pending (`TASKS.md` V: C64). |
 
 

@@ -1,15 +1,16 @@
 //! The reviews of installed apps: New collection's (ROADMAP D58), which looks
-//! through every collection there is an app for, and app suggestions' (D60),
-//! for a space that is there already.
+//! through every collection there is an app for and the user's folders (D62),
+//! and app suggestions' (D60), for a space that is there already.
 
 use crate::geometry::Rect;
 use crate::review::{
-    OpenedSpace, Review, ReviewChoice, ReviewChoices, ReviewRow, ReviewStage, SpaceFit, counted,
+    Contents, OpenedSpace, Review, ReviewChoice, ReviewChoices, ReviewRow, ReviewStage, SpaceFit,
+    counted,
 };
 use crate::view::ViewMode;
 
 use super::known::{AppKind, Lookup};
-use super::{AppFacts, COLLECTIONS, Collection, titles};
+use super::{AppFacts, COLLECTIONS, Collection, FolderFacts, titles};
 
 /// An app and the kinds it is of.
 type KnownApp<'a> = (AppFacts<'a>, Vec<AppKind>);
@@ -148,31 +149,58 @@ pub struct OfferedView {
     pub mode: ViewMode,
     /// What the View menu calls it.
     pub name: &'static str,
-    /// What a new space in it is measured with.
-    pub fit: SpaceFit,
+    /// What a new space and a new lens in it are measured with.
+    pub space: SpaceFit,
+    pub lens: SpaceFit,
 }
 
-/// A collection there is an app for.
+/// What a collection gathers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Gathers {
+    /// Apps, of which there is at least one.
+    Apps(Found),
+    /// What a folder holds.
+    Folder(FolderFacts),
+}
+
+/// A collection there is something for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct OfferedCollection {
-    collection: Collection,
-    found: Found,
-    /// The view its space opens in, by place in `CollectionReview::views`.
+    /// Its name in the list, and the title of what it opens.
+    name: &'static str,
+    gathers: Gathers,
+    /// The view it opens in, by place in `CollectionReview::views`.
     view: usize,
 }
 
-/// A theme with an app for at least one of its collections.
+impl OfferedCollection {
+    /// `None` with nothing selected.
+    fn contents(&self) -> Option<Contents> {
+        match &self.gathers {
+            Gathers::Apps(found) => {
+                let apps = found.selected();
+                (!apps.is_empty()).then_some(Contents::Apps(apps))
+            }
+            Gathers::Folder(folder) => Some(Contents::Folder(folder.path.clone())),
+        }
+    }
+}
+
+/// A theme with at least one collection there is something for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct OfferedTheme {
     name: &'static str,
-    /// Those there is an app for, broad ones first. Never empty.
+    /// Broad ones first. Never empty.
     collections: Vec<OfferedCollection>,
     chosen: usize,
 }
 
+/// The theme of the user's folders, after those of apps.
+const FOLDERS: &str = "Folders";
+
 /// New collection's review: every collection there is an app for, by theme,
-/// and the space the chosen one would open. Each collection keeps its own
-/// choices while the user looks at others.
+/// then the user's folders, and the space or lens the chosen one would open.
+/// Each collection keeps its own choices while the user looks at others.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollectionReview {
     /// Never empty.
@@ -184,33 +212,47 @@ pub struct CollectionReview {
 }
 
 impl CollectionReview {
-    /// Offers every collection that gathers one of `apps`, for a new space in
-    /// any of `views`, starting in the one its theme names, or in the first
-    /// when that is not offered. `None` when no collection does or there is no
-    /// view.
+    /// Offers every collection that gathers one of `apps`, for a new space,
+    /// and `folders`, for a new lens, in any of `views`. Each starts in the
+    /// view its theme or folder names, or in the first when that is not
+    /// offered. `None` when there is nothing to offer or no view.
     pub fn new<'a>(
         apps: impl IntoIterator<Item = AppFacts<'a>>,
+        folders: Vec<FolderFacts>,
         stage: ReviewStage,
         views: Vec<OfferedView>,
     ) -> Option<Self> {
         let apps = known(apps);
-        let mut themes = Vec::new();
-        for group in COLLECTIONS {
-            let view = views.iter().position(|view| view.mode == group.view);
-            let every = group.collections().map(|collection| OfferedCollection {
-                collection,
-                found: Found::new(collection.kinds, &apps),
-                view: view.unwrap_or(0),
-            });
-            let collections: Vec<_> = every.filter(|one| !one.found.is_empty()).collect();
-            if !collections.is_empty() {
-                themes.push(OfferedTheme {
-                    name: group.name,
-                    collections,
-                    chosen: 0,
-                });
-            }
-        }
+        let start = |mode| views.iter().position(|view| view.mode == mode).unwrap_or(0);
+        let of_apps = COLLECTIONS.iter().map(|group| {
+            let offered = |one: Collection| {
+                let found = Found::new(one.kinds, &apps);
+                (!found.is_empty()).then(|| OfferedCollection {
+                    name: one.name,
+                    gathers: Gathers::Apps(found),
+                    view: start(group.view),
+                })
+            };
+            (
+                group.name,
+                group.collections().filter_map(offered).collect(),
+            )
+        });
+        let of_folder = |facts: FolderFacts| OfferedCollection {
+            name: facts.folder.name(),
+            view: start(facts.folder.view()),
+            gathers: Gathers::Folder(facts),
+        };
+        let folders: Vec<_> = folders.into_iter().map(of_folder).collect();
+        let every = of_apps.chain([(FOLDERS, folders)]);
+        let themes: Vec<_> = every
+            .filter(|(_, collections)| !collections.is_empty())
+            .map(|(name, collections)| OfferedTheme {
+                name,
+                collections,
+                chosen: 0,
+            })
+            .collect();
         (!themes.is_empty() && !views.is_empty()).then_some(Self {
             themes,
             theme: 0,
@@ -241,7 +283,7 @@ impl Review for CollectionReview {
 
     fn choices(&self) -> Option<ReviewChoices> {
         let theme = &self.themes[self.theme];
-        let names = theme.collections.iter().map(|one| one.collection.name);
+        let names = theme.collections.iter().map(|one| one.name);
         Some(ReviewChoices {
             groups: self.themes.iter().map(|theme| theme.name).collect(),
             group: self.theme,
@@ -265,24 +307,37 @@ impl Review for CollectionReview {
     /// `None` with nothing selected.
     fn opened(&self) -> Option<OpenedSpace> {
         let chosen = self.chosen();
-        let (apps, view) = (chosen.found.selected(), &self.views[chosen.view]);
-        let placed = self
-            .stage
-            .place_fitted(apps.len(), &view.fit, &self.staying());
-        (!apps.is_empty()).then(|| OpenedSpace {
-            title: chosen.collection.name.to_owned(),
-            placed,
+        let (holds, view) = (chosen.contents()?, &self.views[chosen.view]);
+        let (count, fit) = match &holds {
+            Contents::Apps(apps) => (apps.len(), &view.space),
+            Contents::Folder(_) => (0, &view.lens),
+        };
+        Some(OpenedSpace {
+            title: chosen.name.to_owned(),
+            placed: self.stage.place_fitted(count, fit, &self.staying()),
             view: view.mode,
-            apps,
+            holds,
         })
     }
 
+    fn note(&self) -> Option<String> {
+        match &self.chosen().gathers {
+            Gathers::Apps(_) => None,
+            Gathers::Folder(folder) => Some(folder.note()),
+        }
+    }
+
     fn rows(&self) -> Vec<ReviewRow> {
-        self.chosen().found.rows()
+        match &self.chosen().gathers {
+            Gathers::Apps(found) => found.rows(),
+            Gathers::Folder(_) => Vec::new(),
+        }
     }
 
     fn set_checked(&mut self, row: usize, checked: bool) {
-        self.chosen_mut().found.set_checked(row, checked);
+        if let Gathers::Apps(found) = &mut self.chosen_mut().gathers {
+            found.set_checked(row, checked);
+        }
     }
 
     fn titles(&self) -> Vec<String> {
@@ -299,9 +354,14 @@ impl Review for CollectionReview {
     }
 
     fn summary(&self) -> String {
-        match self.chosen().found.selected().len() {
-            0 => NOTHING_SELECTED.into(),
-            count => format!("A new space will open with {}", counted(count, "shortcut")),
+        let chosen = self.chosen();
+        match chosen.contents() {
+            None => NOTHING_SELECTED.into(),
+            Some(Contents::Apps(apps)) => {
+                let shortcuts = counted(apps.len(), "shortcut");
+                format!("A new space will open with {shortcuts}")
+            }
+            Some(Contents::Folder(_)) => format!("A new lens will open on {}", chosen.name),
         }
     }
 }

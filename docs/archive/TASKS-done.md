@@ -630,3 +630,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C66.** Pick a collection in one window with a preview of its space (core, platform, app, needs human).
 - **C67.** A space sizes itself in every view (ROADMAP D61; core, app, needs human).
 - **C68.** A starting view for each collection, and a View box to change it (core, platform, app, needs human).
+- **C69.** Open a lens on one of the user's folders from New collection (ROADMAP D62; core, platform, app, needs human).

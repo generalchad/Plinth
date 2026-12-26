@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use plinth_core::cleanup::CleanupKind;
+use plinth_core::collections::StandardFolder;
 use plinth_core::geometry::Point;
 use plinth_core::grouping::LocalDay;
 use plinth_core::item::{ItemFacts, ItemKind};
@@ -538,9 +539,17 @@ pub fn profile_directory() -> Result<PathBuf, PlatformError> {
     known_folder(&FOLDERID_Profile, "profile path")
 }
 
-/// Uses the shell's current location, including redirected Downloads folders.
-pub fn downloads_directory() -> Result<PathBuf, PlatformError> {
-    known_folder(&FOLDERID_Downloads, "downloads path")
+/// One of the user's own folders: the shell's current location, wherever the
+/// user redirected it. An error when it is not there.
+pub fn standard_folder(folder: StandardFolder) -> Result<PathBuf, PlatformError> {
+    let (id, name) = match folder {
+        StandardFolder::Downloads => (&FOLDERID_Downloads, "downloads path"),
+        StandardFolder::Documents => (&FOLDERID_Documents, "documents path"),
+        StandardFolder::Pictures => (&FOLDERID_Pictures, "pictures path"),
+        StandardFolder::Music => (&FOLDERID_Music, "music path"),
+        StandardFolder::Videos => (&FOLDERID_Videos, "videos path"),
+    };
+    known_folder(id, name)
 }
 
 /// The subfolder of Documents that the desktop cleanup files documents in, so
@@ -552,13 +561,13 @@ const DOCUMENTS_SUBFOLDER: &str = "Plinth Bin";
 /// created, so the folder may not exist yet. `None` when Windows cannot give
 /// a location, which leaves files of that kind on the desktop.
 pub fn cleanup_folder(kind: CleanupKind) -> Option<PathBuf> {
-    let (id, name) = match kind {
-        CleanupKind::Pictures => (&FOLDERID_Pictures, "pictures path"),
-        CleanupKind::Documents => (&FOLDERID_Documents, "documents path"),
-        CleanupKind::Music => (&FOLDERID_Music, "music path"),
-        CleanupKind::Videos => (&FOLDERID_Videos, "videos path"),
+    let folder = match kind {
+        CleanupKind::Pictures => StandardFolder::Pictures,
+        CleanupKind::Documents => StandardFolder::Documents,
+        CleanupKind::Music => StandardFolder::Music,
+        CleanupKind::Videos => StandardFolder::Videos,
     };
-    cleanup_folder_in(kind, known_folder(id, name))
+    cleanup_folder_in(kind, standard_folder(folder))
 }
 
 fn cleanup_folder_in(kind: CleanupKind, known: Result<PathBuf, PlatformError>) -> Option<PathBuf> {

@@ -106,7 +106,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
   | `clipboard` | cut / copy / paste |
-  | `collections` | "New collection": finding the installed apps of every kind and opening a space with shortcuts to those of one collection (D58), and the pictures its window shows (`picture.rs`); app suggestions for a new space, by its title (D60) |
+  | `collections` | "New collection": finding the installed apps of every kind and opening a space with shortcuts to those of one collection (D58), or a lens on one of the user's folders (D62), and the pictures its window shows (`picture.rs`); app suggestions for a new space, by its title (D60) |
   | `menus` | space, item, and tray menus, `create_space` |
   | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
   | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
@@ -920,7 +920,7 @@ Everything with `unsafe` is under `win32/`:
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
 | Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `rail` (the lists down the left of Settings and the review window), `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
 | Input | `keyboard` (the low-level hook), `key_char` (the text a key types, dead keys included), `key_modes` (what the hook is on for), `key_modifiers` (which modifiers are held, AltGr among them), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
-| Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
+| Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `folder_peek`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
 | System | `system`, `dpi`, `autostart`, `file_move` (a move that never replaces a file) |
 
@@ -1296,8 +1296,9 @@ in `ui.rs`. What spans them:
   `Review::home`, and then there are no layouts and no tabs. One with
   several things to look through gives them as `Review::choices`: two lists
   down the left pick one, a drop-down picks its view, and the space it opens
-  (`Review::opened`) is drawn over the check list and the tabs. The caller
-  draws the icons and that space through
+  (`Review::opened`) is drawn over the check list and the tabs. An entry with
+  nothing to check has a `Review::note` where the list was. The caller draws
+  the icons and that space through
   `ReviewPictures`, which the modal loop calls between messages
   (`dialog::run_modal_with`), never the window procedure.
 - **Modal windows.** The color picker, the installed-apps picker, the icon
@@ -1757,8 +1758,15 @@ exact steps, ranges, edge cases, and the code behind them.
   yet. There is one `SpaceFit` for each view of the View menu
   (`OfferedView`); a collection starts in its theme's view
   (`CollectionGroup::view`), and `collection_command` makes the picture's
-  space and the real one alike. `settle_collection` then lets it size itself, unless
-  `Placed::sizes_itself` says it cannot.
+  space and the real one alike. `settle_collection` then lets it size itself,
+  unless `Placed::sizes_itself` says it cannot.
+  The last theme is the user's own folders (`StandardFolder`,
+  `standard_folder`), each of which opens a lens (`Contents::Folder`, D62) at
+  the one size `SpaceFit` gives every lens. Its picture shows the real files: a
+  `FolderPeek` reads the folder once on a thread of its own with the
+  `LensBuilder` the lens would have, their icons load through an `IconCache`
+  of the window's own, and `ReviewPictures::changed` has the picture drawn
+  again as either arrives.
 - App suggestions (`App::suggest_apps`, D60) use the same review and
   shortcuts for a space New space made, with `WindowSettings.suggest_apps`
   on. `create_space` and `rename_space_to` call `plan_app_suggestions`, which

@@ -1,6 +1,8 @@
 use super::*;
 use crate::geometry::{Rect, Size};
-use crate::review::{DesktopScene, Placed, Review, ReviewChoice, ReviewStage, SpaceFit};
+use crate::review::{
+    Contents, DesktopScene, Placed, Review, ReviewChoice, ReviewLayout, ReviewStage, SpaceFit,
+};
 use crate::view::SpaceView;
 
 fn app<'a>(name: &'a str, target: &'a str) -> AppFacts<'a> {
@@ -17,7 +19,8 @@ fn kinds(app: AppFacts<'_>) -> Vec<AppKind> {
 
 /// The review of `apps` with the collection called `name` chosen.
 fn review_of<'a>(name: &str, apps: impl IntoIterator<Item = AppFacts<'a>>) -> CollectionReview {
-    let mut review = CollectionReview::new(apps, stage(), views()).expect("something installed");
+    let mut review =
+        CollectionReview::new(apps, Vec::new(), stage(), views()).expect("something installed");
     choose(&mut review, name);
     review
 }
@@ -55,19 +58,33 @@ fn stage() -> ReviewStage {
 
 /// Measures a space in `mode` on a grid of four columns.
 fn fit(mode: ViewMode) -> SpaceFit {
-    let mut desktop = crate::Desktop::default();
-    let id = desktop.next_space_id();
-    let (grid, view) = (desktop.layout, SpaceView::default().with_mode(mode));
-    let metrics = crate::view_layout::ViewMetrics::for_view(&view, grid);
-    let create = crate::Command::CreateSpace {
+    fit_like(mode, |view| crate::Command::CreateSpace {
         title: String::new(),
         at: crate::Point::ZERO,
         size: Size::new(100, 100),
         locked: false,
         icon: crate::SpaceIcon::None,
         view,
-    };
-    desktop.apply(create, stage().scene.work);
+    })
+}
+
+fn lens_fit(mode: ViewMode) -> SpaceFit {
+    fit_like(mode, |view| crate::Command::CreateLens {
+        title: String::new(),
+        at: crate::Point::ZERO,
+        size: Size::new(100, 100),
+        folder: crate::source::FolderView::default(),
+        locked: false,
+        view,
+    })
+}
+
+fn fit_like(mode: ViewMode, create: impl FnOnce(SpaceView) -> crate::Command) -> SpaceFit {
+    let mut desktop = crate::Desktop::default();
+    let id = desktop.next_space_id();
+    let (grid, view) = (desktop.layout, SpaceView::default().with_mode(mode));
+    let metrics = crate::view_layout::ViewMetrics::for_view(&view, grid);
+    desktop.apply(create(view), stage().scene.work);
     SpaceFit {
         like: desktop.space(id).unwrap().clone(),
         grid,
@@ -76,11 +93,17 @@ fn fit(mode: ViewMode) -> SpaceFit {
 }
 
 fn views() -> Vec<OfferedView> {
-    let views = [(ViewMode::Icons, "Icons"), (ViewMode::List, "List")];
+    let views = [
+        (ViewMode::Icons, "Icons"),
+        (ViewMode::List, "List"),
+        (ViewMode::LargeIcons, "Large"),
+        (ViewMode::Content, "Content"),
+    ];
     let view = |(mode, name)| OfferedView {
         mode,
         name,
-        fit: fit(mode),
+        space: fit(mode),
+        lens: lens_fit(mode),
     };
     views.map(view).to_vec()
 }
@@ -207,7 +230,7 @@ fn every_kind_is_offered_once_and_every_name_stands_for_one_collection() {
 
 #[test]
 fn only_the_collections_with_something_installed_are_offered() {
-    let mut review = CollectionReview::new(LIBRARY, stage(), views()).unwrap();
+    let mut review = CollectionReview::new(LIBRARY, Vec::new(), stage(), views()).unwrap();
     let choices = review.choices().unwrap();
     assert_eq!(choices.groups, ["Games", "Internet and communication"]);
     assert_eq!(choices.entries, ["Gaming", "Games", "Stores and launchers"]);
@@ -219,7 +242,7 @@ fn only_the_collections_with_something_installed_are_offered() {
     assert_eq!(choices.entries, ["Web browsers"]);
     assert_eq!(choices.group, 1);
     assert_eq!(review.titles(), ["Web browsers"]);
-    assert!(CollectionReview::new([], stage(), views()).is_none());
+    assert!(CollectionReview::new([], Vec::new(), stage(), views()).is_none());
 }
 
 #[test]
@@ -247,7 +270,7 @@ fn games_open_as_a_list_and_other_apps_as_icons_until_the_user_picks_a_view() {
     let mut review = review_of("Games", LIBRARY);
     let view = |review: &CollectionReview| review.opened().unwrap().view;
     let choices = review.choices().unwrap();
-    assert_eq!(choices.views, ["Icons", "List"]);
+    assert_eq!(choices.views, ["Icons", "List", "Large", "Content"]);
     assert_eq!((choices.view, view(&review)), (1, ViewMode::List));
     let list = placed(&review).rect;
     choose(&mut review, "Web browsers");
@@ -265,9 +288,73 @@ fn games_open_as_a_list_and_other_apps_as_icons_until_the_user_picks_a_view() {
 
     // A view that is not offered gives way to the first that is.
     let icons_only = views().into_iter().take(1).collect();
-    let review = CollectionReview::new(LIBRARY, stage(), icons_only).unwrap();
+    let review = CollectionReview::new(LIBRARY, Vec::new(), stage(), icons_only).unwrap();
     assert_eq!(view(&review), ViewMode::Icons);
-    assert!(CollectionReview::new(LIBRARY, stage(), Vec::new()).is_none());
+    assert!(CollectionReview::new(LIBRARY, Vec::new(), stage(), Vec::new()).is_none());
+}
+
+/// The user's folders, Pictures with a lens on it.
+fn folders() -> Vec<FolderFacts> {
+    let facts = |folder: StandardFolder| FolderFacts {
+        folder,
+        path: format!(r"C:\Users\me\{}", folder.name()).into(),
+        lens: (folder == StandardFolder::Pictures).then(|| "Photos".to_owned()),
+    };
+    StandardFolder::ALL.map(facts).to_vec()
+}
+
+#[test]
+fn the_users_folders_come_last_and_open_as_lenses_in_their_own_views() {
+    let mut review = CollectionReview::new(LIBRARY, folders(), stage(), views()).unwrap();
+    let choices = review.choices().unwrap();
+    assert_eq!(
+        choices.groups,
+        ["Games", "Internet and communication", "Folders"]
+    );
+    review.choose(ReviewChoice::Group(2));
+    assert_eq!(
+        review.choices().unwrap().entries,
+        ["Downloads", "Documents", "Pictures", "Music", "Videos"]
+    );
+    use ViewMode::{Content, LargeIcons};
+    let mut sizes = Vec::new();
+    for (index, view) in [Content, Content, LargeIcons, Content, LargeIcons]
+        .into_iter()
+        .enumerate()
+    {
+        review.choose(ReviewChoice::Entry(index));
+        let folder = &folders()[index];
+        let lens = review.opened().unwrap();
+        assert_eq!(
+            (lens.title.as_str(), lens.view),
+            (folder.folder.name(), view)
+        );
+        assert_eq!(lens.holds, Contents::Folder(folder.path.clone()));
+        assert!(!lens.placed.sizes_itself);
+        sizes.push(lens.placed.rect.size());
+
+        let note = review.note().unwrap();
+        assert!(note.contains(&folder.path.display().to_string()));
+        assert_eq!(note.contains("Photos"), folder.lens.is_some());
+    }
+    assert_eq!(sizes[0], sizes[1], "whatever the folder holds");
+
+    // There is nothing to check, and it always opens.
+    review.set_checked(0, false);
+    assert!(review.rows().is_empty() && !review.is_empty());
+    assert_eq!(review.titles(), ["Videos"]);
+    assert_eq!(review.summary(), "A new lens will open on Videos");
+    review.choose(ReviewChoice::Group(0));
+    assert_eq!(review.note(), None);
+}
+
+#[test]
+fn folders_are_offered_without_any_app() {
+    let mut review = CollectionReview::new([], folders(), stage(), views()).unwrap();
+    assert_eq!(review.choices().unwrap().groups, ["Folders"]);
+    let shelf = placed(&review).rect;
+    review.stage.layout = ReviewLayout::Spotlight;
+    assert!(placed(&review).rect.width > shelf.width);
 }
 
 const LIBRARY: [AppFacts<'static>; 5] = [
@@ -367,7 +454,7 @@ fn a_new_space_is_as_large_as_its_shortcuts_need() {
     assert!(placed(&review).rect.height < rows.rect.height, "one row");
 
     // A Spotlight is large whatever it holds.
-    review.stage.layout = crate::review::ReviewLayout::Spotlight;
+    review.stage.layout = ReviewLayout::Spotlight;
     let spotlight = placed(&review);
     assert_eq!(spotlight.rect.size(), Size::new(960, 560));
     assert!(!spotlight.sizes_itself);
@@ -395,7 +482,7 @@ fn a_named_space_is_filled_where_it_is() {
     assert_eq!(review.summary(), "The space will get 2 shortcuts");
 
     // No layout moves it, and the picture shows it at the size it will have.
-    review.stage.layout = crate::review::ReviewLayout::Sidebar;
+    review.stage.layout = ReviewLayout::Sidebar;
     review.set_checked(0, false);
     assert_eq!(selected(&review), [2]);
     assert_eq!(review.new_rects(), [place(1)]);

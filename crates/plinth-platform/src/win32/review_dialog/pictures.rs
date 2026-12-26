@@ -23,6 +23,12 @@ pub trait ReviewPictures {
     /// The icon of an app, by its place in the list the review was made from.
     fn icon(&mut self, app: usize) -> Option<Icon>;
 
+    /// Whether the last picture of the space can be better now, since more of
+    /// what it shows has loaded.
+    fn changed(&mut self) -> bool {
+        false
+    }
+
     /// The space the review would open. Asked for only by a review with
     /// choices to look through.
     fn space(&mut self, _: &OpenedSpace) -> Option<SpacePicture> {
@@ -95,8 +101,10 @@ pub(super) struct Stale {
 /// it between messages, so what the caller does to draw them never happens
 /// inside the window procedure.
 pub(super) unsafe fn dress(window: HWND, pictures: &mut dyn ReviewPictures) {
-    // SAFETY: as `dress_rows` and `dress_space` require.
+    let changed = pictures.changed();
+    // SAFETY: as `dress_rows` and `dress_space` require; the borrow is short.
     unsafe {
+        with_state(window, |state| state.stale.space |= changed);
         dress_rows(window, pictures);
         dress_space(window, pictures);
     }

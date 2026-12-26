@@ -31,6 +31,7 @@ pub(crate) mod file_move;
 pub(crate) mod file_op;
 mod flame_overlay;
 mod folder_list;
+pub(crate) mod folder_peek;
 mod folder_watch;
 mod frame_clock;
 pub(crate) mod glyphs;
