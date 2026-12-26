@@ -11,6 +11,7 @@ pub mod flames;
 pub(crate) mod glyph;
 pub mod guides;
 pub(crate) mod highlight;
+pub(crate) mod icon_tint;
 pub(crate) mod lamp;
 pub(crate) mod math;
 pub mod noise;

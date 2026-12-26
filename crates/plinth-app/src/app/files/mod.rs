@@ -19,7 +19,7 @@ use crate::storage::{path_key, same_path};
 #[cfg(test)]
 pub(super) use delete::delete_consequence;
 pub(super) use delete::{delete_needs_confirmation, stored_paths};
-pub(super) use shortcuts::ShortcutSource;
+pub(super) use shortcuts::{ShortcutSource, shortcut_file_name};
 
 /// The dropped `paths` worth handing to the shell for `folder`, in order. A
 /// path already directly in `folder`, `folder` itself, and any folder that

@@ -14,6 +14,7 @@ use crate::app::Timer;
 use crate::app::rename::CARET_BLINK_MS;
 use crate::scene::{back_button_rect, item_label_str, title_icon_rect_after, title_right_limit};
 
+use super::clipboard::apply_text_key;
 use super::{App, RESIZE_BORDER, Surface};
 
 const FILTER_PAD_Y: f32 = 3.0;
@@ -355,7 +356,13 @@ impl App {
     /// Returns `false` when no filter bar is focused so callers can route to
     /// inline rename instead.
     pub(super) fn apply_filter_key(&mut self, ui: &mut Ui, key: EditKey) -> bool {
-        let Some(action) = self.apply_filter_key_state(key) else {
+        let action = match key {
+            EditKey::Copy | EditKey::Cut | EditKey::Paste => {
+                self.edit_filter_state(|edit| apply_text_key(ui, edit, key))
+            }
+            _ => self.apply_filter_key_state(key),
+        };
+        let Some(action) = action else {
             return false;
         };
         match action {
@@ -548,19 +555,27 @@ impl App {
                     Some(FilterKeyAction::Repaint(id))
                 }
             }
-            other => {
-                let Some(bar) = self.filter.bars.get_mut(&id) else {
-                    return Some(FilterKeyAction::Noop);
-                };
-                let was_empty = bar.query.is_empty();
-                if bar.edit.apply(other) != EditOutcome::Changed {
-                    return Some(FilterKeyAction::Noop);
-                }
-                self.filter.caret_visible = true;
-                self.apply_filter_text_state(id, was_empty);
-                Some(FilterKeyAction::Repaint(id))
-            }
+            other => self.edit_filter_state(|edit| edit.apply(other)),
         }
+    }
+
+    /// Runs `change` on the focused bar's text and filters by the result, or
+    /// returns `None` with no bar focused.
+    fn edit_filter_state(
+        &mut self,
+        change: impl FnOnce(&mut TextEdit) -> EditOutcome,
+    ) -> Option<FilterKeyAction> {
+        let id = self.filter.focused?;
+        let Some(bar) = self.filter.bars.get_mut(&id) else {
+            return Some(FilterKeyAction::Noop);
+        };
+        let was_empty = bar.query.is_empty();
+        if change(&mut bar.edit) != EditOutcome::Changed {
+            return Some(FilterKeyAction::Noop);
+        }
+        self.filter.caret_visible = true;
+        self.apply_filter_text_state(id, was_empty);
+        Some(FilterKeyAction::Repaint(id))
     }
 
     fn escape_current_filter_state(&mut self) -> Option<SpaceId> {
@@ -795,6 +810,29 @@ mod tests {
         assert!(!app.filter.is_open(id));
         assert!(!app.filter.is_focused());
         assert_eq!(app.scroll_of(id), before_scroll);
+    }
+
+    #[test]
+    fn text_put_in_the_bar_filters_at_once() {
+        let (mut app, id) = test_app_with_items(&["alpha.txt", "beta.txt"]);
+        let paste = |edit: &mut TextEdit| {
+            edit.insert("beta");
+            EditOutcome::Changed
+        };
+        assert_eq!(app.edit_filter_state(paste), None, "no bar is focused");
+
+        app.open_filter_state(id);
+        assert_eq!(
+            app.edit_filter_state(paste),
+            Some(FilterKeyAction::Repaint(id))
+        );
+        assert_eq!(app.filter.active_query(id), Some("beta"));
+        let shown = app.filter.projection(id).unwrap();
+        assert!(!shown.contains(0) && shown.contains(1));
+        assert_eq!(
+            app.edit_filter_state(|_| EditOutcome::Ignored),
+            Some(FilterKeyAction::Noop)
+        );
     }
 
     #[test]

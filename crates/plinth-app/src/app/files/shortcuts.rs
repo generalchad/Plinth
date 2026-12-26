@@ -25,22 +25,24 @@ impl App {
     /// shortcut file is copied instead, as Explorer does, so no shortcut
     /// points at a shortcut; the original is never moved or deleted. Every
     /// way of adding a shortcut ends here or in `create_shortcuts`, the one
-    /// writer, which this wraps.
+    /// writer, which this wraps. Returns how many items it added to a normal
+    /// space.
     pub(in crate::app) fn add_shortcuts(
         &mut self,
         ui: &mut Ui,
         target: SpaceId,
         at: Point,
         sources: Vec<ShortcutSource>,
-    ) {
-        if self.create_shortcuts(target, at, sources).is_none() {
-            return;
-        }
+    ) -> usize {
+        let Some(count) = self.create_shortcuts(target, at, sources) else {
+            return 0;
+        };
         self.refresh_space(ui, target);
         self.sync_watches(ui);
         self.refresh_tray(ui);
         self.save(ui);
         self.refresh_settings(ui);
+        count
     }
 
     /// Writes the shortcuts `add_shortcuts` describes, under one undo entry,
@@ -158,7 +160,7 @@ fn link_copy_name(link: &Path, display: &str) -> String {
 /// (F-50, F-53). Characters that are illegal in a Windows file name become
 /// `_`, trailing dots and spaces are trimmed (Windows ignores them), and an
 /// empty result falls back to "Shortcut", as Explorer does.
-fn shortcut_file_name(display: &str, extension: &str) -> String {
+pub(in crate::app) fn shortcut_file_name(display: &str, extension: &str) -> String {
     let mut name: String = display
         .chars()
         .map(|c| match c {

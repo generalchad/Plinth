@@ -1,12 +1,13 @@
 //! The settings window's navigation rail and scopes pane: rows, selection,
 //! and the events they report.
 
-use super::build::{Builder, scaled};
+use super::build::Builder;
 use super::commands::show_page;
 use super::field::unplaced;
 use super::paint::scope_label_clipped;
 use super::*;
 use crate::win32::dialog::ControlSpec;
+use crate::win32::rail;
 use crate::win32::system::{hiword, loword};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
@@ -14,7 +15,7 @@ use windows::Win32::UI::Controls::{NMHDR, NMTTDISPINFOW, TTM_POP, TTN_GETDISPINF
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     LB_GETITEMRECT, LB_GETTOPINDEX, LB_ITEMFROMPOINT, LB_SETTOPINDEX, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_SETREDRAW,
+    WM_LBUTTONDOWN, WM_MOUSEMOVE,
 };
 use windows::core::PWSTR;
 
@@ -107,22 +108,11 @@ fn toggled(collapsed: &[String], title: &str) -> Vec<String> {
 
 /// Creates an owner-drawn list box for a rail pane (scopes or categories).
 pub(super) unsafe fn rail_list(builder: &Builder, parent: HWND, id: usize) -> Option<HWND> {
-    let style = (LBS_OWNERDRAWFIXED | LBS_NOTIFY | LBS_HASSTRINGS) as u32;
-    let style = style | WS_VSCROLL.0 | WS_TABSTOP.0;
     // SAFETY: creating and configuring a child list box of our own window.
     unsafe {
-        let list = builder.control(parent, unplaced(WC_LISTBOXW, "", style, id))?;
-        set_row_height(list, builder.dpi);
+        let list = builder.control(parent, unplaced(WC_LISTBOXW, "", rail::STYLE, id))?;
+        rail::set_row_height(list, builder.dpi);
         Some(list)
-    }
-}
-
-/// Makes `list`'s rows as high as they are at `dpi`.
-pub(super) unsafe fn set_row_height(list: HWND, dpi: u32) {
-    let height = LPARAM(scaled(NAV_ROW_HEIGHT, dpi) as isize);
-    // SAFETY: a live list box of ours.
-    unsafe {
-        SendMessageW(list, LB_SETITEMHEIGHT, Some(WPARAM(0)), Some(height));
     }
 }
 
@@ -134,56 +124,6 @@ pub(super) unsafe fn show_selected_from_top(list: HWND) {
         let selected = SendMessageW(list, LB_GETCURSEL, None, None).0;
         SendMessageW(list, LB_SETTOPINDEX, Some(WPARAM(0)), None);
         SendMessageW(list, LB_SETCURSEL, Some(WPARAM(selected as usize)), None);
-    }
-}
-
-/// Replaces a rail list's rows with `labels`.
-pub(super) unsafe fn fill_list<'a>(list: HWND, labels: impl Iterator<Item = &'a str>) {
-    // SAFETY: `list` is a live list box; each string outlives its message.
-    unsafe {
-        SendMessageW(list, LB_RESETCONTENT, None, None);
-        for label in labels {
-            let text = wide(label);
-            SendMessageW(
-                list,
-                LB_ADDSTRING,
-                None,
-                Some(LPARAM(text.as_ptr() as isize)),
-            );
-        }
-    }
-}
-
-/// Replaces a rail list's rows with `labels`, restores its selection and
-/// optional top scroll index without intermediate redraws, and repaints both
-/// the client area and non-client frame (including scroll bars).
-pub(super) unsafe fn refill_list<'a>(
-    list: HWND,
-    labels: impl Iterator<Item = &'a str>,
-    selected: Option<usize>,
-    top_index: Option<usize>,
-) {
-    // SAFETY: `list` is a live leaf list box of the settings window.
-    unsafe {
-        SendMessageW(list, WM_SETREDRAW, Some(WPARAM(0)), None);
-        fill_list(list, labels);
-        // -1 (usize::MAX) clears the selection.
-        SendMessageW(
-            list,
-            LB_SETCURSEL,
-            Some(WPARAM(selected.unwrap_or(usize::MAX))),
-            None,
-        );
-        if let Some(top) = top_index {
-            SendMessageW(list, LB_SETTOPINDEX, Some(WPARAM(top)), None);
-        }
-        SendMessageW(list, WM_SETREDRAW, Some(WPARAM(1)), None);
-        let _ = RedrawWindow(
-            Some(list),
-            None,
-            None,
-            RDW_INVALIDATE | RDW_ERASE | RDW_FRAME,
-        );
     }
 }
 
@@ -202,7 +142,7 @@ unsafe fn toggle_group(window: HWND, title: &str) -> Option<Vec<NavRow>> {
         })?;
         let list = list?;
         let top = SendMessageW(list, LB_GETTOPINDEX, None, None).0;
-        refill_list(
+        rail::refill(
             list,
             rows.iter().map(NavRow::label),
             selected,
@@ -649,7 +589,7 @@ pub(super) unsafe fn filter(window: HWND) {
             let _ = ShowWindow(pane, if active { SW_HIDE } else { SW_SHOW });
         }
         if active {
-            refill_list(results, labels.iter().map(NavRow::label), None, Some(0));
+            rail::refill(results, labels.iter().map(NavRow::label), None, Some(0));
             let _ = ShowWindow(results, SW_SHOW);
         }
     }

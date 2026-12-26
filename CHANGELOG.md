@@ -11,9 +11,19 @@ Notable changes to Plinth, newest first. The format follows
 
 - **Organize desktop…** in the tray menu sorts loose files off your desktop: pictures, documents, music, and videos go to their own folders, each with a lens if you like. Pick the files, compare four layouts in a preview of your desktop, and choose **Apply**. Nothing is deleted or replaced, and one **Undo** puts it all back. After the welcome window, Plinth offers this once if more than ten files could move.
 
-- **New collection** in the tray menu makes a space from the apps you have installed. Choose from about a hundred collections in eight themes, from Games, Productivity, and Web browsers to Photo editing, Developer tools, and Smart home. The menu shows only those you have apps for. Games in your Steam libraries are found even without a Start menu entry. Check the apps you want and preview the space before you choose **Apply**.
+- **New collection…** in the tray menu makes a space from the apps you have installed. One window lists about a hundred collections in eight themes, from Games, Productivity, and Web browsers to Photo editing, Developer tools, and Smart home, and shows the space each would open. It lists only those you have apps for. Games in your Steam libraries are found even without a Start menu entry. Check the apps you want and pick a layout, then choose **Apply**. The space opens just large enough for its shortcuts, or large with the **Spotlight** layout.
+
+- Plinth can suggest apps for a new space from its name. Turn on **Suggest apps for a new space** on the New spaces page in Settings, then name a new space Games, Photo editing, or School, and pick from the apps you have installed. It is off until you turn it on, and never asks about lenses.
+
+- **Icon tint** draws the icons in your spaces in light and dark shades of one color, so apps that look nothing alike match. Pick a color or let it follow your wallpaper, one color for each monitor, and set how strong it is. Find it in Settings under **Icons & labels**, for all spaces or just one. Thumbnails and the icons on the desktop itself keep their own colors.
+
+- Spaces can take their background color from the wallpaper. Turn on **Tint the background with the wallpaper's color** in Settings under **Theme & colors**, and each space picks up the part of the picture it is over, even as you drag it. The color is softened so text stays easy to read.
 
 ### Changed
+
+- A space's right-click menu is shorter. New space, New lens, Settings, Hide spaces, and Exit are under **Plinth**; Lock position, Monitor, and **Keep visible in Quick-hide** (it was **Never hide**) are under **Position**; and Add to group and Detach tab are under **Tabs**. **Space settings…** is now in the menu itself, and **Icon size** is under **View**.
+
+- The desktop's right-click menu now offers **Undo** and **Redo** when Plinth has something to undo or redo, so you can undo **Organize desktop…** where you started it.
 
 - **Add files…** is now only in a lens's menu, where it moves files into the folder. On a space, use **New shortcut** or drop files on it.
 
@@ -22,6 +32,10 @@ Notable changes to Plinth, newest first. The format follows
 - Settings pages waste less space: related buttons share a row, long texts wrap instead of being cut off, and the Hotkeys page no longer leaves a gap under every shortcut.
 
 ### Fixed
+
+- Desktop shortcuts from apps installed for all users now appear at once, and go at once when the app is removed. With takeover on, they used to wait until something else on the desktop changed or Plinth restarted.
+
+- A desktop app you just installed is offered the first time you open **New shortcut → From installed apps…**, a new collection, or app suggestions, and one you removed is not. The list used to catch up only after you had used it once. Apps from the Microsoft Store still do.
 
 - Resizing a space now lines it up with a nearby space even when **Snap resized spaces to whole columns and rows** is on. It used to jump back to a whole row, a few pixels off its neighbor. A short drag is enough to correct it.
 
@@ -34,6 +48,14 @@ Notable changes to Plinth, newest first. The format follows
 - Spaces hidden by **Quick-hide** no longer attract the ones you move or resize.
 
 - Ticked apps in **New shortcut → From installed apps…** show their check marks again.
+
+- **Ctrl+C**, **Ctrl+X**, and **Ctrl+V** now copy, cut, and paste text while you rename something or type in the filter bar. These keys and **Ctrl+Z** used to go to the desktop instead. The older **Ctrl+Insert** and **Shift+Insert** work too.
+
+- Changing a space's opacity or colors from its menu keeps the fonts its theme gave it.
+
+- Accents typed with a dead key, such as ^ then e for ê, no longer lose a character or carry over between Plinth and other apps.
+
+- Characters typed with AltGr, such as ą, @, €, and } on many keyboards, now work in names, the filter bar, and type-to-select. AltGr used to end the rename, and with a space selected it could undo, cut, or zoom instead.
 
 ## [0.5.0] - 2026-12-22
 

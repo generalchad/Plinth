@@ -14,11 +14,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::build::{Builder, Fonts};
 use super::field::set_font;
 use super::header::{HeaderLayout, apply_header, place, place_rename};
-use super::nav::{set_row_height, show_selected_from_top};
+use super::nav::show_selected_from_top;
 use super::place::{EDGE, place_page};
 use super::title::sync_title;
 use super::*;
 use crate::settings_layout::{Contents, SettingsLayout, opening_client, smallest_client};
+use crate::win32::rail;
 
 /// The room a banner of several lines keeps under its text, at 96 DPI.
 const BANNER_PADDING: i32 = 6;
@@ -99,7 +100,7 @@ pub(super) unsafe fn relayout(window: HWND) {
         let contents = Contents {
             client: Size::new(client.right, client.bottom),
             dpi: builder.dpi,
-            scope_rows: scope_rows * builder.s(NAV_ROW_HEIGHT),
+            scope_rows: scope_rows * builder.s(rail::ROW_HEIGHT),
             has_search,
             scroll_bar: GetSystemMetricsForDpi(SM_CXVSCROLL, builder.dpi),
             banner_text: 0,
@@ -214,7 +215,7 @@ pub(super) unsafe fn on_dpi_changed(window: HWND, wparam: WPARAM, lparam: LPARAM
         }
         old.delete();
         for list in lists.into_iter().flatten() {
-            set_row_height(list, dpi);
+            rail::set_row_height(list, dpi);
         }
         if let Some(rect) = (lparam.0 as *const RECT).as_ref() {
             let work = work_area_at(Point::new(

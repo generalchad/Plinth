@@ -11,15 +11,13 @@ use plinth_core::source::{FolderView, lens_title};
 use plinth_core::{Command, GridSpec, ItemId, Palette, SortRule, Space, SpaceId, SpaceLook, Theme};
 use plinth_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
 
-use super::collections::installed_kinds;
 use super::committed::Change;
 use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
 use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
 use entries::{
-    TrayToggles, collection_choice, collection_menu, column_choice, details_header_menu,
-    new_entries, new_shortcut_choice, new_shortcut_entries, organize_entry, tray_menu_entries,
-    undo_menu_entries,
+    TrayToggles, column_choice, desktop_menu_entries, details_header_menu, new_shortcut_choice,
+    new_shortcut_entries, tray_menu_entries, undo_menu_entries,
 };
 
 pub(super) use entries::GroupTarget;
@@ -95,9 +93,10 @@ impl App {
     ) -> bool {
         let (dark, accent) = (self.system.dark(), self.system.accent());
         let edited = |own: Option<&SpaceLook>, theme: &Theme, layout: GridSpec| {
-            let (theme, grid) = own.map_or((theme, layout), |own| (&own.theme, own.grid(layout)));
-            let mut look = SpaceLook::from_global(theme, &grid);
-            edit(&mut look, &theme.palette_with_accent(dark, accent));
+            let global = || SpaceLook::from_global(theme, &layout);
+            let mut look = own.cloned().unwrap_or_else(global);
+            let palette = look.theme.palette_with_accent(dark, accent);
+            edit(&mut look, &palette);
             look
         };
         let config = &self.config;
@@ -150,7 +149,10 @@ impl App {
                 theme.text = palette.title_text;
             }
             match which {
-                SpaceColor::Tint => theme.tint = color.with_alpha(255),
+                SpaceColor::Tint => {
+                    theme.tint = color.with_alpha(255);
+                    theme.tint_from_wallpaper = false;
+                }
                 SpaceColor::Text => theme.text = color.with_alpha(255),
             }
         });
@@ -398,20 +400,10 @@ impl App {
     /// entries, then Explorer's desktop background menu, which takeover would
     /// otherwise leave unreachable under the layer.
     fn show_desktop_menu(&mut self, ui: &mut Ui, at: Point) {
-        let [new_space, new_lens] = new_entries();
-        let entries = vec![
-            new_space,
-            new_lens,
-            collection_menu(installed_kinds(ui).as_ref()),
-            organize_entry(),
-            menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
-            self.visibility_entry(),
-        ];
+        let entries = desktop_menu_entries(self.undo_entries(), self.visibility_entry());
         match self.desktop_menu(ui, entries, at) {
             Some(ItemMenuChoice::App(choice)) => {
-                if let Some(collection) = collection_choice(choice) {
-                    self.new_collection(ui, collection, at);
-                } else if let Some(choice) = MenuId::from_id(choice) {
+                if let Some(choice) = MenuId::from_id(choice) {
                     self.run_common_menu(ui, choice, at);
                 }
             }
@@ -539,15 +531,11 @@ impl App {
                 privacy: self.privacy_entry(),
                 lock: self.desktop_lock_entry(),
             },
-            collection_menu(installed_kinds(ui).as_ref()),
             self.update.ready_version(),
         );
         let Some(choice) = self.popup_menu(ui, entries, at) else {
             return;
         };
-        if let Some(collection) = collection_choice(choice) {
-            return self.new_collection(ui, collection, work_area_at(at).center());
-        }
         if let Some(choice) = MenuId::from_id(choice) {
             match choice {
                 MenuId::Debug => return self.open_debug(ui),
@@ -579,6 +567,7 @@ impl App {
             MenuId::NewLens => {
                 self.create_lens(ui, at);
             }
+            MenuId::NewCollection => self.new_collection(ui, at),
             MenuId::OrganizeDesktop => self.organize_desktop(ui, at),
             MenuId::Settings => self.open_settings(ui),
             MenuId::ToggleVisible => self.set_visible(ui, !self.spaces_visible()),
@@ -665,6 +654,37 @@ mod tests {
                 menu_item(MenuId::Redo, "Redo Rename space"),
             ]
         );
+    }
+
+    #[test]
+    fn a_menu_look_edit_changes_only_its_value() {
+        use plinth_core::typography::{Font, Role, Typography};
+
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 240, 200));
+        let at = Point::new(10, 10);
+        // A theme for one space can bring its own fonts.
+        let mut typography = Typography::new();
+        typography.set(Role::SpaceTitle, Font::new("Tahoma", 11.0, 700));
+        let own = SpaceLook {
+            gap: 14,
+            title_height: 26,
+            typography: Some(typography),
+            ..SpaceLook::default()
+        };
+        let command = Command::SetSpaceLook {
+            id,
+            custom: true,
+            look: Some(own.clone()),
+        };
+        fixtures::apply(&mut app.config.desktop, command);
+
+        assert!(app.change_space_look(id, at, |look, _| look.theme.tint_opacity = 40));
+        let mut expected = own;
+        expected.theme.tint_opacity = 40;
+        let space = app.config.desktop.space(id).unwrap();
+        assert_eq!(space.active_look(), Some(&expected));
     }
 
     #[test]

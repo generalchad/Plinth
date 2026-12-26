@@ -6,6 +6,7 @@ use super::commands::{colorref, window_text};
 use super::nav::NavRow;
 use super::*;
 use crate::ScopeIcon;
+use crate::win32::rail;
 use crate::win32::system::draw_text;
 use plinth_core::geometry::Rect;
 use windows::Win32::Graphics::Gdi::{
@@ -29,7 +30,7 @@ pub(super) fn scope_text_rect(
     symbol_width: i32,
     dpi: u32,
 ) -> RECT {
-    let inset = scaled(12, dpi);
+    let inset = scaled(rail::INSET, dpi);
     let mut left = row_rect.left
         + inset
         + if row.indent {
@@ -118,28 +119,25 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
         else {
             return;
         };
-        FillRect(item.hDC, &item.rcItem, body);
+        let selected = rail::is_selected(item);
+        rail::paint_ground(
+            item,
+            body,
+            (selected && row.is_some()).then_some(accent),
+            dpi,
+        );
         let Some(row) = row else {
             return;
         };
-        let selected = item.itemState.0 & ODS_SELECTED.0 != 0;
         let text = if selected {
             colors.text
         } else {
             colors.secondary_text
         };
-        if selected {
-            let bar = RECT {
-                left: item.rcItem.left,
-                right: item.rcItem.left + scaled(3, dpi),
-                ..item.rcItem
-            };
-            FillRect(item.hDC, &bar, accent);
-        }
         SetBkMode(item.hDC, TRANSPARENT);
         let previous = SelectObject(item.hDC, HGDIOBJ(font.0));
         let left = item.rcItem.left
-            + scaled(12, dpi)
+            + scaled(rail::INSET, dpi)
             + if row.indent {
                 scaled(SCOPE_INDENT, dpi)
             } else {
@@ -191,7 +189,7 @@ pub(super) unsafe fn on_draw_scope(window: HWND, item: &DRAWITEMSTRUCT) {
         SetTextColor(item.hDC, colorref(text));
         if row.marked {
             let radius = scaled(MARK_RADIUS, dpi);
-            let right = item.rcItem.right - scaled(12, dpi);
+            let right = item.rcItem.right - scaled(rail::INSET, dpi);
             let (cx, cy) = (right - radius, (item.rcItem.top + item.rcItem.bottom) / 2);
             let previous_brush = SelectObject(item.hDC, HGDIOBJ(accent.0));
             let previous_pen = SelectObject(item.hDC, GetStockObject(NULL_PEN));
@@ -244,11 +242,12 @@ pub(super) unsafe fn on_draw_item(window: HWND, item: &DRAWITEMSTRUCT) {
         else {
             return;
         };
-        FillRect(item.hDC, &item.rcItem, body);
+        let selected = rail::is_selected(item);
+        let marked = selected && row.as_ref().is_some_and(NavRow::is_entry);
+        rail::paint_ground(item, body, marked.then_some(accent), dpi);
         let Some(row) = row else {
             return;
         };
-        let selected = item.itemState.0 & ODS_SELECTED.0 != 0;
         // A group title is semibold in the primary text color, and the
         // pages under it are indented, so it reads as a section header
         // rather than one more page.
@@ -264,15 +263,7 @@ pub(super) unsafe fn on_draw_item(window: HWND, item: &DRAWITEMSTRUCT) {
                 if *nested { scaled(12, dpi) } else { 0 },
             ),
         };
-        let inset = scaled(12, dpi);
-        if selected && row.is_entry() {
-            let bar = RECT {
-                left: item.rcItem.left,
-                right: item.rcItem.left + scaled(3, dpi),
-                ..item.rcItem
-            };
-            FillRect(item.hDC, &bar, accent);
-        }
+        let inset = scaled(rail::INSET, dpi);
         SetBkMode(item.hDC, TRANSPARENT);
         SetTextColor(item.hDC, colorref(text));
         let previous = SelectObject(item.hDC, HGDIOBJ(row_font.0));

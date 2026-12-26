@@ -1,6 +1,5 @@
 //! Pure menu entry list builders and choice mappers over plain data.
 
-use plinth_core::collections::{COLLECTIONS, Collection, InstalledKinds};
 use plinth_core::source::FolderView;
 use plinth_core::{
     Column, GroupBy, MonitorInfo, SortKey, SortRule, Space, SpaceView, Theme, ViewMode,
@@ -9,9 +8,9 @@ use plinth_core::{
 use plinth_platform::MenuEntry;
 
 use super::super::{
-    ADD_TO_GROUP_MENU, COLLECTION_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS,
-    ICON_SIZE_PRESETS, MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS,
-    SORT_MENU_IDS, TAB_PAGE_MENU, VIEW_PRESETS, icon_size_preset_px,
+    ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS,
+    MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS,
+    TAB_PAGE_MENU, VIEW_PRESETS, icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -21,32 +20,18 @@ pub(in crate::app) fn menu_item(id: MenuId, label: impl Into<String>) -> MenuEnt
 }
 
 /// The "Appearance" submenu for a space drawn with `theme`: tint-opacity
-/// presets, the icon size, custom tint and text colors, a way back to the
-/// global appearance, and the space's settings page. Every edit customizes
-/// the space.
+/// presets, custom tint and text colors, and a way back to the global
+/// appearance. Every edit customizes the space.
 pub(super) fn space_appearance_menu(space: &Space, theme: &Theme) -> MenuEntry {
     let mut entries: Vec<MenuEntry> = OPACITY_PRESETS
         .iter()
         .map(|(id, label, value)| menu_item(*id, *label).checked(theme.tint_opacity == *value))
         .collect();
     entries.push(MenuEntry::Separator);
-    entries.push(MenuEntry::submenu(
-        "Icon size",
-        ICON_SIZE_PRESETS
-            .iter()
-            .map(|(id, label, value)| {
-                let checked = space.view().mode == ViewMode::Icons
-                    && space.view().icon_size == Some(icon_size_preset_px(*value));
-                menu_item(*id, *label).checked(checked)
-            })
-            .collect(),
-    ));
-    entries.push(MenuEntry::Separator);
-    entries.push(menu_item(MenuId::SpaceTint, "Custom tint\u{2026}").checked(theme.custom_colors));
+    let custom_tint = theme.custom_colors && !theme.tint_from_wallpaper;
+    entries.push(menu_item(MenuId::SpaceTint, "Custom tint\u{2026}").checked(custom_tint));
     entries.push(menu_item(MenuId::SpaceText, "Custom text\u{2026}").checked(theme.custom_colors));
     entries.push(menu_item(MenuId::ResetAppearance, "Follow All spaces").enabled(space.custom()));
-    entries.push(MenuEntry::Separator);
-    entries.push(menu_item(MenuId::SpaceSettings, "Space settings\u{2026}"));
     MenuEntry::submenu("Appearance", entries)
 }
 
@@ -79,7 +64,8 @@ pub(super) fn new_shortcut_choice(choice: MenuId) -> Option<NewShortcut> {
 }
 
 /// The "View" submenu: one radio item per icon view, checking the space's
-/// current mode, then the status bar, file-extension, and thumbnail checks.
+/// current mode, then the icon size, and the compact, status bar,
+/// file-extension, and thumbnail checks.
 /// The extension and thumbnail entries check what the space shows now, which
 /// `Automatic` decides with Explorer's own option.
 pub(super) fn space_view_menu(
@@ -97,8 +83,17 @@ pub(super) fn space_view_menu(
             menu_item(*id, label).checked(space.view().mode == *mode)
         })
         .collect();
+    let icon_sizes = ICON_SIZE_PRESETS
+        .iter()
+        .map(|(id, label, value)| {
+            let checked = space.view().mode == ViewMode::Icons
+                && space.view().icon_size == Some(icon_size_preset_px(*value));
+            menu_item(*id, *label).checked(checked)
+        })
+        .collect();
     entries.extend([
         MenuEntry::Separator,
+        MenuEntry::submenu("Icon size", icon_sizes),
         menu_item(MenuId::CompactView, "Compact view").checked(space.view().compact),
         menu_item(MenuId::StatusBar, "Status bar").checked(space.view().status_bar),
         menu_item(MenuId::FileExtensions, "File name extensions").checked(shows_extensions),
@@ -108,8 +103,14 @@ pub(super) fn space_view_menu(
 }
 
 /// The "Tabs" submenu: Show tabs toggle, Previous/Next page navigation, and
-/// a checked list of up to `TAB_PAGE_MENU`'s limit of pages while enabled.
-pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: usize) -> MenuEntry {
+/// a checked list of up to `TAB_PAGE_MENU`'s limit of pages while enabled,
+/// then the tab group entries for `targets`.
+pub(super) fn space_tabs_menu(
+    space: &Space,
+    labels: &[String],
+    current_page: usize,
+    targets: &[GroupTarget],
+) -> MenuEntry {
     let enabled = space.tabs().enabled;
     let mut entries = vec![menu_item(MenuId::TabsToggle, "Show tabs").checked(enabled)];
     if enabled {
@@ -133,6 +134,8 @@ pub(super) fn space_tabs_menu(space: &Space, labels: &[String], current_page: us
             }
         }
     }
+    entries.push(MenuEntry::Separator);
+    entries.extend(tab_group_entries(space, targets));
     MenuEntry::submenu("Tabs", entries)
 }
 
@@ -146,7 +149,7 @@ pub(in crate::app) struct GroupTarget {
 /// The tab group entries of `space`'s menu: "Add to group" with one entry
 /// per `targets` (up to `ADD_TO_GROUP_MENU`'s limit), and "Detach tab" for a
 /// tab of a group. A locked space can do neither.
-pub(super) fn tab_group_entries(space: &Space, targets: &[GroupTarget]) -> Vec<MenuEntry> {
+fn tab_group_entries(space: &Space, targets: &[GroupTarget]) -> Vec<MenuEntry> {
     let unlocked = !space.locked();
     let joinable: Vec<MenuEntry> = targets
         .iter()
@@ -345,57 +348,20 @@ pub(super) fn sort_rule_after(rule: SortRule, choice: MenuId) -> Option<SortRule
 
 /// "New space" and "New lens…", in that order, for every menu that creates
 /// spaces: the space menu, the tray, and the desktop layer's menu.
-pub(super) fn new_entries() -> [MenuEntry; 2] {
+fn new_entries() -> [MenuEntry; 2] {
     [
         menu_item(MenuId::NewSpace, "New space"),
         menu_item(MenuId::NewLens, "New lens\u{2026}"),
     ]
 }
 
-/// The "New collection" submenu: a space filled with the installed apps of a
-/// kind (F-107, D58), by theme. It offers only the collections that
-/// `installed` fills, and all of them while that is not known yet.
-pub(super) fn collection_menu(installed: Option<&InstalledKinds>) -> MenuEntry {
-    let mut ids = (0..).map_while(|index| COLLECTION_MENU.id(index));
-    let mut entry = |collection: Collection| {
-        // Every collection takes an id, offered or not, so the id alone
-        // tells which one it is.
-        let id = ids.next()?;
-        // A menu takes a lone "&" for the letter to underline.
-        let name = collection.name().replace('&', "&&");
-        installed
-            .is_none_or(|installed| installed.fill(collection))
-            .then(|| MenuEntry::item(id, format!("{name}\u{2026}")))
-    };
-    let mut themes = Vec::new();
-    for group in COLLECTIONS {
-        let mut entries: Vec<MenuEntry> =
-            group.broad.iter().filter_map(|&one| entry(one)).collect();
-        let single: Vec<MenuEntry> = group.single().filter_map(&mut entry).collect();
-        if !entries.is_empty() && !single.is_empty() {
-            entries.push(MenuEntry::Separator);
-        }
-        entries.extend(single);
-        if !entries.is_empty() {
-            themes.push(MenuEntry::submenu(group.name, entries));
-        }
-    }
-    let any = !themes.is_empty();
-    MenuEntry::submenu("New collection", themes).enabled(any)
-}
-
-/// The collection a "New collection" entry's id stands for.
-pub(super) fn collection_choice(id: u32) -> Option<Collection> {
-    COLLECTIONS
-        .iter()
-        .flat_map(|group| group.broad.iter().copied().chain(group.single()))
-        .nth(COLLECTION_MENU.index(id)?)
-}
-
-/// "Organize desktop…", for the menus about the whole desktop: the tray and
-/// the desktop layer's menu.
-pub(super) fn organize_entry() -> MenuEntry {
-    menu_item(MenuId::OrganizeDesktop, "Organize desktop\u{2026}")
+/// "New collection…" and "Organize desktop…", in that order, for the menus
+/// about the whole desktop: the tray and the desktop layer's menu.
+fn desktop_entries() -> [MenuEntry; 2] {
+    [
+        menu_item(MenuId::NewCollection, "New collection\u{2026}"),
+        menu_item(MenuId::OrganizeDesktop, "Organize desktop\u{2026}"),
+    ]
 }
 
 /// A lens's own entries in its space menu. When browsed into a subfolder,
@@ -473,10 +439,36 @@ pub(super) struct TrayToggles {
     pub(super) lock: MenuEntry,
 }
 
+/// A space's "Position" submenu (D59): what keeps it where it is, the monitor
+/// it is on, and whether Quick-hide leaves it showing.
+pub(super) fn space_position_menu(space: &Space, monitors: &[MonitorInfo]) -> MenuEntry {
+    MenuEntry::submenu(
+        "Position",
+        vec![
+            menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
+            space_monitor_menu(space, monitors),
+            menu_item(MenuId::NeverHide, "Keep visible in Quick-hide").checked(space.never_hide()),
+        ],
+    )
+}
+
+/// The space menu's "Plinth" submenu (D59): the entries about the whole app
+/// rather than the space. `visibility` hides or shows every space.
+pub(super) fn plinth_menu(visibility: MenuEntry) -> MenuEntry {
+    let mut entries = Vec::from(new_entries());
+    entries.extend([
+        MenuEntry::Separator,
+        menu_item(MenuId::Settings, "Settings\u{2026}"),
+        visibility,
+        menu_item(MenuId::Exit, "Exit Plinth"),
+    ]);
+    MenuEntry::submenu("Plinth", entries)
+}
+
 /// The "Monitor" submenu for assigning a space to a display (ROADMAP F-19,
 /// D38). Shows a disabled checked sentinel when the saved home monitor is
 /// currently disconnected.
-pub(super) fn space_monitor_menu(space: &Space, monitors: &[MonitorInfo]) -> MenuEntry {
+fn space_monitor_menu(space: &Space, monitors: &[MonitorInfo]) -> MenuEntry {
     let active_id = space
         .monitor()
         .or_else(|| find_monitor_for_rect(space.rect(), monitors).map(|m| &m.id));
@@ -518,12 +510,29 @@ pub(in crate::app) fn snapshots_menu() -> MenuEntry {
     )
 }
 
+/// Plinth's part of the desktop layer's menu, above Explorer's. Undo and Redo
+/// show only with something to do, since Explorer's part may list its own
+/// Undo (D59).
+pub(super) fn desktop_menu_entries(undo: [MenuEntry; 2], visibility: MenuEntry) -> Vec<MenuEntry> {
+    let usable = |entry: &MenuEntry| matches!(entry, MenuEntry::Item { enabled: true, .. });
+    let mut entries: Vec<MenuEntry> = undo.into_iter().filter(usable).collect();
+    if !entries.is_empty() {
+        entries.push(MenuEntry::Separator);
+    }
+    entries.extend(new_entries());
+    entries.extend(desktop_entries());
+    entries.extend([
+        menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
+        visibility,
+    ]);
+    entries
+}
+
 /// The tray popup menu entries.
 pub(super) fn tray_menu_entries(
     undo: [MenuEntry; 2],
     has_debug: bool,
     toggles: TrayToggles,
-    collections: MenuEntry,
     ready_version: Option<&str>,
 ) -> Vec<MenuEntry> {
     let [undo_entry, redo_entry] = undo;
@@ -544,8 +553,7 @@ pub(super) fn tray_menu_entries(
         toggles.lock,
     ]);
     entries.extend(new_entries());
-    entries.push(collections);
-    entries.push(organize_entry());
+    entries.extend(desktop_entries());
     entries.push(snapshots_menu());
     entries.extend([
         MenuEntry::Separator,
@@ -1253,19 +1261,14 @@ mod tests {
     }
 
     #[test]
-    fn appearance_icon_size_checks_the_per_space_view_override() {
+    fn view_icon_size_checks_the_per_space_view_override() {
         use crate::fixtures::{apply, create_space};
         use plinth_core::{Command, Desktop};
 
         let mut desktop = Desktop::new();
         let id = create_space(&mut desktop, "Work", Rect::new(0, 0, 100, 100));
         let icon_size_checks = |space: &Space| {
-            let MenuEntry::Submenu { entries, .. } =
-                space_appearance_menu(space, &Theme::default())
-            else {
-                panic!("expected Appearance submenu");
-            };
-            let MenuEntry::Submenu { entries, .. } = entries
+            let MenuEntry::Submenu { entries, .. } = view_entries(space, false)
                 .into_iter()
                 .find(|entry| matches!(entry, MenuEntry::Submenu { label, .. } if label == "Icon size"))
                 .expect("Icon size submenu")
@@ -1309,7 +1312,7 @@ mod tests {
         let id = create_space(&mut desktop, "Work", Rect::new(0, 0, 200, 200));
 
         let MenuEntry::Submenu { entries, .. } =
-            space_tabs_menu(desktop.space(id).unwrap(), &[], 0)
+            space_tabs_menu(desktop.space(id).unwrap(), &[], 0, &[])
         else {
             panic!("expected submenu");
         };
@@ -1327,7 +1330,7 @@ mod tests {
         );
         let labels = vec!["1".into(), "2".into(), "3".into()];
         let MenuEntry::Submenu { entries, .. } =
-            space_tabs_menu(desktop.space(id).unwrap(), &labels, 1)
+            space_tabs_menu(desktop.space(id).unwrap(), &labels, 1, &[])
         else {
             panic!("expected submenu");
         };
@@ -1470,69 +1473,31 @@ mod tests {
         }
     }
 
-    /// Each theme of the "New collection" menu, with its entries' labels and
-    /// the collections they stand for.
-    fn collection_themes(menu: MenuEntry) -> Vec<(String, Vec<(String, Collection)>)> {
-        let MenuEntry::Submenu { entries, .. } = menu else {
-            panic!("a submenu");
-        };
-        let choice = |entry| match entry {
-            MenuEntry::Item { id, label, .. } => Some((label, collection_choice(id)?)),
-            _ => None,
-        };
-        let themes = entries.into_iter().map(|theme| match theme {
-            MenuEntry::Submenu { label, entries, .. } => {
-                (label, entries.into_iter().filter_map(choice).collect())
-            }
-            _ => panic!("only themes"),
-        });
-        themes.collect()
-    }
-
     #[test]
-    fn each_collection_entry_stands_for_its_own_collection() {
-        let themes = collection_themes(collection_menu(None));
-        assert_eq!(themes.len(), COLLECTIONS.len());
-        for ((label, entries), group) in themes.iter().zip(COLLECTIONS) {
-            assert_eq!(label, group.name);
-            let every = group.broad.iter().copied().chain(group.single());
-            assert!(
-                every.eq(entries.iter().map(|(_, choice)| *choice)),
-                "{label}"
-            );
-            for (label, choice) in entries {
-                let name = label.trim_end_matches('\u{2026}').replace("&&", "&");
-                assert_eq!(name, choice.name());
-            }
-        }
-        assert_eq!(collection_choice(MenuId::NewSpace as u32), None);
-    }
-
-    #[test]
-    fn the_collection_menu_offers_only_what_the_installed_apps_fill() {
-        let app = |name| plinth_core::collections::AppFacts {
-            name,
-            id: "",
-            target: "",
+    fn the_desktop_menu_lists_undo_and_redo_only_with_something_to_do() {
+        let entries = |undo, redo| {
+            desktop_menu_entries(
+                undo_menu_entries(undo, redo),
+                menu_item(MenuId::ToggleVisible, "Hide spaces"),
+            )
         };
-        let installed = InstalledKinds::of([app("Firefox"), app("Slack")]);
-        let themes = collection_themes(collection_menu(Some(&installed)));
-        let [(theme, entries)] = &themes[..] else {
-            panic!("one theme: {themes:?}");
-        };
-        assert_eq!(theme, "Internet and communication");
-        let names: Vec<&str> = entries.iter().map(|(_, choice)| choice.name()).collect();
+        let plain = entries(None, None);
+        assert_eq!(plain[0], menu_item(MenuId::NewSpace, "New space"));
+        let undo = menu_item(MenuId::Undo, "Undo Organize desktop");
+        let redo = menu_item(MenuId::Redo, "Redo Rename space");
+        let below = |first: &[MenuEntry]| [first, &[MenuEntry::Separator], &plain].concat();
         assert_eq!(
-            names,
-            [
-                "Communication",
-                "Email & communication",
-                "Web browsers",
-                "Chat and messaging"
-            ]
+            entries(Some("Organize desktop"), None),
+            below(std::slice::from_ref(&undo))
         );
-        let none = collection_menu(Some(&InstalledKinds::of([])));
-        assert!(matches!(none, MenuEntry::Submenu { enabled: false, .. }));
+        assert_eq!(
+            entries(None, Some("Rename space")),
+            below(std::slice::from_ref(&redo))
+        );
+        assert_eq!(
+            entries(Some("Organize desktop"), Some("Rename space")),
+            below(&[undo, redo])
+        );
     }
 
     #[test]
@@ -1541,7 +1506,6 @@ mod tests {
             undo_menu_entries(None, None),
             false,
             tray_toggles(false),
-            collection_menu(None),
             None,
         );
         let checks = item_checks(&entries);
@@ -1555,13 +1519,8 @@ mod tests {
     #[test]
     fn tray_menu_lists_the_desktop_lock_after_privacy_mode_with_its_check() {
         for on in [false, true] {
-            let entries = tray_menu_entries(
-                undo_menu_entries(None, None),
-                false,
-                tray_toggles(on),
-                collection_menu(None),
-                None,
-            );
+            let entries =
+                tray_menu_entries(undo_menu_entries(None, None), false, tray_toggles(on), None);
             let checks = item_checks(&entries);
             let privacy_at = checks
                 .iter()

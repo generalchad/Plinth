@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use plinth_core::geometry::Point;
 use plinth_platform::{ItemMenuChoice, MenuEntry, Ui};
 
-use crate::app::{ADD_TO_GROUP_MENU, App, COLLECTION_MENU, MONITOR_MENU, MenuId};
+use crate::app::{ADD_TO_GROUP_MENU, App, MONITOR_MENU, MenuId};
 
 /// Whether choosing `id` rearranges spaces, lenses, or their items, which the
 /// lock refuses. Exhaustive with no wildcard, so a new entry must say which
@@ -20,6 +20,7 @@ fn arranges(id: MenuId) -> bool {
         // Making, naming, and removing spaces, lenses, and items.
         MenuId::NewSpace
         | MenuId::NewLens
+        | MenuId::NewCollection
         | MenuId::Delete
         | MenuId::Rename
         | MenuId::RenameItem
@@ -120,9 +121,9 @@ fn arranges(id: MenuId) -> bool {
 /// Whether the lock greys the entry with raw `id`. An id the app does not
 /// know is left alone: the lock never takes away what it cannot name. The
 /// tab-page range switches pages, which stays allowed, but "Add to group"
-/// merges tabs, "Monitor" moves a space, and "New collection" makes one.
+/// merges tabs and "Monitor" moves a space.
 fn blocks(id: u32) -> bool {
-    let arranging = [ADD_TO_GROUP_MENU, MONITOR_MENU, COLLECTION_MENU];
+    let arranging = [ADD_TO_GROUP_MENU, MONITOR_MENU];
     if arranging.iter().any(|range| range.index(id).is_some()) {
         return true;
     }
@@ -287,6 +288,7 @@ mod tests {
             FilterTabCustom,
             RestoreSnapshot,
             OrganizeDesktop,
+            NewCollection,
         ];
         for id in MenuId::ALL {
             assert_eq!(arranges(id), blocked.contains(&id), "{id:?}");
@@ -334,7 +336,7 @@ mod tests {
         let page = TAB_PAGE_MENU.id(3).unwrap();
         assert!(blocks(group), "merging into a group arranges");
         assert!(
-            blocks(MONITOR_MENU.id(0).unwrap()) && blocks(COLLECTION_MENU.id(0).unwrap()),
+            blocks(MONITOR_MENU.id(0).unwrap()),
             "moving to a monitor arranges"
         );
         assert!(!blocks(page), "switching a tab's page does not");
@@ -374,6 +376,22 @@ mod tests {
         assert!(item_state(MenuId::ExportSnapshot));
         assert!(item_state(MenuId::ExportFullBackup));
         assert!(!item_state(MenuId::RestoreSnapshot));
+    }
+
+    #[test]
+    fn the_space_menu_s_position_and_plinth_stay_open_while_locked() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 240, 200));
+        let entries = greyed(app.space_menu_entries(id, false).unwrap());
+        for name in ["Position", "Plinth"] {
+            assert!(
+                entries.iter().any(|entry| matches!(
+                    entry, MenuEntry::Submenu { label, enabled: true, .. } if label == name
+                )),
+                "{name} holds entries the lock allows"
+            );
+        }
     }
 
     #[test]

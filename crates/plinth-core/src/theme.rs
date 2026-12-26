@@ -1,7 +1,9 @@
 mod chrome;
 mod color;
+mod icon_tint;
 mod palette;
 mod presets;
+mod wallpaper_tint;
 
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +18,7 @@ pub use color::{
     CHECK_ACCENT, Color, Hsv, MARQUEE_COLOR_DEFAULT, RECENT_COLORS_LIMIT, percent_to_alpha,
     remember_color,
 };
+pub use icon_tint::{ICON_TINT_STRENGTH_DEFAULT, ICON_TINT_STRENGTH_RANGE, IconShade, IconTint};
 pub use palette::{EditColors, Palette};
 pub use presets::{BUILTIN_THEMES, BuiltinTheme, builtin_theme};
 
@@ -246,6 +249,14 @@ pub struct Theme {
     /// The shell's icon overlay (the shortcut arrow, a sync badge) as a percent
     /// of the icon size (100 is Explorer's own proportion).
     pub overlay_size: u8,
+    /// The color item icons are drawn in shades of. Thumbnails, title icons,
+    /// and the desktop layer's icons keep their own (ROADMAP D37).
+    #[serde(deserialize_with = "known_or_default")]
+    pub icon_tint: IconTint,
+    /// The color icons are shaded in; used only with `IconTint::Color`.
+    pub icon_tint_color: Color,
+    /// How strongly the shades cover the icons' own colors, in percent.
+    pub icon_tint_strength: u8,
     /// When item labels get a 1 px text shadow.
     #[serde(deserialize_with = "known_or_default")]
     pub label_shadow: LabelShadow,
@@ -256,6 +267,10 @@ pub struct Theme {
     pub tint: Color,
     /// The custom title and item text color; used only with `custom_colors`.
     pub text: Color,
+    /// Take the background tint from the wallpaper under the space, softened
+    /// so the text stays readable (ROADMAP D37), instead of `tint` or the color
+    /// mode's.
+    pub tint_from_wallpaper: bool,
     /// The rubber-band selection box color. Explorer draws the box in the
     /// system highlight color; this defaults to Windows blue and follows the
     /// accent while `use_accent` is on.
@@ -373,10 +388,14 @@ impl Default for Theme {
             label_size: 100,
             icon_size: ICON_SIZE_DEFAULT,
             overlay_size: OVERLAY_SIZE_DEFAULT,
+            icon_tint: IconTint::Off,
+            icon_tint_color: Color::rgb(0x00, 0x78, 0xD4),
+            icon_tint_strength: ICON_TINT_STRENGTH_DEFAULT,
             label_shadow: LabelShadow::Auto,
             custom_colors: false,
             tint: palette::DARK_TINT,
             text: palette::DARK_TEXT,
+            tint_from_wallpaper: false,
             marquee_color: MARQUEE_COLOR_DEFAULT,
             show_marquee_border: true,
             preset: Preset::MatchExplorer,
@@ -493,6 +512,14 @@ impl Theme {
         self.mode.resolve(system_dark)
     }
 
+    /// Whether the look has to be drawn again when the wallpaper changes or a
+    /// space moves over another part of it.
+    pub fn follows_wallpaper(&self) -> bool {
+        self.backdrop == Backdrop::Wallpaper
+            || self.tint_from_wallpaper
+            || self.icon_tint == IconTint::FromWallpaper
+    }
+
     /// Whether the theme mirrors Explorer's item rendering.
     pub fn match_explorer(&self) -> bool {
         self.preset == Preset::MatchExplorer
@@ -529,6 +556,9 @@ impl Theme {
         self.overlay_size = self
             .overlay_size
             .clamp(OVERLAY_SIZE_RANGE.0, OVERLAY_SIZE_RANGE.1);
+        self.icon_tint_strength = self
+            .icon_tint_strength
+            .clamp(ICON_TINT_STRENGTH_RANGE.0, ICON_TINT_STRENGTH_RANGE.1);
         self.scroll_bar_opacity = self
             .scroll_bar_opacity
             .clamp(SCROLL_BAR_OPACITY_RANGE.0, SCROLL_BAR_OPACITY_RANGE.1);
@@ -943,6 +973,7 @@ mod tests {
             label_size: 5,
             icon_size: 5,
             overlay_size: 250,
+            icon_tint_strength: 0,
             border_width: 0,
             border_opacity: 250,
             shadow_size: 0,
@@ -965,6 +996,7 @@ mod tests {
         assert_eq!(theme.label_size, LABEL_SIZE_RANGE.0);
         assert_eq!(theme.icon_size, ICON_SIZE_RANGE.0);
         assert_eq!(theme.overlay_size, OVERLAY_SIZE_RANGE.1);
+        assert_eq!(theme.icon_tint_strength, ICON_TINT_STRENGTH_RANGE.0);
         assert_eq!(theme.surface_sheen, SURFACE_SHEEN_RANGE.1);
         assert_eq!(
             theme.item_highlight_radius,

@@ -125,14 +125,13 @@ impl App {
         }
         let review = CleanupReview {
             plan,
-            stage: self.review_stage(at),
+            stage: self.review_stage(at, None),
         };
         let text = ReviewText {
             title: TITLE,
             intro: INTRO,
-            icons: &[],
         };
-        let Some(review) = ui.review(text, review) else {
+        let Some(review) = ui.review(text, review, None) else {
             return;
         };
         // The window pumps messages, so the lock may have come on meanwhile.

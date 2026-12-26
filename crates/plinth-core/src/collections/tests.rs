@@ -1,6 +1,6 @@
 use super::*;
 use crate::geometry::Rect;
-use crate::review::DesktopScene;
+use crate::review::{DesktopScene, Review, ReviewChoice, ReviewStage, SpaceFit};
 
 fn app<'a>(name: &'a str, target: &'a str) -> AppFacts<'a> {
     AppFacts {
@@ -14,18 +14,29 @@ fn kinds(app: AppFacts<'_>) -> Vec<AppKind> {
     app.kinds(&Lookup::new())
 }
 
-fn collection(name: &str) -> Collection {
-    all_collections()
-        .into_iter()
-        .find(|collection| collection.name() == name)
-        .unwrap_or_else(|| panic!("no collection is called {name}"))
+/// The review of `apps` with the collection called `name` chosen.
+fn review_of<'a>(name: &str, apps: impl IntoIterator<Item = AppFacts<'a>>) -> CollectionReview {
+    let mut review = CollectionReview::new(apps, stage(), fit()).expect("something installed");
+    choose(&mut review, name);
+    review
 }
 
-fn all_collections() -> Vec<Collection> {
-    COLLECTIONS
-        .iter()
-        .flat_map(|group| group.broad.iter().copied().chain(group.single()))
-        .collect()
+/// Chooses the collection called `name`, in whichever theme it is.
+fn choose(review: &mut CollectionReview, name: &str) {
+    for theme in 0..review.choices().unwrap().groups.len() {
+        review.choose(ReviewChoice::Group(theme));
+        let entries = review.choices().unwrap().entries;
+        if let Some(entry) = entries.iter().position(|&entry| entry == name) {
+            return review.choose(ReviewChoice::Entry(entry));
+        }
+    }
+    panic!("no collection is called {name}");
+}
+
+/// The apps `review` would make shortcuts to.
+fn selected(review: &impl Review) -> Vec<usize> {
+    let rows = review.rows().into_iter().filter(|row| row.checked);
+    rows.filter_map(|row| row.app).collect()
 }
 
 fn stage() -> ReviewStage {
@@ -38,6 +49,32 @@ fn stage() -> ReviewStage {
             ..DesktopScene::default()
         },
         ..ReviewStage::default()
+    }
+}
+
+/// Measures an icon space of four columns of 100-pixel cells.
+fn fit() -> SpaceFit {
+    let mut desktop = crate::Desktop::default();
+    let id = desktop.next_space_id();
+    let grid = desktop.layout;
+    let create = crate::Command::CreateSpace {
+        title: String::new(),
+        at: crate::Point::ZERO,
+        size: crate::geometry::Size::new(100, 100),
+        locked: false,
+        icon: crate::SpaceIcon::None,
+        view: crate::SpaceView::default(),
+    };
+    desktop.apply(create, stage().scene.work);
+    SpaceFit {
+        like: desktop.space(id).unwrap().clone(),
+        grid,
+        metrics: crate::view_layout::ViewMetrics::for_view(
+            &crate::SpaceView::default(),
+            grid,
+            1.0,
+            100,
+        ),
     }
 }
 
@@ -148,7 +185,8 @@ fn every_kind_is_offered_once_and_every_name_stands_for_one_collection() {
         AppKind::ALL,
         "in the order the tables are declared"
     );
-    let mut names: Vec<&str> = all_collections().iter().map(|one| one.name()).collect();
+    let every = COLLECTIONS.iter().flat_map(CollectionGroup::collections);
+    let mut names: Vec<&str> = every.map(|one| one.name).collect();
     let count = names.len();
     names.sort_unstable();
     names.dedup();
@@ -156,18 +194,39 @@ fn every_kind_is_offered_once_and_every_name_stands_for_one_collection() {
 }
 
 #[test]
-fn a_menu_offers_only_the_collections_with_something_installed() {
-    let installed = InstalledKinds::of(LIBRARY);
-    let filled: Vec<&str> = all_collections()
-        .into_iter()
-        .filter(|&one| installed.fill(one))
-        .map(Collection::name)
-        .collect();
-    assert_eq!(
-        filled,
-        ["Gaming", "Games", "Stores and launchers", "Web browsers"]
-    );
-    assert!(!InstalledKinds::of([]).fill(collection("Gaming")));
+fn only_the_collections_with_something_installed_are_offered() {
+    let mut review = CollectionReview::new(LIBRARY, stage(), fit()).unwrap();
+    let choices = review.choices().unwrap();
+    assert_eq!(choices.groups, ["Games", "Internet and communication"]);
+    assert_eq!(choices.entries, ["Gaming", "Games", "Stores and launchers"]);
+    assert_eq!((choices.group, choices.entry), (0, 0));
+    assert_eq!(review.titles(), ["Gaming"]);
+
+    review.choose(ReviewChoice::Group(1));
+    let choices = review.choices().unwrap();
+    assert_eq!(choices.entries, ["Web browsers"]);
+    assert_eq!(choices.group, 1);
+    assert_eq!(review.titles(), ["Web browsers"]);
+    assert!(CollectionReview::new([], stage(), fit()).is_none());
+}
+
+#[test]
+fn looking_at_another_collection_keeps_the_choices_made_in_the_first() {
+    let mut review = review_of("Games", LIBRARY);
+    review.set_checked(1, false);
+    assert_eq!(selected(&review), [0]);
+    choose(&mut review, "Gaming");
+    assert_eq!(selected(&review), [3, 0, 2], "it has checks of its own");
+    choose(&mut review, "Web browsers");
+    review.choose(ReviewChoice::Group(0));
+    assert_eq!(review.titles(), ["Gaming"], "the last one looked at there");
+    choose(&mut review, "Games");
+    assert_eq!(selected(&review), [0]);
+
+    let before = review.clone();
+    review.choose(ReviewChoice::Group(99));
+    review.choose(ReviewChoice::Entry(99));
+    assert_eq!(review, before);
 }
 
 const LIBRARY: [AppFacts<'static>; 5] = [
@@ -200,12 +259,11 @@ const LIBRARY: [AppFacts<'static>; 5] = [
 
 #[test]
 fn gaming_adds_the_launchers_to_the_games_and_lists_each_app_once() {
-    let games = CollectionReview::new(collection("Games"), LIBRARY, stage());
-    assert_eq!(games.selected(), [3, 0], "by name, without the twin");
-    let gaming = CollectionReview::new(collection("Gaming"), LIBRARY, stage());
-    assert_eq!(gaming.selected(), [3, 0, 2]);
-    assert_eq!(gaming.row_apps(), [None, Some(3), Some(0), None, Some(2)]);
-    let rows = gaming.rows();
+    let games = review_of("Games", LIBRARY);
+    assert_eq!(selected(&games), [3, 0], "by name, without the twin");
+    let rows = review_of("Gaming", LIBRARY).rows();
+    let apps: Vec<Option<usize>> = rows.iter().map(|row| row.app).collect();
+    assert_eq!(apps, [None, Some(3), Some(0), None, Some(2)]);
     assert_eq!(rows[0].text, "Games (2 apps)");
     assert_eq!(rows[1].detail, "Steam");
     assert!(rows.iter().all(|row| row.checked));
@@ -224,17 +282,17 @@ fn a_game_its_store_lists_under_another_name_is_not_suggested_twice() {
         game("Alpine", "steam://rungameid/12"),
         game("Zebra Racer", "steam://rungameid/2"),
     ];
-    let review = CollectionReview::new(collection("Games"), apps, stage());
-    assert_eq!(review.selected(), [0, 3], "the first listed of each");
+    let review = review_of("Games", apps);
+    assert_eq!(selected(&review), [0, 3], "the first listed of each");
 }
 
 #[test]
 fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
-    let mut review = CollectionReview::new(collection("Gaming"), LIBRARY, stage());
+    let mut review = review_of("Gaming", LIBRARY);
     assert_eq!(review.titles(), ["Gaming"]);
     assert_eq!(review.new_rects().len(), 1);
     review.set_checked(0, false);
-    assert_eq!(review.selected(), [2]);
+    assert_eq!(selected(&review), [2]);
     assert_eq!(review.summary(), "A new space will open with 1 shortcut");
     review.set_checked(4, false);
     review.set_checked(99, true);
@@ -245,12 +303,75 @@ fn checks_decide_the_shortcuts_and_whether_a_space_opens() {
         !review.rows()[0].checked,
         "the heading waits for all of them"
     );
-    assert_eq!(review.selected(), [3]);
+    assert_eq!(selected(&review), [3]);
 }
 
 #[test]
-fn a_collection_without_apps_says_so() {
-    let review = CollectionReview::new(collection("Email"), LIBRARY, stage());
-    assert!(review.found_nothing());
+fn a_new_space_is_as_large_as_its_shortcuts_need() {
+    let mut review = review_of("Gaming", LIBRARY);
+    let grid = fit().grid;
+    let size = |columns, rows| (grid.width_for_columns(columns), grid.height_for_rows(rows));
+    let placed = review.placed().unwrap();
+    assert_eq!((placed.rect.width, placed.rect.height), size(3, 1));
+    assert_eq!(review.new_rects(), [placed.rect]);
+    assert!(placed.sizes_itself);
+
+    review.set_checked(0, false);
+    let placed = review.placed().unwrap();
+    assert_eq!((placed.rect.width, placed.rect.height), size(1, 1));
+
+    // A Spotlight is large whatever it holds.
+    review.stage.layout = crate::review::ReviewLayout::Spotlight;
+    let placed = review.placed().unwrap();
+    assert_eq!((placed.rect.width, placed.rect.height), (960, 560));
+    assert!(!placed.sizes_itself);
+}
+
+#[test]
+fn a_named_space_is_filled_where_it_is() {
+    let place = |count: usize| Rect::new(40, 60, 240, 120 + 80 * count as i32);
+    let apps = [
+        app("Firefox", r"C:\Program Files\Mozilla Firefox\firefox.exe"),
+        app("Spotify", r"C:\Apps\Spotify.exe"),
+        app("Some Game", "steam://rungameid/400"),
+    ];
+    let mut asked = None;
+    let mut review = SuggestionReview::new("Music & games", apps, stage(), |count| {
+        asked = Some(count);
+        (0..=count).map(place).collect()
+    })
+    .unwrap();
+    assert_eq!(asked, Some(2));
+    // In the order the title asks.
+    assert_eq!(selected(&review), [1, 2]);
+    assert_eq!(review.titles(), ["Music & games"]);
+    assert_eq!(review.new_rects(), [place(2)]);
+    assert_eq!(review.summary(), "The space will get 2 shortcuts");
+
+    // No layout moves it, and the picture shows it at the size it will have.
+    review.stage.layout = crate::review::ReviewLayout::Sidebar;
+    review.set_checked(0, false);
+    assert_eq!(selected(&review), [2]);
+    assert_eq!(review.new_rects(), [place(1)]);
+    assert_eq!(review.summary(), "The space will get 1 shortcut");
+
+    // With nothing to add the space is still there, and Apply is off.
+    review.set_checked(2, false);
     assert!(review.is_empty());
+    assert_eq!(review.new_rects(), [place(0)]);
+    let drawn = review.shapes().into_iter().filter(
+        |shape| matches!(shape, crate::review::PreviewShape::New { rect, .. } if *rect == place(0)),
+    );
+    assert_eq!(drawn.count(), 1);
+}
+
+#[test]
+fn a_title_that_asks_for_no_installed_app_finds_nothing() {
+    assert!(title_asks_for_apps("Games"));
+    assert!(!title_asks_for_apps("New space"));
+    let firefox = app("Firefox", r"C:\Program Files\Mozilla Firefox\firefox.exe");
+    for title in ["Games", "New space"] {
+        let review = SuggestionReview::new(title, [firefox], stage(), |_| Vec::new());
+        assert!(review.is_none(), "{title}");
+    }
 }

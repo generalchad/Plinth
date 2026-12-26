@@ -115,12 +115,6 @@ impl Ui {
         unsafe { crate::win32::app_picker::pick_apps(owner, title, dark) }
     }
 
-    /// The installed apps the background listing found, sorted by name, or
-    /// `None` until one has finished. Never waits.
-    pub fn known_apps(&self) -> Option<Arc<Vec<InstalledApp>>> {
-        app_catalog::cached()
-    }
-
     /// The installed apps, sorted by name: the background listing's, or one
     /// made now, without icons, when that has not finished.
     pub fn installed_apps(&mut self) -> Arc<Vec<InstalledApp>> {
@@ -145,8 +139,8 @@ impl Ui {
 
     /// Lists the installed apps and renders their icons on a background
     /// thread, so the installed-apps picker opens at once later. Call at
-    /// startup, and after another use of the list; the picker refreshes it
-    /// itself.
+    /// startup, when the Start menu changed, and after another use of the
+    /// list; the picker refreshes it itself.
     pub fn prefetch_apps(&mut self) {
         app_catalog::refresh_in_background();
     }
@@ -438,14 +432,20 @@ impl Ui {
         }
     }
 
-    /// Replaces the clipboard with `text`.
-    pub fn set_clipboard_text(&mut self, text: &str) {
+    /// Replaces the clipboard with `text`. Returns whether it did.
+    pub fn set_clipboard_text(&mut self, text: &str) -> bool {
         let Some(owner) = with_runtime(|runtime| runtime.controller) else {
-            return;
+            return false;
         };
-        if let Err(error) = clipboard::set_text(owner, text) {
-            tracing::warn!(%error, "could not put text on the clipboard");
-        }
+        clipboard::set_text(owner, text)
+            .inspect_err(|error| tracing::warn!(%error, "could not put text on the clipboard"))
+            .is_ok()
+    }
+
+    /// The clipboard's plain text, or `None` when it holds none, as when it
+    /// holds files.
+    pub fn clipboard_text(&self) -> Option<String> {
+        clipboard::text()
     }
 
     /// Asks a yes/no question in a themed modal dialog; "No" is the default.

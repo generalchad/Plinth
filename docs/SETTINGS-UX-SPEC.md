@@ -1,12 +1,13 @@
 # Settings UX review and implementation specification
 
-**2026-12-20 · Baseline `f69d32a` · Proposed for maintainer approval**
+**Proposal reviewed against `f69d32a` on 2026-12-20**
 
-This review covers Plinth’s Settings window, including its scope selector,
-categories, search, controls, appearance and behavior pages, and the lifetime
-of an edit. The implementation packets below are the handoff for the
-workforce. Adopt the proposed decisions in [ROADMAP](ROADMAP.md) and schedule
-the packets in [TASKS](TASKS.md) after approval.
+The assessment describes that revision. Since then, G14 implemented the
+first responsive layout. P60 and P64 completed the preview and update
+reliability work that several proposals depend on. See [D26 in the
+roadmap](ROADMAP.md#2-decisions-locked) for the approved layout and
+[TASKS](TASKS.md) for open work, including accessibility (R22 and R23).
+The remaining proposals need maintainer approval before scheduling.
 
 ## 1. Assessment
 
@@ -20,8 +21,8 @@ theme packs, and system-aware disabled controls are sound foundations.
 
 The repository’s [Settings screenshot](media/settings-window.png) and [theme
 picker screenshot](media/settings-themes.png) illustrate the original layout.
-They predate several current features. The findings use the **current source**
-as the authority, including the added search, title bar styles, built-in
+They predate several features. The findings use the baseline source,
+including the added search, title bar styles, built-in
 themes, folding and animation overrides, and desktop lock. No live desktop
 visual or assistive-technology evaluation was performed. Those checks require
 a person with a screen.
@@ -29,7 +30,7 @@ a person with a screen.
 | Priority | Finding and evidence | User impact | Proposed remedy |
 |---|---|---|---|
 | P0 | Preview and immediate actions coexist. `SettingsForm.apply_enabled` exposes a Boolean, with differing action semantics described in separate notes and tooltips. `Session.dirty` can remain set after an edit returns to its baseline. | It is hard to predict what has been saved, what Cancel will restore, or why Apply is enabled. A failed Apply must never create false reassurance. | Persistent session status, explicit action descriptions, baseline-derived dirty state, and reliable error recovery. |
-| P0 | `build.rs` assigns fixed page and rail widths, sizes height from the tallest page, and centers the window. `window_style` omits resize/maximize, and `WM_DPICHANGED` synchronizes the title only. | At sufficiently small logical work areas (especially high DPI), the window can be wider than the monitor. Large settings pages dictate the window height even when a short page opens. Moving between monitors does not relayout the full window. | Resizable, work-area-constrained adaptive layout. |
+| P0 | The fixed window size at the review baseline was dictated by the tallest page. | Settings could exceed a small work area and fail to adapt when moved between monitors. | G14 addressed resizing and DPI changes. See [Responsive geometry](#responsive-geometry) for the remaining proposals. |
 | P0 | `search_pages` in `nav_groups.rs` deduplicates destinations by page index. `nav::matches` reads `form.pages` built for the current scope, even for results routing to another scope. `View` and `Animations` have scope-dependent labels, options or enablement. | Search can describe one space’s control in the context of another. A OneDrive lens’s Status option can be missed or advertised for a typical space. Repeated labels such as Effect also need disambiguation. | Scope-correct search data and stable destinations, with full result context. |
 | P0 | `items_page` uses the same description for a space and a lens, although `recycles_on_delete` in `app/files/delete.rs` sends a lens’s actual folder item to the Recycle Bin. `app/files/shortcuts.rs` likewise writes a lens’s new shortcut into its linked folder. | A user might believe the X only unlists a lens item or that adding a shortcut changes only Plinth’s layout. | Scope-specific copy, explicit actions and confirmations that name the underlying effect. |
 | P1 | `look_pages.rs` now puts title bar styling under Theme & colors, title shading and fold-button appearance under Background, scroll bars under Background, and corners away from Border & shadow. | Finding the control for a visible part of a space requires guessing across pages. The longest pages grow as features accumulate. | Organize appearance around the part being changed, with dedicated title-bar and scroll-bar pages. |
@@ -44,9 +45,6 @@ a person with a screen.
 The P0 work takes precedence over visual enhancements. The proposed changes
 build on D26 (Settings scope and polish), D47 (table-driven settings and
 field-scoped merges), D50 (backup), D55 (themes), and D57 (desktop lock).
-P60 and P64 in TASKS already own the outstanding preview and update
-reliability work. Integrate with those tasks before changing session status or
-update behavior.
 
 ## 2. Information architecture
 
@@ -697,7 +695,7 @@ budget, without requesting item facts/icons or refreshing the desktop.
 **Owner:** app worker with a senior reviewer. Files: `settings/session.rs`,
 `settings/apply.rs`, `settings/backup.rs`, `app/settings_session/`,
 `plinth-platform/src/ui.rs`, `settings_window/build.rs`, `update.rs`,
-`paint.rs`. Complete or depend on the outstanding P60 work first.
+`paint.rs`.
 
 Use the existing saved snapshots/baseline and field-scoped merges to derive
 the footer state in section 5. Expose status as form data and render it in
@@ -720,12 +718,10 @@ Automated native tests assert footer and Apply enablement track the form.
 `mod.rs`, `header.rs`, `field.rs`, `cards.rs`, `scroll.rs`, `update.rs`,
 `title.rs`, `settings_cards.rs`, `page_scroll.rs` and shared DPI helpers.
 
-Define a pure layout calculation given work area/client size, DPI, measured
-text metrics and field/card descriptions. Derive the window size and pane
-rects exactly as in section 3. Keep measured row geometry as data used by
-both control placement and card/hairline paint. Move title/command bar and
-adjust scrolling when content or viewport changes. Add resizable window
-styles and handle resize/DPI events using existing per-monitor helpers.
+Build on G14’s layout calculations in `plinth-platform/src/settings_layout.rs`.
+Apply further changes from section 3 only after approval. Share measured
+row geometry between control placement and card painting. Move the title
+and command bars and adjust scrolling when content or viewport changes.
 Preserve active edit state, focus and scroll. Reposition existing controls
 for ordinary layout changes. Recreate fonts only on relevant DPI/font
 changes and follow platform ownership/reentrancy rules. Split layout logic
@@ -955,16 +951,16 @@ existing decisions when approved:
 - D26/D16 move the Settings delete operation into Overview, with consistent
   confirmation and lock-aware availability; direct menu behavior is unchanged.
 - D47/D50 keep transaction semantics and define the displayed draft and
-  restriction states. Complete P60 before deriving precise dirty state.
+  restriction states. Derive precise dirty state from the P60 baseline.
 - D55 uses the existing theme catalog for current match and origin and gains
   the proposed illustrative preview. It does not change the theme format.
 - M7’s accessibility milestone gains the concrete Settings control and
   keyboard acceptance criteria. P64 supplies the source of truth for visible
   updater status.
 
-The priority sequence is packets 1a, 1b, 2–4 and 5a first (with the P60 dependency
-for 4); 5b, 6a and 6b next; then 7, 8a and 9, with 8b as an independent
-visual enhancement after its dependencies. Parallel work is possible when
+Start with packets 1a, 1b, 2–4 and the remaining work in 5a. Follow with
+5b, 6a and 6b, then 7, 8a and 9. Packet 8b is an independent visual
+enhancement after its dependencies. Parallel work is possible when
 packets do not overlap the same page builders or native window layout code.
 The Settings redesign is accepted once the implementation packets, automated
 gates, and corresponding human verification have been completed.

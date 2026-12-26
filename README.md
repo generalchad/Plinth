@@ -84,12 +84,13 @@ the screen and scroll through any overflow.
 
 ### Make a space from your apps
 
-Choose **New collection** in the tray menu, then a theme such as **Games**,
-**Work and office**, or **Creating**, then a collection. Some gather several
-kinds of app, such as **Gaming**, **Productivity**, or **Email &
-communication**. Others hold one kind, such as **Web browsers**, **Photo
-editing**, or **Smart home**. The menu shows only the collections you
-have apps for.
+Choose **New collection…** in the tray menu. In the window that opens, pick a
+theme such as **Games**, **Work and office**, or **Creating**, then a
+collection. Some gather several kinds of app, such as **Gaming**,
+**Productivity**, or **Email & communication**. Others hold one kind, such as
+**Web browsers**, **Photo editing**, or **Smart home**. The window shows only
+the collections you have apps for, with a preview of the space each would
+open.
 
 Plinth lists the installed apps it found. **Games** has only games, and
 **Gaming** adds launchers such as Steam and Epic Games. Games in your Steam
@@ -100,6 +101,12 @@ shortcut**.
 Uncheck what you do not want, pick a layout, and choose **Apply** to open a
 space with shortcuts to the rest. Your apps and their own shortcuts are not
 changed, and one **Undo** removes the space.
+
+Plinth can also suggest apps for a new space from its name. Turn on **Suggest
+apps for a new space** in **Settings → All spaces → New spaces**, then name a new
+space **Games**, **Photo editing**, or **School**, and choose from the apps you
+have for it. A name such as **Projects**, which could hold anything, brings up
+nothing, and neither does a lens.
 
 ### Organize your desktop
 
@@ -172,9 +179,11 @@ In Settings, press **Ctrl+F** to find a setting by name or choice. Try
 
 Style every space at once from **All spaces**, or give one space its own look.
 Choose the backdrop (Acrylic, Blur, Mica, Clear glass, or Solid), tint, corners,
-border, shadow, icon size, labels, and a font for each kind of text. Save the
-look as a theme file to share it, then load it from Settings or apply it from a
-script.
+border, shadow, icon size, labels, and a font for each kind of text. **Icon
+tint** draws every icon in shades of one color, your own or your wallpaper's,
+and a space's background can take the color of the wallpaper it is over.
+Save the look as a theme file to share it, then load it from Settings or apply
+it from a script.
 
 <p align="center">
   <img src="docs/media/settings-themes.png" width="560" alt="The Plinth Settings window on the All spaces Theme and colors page, with the Theme list open on thirteen saved themes.">
@@ -264,6 +273,10 @@ On a fresh install, Plinth also draws the desktop icons outside your spaces. To
 hand them back to Explorer, clear **Take over the desktop** in
 **Settings → Plinth → Desktop integration** and click **Apply**.
 
+If you use a screen reader, clear that setting: screen readers cannot read the
+icons Plinth draws, but they can read Explorer's. Items inside spaces cannot be
+read yet either way.
+
 ### Build from source
 
 Plinth builds on Windows with [rustup](https://rustup.rs/), the x64 MSVC
@@ -324,6 +337,7 @@ blocks, a lock appears briefly beside the title.
 | `Ctrl+A`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | Select all, copy, cut, and paste, as in Explorer. |
 | `Delete` / `Shift+Delete` | Move the selection to the Recycle Bin / delete it permanently. |
 | `F2` | Rename the selected item, or the space if nothing is selected. |
+| `Ctrl+C`, `Ctrl+X`, `Ctrl+V` in a name or the filter | Copy, cut, and paste text. |
 | `Alt+Enter` | Open Properties for the selection, or Settings if nothing is selected. |
 | `F5` | Refresh every space, as `F5` refreshes the desktop. |
 | `Ctrl+Z` / `Ctrl+Y` | Undo or redo a change, such as moving a space or renaming an item. |

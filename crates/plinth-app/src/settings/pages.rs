@@ -217,7 +217,7 @@ pub(super) fn privacy_edit(
 /// The Quick-hide card of a space's View page (D35).
 pub(super) const SPACE_QUICK_HIDE_SETTINGS: &[Setting<bool>] = &[Setting {
     id: field::SPACE_NEVER_HIDE,
-    label: "Never hide",
+    label: "Keep visible in Quick-hide",
     effect: FieldEffect::Appearance,
     enabled: |_, _| true,
     control: Control::Toggle {

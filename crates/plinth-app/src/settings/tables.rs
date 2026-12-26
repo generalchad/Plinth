@@ -102,6 +102,16 @@ pub(super) const BORDER_SOURCES: [(BorderSource, &str); 3] = [
     (BorderSource::Custom, "Custom"),
 ];
 
+/// What item icons are shaded with, in dropdown order.
+pub(super) const ICON_TINTS: [(plinth_core::IconTint, &str); 3] = [
+    (plinth_core::IconTint::Off, "Off"),
+    (plinth_core::IconTint::Color, "Shades of one color"),
+    (
+        plinth_core::IconTint::FromWallpaper,
+        "Shades of the wallpaper's color",
+    ),
+];
+
 /// The scroll bar's styles, thicknesses, ends, and color sources, in dropdown order.
 pub(super) const SCROLL_BAR_STYLES: [(plinth_core::ScrollBarStyle, &str); 5] = [
     (plinth_core::ScrollBarStyle::Floating, "Floating pill"),
@@ -435,6 +445,9 @@ pub(super) const CORNER_MARKS: &[(i32, &str)] = &[
 
 pub(super) const HOTKEY_HINT: &str = "These work in any program. Combine Ctrl, Alt, Shift, or Win with a \
      letter, digit, or F1-F24, for example Ctrl+Alt+D. Empty leaves the action unbound.";
+
+pub(super) const SUGGEST_APPS_NOTE: &str = "When you give a new, empty space a name such as Games or Photo editing, \
+     Plinth offers the apps you have installed for it. English names only.";
 
 /// What a global hotkey does when pressed. The app matches on it, so a new
 /// action cannot be added without a handler.

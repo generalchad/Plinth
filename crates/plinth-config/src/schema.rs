@@ -82,6 +82,9 @@ pub struct WindowSettings {
     /// The icon a new space starts with.
     #[serde(deserialize_with = "known_or_default")]
     pub new_space_icon: NewSpaceIcon,
+    /// Suggest installed apps for a new space once its title says what it is
+    /// for (ROADMAP D60). Off by default.
+    pub suggest_apps: bool,
     /// The view settings a new space starts with: its mode, status
     /// bar, and sort rule. The default is today's view, so nothing changes
     /// until the user changes it.
@@ -263,6 +266,7 @@ impl Default for WindowSettings {
             new_space_locked: false,
             icon_downloads: IconDownloads::Ask,
             new_space_icon: NewSpaceIcon::Automatic,
+            suggest_apps: false,
             new_space_view: SpaceView::default(),
             new_space_fold: FoldSettings::default(),
             check_for_updates: false,
@@ -1232,6 +1236,29 @@ show_border = true
     }
 
     #[test]
+    fn wallpaper_and_icon_tints_round_trip_and_stay_off_in_other_configs() {
+        use plinth_core::{Color, IconTint};
+
+        let theme = |settings: &str| {
+            let text = format!("version = {CURRENT_VERSION}\n[theme]\n{settings}\n");
+            toml::from_str::<Config>(&text).unwrap().theme
+        };
+        assert_eq!(theme("show_border = true").icon_tint, IconTint::Off);
+        assert!(!theme("show_border = true").tint_from_wallpaper);
+        assert_eq!(theme("icon_tint = \"sepia\"").icon_tint, IconTint::Off);
+
+        let mut config = Config::new();
+        config.theme.icon_tint = IconTint::FromWallpaper;
+        config.theme.icon_tint_color = Color::rgb(10, 20, 30);
+        config.theme.icon_tint_strength = 45;
+        config.theme.tint_from_wallpaper = true;
+        let text = toml::to_string_pretty(&config).unwrap();
+        assert!(text.contains("icon_tint = \"from_wallpaper\""), "{text}");
+        let parsed: Config = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.theme, config.theme);
+    }
+
+    #[test]
     fn a_theme_from_before_shadows_gets_the_default_shadow() {
         let text = format!(
             "version = {CURRENT_VERSION}
@@ -1480,6 +1507,18 @@ show_border = true
         let saved = toml::to_string(&config).unwrap();
         let reloaded: Config = toml::from_str(&saved).unwrap();
         assert!(reloaded.window.step_aside_while_presenting);
+    }
+
+    #[test]
+    fn suggest_apps_defaults_false_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(!parsed.window.suggest_apps);
+
+        let mut config = Config::new();
+        config.window.suggest_apps = true;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(back.window.suggest_apps);
     }
 
     #[test]

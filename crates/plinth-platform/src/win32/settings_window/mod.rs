@@ -54,9 +54,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_SETCURSEL, CBN_SELCHANGE, CBS_DROPDOWNLIST,
     CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, EN_CHANGE, EN_KILLFOCUS,
     ES_AUTOHSCROLL, ES_NUMBER, ES_READONLY, ES_RIGHT, GetClientRect, GetCursorPos, GetParent,
-    GetWindowTextLengthW, GetWindowTextW, IsIconic, KillTimer, LB_ADDSTRING, LB_GETCURSEL,
-    LB_RESETCONTENT, LB_SETCURSEL, LB_SETITEMHEIGHT, LBN_SELCHANGE, LBS_HASSTRINGS, LBS_NOTIFY,
-    LBS_OWNERDRAWFIXED, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW,
+    GetWindowTextLengthW, GetWindowTextW, IsIconic, KillTimer, LB_GETCURSEL, LB_SETCURSEL,
+    LBN_SELCHANGE, SW_HIDE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW,
     SetForegroundWindow, SetWindowPos, SetWindowTextW, ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
     WM_CLOSE, WM_COMMAND, WM_CTLCOLORBTN, WM_CTLCOLOREDIT, WM_CTLCOLORLISTBOX, WM_CTLCOLORSTATIC,
     WM_DPICHANGED, WM_DRAWITEM, WM_ERASEBKGND, WM_EXITSIZEMOVE, WM_GETMINMAXINFO, WM_HSCROLL,
@@ -114,8 +113,6 @@ const DELETE_RED: Color = Color::rgb(0xC4, 0x2B, 0x1C);
 /// Segoe Fluent Icons / Segoe MDL2 Assets "Eyedropper" (`\u{EF3C}`), drawn on
 /// a color field's swatch button.
 const GLYPH_EYEDROPPER: u16 = 0xEF3C;
-/// Height of one navigation-rail row, at 96 DPI.
-const NAV_ROW_HEIGHT: i32 = 30;
 /// How far an indented scope row is moved right, at 96 DPI.
 const SCOPE_INDENT: i32 = 16;
 /// The gap between a scope's glyph and its label, at 96 DPI.

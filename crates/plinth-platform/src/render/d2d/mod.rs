@@ -41,7 +41,7 @@ pub(crate) use badge::debug_badge;
 pub(crate) use bitmap::{decode_bitmap, decode_icon, decode_thumbnail_bitmap};
 pub(crate) use checkbox::render_checkbox;
 pub(crate) use color_picker::ColorPickerPainter;
-pub(crate) use desktop_preview::{PreviewLook, render_desktop_preview};
+pub(crate) use desktop_preview::{PreviewLook, render_desktop_preview, render_space_preview};
 pub(crate) use drag_image::render_items;
 pub(crate) use edit::hit_test_title_edit;
 pub(crate) use glyph::rasterize;
@@ -784,7 +784,7 @@ pub(crate) struct BorderStroke {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use windows::Foundation::Size;
     use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
     use windows::UI::Composition::Compositor;
@@ -816,7 +816,8 @@ mod tests {
         }
     }
 
-    fn focused_item_scene() -> PreparedScene {
+    /// A space with one item, `Item`, in a window of 160 × 120 pixels.
+    pub(crate) fn focused_item_scene() -> PreparedScene {
         let scene = SpaceScene {
             chrome: true,
             title: "Test".into(),

@@ -8,7 +8,7 @@ use plinth_core::layout::GridSpec;
 use plinth_core::{Item, ItemId, Palette, Space, SpaceId, Theme, ViewLayout};
 use plinth_platform::{
     CheckBoxAnchor, CheckBoxMode, ItemLayout, ItemMetrics, item_check_box_hit, layer_dpi,
-    virtual_desktop_rect,
+    virtual_desktop_rect, wallpaper_color_under,
 };
 
 use super::{App, Surface};
@@ -157,10 +157,18 @@ impl App {
         }
     }
 
-    /// The concrete colors for a surface, with the Windows accent when asked.
+    /// The concrete colors for a surface, with the Windows accent and the
+    /// wallpaper's color when asked. The desktop layer has no background to
+    /// tint.
     pub(super) fn surface_palette(&self, surface: Surface) -> Palette {
+        let dark = self.system.dark();
+        let rect = match surface {
+            Surface::Space(id) => self.config.desktop.space(id).map(Space::rect),
+            Surface::Desktop => None,
+        };
         self.surface_theme(surface)
-            .palette_with_accent(self.system.dark(), self.system.accent())
+            .tinted(dark, || rect.and_then(wallpaper_color_under))
+            .palette_with_accent(dark, self.system.accent())
     }
 
     /// Whether a surface mirrors Explorer's display settings.
@@ -625,6 +633,7 @@ mod tests {
                 layout: app.layout_for(id),
                 metrics: app.metrics_for(id),
                 scale: 1.0,
+                icon_shade: None,
             },
             app.view_for(surface),
             None,

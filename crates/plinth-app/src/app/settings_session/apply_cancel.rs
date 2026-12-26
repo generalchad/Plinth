@@ -329,7 +329,7 @@ mod tests {
     use std::path::PathBuf;
 
     use plinth_config::{Config, ConfigStore, SettingsBackup};
-    use plinth_platform::parse_hotkey;
+    use plinth_platform::{WatchKey, parse_hotkey};
 
     use super::super::super::hotkeys::FakeRegistrar;
     use super::*;
@@ -666,7 +666,7 @@ mod tests {
             assert!(!app.desktop_takeover());
             assert!(!app.layer_active());
             assert!(
-                app.desired_watches(Some(PathBuf::from("C:/Users/me/Desktop")))
+                app.desired_watches([(WatchKey::Desktop, "C:/Users/me/Desktop".into())])
                     .is_empty()
             );
             assert!(!app.committed_window().keep_loose_icons_visible);

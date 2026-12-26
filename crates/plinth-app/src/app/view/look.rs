@@ -5,8 +5,8 @@ use plinth_core::layout::GridSpec;
 use plinth_core::theme::ICON_SIZE_RANGE;
 use plinth_core::view::zoomed_icon_cell_width;
 use plinth_core::view_layout::{ViewLayout, ViewMetrics, fixed_view_cell_width};
-use plinth_core::{Palette, Space, SpaceId, SpaceView, Theme, ViewMode};
-use plinth_platform::{ITEM_ICON_SIZE, ItemMetrics, SpaceStyle, space_dpi};
+use plinth_core::{IconShade, Palette, Space, SpaceId, SpaceView, Theme, ViewMode};
+use plinth_platform::{ITEM_ICON_SIZE, ItemMetrics, SpaceStyle, space_dpi, wallpaper_color_at};
 
 use crate::scene::space_style;
 
@@ -63,6 +63,13 @@ impl App {
         self.surface_palette(Surface::Space(id))
     }
 
+    /// What a space's item icons are tinted with, by its theme and, when that
+    /// follows the wallpaper, the monitor it is on.
+    pub(in crate::app) fn icon_shade_for(&self, id: SpaceId) -> Option<IconShade> {
+        let center = self.config.desktop.space(id)?.rect().center();
+        self.theme_for(id).icon_shade(|| wallpaper_color_at(center))
+    }
+
     /// The window style for a space.
     pub(in crate::app) fn style_for(&self, id: SpaceId) -> SpaceStyle {
         let mut style = space_style(self.theme_for(id), self.system.dark());
@@ -94,8 +101,7 @@ impl App {
     /// The full icon factor for a space: a per-space view size or fixed view
     /// times the monitor's DPI, else the look's icon size (times DPI unless
     /// Explorer's physical desktop size already carries it).
-    pub(in crate::app) fn space_scale(&self, id: SpaceId) -> f32 {
-        let dpi = space_dpi(id.0);
+    fn space_scale(&self, id: SpaceId, dpi: f32) -> f32 {
         if let Some(icon_px) = self
             .config
             .desktop
@@ -151,10 +157,15 @@ impl App {
     /// its padding and snap, for the DPI alone, so neither the look's icon
     /// size nor its own grows them.
     pub(in crate::app) fn layout_for(&self, id: SpaceId) -> GridSpec {
-        let dpi = space_dpi(id.0);
+        self.layout_at(id, space_dpi(id.0))
+    }
+
+    /// `layout_for` on a monitor of DPI scale `dpi`, for a space that has no
+    /// window yet.
+    pub(in crate::app) fn layout_at(&self, id: SpaceId, dpi: f32) -> GridSpec {
         let theme = self.theme_for(id);
         let row = self
-            .metrics_for(id)
+            .metrics_at(id, dpi)
             .grid_cell_height(theme.label_lines, theme.label_size);
         let space_view = self.config.desktop.space(id).map(Space::view);
         let (icon, cells) = match fixed_view_cell_width(self.view_mode(id), dpi) {
@@ -168,7 +179,7 @@ impl App {
                 let width = zoomed_icon_cell_width(icon_phys, dpi);
                 (dpi, Cells::FixedView(Size::new(width, row)))
             }
-            None => (self.space_scale(id), Cells::LookColumn(row)),
+            None => (self.space_scale(id, dpi), Cells::LookColumn(row)),
         };
         self.base_layout(
             theme,
@@ -223,7 +234,12 @@ impl App {
     /// leave it alone. Text and check boxes are always sized for the display
     /// alone.
     pub(in crate::app) fn metrics_for(&self, id: SpaceId) -> ItemMetrics {
-        let dpi = space_dpi(id.0);
+        self.metrics_at(id, space_dpi(id.0))
+    }
+
+    /// `metrics_for` on a monitor of DPI scale `dpi`, for a space that has no
+    /// window yet.
+    pub(in crate::app) fn metrics_at(&self, id: SpaceId, dpi: f32) -> ItemMetrics {
         let icon_px = self
             .config
             .desktop
@@ -234,7 +250,7 @@ impl App {
                 icon_size,
                 ..ItemMetrics::for_scale(dpi)
             },
-            None => ItemMetrics::for_scale(self.space_scale(id)),
+            None => ItemMetrics::for_scale(self.space_scale(id, dpi)),
         }
         .on_display(dpi)
         .with_label_font_size(self.item_label_font_size_for(id))
@@ -271,6 +287,12 @@ impl App {
     /// The cells space `id` draws its view with: its layout, monitor DPI, and
     /// label size.
     pub(in crate::app) fn metrics_of(&self, id: SpaceId) -> ViewMetrics {
+        self.view_metrics_at(id, space_dpi(id.0))
+    }
+
+    /// `metrics_of` on a monitor of DPI scale `dpi`, for a space that has no
+    /// window yet.
+    pub(in crate::app) fn view_metrics_at(&self, id: SpaceId, dpi: f32) -> ViewMetrics {
         let view = self
             .config
             .desktop
@@ -278,8 +300,8 @@ impl App {
             .map_or_else(SpaceView::default, |space| space.view().clone());
         ViewMetrics::for_view(
             &view,
-            self.layout_for(id),
-            space_dpi(id.0),
+            self.layout_at(id, dpi),
+            dpi,
             self.theme_for(id).label_size,
         )
     }
@@ -679,7 +701,7 @@ mod tests {
         assert_eq!(zoomed_layout.title_height, base_layout.title_height);
         assert_eq!(zoomed_layout.cell_width, zoomed_icon_cell_width(96, 1.0));
         assert_eq!(
-            (app.space_scale(id) * ITEM_ICON_SIZE as f32).round() as i32,
+            (app.space_scale(id, 1.0) * ITEM_ICON_SIZE as f32).round() as i32,
             96
         );
 

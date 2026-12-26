@@ -54,7 +54,8 @@ pub use win32::desktop_icons::{
 pub use win32::desktop_items::{
     DesktopEntry, cleanup_folder, desktop_directory, downloads_directory, enumerate_desktop_items,
     file_is_gone, format_bytes, format_date, format_kb, item_facts, local_today,
-    loose_desktop_files, notify_moved, profile_directory, type_name,
+    loose_desktop_files, notify_moved, profile_directory, public_desktop_directory,
+    public_start_menu_directory, start_menu_directory, type_name,
 };
 pub use win32::display_settings::{
     CheckBoxMode, DESKTOP_ICON_RANGE, DESKTOP_ICON_STEP, ShellDisplay, desktop_display,
@@ -70,7 +71,7 @@ pub use win32::icons::{IconCache, IconUser, ThumbnailMode};
 pub use win32::instance::{InstanceGuard, claim as claim_instance, instance_key};
 pub use win32::monitors::monitor_infos;
 pub use win32::names::{is_inside, same_name_ignoring_case, upper_name};
-pub use win32::review_dialog::ReviewText;
+pub use win32::review_dialog::{OpenedSpace, ReviewPictures, ReviewText, SpacePicture};
 pub use win32::shell_items::{DragEffect, DragResult, ItemMenuChoice};
 pub use win32::shortcuts::{create_custom_shortcut, create_shortcut, resolve_path, shell_item_at};
 pub use win32::steam::{SteamGame, steam_games};
@@ -80,6 +81,7 @@ pub use win32::system::{
     windows_build, work_area_at,
 };
 pub use win32::verb_signal::{VerbDelivery, signal_verb};
+pub use win32::wallpaper::{wallpaper_color_at, wallpaper_color_under};
 pub use win32::watchdog::{
     arm as arm_watchdog, is_running as watchdog_running, is_watchdog, run_watchdog,
     signal_clean_exit as signal_watchdog_clean_exit, watchdog_pid,

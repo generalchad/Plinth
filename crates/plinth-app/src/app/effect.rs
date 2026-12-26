@@ -44,7 +44,7 @@ pub(super) enum Effect {
     /// Let spaces an icon-size preview pinned at a rect fit their items
     /// again. It goes after the re-flow, which would pin them anew.
     UnpinSpaces(Vec<(SpaceId, Rect)>),
-    /// Show and hide the spaces a Never hide change concerns.
+    /// Show and hide the spaces a "Keep visible in Quick-hide" change concerns.
     SyncQuickHide,
     /// Show or hide the loose desktop icons as the settings ask.
     SyncDesktopIcons,

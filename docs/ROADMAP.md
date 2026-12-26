@@ -15,11 +15,10 @@ How to read this file:
 - Section 7 is the single index of features. Feature ids (`F-xx`), milestone
   ids (`Mx`), and decision ids (`Dx`) are stable and are cited from code and
   other docs, so never renumber them.
-- The history of what landed up to v0.2.0 is in
-  `archive/ROADMAP-progress-log.md`; read it only for background. A task id
-  cited here (`E7`, `L2`, ...) is in `TASKS.md` while open; once finished,
-  its commit names it (`git log --grep '(E7)'`), and tasks finished before
-  2026-11-09 are also in `archive/TASKS-done.md`.
+- See the [changelog](../CHANGELOG.md) for releases and the
+  [verification history](archive/ROADMAP-progress-log.md) for dated checks.
+  [Open tasks](TASKS.md) become entries in the
+  [retired task register](archive/TASKS-done.md) when they land.
 
 ## 1. Vision
 
@@ -155,8 +154,7 @@ A native, lightweight, offline Windows desktop organizer that:
     a CI-only tool (`cargo install cargo-packager`), so it adds no dependency
     to the workspace. Chosen over Velopack on 2026-10-12 because Velopack's
     Rust SDK pulled a TLS and advisory stack into the tightened `deny.toml`
-    and needed an app-side startup hook; see the archived progress log
-    (2026-10-12).
+    and needed an app-side startup hook.
   - *Updater:* `cargo-packager-updater` (opt-in). It reads a signed JSON feed
     (`latest.json` plus a minisign `.sig`) published as a release asset and
     installs the **full** package; there are no delta updates.
@@ -406,7 +404,7 @@ A native, lightweight, offline Windows desktop organizer that:
     rule Ctrl+V follows; otherwise they still reach Explorer. The space menu
     and the tray offer Undo and Redo, named for the action ("Undo Move 3
     items").
-  - Work items: done (U1-U7, `archive/TASKS-done.md` section U).
+  - U1–U7 are complete.
 
 - **D12. Animations (2026-10-17).** Decides F-33 and M5 item 5.
   - *Kinds:* three moments animate, each its own kind with its own
@@ -668,8 +666,7 @@ A native, lightweight, offline Windows desktop organizer that:
     (restore or re-hide Explorer's icons, re-sync, watchdog), and
     Simulate (theme change, Explorer restart, a read-only config, a
     crash).
-  - Work items: done (`archive/TASKS-done.md` section X); a new control follows
-    the `TASKS.md` recipe "a debug control".
+  - For a new control, follow the [debug control recipe](TASKS.md#recipe-a-debug-control).
 
 - **D15. Drawn shadows (2026-10-19, maintainer).** Moving spaces to
   composition (D12) took away the Windows 11 window shadow: it comes with
@@ -851,7 +848,7 @@ A native, lightweight, offline Windows desktop organizer that:
     does.
   - Lenses are unreleased (2026-10-21), so `FolderView`'s sort fields may
     move into `SortRule` without a migration.
-  - Work items: done (W8-W23, `archive/TASKS-done.md` section W).
+  - W8–W23 are complete.
 
 - **D18. Lens and view extras, M4 phase 5 (2026-10-21, maintainer).**
   Builds on D17. It was planned to ship after v0.3 so it would never hold
@@ -906,7 +903,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - *The rest of F-40:* Explorer's desktop offers only icon views, which
     the default view already follows. A check confirms this, then F-40
     closes.
-  - Work items: done (W24-W49, `archive/TASKS-done.md` section W).
+  - W24–W49 are complete.
 
 - **D19. A lens follows its folder (2026-10-29, maintainer).** Resolves
   open question 5 and decides F-67.
@@ -1405,10 +1402,21 @@ A native, lightweight, offline Windows desktop organizer that:
     wallpaper with strength) that tints item icons only (leaving thumbnails,
     space title icons, and the desktop layer untinted). Tinted bitmaps are cached
     in `IconCache` within its LRU bound so every render target gets the same
-    appearance.
+    appearance. Settled 2026-12-25 (maintainer): an icon is drawn in shades of
+    the color, black through it to white, rather than washed with it, so its
+    shape stays readable at full strength; and the wallpaper gives one color per
+    monitor, the average of its picture made a little more vivid, so the spaces
+    of a monitor match. The rest follows from those: off by default, full
+    strength once on, the shortcut arrow and other badges shaded with the icon
+    they are part of, and no dependence on Transparency effects.
   - *Wallpaper tint (`F-91`, `C50`):* Adds a `"From the wallpaper"` tint source
     that computes a softened average color of the wallpaper under each space,
-    sharing `C38`'s `IDesktopWallpaper` sampler.
+    sharing `C38`'s `IDesktopWallpaper` sampler. Built 2026-12-25 as a switch
+    beside the custom colors, because the text color stays the color mode's or
+    the custom one: softened means at least half the plain dark or light tint
+    that text reads on, and as much more as WCAG AA contrast needs. It follows
+    a space while it is dragged, and choosing a custom tint from the menu turns
+    it off for that space.
 
 - **D38. Multi-monitor and display-topology resilience (2026-12-07,
   maintainer)** (`F-19`, `C26`):
@@ -1898,20 +1906,32 @@ A native, lightweight, offline Windows desktop organizer that:
 
 - **D58. Collections (2026-12-23, maintainer)** (F-107, M7).
   A collection is a space filled with the installed apps of one kind, picked
-  from a menu. The maintainer asked for it beside D54's cleanup. "Template"
+  in a window. The maintainer asked for it beside D54's cleanup. "Template"
   already names D48's deployed layouts, so this has a name of its own.
+  - *A window, not submenus (2026-12-25, maintainer).* The menus have one
+    entry, **New collection…**. Its window has three panes, as Settings
+    does: the themes, the collections of the chosen one, and the space it
+    would open, drawn as it will look. The apps to check and the layouts are
+    under that picture. Each collection keeps its checks while the user looks
+    at others, and one layout is shared by all. The submenus it replaces grew
+    to about a hundred entries.
   - *The set (2026-12-24, maintainer: as comprehensive as possible).* The
-    menu groups the collections by theme: `COLLECTIONS` in
+    window groups the collections by theme: `COLLECTIONS` in
     `plinth-core/src/collections.rs` holds them. Each kind of app is one, such
     as Web browsers or Photo editing, and a theme may start with broad ones
     that gather several: Games holds only games, and Gaming adds stores,
     launchers, emulators, and tools. An app may be of several kinds.
-  - *Only what is there.* The menu offers the collections with an installed
-    app in them, so the long list stays short. It offers all of them until
-    the apps have been listed after startup, and never waits for that.
-  - *Review first.* It opens in D54's review window, with every app found
-    checked and the same layouts. Nothing changes before Apply, and nothing
-    found is said plainly.
+  - *Only what is there.* The window offers the themes and collections with
+    an installed app in them, so the long list stays short.
+  - *Review first.* It is D54's review window, with every app found checked
+    and the same layouts. Nothing changes before Apply, and nothing found is
+    said plainly.
+  - *Sized to its shortcuts (2026-12-25, maintainer).* The space is as large
+    as its shortcuts need and goes on fitting what it holds. The layout says
+    where it sits: Shelf at the top, Sidebar at the right edge, Grid in the
+    middle. Spotlight is the exception, large whatever it holds. A space too
+    tall for the room it has takes more columns and then scrolls, and one
+    that would grow off the screen keeps the size it opened with.
   - *Shortcuts only.* The space holds shortcuts (D3), so no app or existing
     shortcut is moved or changed. The space and its shortcuts are one Undo.
     It runs once: an app installed later is not added.
@@ -1926,6 +1946,63 @@ A native, lightweight, offline Windows desktop organizer that:
     other product shares it. A browser's web app starts the browser's program, so a browser
     is never known by its program. Web pages, manuals, and uninstallers are
     left out. Nothing is looked up online.
+
+- **D59. A shorter space menu (2026-12-24, maintainer)** (F-14, M3).
+  The space menu grew one entry per feature: up to 23 at the top level for a
+  space, and at least 27 for a lens. It is regrouped so the top level is about
+  the space that was clicked. Every action stays, at most one submenu deeper.
+  - *The top level, in order:*
+    1. Undo, Redo
+    2. Fold, Rename, Filter items…, Fit to contents
+    3. a lens's Open folder, Change folder…, New filter tab ▸ and Add files…,
+       then New shortcut ▸ on every space
+    4. View ▸, Sort by ▸, Group by ▸, Appearance ▸, Tabs ▸, Position ▸,
+       Privacy ▸
+    5. Space settings…, Delete space
+    6. Plinth ▸
+
+    That is 17 for a space and 21 for a lens. Entries that show only at times
+    (Unfold (keep open), Go to lens folder) keep their places beside Fold and
+    Open folder.
+  - *Position:* Lock position, Monitor ▸, and Quick-hide's exception.
+  - *Tabs:* the page entries, then Add to group ▸ and Detach tab.
+  - *Plinth:* New space, New lens…, Settings…, Hide spaces, Exit Plinth.
+  - *Icon size* moves from Appearance to View, since it is part of the view
+    (D52).
+  - *"Never hide"* (D35) becomes "Keep visible in Quick-hide", in the menu
+    and in Settings, since Hide spaces still hides the space. The saved
+    setting keeps its name.
+  - *The desktop menu* starts with Undo and Redo (D11), so a cleanup started
+    there (D54) can be undone there. Each shows only when it has something to
+    do, because Explorer's part of the menu may list an Undo of its own.
+  - *Unchanged:* the tray menu and the item menu.
+  - *Replaces* D34's place for the Privacy submenu, after Lock position.
+
+- **D60. App suggestions for a new space (2026-12-24, maintainer)** (F-108, M7).
+  The maintainer asked for apps suggested by a new space's name, behind a
+  setting, and never for a lens. The points below are how it was built, and
+  are open to change.
+  - *Off by default.* **Suggest apps for a new space** is on the New spaces
+    page. Nobody is asked anything until they turn it on.
+  - *Once, when the name says something.* New space makes a space called
+    "New space", which says nothing, so the usual moment is its first
+    telling name, given on the desktop or in Settings. A telling default
+    title counts at once. Only an empty space that New space made in this
+    session is asked about, never one made by a drop, and never while the
+    desktop is locked.
+  - *No rename starts by itself.* New space still leaves its title alone. The
+    hotkey works in any program, and a rename that began there would take
+    keys meant for that program.
+  - *What a name means.* A collection's name (D58) asks for what that
+    collection gathers. In any other name, known English words and phrases
+    each ask for kinds of app, and the rest is passed over. Words people also
+    give to spaces for other things, such as "Projects", ask for nothing.
+    Nothing is looked up online.
+  - *The same review.* D54's window lists the apps found, all checked. The
+    space stays where it is, so there are no layouts, and the picture shows
+    the size it will have. Apply adds shortcuts, as one Undo of their own.
+  - *Quiet otherwise.* With no app to suggest, nothing shows. Cancel ends it
+    for that space.
 
 ## 3. Guiding principles
 
@@ -2002,7 +2079,7 @@ the release path; amended the same day: the icon picker moves after v0.3.0,
 and the update feed no longer waits for signing; amended 2026-11-01: human
 checks collect in `TASKS.md` section V and no longer block work):
 
-1. **[done] Lens performance** (`TASKS.md` B37, archived): a big lens's list
+1. **[done] Lens performance** (B37): a big lens's list
    is built off the UI thread, and swapping in 50,000 items takes about 0.3 ms.
 2. **[done] The signing key and the icon set** (2026-11-02): the minisign key
    is an Actions secret and its public half is compiled in (D6), and the
@@ -2080,8 +2157,9 @@ coordinates the clean profile checks in section V. Measure pickers (B49)
 and attribute idle wake-ups (O11) before tuning them.
 
 M2's stored-file watch (F-105) is built and awaiting its on-screen check in
-section V, and so is assisted organization (F-103, D54). Return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
-tint (C50). See [the task order](TASKS.md#tasks) for independent work.
+section V, and so are assisted organization (F-103, D54), Quick-hide's
+gesture (C36e), icon tint (C39), and wallpaper tint (C50). See
+[the task order](TASKS.md#tasks) for what is next.
 
 ## 5. Milestones
 
@@ -2092,23 +2170,20 @@ are listed in the order to build them.
 ### M0 - Foundations and guardrails  **[done]**
 
 Goal: a codebase that stays healthy as it grows: CI gates, honest events,
-work-area bounds, error boundaries, and debounced autosave. The full section
-is archived (`archive/ROADMAP-progress-log.md`, "Moved from the main
-docs").
+work-area bounds, error boundaries, and debounced autosave.
 
 ### M1 - Direct2D renderer and Windows 11 look  **[done]**
 
 Goal: spaces that look native on Windows 10 and 11: the D2D renderer, the
 accent blur with DWM corners, and per-monitor DPI (a mixed-DPI setup is still
-to check, `TASKS.md` section V). The full section is archived with M0's.
+to check, `TASKS.md` section V).
 
 ### M2 - Desktop items and takeover  **[done]**
 
 Goal: Plinth owns the desktop icon layer, and every item behaves like an
 Explorer item, both inside spaces and loose on the desktop.
 
-Done (each feature's status is in section 7; the full list is archived with
-M0's): space chrome (F-02, F-03, F-05, F-14), the managed store (D3),
+Completed work includes space chrome (F-02, F-03, F-05, F-14), the managed store (D3),
 Explorer-like items in spaces (F-06, F-36..F-43), shell-sourced icons, the
 desktop takeover (D7, D8), non-file shell drags (F-50), and the right
 drag's G5a-G5c (check pending).
@@ -2137,7 +2212,7 @@ Exit criteria:
 
 Goal: every runtime setting can be edited without touching the TOML file.
 
-Done (status in section 7; the full list is archived with M0's): the tray
+Completed work includes the tray
 (F-16), the space menu (F-14, F-24, F-31), the settings window (F-17) with
 per-space looks (F-46), every `WindowSettings` field wired (F-18), dark mode
 for Plinth's own chrome (F-30), the zoom pop-up (F-57), the color picker
@@ -2186,8 +2261,7 @@ menu can show and hide spaces and open settings.
 Goal: spaces that mirror a folder live: resize and scroll, the folder model,
 the watch worker, the lens menus and drops (D3), Explorer's views and kept
 sort rules (D17), and browsing, grouping, Details columns, and filters
-(D18). `CONTEXT.md` describes how they work now; the phase-by-phase plan is
-archived (`archive/ROADMAP-progress-log.md`, "Moved from the main docs").
+(D18). `CONTEXT.md` describes how they work now.
 
 ### M5 - Visibility and flow
 
@@ -2315,7 +2389,7 @@ Remaining:
    Within a space it is done: arrows, type-to-select, Home/End/Page, Enter,
    F2, Delete, and the Menu key.
 4. Accessibility: keyboard focus, a high-contrast theme, and screen-reader
-   labels.
+   labels (`TASKS.md` R22, R23, P17, P48).
 5. Performance pass: idle CPU near zero, and large spaces handled well. Scenes
    already carry only the visible items, and the icon cache is already
    LRU-bounded.
@@ -2339,6 +2413,8 @@ Remaining:
 9. Collections (F-107, D58). A space made from the installed apps of a kind,
    through the same review. C62c adds the Epic and GOG games the Start menu
    does not list.
+10. App suggestions (F-108, D60). With the setting on, a new space offers the
+    installed apps its name asks for, through the same review.
 
 Exit criteria: new icons file themselves according to the rules, and a full
 workflow is possible without a mouse.
@@ -2347,8 +2423,8 @@ workflow is possible without a mouse.
 
 Goal: a signed installer that works on a fresh machine.
 
-Decisions: D6. Work items: R10-R13 in `TASKS.md` section D (maintainer
-work); the finished E tasks are archived.
+D6 records the decisions. See `TASKS.md` section D for the remaining
+maintainer work (R10–R13).
 
 Remaining:
 1. **[done]** A cargo-packager installer (D6), built by `release.yml` since
@@ -2437,7 +2513,7 @@ Remaining:
      settings window, and the pop-ups; a project of its own.
    - Locale-aware natural sort of item names (`CompareStringEx`).
    - Full East Asian use also needs IME composition in inline rename
-     (`CONTEXT.md` section 10).
+     (`CONTEXT.md` section 10; `TASKS.md` R21).
 
 Not planned for now: translating the docs, and a hosted translation platform
 (Weblate, for example) before there are several translators.
@@ -2535,7 +2611,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-11 | Auto-hide | M5 | Open; decided in D35 (`TASKS.md` C36d) |
 | F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open; decided in D40 (`TASKS.md` C28; after C26, C27) |
 | F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32); opt-in `Win+Space` (`C56`) decided; check pending (`TASKS.md` section V: C24) |
-| F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu (for the whole selection, with merged Properties, per D53), and the takeover desktop menu done (desktop menu and selection menu checks pending); lens and arrange entries open |
+| F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu (for the whole selection, with merged Properties, per D53), and the takeover desktop menu done; the space menu is regrouped per D59 (desktop, selection and space menu checks pending); lens and arrange entries open |
 | F-15 | Snap to grid / auto-arrange | Core | Done |
 | F-16 | System tray | M3 | Done; snapshot entries built (`F-20`), pause-takeover entry open |
 | F-17 | Settings window | M3, M4 | Done: a scopes/pages/page layout and the Lens, View, and Lenses pages (W10, W20, W23); checks pending (`TASKS.md` section V) |
@@ -2601,7 +2677,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Built (D35); check pending (`TASKS.md` V: C36c) |
 | F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Built (D36); checks pending (`TASKS.md` V: C37) |
 | F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D37); check pending (`TASKS.md` V: C38) |
-| F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; decided in D37 (`TASKS.md` C39) |
+| F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Built (D37); check pending (`TASKS.md` V: C39) |
 | F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; decided in D44 (`TASKS.md` C40) |
 | F-82 | Windows on ARM: native ARM64 builds, installer, and update feed | M8 | Open; decided in D6 (`TASKS.md` C41) |
 | F-83 | Policies: registry policies, with ADMX templates, that set and lock settings | M10 | Open; decided in D48 (`TASKS.md` C42) |
@@ -2612,7 +2688,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-88 | What's new in a lens: fading dot on newly arrived items and count on folded title | M5 | Open; approved from idea Y3 (`TASKS.md` C47) |
 | F-89 | Step aside while presenting: auto-hide spaces during full-screen apps or presentation mode | M5 | Built: `step_aside_while_presenting` polls `user_is_presenting()` via `Timer::PresentationCheck` and hides/restores spaces with Startup Out/In; check pending (`TASKS.md` V: C48) |
 | F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Open; approved from idea Y6 (`TASKS.md` C49) |
-| F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Open; decided in D37, approved from idea Y7 (`TASKS.md` C50) |
+| F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Built (D37); check pending (`TASKS.md` V: C50) |
 | F-92 | Undo history submenu: "Undo ▸" lists recent entries to roll back to | M5 | Open; approved from idea Y9 (`TASKS.md` C51) |
 | F-93 | Portable mode: `plinth.portable` marker keeps config and store local with zero registry writes | M8 | Open; approved from idea Y10 (`TASKS.md` C52) |
 | F-94 | Spaces per Windows Virtual Desktop: show a space on all virtual desktops or one | M6 | Open; decided in D40, approved from idea Y11 (`TASKS.md` C53; spike first) |
@@ -2628,7 +2704,8 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-104 | Welcome and optional starter layout | M3 | Built (D56). Windows checks in TASKS section V. F-103 adds the cleanup offer. |
 | F-105 | Refresh stored items after outside changes | M2 | Built (D3); check pending (`TASKS.md` V: C60c). |
 | F-106 | Desktop lock: one shortcut keeps every space, lens, and item where it is | M3 | Built (D57); checks in TASKS.md section V. |
-| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, after a review | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
+| F-107 | Collections: a new space filled with the installed apps of a kind or theme, such as games, web browsers, or photo editing, picked in a window with a preview | M7 | Partial (D58): installed apps and Steam libraries are built, checks in TASKS.md section V. Epic and GOG libraries are C62c. |
+| F-108 | App suggestions: a new space offers the installed apps that fit its name, after a review, when the setting is on | M7 | Built (D60); check pending (`TASKS.md` V: C64). |
 
 
 ## 8. Open questions
@@ -2697,8 +2774,3 @@ commit.
   installed apps…", F-53).
 - **Scope.** The parity checklist covers a lot of ground. The milestone gates
   exist to keep each release shippable.
-
-## Appendix A. Progress log
-
-Moved to `archive/ROADMAP-progress-log.md` (history up to v0.2.0). The git log
-and the GitHub release notes record what landed since.

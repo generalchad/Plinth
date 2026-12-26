@@ -106,7 +106,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `files` | drops, delete, prune, `resync_desktop_layer` |
   | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
   | `clipboard` | cut / copy / paste |
-  | `collections` | "New collection": finding the installed apps of a kind and opening a space with shortcuts to them (D58) |
+  | `collections` | "New collection": finding the installed apps of every kind and opening a space with shortcuts to those of one collection (D58), and the pictures its window shows (`picture.rs`); app suggestions for a new space, by its title (D60) |
   | `menus` | space, item, and tray menus, `create_space` |
   | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
   | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
@@ -647,6 +647,21 @@ beside it.
   effects are off. The painter prepares Mica before opening the composition
   surface. A wallpaper query can dispatch another space's paint, and the
   shared composition device allows only one active draw at a time.
+- `Theme::tint_from_wallpaper` (D37) puts the softened color of the wallpaper
+  under a space in place of its tint: `App::surface_palette` passes the look
+  through `Theme::tinted` before asking for its palette, so everything derived
+  from the tint follows. `wallpaper_color_under` averages that part of the same
+  bake, and a dragged space is drawn again at each step.
+- `IconTint` draws item icons in shades of one color (D37), chosen or taken
+  from the wallpaper. `Theme::icon_shade` resolves it to an `IconShade`, the
+  scene builder hands it to `IconCache::shaded`, and `render/icon_tint.rs`
+  does the pixels. The app asks for a space's through `App::icon_shade_for`;
+  the desktop layer passes none, and a thumbnail comes back as it was.
+  `wallpaper_color_at` gives the average color of a monitor's wallpaper from
+  Mica's bake, whatever Transparency effects say, so the first scene after a
+  wallpaper change reads the pictures on the UI thread.
+  `Theme::follows_wallpaper` says which spaces to draw again when the
+  wallpaper changes and when a space is dropped after a move.
 - Enums serialize snake_case. Old spellings still load: `Backdrop::Blur`
   accepts `"mica"`, `corner_radius` reads `corners = "round" | "small" |
   "square"` ("round" and unknown strings load as 8 px, `corner::WINDOWS`), and
@@ -894,8 +909,8 @@ Everything with `unsafe` is under `win32/`:
 | Area | Modules |
 |------|---------|
 | Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
-| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
-| Input | `keyboard` (the low-level hook), `key_char` (the character a key types), `key_modes` (what the hook is on for), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
+| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `rail` (the lists down the left of Settings and the review window), `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar` |
+| Input | `keyboard` (the low-level hook), `key_char` (the text a key types, dead keys included), `key_modes` (what the hook is on for), `key_modifiers` (which modifiers are held, AltGr among them), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `shortcuts` |
 | Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
 | System | `system`, `dpi`, `autostart`, `file_move` (a move that never replaces a file) |
@@ -1268,7 +1283,13 @@ in `ui.rs`. What spans them:
   `Review::new_rects` gives both the picture and the caller the same places.
   A layout takes the largest area clear of the spaces and staying icons, then
   of the spaces alone, then New space's own spots. Enter in the list never
-  applies. `ReviewText::icons` puts an icon on each line, as collections do.
+  applies. A review that fills a space already there gives its place as
+  `Review::home`, and then there are no layouts and no tabs. One with
+  several things to look through gives them as `Review::choices`: two lists
+  down the left pick one, and the space it opens is drawn over the check
+  list and the tabs. The caller draws the icons and that space through
+  `ReviewPictures`, which the modal loop calls between messages
+  (`dialog::run_modal_with`), never the window procedure.
 - **Modal windows.** The color picker, the installed-apps picker, the icon
   picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
   `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save
@@ -1424,19 +1445,26 @@ in `ui.rs`. What spans them:
 ### Desktop shell, shell items, DPI, hotkeys
 
 - `folder_watch/` is the one watcher: one worker on an I/O completion
-  port serves every watch (the Desktop, each lens, and `WatchKey::Store` for
-  the exact managed store root without a lens builder or subtree listing),
-  so the UI thread does no IO. Its module doc and the `FolderListing` variants
-  own the debounce, the retries, the store refusal for lenses and junctions,
-  and the D19 follow rule.
-  The app watches the Desktop only while the layer is drawn and each lens's
-  own folder while the lens exists (`App::sync_watches`); a browsed lens
-  lists the subfolder it shows but keeps its handle on the lens's own
-  folder, so that folder can still be renamed.
+  port serves every watch, one per `WatchKey`, so the UI thread does no IO.
+  `WatchScope` says what each kind may open and reports: the store's watch
+  opens exactly the managed store root and lists nothing, and the Start
+  menu's covers its subfolders and posts only changes. Its module doc and the
+  `FolderListing` variants own the debounce, the retries, the store refusal
+  for lenses and junctions, and the D19 follow rule.
+  Windows shows two folders as one desktop, the user's and the one every user
+  shares, where an app installed for all of them puts its shortcut
+  (`WatchKey::PublicDesktop`). `App::desired_watches` says when each is
+  watched. A browsed lens lists the subfolder it shows but keeps its handle on
+  the lens's own folder, so that folder can still be renamed.
 - A listing names the folder it read: a posted change can wait in the event
   queue while a key's watch moves, so a lens drops a stale one. The desktop
   layer re-reads the shell instead, and treats another folder as the Desktop
   having moved (`app/lens.rs`).
+- A change in either Start menu folder lists the installed apps again five
+  seconds after the last one (`Timer::AppList`), so the picker, New
+  collection, and app suggestions offer an app just installed and drop one
+  just removed. Store apps put no file there; the list picks them up at
+  startup and after each use.
 - `desktop_shell.rs` finds the host, `desktop_icons.rs` hides and restores
   Explorer's listviews, and `watchdog.rs` is the crash-safe half; each
   module doc owns its rules, and the takeover as a whole is D8's.
@@ -1612,7 +1640,7 @@ exact steps, ranges, edge cases, and the code behind them.
   puts back all it did (`App::revert_open_entry`); a lost capture ends it
   without merging. The wheel over the bar steps one tab per notch and
   stops at the ends; it never scrolls the body. A lens's folder tip arms only over its
-  own tab. The space menu's "Add to group" lists every space outside the
+  own tab. The Tabs submenu's "Add to group" lists every space outside the
   space's group (one `ADD_TO_GROUP_MENU` id each) and merges the whole
   group the menu belongs to after the chosen space's last tab, in that
   space's frame ("Merge tabs"); "Detach tab", on a tab only, moves it one
@@ -1641,6 +1669,8 @@ exact steps, ranges, edge cases, and the code behind them.
 **Menus**
 
 - The space and tray menus are listed in README and built in `app/menus/`.
+  The space menu's top level is about that space, in D59's order; what
+  concerns the whole app is in its Plinth submenu (`plinth_menu`).
   Rules README leaves out: Undo and Redo are named for the top entry and
   greyed when empty; `Space::can_fit` governs Fit to contents on both menus.
   Delete space asks first unless
@@ -1657,10 +1687,10 @@ exact steps, ranges, edge cases, and the code behind them.
   dismissing on the hotkey, `Esc`, a click outside spaces (including the
   takeover desktop layer), opening a non-folder item, or finishing a drag out
   (D32).
-- The space menu's Privacy submenu, after Lock position, and the View
+- The space menu's Privacy submenu, after Position, and the View
   page's Privacy card set the space's own switches (`SetSpacePrivacy`,
   `SetSpaceExcludeCapture`), each one undo step from the menu. Beside them,
-  the space menu's "Never hide" check and the View page's Quick-hide card set
+  the Position submenu's "Keep visible in Quick-hide" check and the View page's Quick-hide card set
   `Space::never_hide` (`SetSpaceNeverHide`, D35), and Desktop's "Keep loose
   icons visible" keeps Quick-hide from hiding desktop icons. The tray's
   "Quick-hide" entry (beside "Hide spaces") and its hotkey toggle Quick-hide
@@ -1699,18 +1729,32 @@ exact steps, ranges, edge cases, and the code behind them.
   question (`App::offer_organizing`), asked once the spaces show and only
   when more than ten files could move.
 - New collection (`App::new_collection`, D58), beside it in both menus,
-  reviews the installed apps of a kind (`plinth-core/src/collections.rs`) and
-  opens one space with a shortcut to each app kept, in one undo entry. The
+  opens the review window on every collection there is an app for
+  (`plinth-core/src/collections.rs`, `CollectionReview`), by theme, and then
+  one space with a shortcut to each app kept, in one undo entry. The
   apps are the picker's cached list (`Ui::installed_apps`), which carries
   each app's id and the path or link it starts, and the games Steam has
   registered for removal (`steam_games`), each a `.url` shortcut with the
   game's icon file. A kind is a table of names in
   `plinth-core/src/collections/known/`; `Lookup` arranges them all for one
-  use, and is not kept. The menu (`collection_menu`) has a submenu per theme
-  and only the entries `InstalledKinds` fills, from the cached list
-  (`Ui::known_apps`) and Steam's registry entries. It reads no game folder,
-  as a sleeping drive would hold the menu up; `SteamGame::if_present` checks
-  them for the review.
+  use, and is not kept. `SteamGame::if_present` leaves out a game whose
+  folder is gone. The picture of the space is its own scene
+  (`trial_picture`), painted as its window would paint it. The space's size
+  is its shortcuts'
+  (`ReviewLayout::place_fitted`), measured by a `SpaceFit` from a space that
+  is on the desktop only while it is measured or drawn
+  (`with_trial_space`), at the scale of its monitor, as it has no window
+  yet. `settle_collection` then lets it size itself, unless
+  `Placed::sizes_itself` says it cannot.
+- App suggestions (`App::suggest_apps`, D60) use the same review and
+  shortcuts for a space New space made, with `WindowSettings.suggest_apps`
+  on. `create_space` and `rename_space_to` call `plan_app_suggestions`, which
+  arms `Timer::AppSuggestions` if the space is still empty and
+  `plinth-core/src/collections/titles.rs` finds kinds of app in its title.
+  The timer waits for a rename or a drag to end, then the review opens
+  (`SuggestionReview`). A space is asked about once a session.
+  The picture's sizes come from adding items to a copy of the `Desktop`
+  (`places_as_it_fills`), so they are the ones Apply gives.
 - Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
   Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
   unless customized and keeps the look for later. View presets set 256, 96,
@@ -1776,7 +1820,8 @@ exact steps, ranges, edge cases, and the code behind them.
 - Delete has no prompt and is undoable; Shift+Delete is permanent and records
   no undo. A stored file leaves only by dragging it to the desktop (not with
   takeover on) or deleting its space.
-- The desktop layer's menu has Plinth's entries above Explorer's; a shell
+- The desktop layer's menu has Plinth's entries above Explorer's, led by
+  Undo and Redo when they have something to do; a shell
   command re-syncs the layer, and `take_explorer_rename` hands New › Folder's
   rename to Plinth. If the view's menu adds nothing, the Desktop folder's
   own menu stands in, so the menu never ends after Plinth's entries.
@@ -1840,14 +1885,15 @@ section numbers stable.
   foreground window (Debug → Windows → Taskbars shows them live). If the
   repair does not hold, the robust fix is one layer per monitor sized to
   its work area.
-- **Stored files are not watched.** Deleting a space moves its stored
+- **Items listed in place are not watched.** Deleting a space moves its stored
   files to the desktop or recycles them. If a step fails, the space stays.
   Plinth reverses completed steps newest first, even with Undo off.
   It reports files it cannot put back, unlists items whose old paths are
   missing or occupied by replacements, and keeps unreachable items (D11).
-  Only the Desktop folder is watched (while the layer is drawn), so a stored
-  file deleted, moved, or restored by an undo outside Plinth stays listed
-  until an item action or the next startup prunes it. An item whose drive
+  Only the desktop (while the layer is drawn), the lenses' folders, and the
+  storage are watched, so a file a normal space lists from anywhere else and
+  that is deleted or moved outside Plinth stays listed until an item action
+  or the next startup prunes it. An item whose drive
   or share cannot be reached is never pruned, so one whose drive is gone
   for good stays until the user deletes it. A normal space's item
   facts (its size, dates, and attributes, which sorting, grouping, and
@@ -1877,13 +1923,14 @@ section numbers stable.
   renames, a desktop-layer sync, and a lens listing.** Adding or removing an
   item, creating a shortcut, deleting or restoring a space, releasing a
   stored file to the desktop, and reversing a file change on undo or redo all
-  invalidate the affected paths. Its key includes the pixel and overlay size,
+  invalidate the affected paths. A tinted copy is kept under its icon's id, so
+  a reloaded icon is tinted afresh. Its key includes the pixel and overlay size,
   so an icon-size or DPI change reloads, and `sync_desktop_layer` forgets a
   loose item whose modification time changed. A lens listing invalidates
   every entry whose `modified` changed. Nothing watches the files in spaces,
   so one whose icon changed in place outside Plinth keeps the old one.
 - Wheel events need Windows' "scroll inactive windows" setting.
-- **Inline rename has no IME or clipboard support.** The hook handles the
+- **Inline rename has no IME support.** The hook handles the
   active layout's printable characters and navigation keys only; composition
   (Japanese, Chinese, ...) is deferred. An item rename goes through the shell,
   so a name clash shows Explorer's conflict prompt.

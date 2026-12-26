@@ -898,6 +898,7 @@ mod tests {
                 field::NEW_SPACE_LOCKED,
                 field::NEW_SPACES_NOTE,
             ),
+            ("New spaces", field::SUGGEST_APPS, field::SUGGEST_APPS_NOTE),
             ("View", field::VIEW_KEEP_SORTED, field::KEEP_SORTED_NOTE),
             ("View", field::FIT_CONTENTS, field::FIT_NOTE),
             ("Privacy", field::GLOBAL_PRIVACY, field::GLOBAL_PRIVACY_NOTE),

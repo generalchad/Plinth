@@ -8,10 +8,12 @@ use std::path::{Path, PathBuf};
 
 use crate::geometry::Rect;
 
+mod fit;
 mod layouts;
 
+pub use fit::SpaceFit;
 use layouts::Ground;
-pub use layouts::ReviewLayout;
+pub use layouts::{Placed, ReviewLayout};
 
 /// The desktop as it is before the change, in virtual-desktop pixels.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -36,7 +38,7 @@ pub enum PreviewShape {
         rect: Rect,
         title: String,
     },
-    /// A space or lens that confirming opens.
+    /// A space or lens that confirming opens or fills.
     New {
         rect: Rect,
         title: String,
@@ -59,32 +61,71 @@ pub struct ReviewRow {
     pub checked: bool,
     /// Heads the rows after it, whose checks it sets.
     pub heading: bool,
+    /// The app it stands for, by its place in the list the review was made
+    /// from.
+    pub app: Option<usize>,
+}
+
+/// What a review offers to look through, in two lists: groups, and the
+/// entries of the chosen one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewChoices {
+    pub groups: Vec<&'static str>,
+    pub group: usize,
+    pub entries: Vec<&'static str>,
+    pub entry: usize,
+}
+
+/// A line picked in one of the lists of `ReviewChoices`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewChoice {
+    Group(usize),
+    Entry(usize),
 }
 
 /// Something the user looks over, adjusts, and then confirms or cancels.
 pub trait Review {
     fn stage(&self) -> &ReviewStage;
     fn stage_mut(&mut self) -> &mut ReviewStage;
-    /// The lines, top to bottom. A check never changes how many there are.
+    /// The lines, top to bottom. Only a choice changes how many there are.
     fn rows(&self) -> Vec<ReviewRow>;
     /// Checks or clears line `row`; one that is not there changes nothing.
     fn set_checked(&mut self, row: usize, checked: bool);
-    /// The titles of the spaces and lenses the selection opens, in order.
+    /// The titles of the spaces and lenses the selection opens, in order, or
+    /// of the one it fills.
     fn titles(&self) -> Vec<String>;
     /// The desktop files the selection takes off the desktop.
     fn leaving(&self) -> Vec<&Path>;
     /// What confirming does, in one line.
     fn summary(&self) -> String;
 
+    /// What there is to look through, when the review holds more than one
+    /// thing. The rows and all else are about the chosen entry.
+    fn choices(&self) -> Option<ReviewChoices> {
+        None
+    }
+
+    /// Takes a choice; one that is not there changes nothing.
+    fn choose(&mut self, _: ReviewChoice) {}
+
+    /// The place of the space the review fills, as the selection would leave
+    /// it, when that space is there already. It has no layouts to choose from.
+    fn home(&self) -> Option<Rect> {
+        None
+    }
+
     /// Whether confirming would do nothing.
     fn is_empty(&self) -> bool {
         self.titles().is_empty() && self.leaving().is_empty()
     }
 
-    /// Where the chosen layout opens each of `titles`. The preview draws
-    /// these, and confirming uses them.
+    /// Where each of `titles` is: its `home`, or where the chosen layout opens
+    /// it. The preview draws these, and confirming uses them.
     fn new_rects(&self) -> Vec<Rect> {
-        self.stage().place(self.titles().len(), &self.staying())
+        match self.home() {
+            Some(home) => vec![home],
+            None => self.stage().place(self.titles().len(), &self.staying()),
+        }
     }
 
     /// The cells of the loose icons that stay.
@@ -118,14 +159,23 @@ pub trait Review {
 
 impl ReviewStage {
     fn place(&self, count: usize, icons: &[Rect]) -> Vec<Rect> {
+        self.on_ground(icons, |ground| self.layout.place(count, ground))
+    }
+
+    /// Where the chosen layout opens one space with `count` items, clear of
+    /// `icons`, at the size `fit` gives it.
+    pub(crate) fn place_fitted(&self, count: usize, fit: &SpaceFit, icons: &[Rect]) -> Placed {
+        self.on_ground(icons, |ground| self.layout.place_fitted(count, fit, ground))
+    }
+
+    fn on_ground<R>(&self, icons: &[Rect], place: impl FnOnce(Ground<'_>) -> R) -> R {
         let spaces: Vec<Rect> = self.scene.spaces.iter().map(|(rect, _)| *rect).collect();
-        let ground = Ground {
+        place(Ground {
             work: self.scene.work,
             scale: self.scene.scale,
             spaces: &spaces,
             icons,
-        };
-        self.layout.place(count, ground)
+        })
     }
 }
 

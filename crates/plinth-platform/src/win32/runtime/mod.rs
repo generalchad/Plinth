@@ -90,7 +90,7 @@ struct Runtime {
     composition: bool,
     spaces_visible: bool,
     spaces: HashMap<u64, HWND>,
-    /// Spaces kept visible while `!spaces_visible` (Quick-hide's "Never hide"
+    /// Spaces kept visible while `!spaces_visible` (Quick-hide's "Keep visible in Quick-hide"
     /// spaces, ROADMAP D35).
     kept_visible: HashSet<u64>,
     /// Spaces that are tabs their group does not show (`Ui::hide_tab`):

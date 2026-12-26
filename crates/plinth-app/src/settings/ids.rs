@@ -268,7 +268,7 @@ pub mod field {
     pub const PRIVACY_CHOICES_NOTE: u32 = 293;
 
     // Quick-hide (D35): Keep loose icons visible on Desktop, its hotkey, and
-    // a space's Never hide switch on View.
+    // a space's "Keep visible in Quick-hide" switch on View.
     pub const KEEP_LOOSE_ICONS_VISIBLE: u32 = 294;
     pub const KEEP_LOOSE_ICONS_NOTE: u32 = 295;
     pub const HOTKEY_QUICK_HIDE: u32 = 296;
@@ -333,4 +333,18 @@ pub mod field {
     pub const VISIBILITY_HEADING: u32 = 341;
     pub const STEP_ASIDE_WHILE_PRESENTING: u32 = 342;
     pub const STEP_ASIDE_NOTE: u32 = 343;
+
+    // App suggestions on the New spaces page (F-108, D60).
+    pub const SUGGEST_APPS: u32 = 344;
+    pub const SUGGEST_APPS_NOTE: u32 = 345;
+
+    // Icon tint on the Icons & labels page (F-80, D37).
+    pub const ICON_TINT: u32 = 346;
+    pub const ICON_TINT_COLOR: u32 = 347;
+    pub const ICON_TINT_STRENGTH: u32 = 348;
+    pub const ICON_TINT_NOTE: u32 = 349;
+
+    // The wallpaper's color as the tint on the Theme & colors page (F-91, D37).
+    pub const TINT_FROM_WALLPAPER: u32 = 350;
+    pub const TINT_FROM_WALLPAPER_NOTE: u32 = 351;
 }

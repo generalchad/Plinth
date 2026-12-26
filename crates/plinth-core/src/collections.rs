@@ -1,12 +1,14 @@
 //! Collections (ROADMAP D58): spaces filled with the installed apps of a
-//! kind or several, such as games or web browsers. Core knows which app is of which
-//! kind; the caller lists the installed apps and makes the shortcuts.
-
-use crate::review::{Review, ReviewRow, ReviewStage, counted, counted_as};
+//! kind or several, such as games or web browsers, and the apps a space's own
+//! title asks for (D60). Core knows which app is of which kind; the caller
+//! lists the installed apps and makes the shortcuts.
 
 mod known;
+mod review;
+mod titles;
 
 use known::{AppKind, Lookup};
+pub use review::{CollectionReview, SuggestionReview};
 
 /// What Windows says about an installed app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,43 +20,84 @@ pub struct AppFacts<'a> {
     pub target: &'a str,
 }
 
-/// A ready-made kind of space the user picks from a menu.
+/// A ready-made kind of space the user picks in the review window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Collection {
+struct Collection {
     /// The title of the space it makes.
     name: &'static str,
     /// The kinds it gathers, in the order the review and the space list them.
     kinds: &'static [AppKind],
 }
 
-impl Collection {
-    pub const fn name(self) -> &'static str {
-        self.name
-    }
-}
-
-/// Collections of one theme, which share a submenu.
+/// Collections of one theme, which are listed together.
 #[derive(Debug, Clone, Copy)]
-pub struct CollectionGroup {
-    pub name: &'static str,
+struct CollectionGroup {
+    name: &'static str,
     /// Collections that gather several kinds.
-    pub broad: &'static [Collection],
+    broad: &'static [Collection],
     /// Kinds that are each a collection of their own.
     kinds: &'static [AppKind],
 }
 
 impl CollectionGroup {
-    /// The collections of a single kind.
-    pub fn single(&self) -> impl Iterator<Item = Collection> + use<> {
-        self.kinds.iter().map(|kind| Collection {
+    /// Its collections, the broad ones first and then those of one kind.
+    fn collections(&self) -> impl Iterator<Item = Collection> + use<> {
+        let single = self.kinds.iter().map(|kind| Collection {
             name: kind.heading(),
             kinds: std::slice::from_ref(kind),
-        })
+        });
+        self.broad.iter().copied().chain(single)
     }
 }
 
-/// Every collection, in menu order.
-pub const COLLECTIONS: &[CollectionGroup] = {
+/// The kinds the broad collections gather, which a title may ask for too.
+const GAMING: &[AppKind] = {
+    use AppKind::*;
+    &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr]
+};
+const PRODUCTIVITY: &[AppKind] = {
+    use AppKind::*;
+    &[Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Focus]
+};
+const MESSAGES: &[AppKind] = &[AppKind::Email, AppKind::Chat, AppKind::Meeting];
+const CREATIVITY: &[AppKind] = {
+    use AppKind::*;
+    &[
+        Photo,
+        Draw,
+        Design,
+        Modeling,
+        VideoEditing,
+        MusicMaking,
+        Recording,
+        Font,
+    ]
+};
+const ENTERTAINMENT: &[AppKind] = {
+    use AppKind::*;
+    &[Music, Streaming, Player, Podcast, Book]
+};
+const DEVELOPER_TOOLS: &[AppKind] = {
+    use AppKind::*;
+    &[
+        Code, Terminal, Git, Database, Web, Container, GameDev, Mobile, Debugging,
+    ]
+};
+const UTILITIES: &[AppKind] = {
+    use AppKind::*;
+    &[
+        Files, Launcher, Automation, Cleanup, Backup, Hardware, Boot, Network, Windows,
+    ]
+};
+const SECURITY: &[AppKind] = &[AppKind::Security, AppKind::Passwords, AppKind::Vpn];
+const STUDY: &[AppKind] = {
+    use AppKind::*;
+    &[Education, Language, Research, Science]
+};
+const FINANCE: &[AppKind] = &[AppKind::Money, AppKind::Investing];
+
+/// Every collection, in the order they are listed.
+const COLLECTIONS: &[CollectionGroup] = {
     use AppKind::*;
     const fn broad(name: &'static str, kinds: &'static [AppKind]) -> Collection {
         Collection { name, kinds }
@@ -62,18 +105,12 @@ pub const COLLECTIONS: &[CollectionGroup] = {
     &[
         CollectionGroup {
             name: "Games",
-            broad: &[broad(
-                "Gaming",
-                &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr],
-            )],
+            broad: &[broad("Gaming", GAMING)],
             kinds: &[Game, GameLauncher, Emulator, GameTool, GameStreaming, Vr],
         },
         CollectionGroup {
             name: "Work and office",
-            broad: &[broad(
-                "Productivity",
-                &[Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Focus],
-            )],
+            broad: &[broad("Productivity", PRODUCTIVITY)],
             kinds: &[
                 Office, Notes, Tasks, Calendar, Pdf, Diagram, Writing, Business, Focus, Dictation,
                 Printing,
@@ -83,7 +120,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
             name: "Internet and communication",
             broad: &[
                 broad("Communication", &[Chat, Meeting]),
-                broad("Email & communication", &[Email, Chat, Meeting]),
+                broad("Email & communication", MESSAGES),
             ],
             kinds: &[
                 Browser,
@@ -104,19 +141,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Creating",
-            broad: &[broad(
-                "Creativity",
-                &[
-                    Photo,
-                    Draw,
-                    Design,
-                    Modeling,
-                    VideoEditing,
-                    MusicMaking,
-                    Recording,
-                    Font,
-                ],
-            )],
+            broad: &[broad("Creativity", CREATIVITY)],
             kinds: &[
                 Photo,
                 Draw,
@@ -133,10 +158,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Music, video, and reading",
-            broad: &[broad(
-                "Entertainment",
-                &[Music, Streaming, Player, Podcast, Book],
-            )],
+            broad: &[broad("Entertainment", ENTERTAINMENT)],
             kinds: &[
                 Music,
                 Streaming,
@@ -150,12 +172,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Development",
-            broad: &[broad(
-                "Developer tools",
-                &[
-                    Code, Terminal, Git, Database, Web, Container, GameDev, Mobile, Debugging,
-                ],
-            )],
+            broad: &[broad("Developer tools", DEVELOPER_TOOLS)],
             kinds: &[
                 Code,
                 Terminal,
@@ -173,14 +190,8 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         CollectionGroup {
             name: "System and tools",
             broad: &[
-                broad(
-                    "Utilities",
-                    &[
-                        Files, Launcher, Automation, Cleanup, Backup, Hardware, Boot, Network,
-                        Windows,
-                    ],
-                ),
-                broad("Security & privacy", &[Security, Passwords, Vpn]),
+                broad("Utilities", UTILITIES),
+                broad("Security & privacy", SECURITY),
             ],
             kinds: &[
                 Files,
@@ -203,10 +214,7 @@ pub const COLLECTIONS: &[CollectionGroup] = {
         },
         CollectionGroup {
             name: "Learning and life",
-            broad: &[
-                broad("Study", &[Education, Language, Research, Science]),
-                broad("Finance", &[Money, Investing]),
-            ],
+            broad: &[broad("Study", STUDY), broad("Finance", FINANCE)],
             kinds: &[
                 Education, Language, Research, Science, Space, Gis, Money, Investing, Health, Home,
                 Family, Faith, Radio,
@@ -215,27 +223,9 @@ pub const COLLECTIONS: &[CollectionGroup] = {
     ]
 };
 
-/// The kinds the installed apps are of, for a menu that offers only the
-/// collections with something in them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstalledKinds(Vec<AppKind>);
-
-impl InstalledKinds {
-    pub fn of<'a>(apps: impl IntoIterator<Item = AppFacts<'a>>) -> Self {
-        let lookup = Lookup::new();
-        let mut installed = Vec::new();
-        for kind in apps.into_iter().flat_map(|app| app.kinds(&lookup)) {
-            if !installed.contains(&kind) {
-                installed.push(kind);
-            }
-        }
-        Self(installed)
-    }
-
-    /// Whether `collection` would suggest any app.
-    pub fn fill(&self, collection: Collection) -> bool {
-        collection.kinds.iter().any(|kind| self.0.contains(kind))
-    }
+/// Whether a space's title says which apps belong in it.
+pub fn title_asks_for_apps(title: &str) -> bool {
+    !titles::kinds_asked_for(title).is_empty()
 }
 
 /// Links that start a game from its store's library.
@@ -340,188 +330,6 @@ impl AppFacts<'_> {
                 "Epic Games".to_owned()
             }
             _ => self.target.to_owned(),
-        }
-    }
-}
-
-/// An app a collection suggests. It starts selected.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Suggestion {
-    /// Its place in the list the caller gave.
-    app: usize,
-    name: String,
-    target: String,
-    detail: String,
-    selected: bool,
-}
-
-impl Suggestion {
-    /// Whether both start the same app: a link starts one thing, whatever
-    /// it is called.
-    fn is_twin_of(&self, other: &Self) -> bool {
-        let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
-        same(&self.target, &other.target) && self.target.contains("://")
-            || same(&self.name, &other.name) && same(&self.detail, &other.detail)
-    }
-}
-
-/// A line of the review: a kind's heading, or an app under it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Row {
-    Kind(usize),
-    App { group: usize, app: usize },
-}
-
-/// A collection's review: the apps it found, with the user's choices, over
-/// the desktop it would add a space to.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CollectionReview {
-    collection: Collection,
-    groups: Vec<(AppKind, Vec<Suggestion>)>,
-    pub stage: ReviewStage,
-}
-
-impl CollectionReview {
-    /// Suggests every one of `apps` that `collection` gathers, each once,
-    /// under the first of its kinds. Of twins, the first listed stays.
-    pub fn new<'a>(
-        collection: Collection,
-        apps: impl IntoIterator<Item = AppFacts<'a>>,
-        stage: ReviewStage,
-    ) -> Self {
-        let lookup = Lookup::new();
-        let mut groups: Vec<(AppKind, Vec<Suggestion>)> = collection
-            .kinds
-            .iter()
-            .map(|&kind| (kind, Vec::new()))
-            .collect();
-        for (index, app) in apps.into_iter().enumerate() {
-            let kinds = app.kinds(&lookup);
-            let Some((_, found)) = groups.iter_mut().find(|(kind, _)| kinds.contains(kind)) else {
-                continue;
-            };
-            let suggestion = Suggestion {
-                app: index,
-                name: app.name.to_owned(),
-                target: app.target.to_owned(),
-                detail: app.detail(),
-                selected: true,
-            };
-            if !found.iter().any(|other| suggestion.is_twin_of(other)) {
-                found.push(suggestion);
-            }
-        }
-        groups.retain(|(_, found)| !found.is_empty());
-        for (_, found) in &mut groups {
-            found.sort_by_cached_key(|app| app.name.to_lowercase());
-        }
-        Self {
-            collection,
-            groups,
-            stage,
-        }
-    }
-
-    /// Whether it found nothing to suggest.
-    pub fn found_nothing(&self) -> bool {
-        self.groups.is_empty()
-    }
-
-    /// The selected apps, by their place in the list the caller gave.
-    pub fn selected(&self) -> Vec<usize> {
-        self.suggestions()
-            .filter(|app| app.selected)
-            .map(|app| app.app)
-            .collect()
-    }
-
-    /// The app on each line of the review, by its place in the list the
-    /// caller gave; `None` for a heading.
-    pub fn row_apps(&self) -> Vec<Option<usize>> {
-        let row_app = |row| match row {
-            Row::Kind(_) => None,
-            Row::App { group, app } => Some(self.groups[group].1[app].app),
-        };
-        self.lines().into_iter().map(row_app).collect()
-    }
-
-    fn suggestions(&self) -> impl Iterator<Item = &Suggestion> {
-        self.groups.iter().flat_map(|(_, found)| found)
-    }
-
-    fn lines(&self) -> Vec<Row> {
-        let mut lines = Vec::new();
-        for (group, (_, found)) in self.groups.iter().enumerate() {
-            lines.push(Row::Kind(group));
-            lines.extend((0..found.len()).map(|app| Row::App { group, app }));
-        }
-        lines
-    }
-}
-
-impl Review for CollectionReview {
-    fn stage(&self) -> &ReviewStage {
-        &self.stage
-    }
-
-    fn stage_mut(&mut self) -> &mut ReviewStage {
-        &mut self.stage
-    }
-
-    fn rows(&self) -> Vec<ReviewRow> {
-        let row = |row| match row {
-            Row::Kind(group) => {
-                let (kind, found) = &self.groups[group];
-                ReviewRow {
-                    text: format!("{} ({})", kind.heading(), counted(found.len(), "app")),
-                    detail: String::new(),
-                    checked: found.iter().all(|app| app.selected),
-                    heading: true,
-                }
-            }
-            Row::App { group, app } => {
-                let app = &self.groups[group].1[app];
-                ReviewRow {
-                    text: app.name.clone(),
-                    detail: app.detail.clone(),
-                    checked: app.selected,
-                    heading: false,
-                }
-            }
-        };
-        self.lines().into_iter().map(row).collect()
-    }
-
-    fn set_checked(&mut self, row: usize, checked: bool) {
-        match self.lines().get(row) {
-            Some(&Row::Kind(group)) => {
-                for app in &mut self.groups[group].1 {
-                    app.selected = checked;
-                }
-            }
-            Some(&Row::App { group, app }) => self.groups[group].1[app].selected = checked,
-            None => {}
-        }
-    }
-
-    fn titles(&self) -> Vec<String> {
-        let any = self.suggestions().any(|app| app.selected);
-        any.then(|| self.collection.name().to_owned())
-            .into_iter()
-            .collect()
-    }
-
-    fn leaving(&self) -> Vec<&std::path::Path> {
-        Vec::new()
-    }
-
-    fn summary(&self) -> String {
-        match self.selected().len() {
-            0 => "Nothing is selected".into(),
-            count => format!(
-                "A new space will open with {}",
-                counted_as(count, "shortcut", "shortcuts")
-            ),
         }
     }
 }

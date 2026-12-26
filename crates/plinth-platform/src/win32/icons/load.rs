@@ -431,7 +431,7 @@ pub(crate) fn resample(icon: &Icon, size: u32) -> Icon {
 
 /// Scales `icon` proportionally to fit within `max_size` on its longest side
 /// without upscaling smaller images.
-pub(super) fn resample_fit(icon: &Icon, max_size: u32) -> Icon {
+pub(crate) fn resample_fit(icon: &Icon, max_size: u32) -> Icon {
     let (width, height) = (icon.width(), icon.height());
     if width == 0 || height == 0 || max_size == 0 || (width <= max_size && height <= max_size) {
         return icon.clone();

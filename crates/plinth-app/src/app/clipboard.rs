@@ -1,14 +1,57 @@
-//! `App` clipboard: cut, copy, and paste through the shell.
+//! `App` clipboard: cut, copy, and paste of items through the shell, and of
+//! text while a name or the filter bar is edited.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 
 use plinth_core::{Desktop, ItemId, SpaceId};
-use plinth_platform::{ClipboardFiles, DropAction, Ui};
+use plinth_platform::{ClipboardFiles, DropAction, EditKey, EditOutcome, TextEdit, Ui};
 
 use super::desktop_lock::LockedAt;
 use super::undo::paste_items_label;
 use super::{App, Surface};
+
+/// The most characters a paste types: a file name's limit.
+const PASTE_LIMIT: usize = 255;
+
+/// Applies `key` to `edit`. The clipboard keys, which a `TextEdit` leaves to
+/// its owner, copy, cut, and paste its text.
+pub(super) fn apply_text_key(ui: &mut Ui, edit: &mut TextEdit, key: EditKey) -> EditOutcome {
+    match key {
+        EditKey::Copy => {
+            copy_text(ui, edit);
+            EditOutcome::Ignored
+        }
+        // Text that did not reach the clipboard stays where it is.
+        EditKey::Cut if copy_text(ui, edit) => edit.apply(EditKey::Delete),
+        EditKey::Cut => EditOutcome::Ignored,
+        EditKey::Paste => paste_text(edit, &ui.clipboard_text().unwrap_or_default()),
+        _ => edit.apply(key),
+    }
+}
+
+/// Copies the selected text and returns whether it did. With none selected
+/// the clipboard keeps what it holds.
+fn copy_text(ui: &mut Ui, edit: &TextEdit) -> bool {
+    let selected = edit.selected_text();
+    !selected.is_empty() && ui.set_clipboard_text(selected)
+}
+
+/// Types the first line of `text` over the selection, without control
+/// characters: a name has one line. Nothing to type leaves the selection.
+fn paste_text(edit: &mut TextEdit, text: &str) -> EditOutcome {
+    let line = text.split(['\r', '\n']).next().unwrap_or_default();
+    let typed: String = line
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(PASTE_LIMIT)
+        .collect();
+    if typed.is_empty() {
+        return EditOutcome::Ignored;
+    }
+    edit.insert(&typed);
+    EditOutcome::Changed
+}
 
 impl App {
     /// Puts the selected items on the shell clipboard, cut (to be moved on
@@ -207,6 +250,38 @@ fn item_ids(desktop: &Desktop, space: SpaceId) -> Vec<ItemId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_paste_types_the_first_line_over_the_selection() {
+        let mut edit = TextEdit::new("Żółty plik");
+        edit.set_caret("Żółty".len(), false);
+        edit.apply(EditKey::Move {
+            dir: plinth_platform::MoveDir::Home,
+            select: true,
+        });
+        assert_eq!(
+            paste_text(&mut edit, "Nowy\t\u{7}\r\nsecond line"),
+            EditOutcome::Changed
+        );
+        assert_eq!(edit.text(), "Nowy plik");
+        assert_eq!(edit.caret(), "Nowy".len());
+    }
+
+    #[test]
+    fn a_paste_with_nothing_to_type_leaves_the_text() {
+        for text in ["", "\r\nsecond line", "\t"] {
+            let mut edit = TextEdit::new("Work");
+            assert_eq!(paste_text(&mut edit, text), EditOutcome::Ignored);
+            assert_eq!(edit.selected_text(), "Work");
+        }
+    }
+
+    #[test]
+    fn a_long_paste_stops_at_the_limit() {
+        let mut edit = TextEdit::new("");
+        paste_text(&mut edit, &"é".repeat(PASTE_LIMIT + 40));
+        assert_eq!(edit.text().chars().count(), PASTE_LIMIT);
+    }
 
     #[test]
     fn cut_matches_only_the_same_cut_files() {

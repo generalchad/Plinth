@@ -266,15 +266,20 @@ says why; the diff already shows what. Run the gates (section 1) first.
   `WATCH_BACK` (the current space is a lens shown below its own folder, D18),
   and `PEEKING` (Peek is active; `Ui::watch_peek_escape` watches plain Esc even
   while another app holds focus, D32). `Ui::watch_selection_keys` sets the
-  middle three.
+  middle three. Windows sends AltGr as Ctrl with right Alt; `Mods` reports it
+  as `altgr` alone. A key pressed with it types its character or passes
+  through: it is never one of the shortcuts below and never ends an edit.
+  A dead key (^ on a German keyboard) is consumed and kept for the next press
+  (`win32/key_char.rs`). Look a key up only through `Press::typed`, which
+  leaves Windows' own dead key, shared with other apps, alone.
 
   | Flag | Keys |
   |------|------|
-  | `EDITING` | typed keys, Backspace, Delete, Ctrl+Backspace/Delete, Home, End, Left, Right, Ctrl+Left/Right (Shift extends selection), Ctrl+A, Enter, Esc; Alt and Windows cancel (or emit `EditKey::Blur` when `FILTERING` is set) and pass through |
+  | `EDITING` | typed keys (AltGr included), Backspace, Delete, Ctrl+Backspace/Delete, Home, End, Left, Right, Ctrl+Left/Right (Shift extends selection), Ctrl+A, Ctrl+C/X/V and Ctrl/Shift+Insert (the text), Ctrl+Z/Y (kept from the desktop, do nothing), Enter, Esc; Alt and Windows cancel (or emit `EditKey::Blur` when `FILTERING` is set) and pass through |
   | `FILTERING` | paired with `EDITING` when the inline filter bar is focused: Down/Up (`NavKey` into matches), Ctrl+F (select all), Alt/Win (`EditKey::Blur`, passes through) |
   | either watch flag | F2, Alt+Enter, Ctrl+A, Esc, F5, the Menu key, Shift+F10, Ctrl+Plus, Ctrl+Minus, Ctrl+0 (zoom; main and keypad) |
   | `WATCH_SELECTION` | Enter, Delete, Shift+Delete, Ctrl+C, Ctrl+X |
-  | `WATCH_PASTE` | Ctrl+F, Ctrl+V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+1..8 (Explorer's views), the arrow keys (Shift extends, Ctrl moves the focus only), Home, End, PageUp, PageDown, typed characters (type-to-select, or the filter bar); never with Ctrl, Alt, or Windows, nor from a key already held when its shortcut ended |
+  | `WATCH_PASTE` | Ctrl+F, Ctrl+V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+1..8 (Explorer's views), the arrow keys (Shift extends, Ctrl moves the focus only), Home, End, PageUp, PageDown, typed characters (type-to-select, or the filter bar); also with AltGr, but never with Ctrl, Alt, or Windows, nor from a key already held when its shortcut ended |
   | `WATCH_BACK` | Backspace, Alt+Left, Alt+Up (the parent folder; otherwise they pass through, and the Alt arrows never move the selection) |
   | `PEEKING` | Esc (dismisses Peek even when another app holds foreground focus) |
 
@@ -290,7 +295,8 @@ says why; the diff already shows what. Run the gates (section 1) first.
   hook of `win32/outside_click.rs` does, and never on the UI thread: Windows
   removes a low-level hook whose thread is slow to answer, and does not say
   so. That thread only waits for messages. A hook procedure reads atomics
-  the UI thread sets (`win32/key_modes.rs` holds the flags), posts to the
+  the UI thread sets (`win32/key_modes.rs` holds the flags) and the hook
+  thread's own dead key, posts to the
   controller, and returns: it never blocks, logs, or touches the runtime.
   The hook is installed and removed a moment after the UI thread asks, so
   the procedure decides from the flags, not from being installed.

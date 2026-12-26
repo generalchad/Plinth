@@ -62,6 +62,10 @@ const DRAIN_MS: u64 = 1_000;
 pub(super) enum WatchScope {
     /// Desktop or lens: refuses `store` and anything inside it.
     OutsideStore,
+    /// Start menu: refuses the store likewise, and tells only that something
+    /// was added, removed, or renamed at any depth. It lists nothing, so it
+    /// posts nothing when it opens.
+    TreeOutsideStore,
     /// Managed storage root only (`WatchKey::Store`): opens only the exact
     /// `store` root, with no subtree watching, lens builder, or listing.
     ExactStoreRoot,
@@ -69,7 +73,9 @@ pub(super) enum WatchScope {
 
 /// The change notifications the watch reports. Lenses and the Desktop watch
 /// names and attributes; the managed store also watches size and last-write
-/// updates so in-place shortcut edits trigger a fact refresh.
+/// updates so in-place shortcut edits trigger a fact refresh. The Start menu
+/// watches names only: listing the apps reads every shortcut, which must never
+/// count as a change.
 pub(super) fn filter(scope: WatchScope) -> FILE_NOTIFY_CHANGE {
     match scope {
         WatchScope::OutsideStore => {
@@ -77,6 +83,7 @@ pub(super) fn filter(scope: WatchScope) -> FILE_NOTIFY_CHANGE {
                 | FILE_NOTIFY_CHANGE_DIR_NAME
                 | FILE_NOTIFY_CHANGE_ATTRIBUTES
         }
+        WatchScope::TreeOutsideStore => FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME,
         WatchScope::ExactStoreRoot => {
             FILE_NOTIFY_CHANGE_FILE_NAME
                 | FILE_NOTIFY_CHANGE_ATTRIBUTES
@@ -243,7 +250,7 @@ impl FolderWatch {
             .is_some_and(|active| active.path == path)
     }
 
-    /// Watches `path` for `key`. Lenses and the Desktop watch refuse any path
+    /// Watches `path` for `key`. Every watch but the store's refuses a path
     /// that resolves to `store` or inside it; only `WatchKey::Store` may watch
     /// the exact `store` root, and it never watches subtrees or builds a lens
     /// list. `root` is the lens's own folder when `path` is a subfolder below
@@ -265,10 +272,13 @@ impl FolderWatch {
         }
         let scope = match key {
             WatchKey::Store => WatchScope::ExactStoreRoot,
-            WatchKey::Desktop | WatchKey::Space(_) => WatchScope::OutsideStore,
+            WatchKey::Desktop | WatchKey::PublicDesktop | WatchKey::Space(_) => {
+                WatchScope::OutsideStore
+            }
+            WatchKey::StartMenu | WatchKey::PublicStartMenu => WatchScope::TreeOutsideStore,
         };
         let (root, builder) = match scope {
-            WatchScope::ExactStoreRoot => (None, None),
+            WatchScope::TreeOutsideStore | WatchScope::ExactStoreRoot => (None, None),
             WatchScope::OutsideStore => (root.map(Path::to_path_buf), builder),
         };
         self.unwatch(key);
@@ -567,6 +577,74 @@ mod tests {
         assert_eq!(
             named.lock().unwrap().take(),
             Some((WatchKey::Desktop, folder))
+        );
+    }
+
+    /// An installer that serves every user puts its shortcut in the shared
+    /// desktop folder, which must reach the app as the user's own does.
+    #[test]
+    fn a_shortcut_in_the_shared_desktop_is_reported() {
+        let scratch = scratch_folder("shared-desktop");
+        let (own, shared) = (scratch.join("own"), scratch.join("shared"));
+        std::fs::create_dir(&own).unwrap();
+        std::fs::create_dir(&shared).unwrap();
+        let folder = shared.clone();
+        let named = Arc::new(Mutex::new(None));
+        let seen = Arc::clone(&named);
+        let finished = finishes(move || {
+            let mut watch = FolderWatch::start(HWND::default(), 0).unwrap();
+            for (key, path) in [
+                (WatchKey::Desktop, &own),
+                (WatchKey::PublicDesktop, &folder),
+            ] {
+                watch.watch(key, path, &no_store(), None, None).unwrap();
+            }
+            let slot = FIRST_SLOT + 1;
+            assert!(first_change(&watch, slot).is_some(), "the first listing");
+            std::fs::write(folder.join("App.lnk"), b"").unwrap();
+            *seen.lock().unwrap() =
+                first_change(&watch, slot).map(|(key, folder, _)| (key, folder));
+            watch.stop();
+        });
+        let _ = std::fs::remove_dir_all(&scratch);
+        assert!(finished, "the watch did not finish");
+        assert_eq!(
+            named.lock().unwrap().take(),
+            Some((WatchKey::PublicDesktop, shared))
+        );
+    }
+
+    /// A Start menu shortcut mostly lands in the app's own subfolder. Opening
+    /// the watch is no change, so it reports nothing by itself.
+    #[test]
+    fn a_start_menu_watch_reports_only_changes_at_any_depth() {
+        let scratch = scratch_folder("start-menu");
+        let (menu, other) = (scratch.join("menu"), scratch.join("other"));
+        let programs = menu.join("Programs").join("Vendor");
+        std::fs::create_dir_all(&programs).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        let folder = menu.clone();
+        let seen = Arc::new(Mutex::new(None));
+        let result = Arc::clone(&seen);
+        let finished = finishes(move || {
+            let mut watch = FolderWatch::start(HWND::default(), 0).unwrap();
+            for (key, path) in [(WatchKey::StartMenu, &folder), (WatchKey::Desktop, &other)] {
+                watch.watch(key, path, &no_store(), None, None).unwrap();
+            }
+            // The worker opens the folders in turn, so once the second one is
+            // listed the first is open.
+            assert!(first_change(&watch, FIRST_SLOT + 1).is_some());
+            let on_open = watch.change_for_slot(FIRST_SLOT).is_some();
+            std::fs::write(programs.join("App.lnk"), b"").unwrap();
+            let key = first_change(&watch, FIRST_SLOT).map(|(key, _, _)| key);
+            *result.lock().unwrap() = Some((on_open, key));
+            watch.stop();
+        });
+        let _ = std::fs::remove_dir_all(&scratch);
+        assert!(finished, "the watch did not finish");
+        assert_eq!(
+            seen.lock().unwrap().take(),
+            Some((false, Some(WatchKey::StartMenu)))
         );
     }
 

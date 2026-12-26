@@ -97,6 +97,57 @@ pub(crate) fn compute_placement(
     }
 }
 
+/// The average color of a baked monitor's opaque BGRA `pixels`, or `None`
+/// without any.
+pub(crate) fn average_color(pixels: &[u8]) -> Option<Color> {
+    mean(pixels.as_chunks::<4>().0)
+}
+
+/// The average color of the part of a baked monitor under `rect`, or `None`
+/// when `rect` is not on the monitor. `pixels` is `width` wide.
+pub(crate) fn average_color_under(
+    pixels: &[u8],
+    width: u32,
+    monitor: Rect,
+    rect: Rect,
+) -> Option<Color> {
+    let under = rect.intersection(monitor).offset(-monitor.x, -monitor.y);
+    if under.is_empty() {
+        return None;
+    }
+    let baked = |start: i32, end: i32| {
+        let end = (end + WALLPAPER_SCALE - 1) / WALLPAPER_SCALE;
+        (start / WALLPAPER_SCALE) as usize..end as usize
+    };
+    let (columns, rows) = (
+        baked(under.x, under.right()),
+        baked(under.y, under.bottom()),
+    );
+    let pixels = pixels.as_chunks::<4>().0;
+    mean(
+        pixels
+            .chunks_exact(width.max(1) as usize)
+            .skip(rows.start)
+            .take(rows.len())
+            .filter_map(|row| row.get(columns.clone()))
+            .flatten(),
+    )
+}
+
+fn mean<'a>(pixels: impl IntoIterator<Item = &'a [u8; 4]>) -> Option<Color> {
+    let (sums, count) = pixels
+        .into_iter()
+        .fold(([0u64; 3], 0u64), |(sums, count), pixel| {
+            let sums = std::array::from_fn(|channel| sums[channel] + u64::from(pixel[channel]));
+            (sums, count + 1)
+        });
+    if count == 0 {
+        return None;
+    }
+    let [b, g, r] = sums.map(|sum| (sum / count) as u8);
+    Some(Color::rgb(r, g, b))
+}
+
 /// Converts a Win32 `COLORREF` (`0x00BBGGRR`) to an opaque `Color`.
 pub(crate) const fn colorref_to_color(colorref: u32) -> Color {
     Color::rgb(
@@ -155,6 +206,33 @@ mod tests {
                 "idx {i}: {actual:?} vs {expected:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_average_color_is_the_mean_of_the_pixels() {
+        assert_eq!(average_color(&[]), None);
+        let pixels = [[0, 100, 200, 255], [100, 200, 0, 255]].concat();
+        assert_eq!(average_color(&pixels), Some(Color::rgb(100, 150, 50)));
+    }
+
+    /// A monitor half red and half blue, as an 8 x 4 bake.
+    #[test]
+    fn the_color_under_a_space_is_of_the_part_it_covers() {
+        let monitor = Rect::new(-32, 100, 32, 16);
+        let row = [[[0, 0, 200, 255]; 4], [[200, 0, 0, 255]; 4]].concat();
+        let pixels: Vec<u8> = row.repeat(4).concat();
+        let under = |rect| average_color_under(&pixels, 8, monitor, rect);
+        let (red, blue) = (Color::rgb(200, 0, 0), Color::rgb(0, 0, 200));
+        assert_eq!(under(Rect::new(-32, 100, 16, 16)), Some(red));
+        assert_eq!(under(Rect::new(-16, 104, 16, 4)), Some(blue));
+        assert_eq!(under(monitor), Some(Color::rgb(100, 0, 100)));
+        assert_eq!(
+            under(Rect::new(-100, 0, 80, 500)),
+            Some(red),
+            "only the part on the monitor counts"
+        );
+        assert_eq!(under(Rect::new(-1, 115, 1, 1)), Some(blue), "one pixel");
+        assert_eq!(under(Rect::new(0, 100, 50, 16)), None);
     }
 
     #[test]

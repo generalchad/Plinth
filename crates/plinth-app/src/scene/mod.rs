@@ -14,8 +14,8 @@ use plinth_core::item::ItemKind;
 use plinth_core::theme::LABEL_SIZE_RANGE;
 use plinth_core::view_layout::{ScrollAxis, ViewLayout, ViewMetrics};
 use plinth_core::{
-    Backdrop, CloudStatus, Color, FilterProjection, GridSpec, Item, ItemId, LabelShadow, Palette,
-    Rect, ScrollBarShape, Space, SpaceView, Theme, UnavailableReason, ViewMode,
+    Backdrop, CloudStatus, Color, FilterProjection, GridSpec, IconShade, Item, ItemId, LabelShadow,
+    Palette, Rect, ScrollBarShape, Space, SpaceView, Theme, UnavailableReason, ViewMode,
 };
 use plinth_platform::{
     DropInto, FilterBarVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
@@ -69,6 +69,8 @@ pub struct SurfaceLook<'a> {
     /// The display scale (1.0 is 96 DPI) that order-placed views size their
     /// inline cells with. Icon views already carry it in `layout`.
     pub scale: f32,
+    /// What item icons are tinted with. The desktop layer's never are (D37).
+    pub icon_shade: Option<IconShade>,
 }
 
 /// Transient view state that affects how one space is drawn.
@@ -277,6 +279,7 @@ pub fn space_scene_with_details(
         layout,
         metrics,
         scale,
+        icon_shade,
     } = look;
     let folded = space.folded() && !view.temp_unfolded;
     let hide_scroll_bars = theme.auto_hide_scroll_bar && !view.hovered_or_focused;
@@ -318,17 +321,18 @@ pub fn space_scene_with_details(
                 Some(cells) => cells(item),
                 None => Vec::new(),
             };
+            let icon = icons.icon_for(
+                &item.path,
+                item.kind,
+                metrics.icon_size,
+                theme.overlay_size,
+                thumbnails::mode_for(&view, space.view().mode, metrics, item.cloud_status),
+            );
             items.push(ItemVisual {
                 id: item.id.0,
                 rect,
                 label: item_label(item, view.show_extensions),
-                icon: icons.icon_for(
-                    &item.path,
-                    item.kind,
-                    metrics.icon_size,
-                    theme.overlay_size,
-                    thumbnails::mode_for(&view, space.view().mode, metrics, item.cloud_status),
-                ),
+                icon: icons.shaded(icon, icon_shade),
                 state: if view.dragged.contains(&item.id) {
                     ItemState::Dragged
                 } else if view.selected.contains(&item.id) {
@@ -727,6 +731,7 @@ pub(crate) mod tests {
             layout: GridSpec::default(),
             metrics: ItemMetrics::for_scale(1.0),
             scale: 1.0,
+            icon_shade: None,
         }
     }
 
@@ -960,6 +965,7 @@ pub(crate) mod tests {
                 ..ItemMetrics::for_scale(1.0)
             },
             scale: 1.0,
+            icon_shade: None,
         };
         let scene = space_scene(space, look, ViewState::default(), &mut IconCache::new());
         assert_eq!(scene.item_layout, ItemLayout::Inline);
@@ -1116,6 +1122,7 @@ pub(crate) mod tests {
                         ..ItemMetrics::for_scale(1.0)
                     },
                     scale: 1.0,
+                    icon_shade: None,
                 },
                 ViewState {
                     scroll,
@@ -1153,6 +1160,7 @@ pub(crate) mod tests {
                     ..ItemMetrics::for_scale(1.0)
                 },
                 scale: 1.0,
+                icon_shade: None,
             },
             ViewState::default(),
             &mut IconCache::new(),
@@ -2873,6 +2881,7 @@ pub(crate) mod tests {
             layout,
             metrics: ItemMetrics::for_scale(1.0),
             scale: 1.0,
+            icon_shade: None,
         };
         let strip = tab_strip_visual(space, false, &["1".into()], 0, None, 1.0);
         let scene = space_scene(

@@ -310,6 +310,7 @@ impl App {
             layout: self.surface_layout(Surface::Desktop),
             metrics: self.surface_metrics(Surface::Desktop),
             scale: 1.0,
+            icon_shade: None,
         };
         self.icons.begin_scene(IconUser::DesktopLayer);
         let mut scene = desktop_layer_scene(

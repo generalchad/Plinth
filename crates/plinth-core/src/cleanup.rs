@@ -287,6 +287,7 @@ impl Review for CleanupReview {
                         detail: group.folder.display().to_string(),
                         checked,
                         heading: true,
+                        app: None,
                     }
                 }
                 CleanupRow::File { group, file } => {
@@ -297,6 +298,7 @@ impl Review for CleanupReview {
                         detail: file.to.display().to_string(),
                         checked,
                         heading: false,
+                        app: None,
                     }
                 }
                 CleanupRow::Lens(index) => {
@@ -306,6 +308,7 @@ impl Review for CleanupReview {
                         detail: "Shows the whole folder".into(),
                         checked,
                         heading: false,
+                        app: None,
                     }
                 }
             }

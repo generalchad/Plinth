@@ -1,4 +1,5 @@
-//! Offscreen snapshot of a prepared space scene for the Magic lamp overlay.
+//! Offscreen snapshot of a prepared space scene, for the Magic lamp overlay
+//! and the picture in a review window.
 
 use super::*;
 
@@ -10,6 +11,13 @@ pub(crate) struct Snapshot {
     pub(crate) title_right_keep: i32,
     pub(crate) corner_radius: f32,
     pub(crate) pixels: Vec<u32>,
+}
+
+impl Snapshot {
+    pub(crate) fn into_icon(self) -> Icon {
+        let bytes = self.pixels.into_iter().flat_map(u32::to_le_bytes);
+        Icon::new(self.width as u32, self.height as u32, bytes.collect())
+    }
 }
 
 /// Renders `prepared` at `(width, height)` into a top-down premultiplied BGRA

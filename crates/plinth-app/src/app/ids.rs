@@ -59,10 +59,15 @@ pub(crate) enum Timer {
     /// The question that follows welcome, once the spaces show
     /// (`app/organize/`).
     OrganizeOffer = 24,
+    /// Suggesting apps for a space just made or named (`app/collections.rs`).
+    AppSuggestions = 25,
+    /// Listing the installed apps again after the Start menu changed
+    /// (`app/collections.rs`).
+    AppList = 26,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 23] = [
+    pub(crate) const ALL: [Self; 25] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -86,6 +91,8 @@ impl Timer {
         Self::LockFlash,
         Self::PresentationCheck,
         Self::OrganizeOffer,
+        Self::AppSuggestions,
+        Self::AppList,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {
@@ -233,8 +240,7 @@ pub(crate) enum MenuId {
     GlobalPrivacy = 112,
     /// The tray's "Quick-hide" toggle, hiding spaces and desktop icons (D35).
     QuickHide = 113,
-    /// The space menu's "Never hide" check, keeping the space visible during
-    /// Quick-hide (D35).
+    /// The Position submenu's "Keep visible in Quick-hide" check (D35, D59).
     NeverHide = 114,
     /// The tray's "Lock desktop" check, keeping every space and item where
     /// it is (D57).
@@ -245,10 +251,12 @@ pub(crate) enum MenuId {
     RestoreSnapshot = 118,
     /// "Organize desktop…" in the tray and desktop menus (F-103, D54).
     OrganizeDesktop = 119,
+    /// "New collection…" in the tray and desktop menus (F-107, D58).
+    NewCollection = 120,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 100] = [
+    pub(crate) const ALL: [Self; 101] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -349,6 +357,7 @@ impl MenuId {
         Self::ExportFullBackup,
         Self::RestoreSnapshot,
         Self::OrganizeDesktop,
+        Self::NewCollection,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {
@@ -394,12 +403,6 @@ pub(crate) const ADD_TO_GROUP_MENU: MenuRange = MenuRange {
 pub(crate) const MONITOR_MENU: MenuRange = MenuRange {
     base: 2200,
     limit: 32,
-};
-/// The "New collection" submenu's entries, one per collection, in the order
-/// of `COLLECTIONS` (D58).
-pub(crate) const COLLECTION_MENU: MenuRange = MenuRange {
-    base: 2300,
-    limit: 128,
 };
 
 /// A way to make a new shortcut in a space (F-53, F-54).
@@ -566,12 +569,7 @@ mod tests {
         for menu in MenuId::ALL {
             assert!((menu as u32) < 0x8000, "{menu:?} is in the shell's range");
         }
-        let ranges = [
-            TAB_PAGE_MENU,
-            ADD_TO_GROUP_MENU,
-            MONITOR_MENU,
-            COLLECTION_MENU,
-        ];
+        let ranges = [TAB_PAGE_MENU, ADD_TO_GROUP_MENU, MONITOR_MENU];
         for (index, range) in ranges.iter().enumerate() {
             let end = range.base + range.limit as u32;
             assert!(end <= 0x8000, "{range:?} reaches the shell's range");
