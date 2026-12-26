@@ -3,12 +3,13 @@
 //! Reads each monitor's wallpaper and placement via `IDesktopWallpaper`, bakes
 //! a 1/4-resolution Gaussian-blurred premultiplied BGRA pixel buffer once per
 //! wallpaper or display change, and keeps zero persistent COM objects in the
-//! cache so every render target uploads its own GPU bitmap safely.
+//! cache so every render target uploads its own GPU bitmap safely. The same
+//! bake gives the wallpaper's color, which look settings can follow (D37).
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use plinth_core::geometry::Rect;
+use plinth_core::geometry::{Point, Rect};
 use plinth_core::theme::Color;
 use windows::Win32::Foundation::{GENERIC_READ, POINT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -44,10 +45,10 @@ use windows_numerics::Matrix3x2;
 use crate::error::PlatformError;
 use crate::render::d2d;
 use crate::render::wallpaper::{
-    WALLPAPER_SCALE, WallpaperDraw, WallpaperPosition, baked_size, colorref_to_color,
-    compute_placement, virtual_screen_rect,
+    WALLPAPER_SCALE, WallpaperDraw, WallpaperPosition, average_color, baked_size,
+    colorref_to_color, compute_placement, virtual_screen_rect,
 };
-use crate::win32::system::transparency_enabled;
+use crate::win32::system::{monitor_rect_at, transparency_enabled};
 
 /// Gaussian blur standard deviation in 1/4-resolution pixels at 96 DPI
 /// (equivalent to 60 px full-res blur for smooth Mica color diffusion).
@@ -66,6 +67,18 @@ pub(crate) struct WallpaperCache {
     pub(crate) generation: u64,
     pub(crate) bg_color: Color,
     pub(crate) monitors: Vec<BakedMonitor>,
+    /// Each monitor's average color, without one whose picture could not be
+    /// read.
+    colors: Vec<(Rect, Color)>,
+}
+
+impl WallpaperCache {
+    fn color_at(&self, point: Point) -> Option<Color> {
+        self.colors
+            .iter()
+            .find(|(monitor, _)| monitor.contains(point))
+            .map(|(_, color)| *color)
+    }
 }
 
 thread_local! {
@@ -79,8 +92,21 @@ pub(crate) fn snapshot() -> Option<Rc<WallpaperCache>> {
     if transparency_enabled() == Some(false) {
         return None;
     }
+    current()
+}
+
+/// The average color of the wallpaper on the monitor nearest `point`, the
+/// desktop's background color where it has no picture, or `None` when Windows
+/// does not say. It does not depend on Transparency effects, which are about
+/// seeing through a window. The first call after a wallpaper or display change
+/// reads the pictures.
+pub fn wallpaper_color_at(point: Point) -> Option<Color> {
+    current()?.color_at(monitor_rect_at(point).center())
+}
+
+fn current() -> Option<Rc<WallpaperCache>> {
     snapshot_with(read_wallpaper).unwrap_or_else(|error| {
-        tracing::debug!(%error, "wallpaper blur bake unavailable; falling back to tint");
+        tracing::debug!(%error, "could not read the wallpaper");
         None
     })
 }
@@ -193,6 +219,7 @@ fn bake_all(source: WallpaperSource, generation: u64) -> Result<WallpaperCache, 
             generation,
             bg_color,
             monitors: Vec::new(),
+            colors: raw.iter().map(|(rect, ..)| (*rect, bg_color)).collect(),
         });
     }
 
@@ -217,12 +244,17 @@ fn bake_all(source: WallpaperSource, generation: u64) -> Result<WallpaperCache, 
         vscreen,
     };
     let mut monitors = Vec::new();
+    let mut colors = Vec::new();
     for (rect, dpi, path) in raw {
         if path.is_empty() {
+            colors.push((rect, bg_color));
             continue;
         }
         match bake_monitor(&target, &path, rect, dpi) {
-            Ok(baked) => monitors.push(baked),
+            Ok(baked) => {
+                colors.extend(average_color(&baked.pixels).map(|color| (rect, color)));
+                monitors.push(baked);
+            }
             Err(error) => {
                 tracing::debug!(%error, path, "failed to bake wallpaper blur for monitor");
             }
@@ -233,6 +265,7 @@ fn bake_all(source: WallpaperSource, generation: u64) -> Result<WallpaperCache, 
         generation,
         bg_color,
         monitors,
+        colors,
     })
 }
 
@@ -446,6 +479,18 @@ mod tests {
             bg_color: Color::rgb(12, 34, 56),
             monitors: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_monitor_without_a_picture_has_the_background_color() {
+        let monitor = Rect::new(-1920, 0, 1920, 1080);
+        let source = WallpaperSource {
+            monitors: vec![(monitor, 96, String::new())],
+            ..solid_wallpaper()
+        };
+        let cache = bake_all(source, 1).unwrap();
+        assert_eq!(cache.color_at(monitor.center()), Some(cache.bg_color));
+        assert_eq!(cache.color_at(Point::new(5, 5)), None, "another monitor");
     }
 
     #[test]

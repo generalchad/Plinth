@@ -5,8 +5,8 @@ use plinth_core::layout::GridSpec;
 use plinth_core::theme::ICON_SIZE_RANGE;
 use plinth_core::view::zoomed_icon_cell_width;
 use plinth_core::view_layout::{ViewLayout, ViewMetrics, fixed_view_cell_width};
-use plinth_core::{Palette, Space, SpaceId, SpaceView, Theme, ViewMode};
-use plinth_platform::{ITEM_ICON_SIZE, ItemMetrics, SpaceStyle, space_dpi};
+use plinth_core::{IconShade, Palette, Space, SpaceId, SpaceView, Theme, ViewMode};
+use plinth_platform::{ITEM_ICON_SIZE, ItemMetrics, SpaceStyle, space_dpi, wallpaper_color_at};
 
 use crate::scene::space_style;
 
@@ -61,6 +61,13 @@ impl App {
     /// theme asks for it and an accent is known.
     pub(in crate::app) fn palette_for(&self, id: SpaceId) -> Palette {
         self.surface_palette(Surface::Space(id))
+    }
+
+    /// What a space's item icons are tinted with, by its theme and, when that
+    /// follows the wallpaper, the monitor it is on.
+    pub(in crate::app) fn icon_shade_for(&self, id: SpaceId) -> Option<IconShade> {
+        let center = self.config.desktop.space(id)?.rect().center();
+        self.theme_for(id).icon_shade(|| wallpaper_color_at(center))
     }
 
     /// The window style for a space.

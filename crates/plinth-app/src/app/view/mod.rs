@@ -419,6 +419,7 @@ impl App {
             layout: self.layout_for(id),
             metrics: self.metrics_for(id),
             scale: space_dpi(id.0),
+            icon_shade: self.icon_shade_for(id),
         };
         let is_onedrive = self.is_onedrive_lens(id);
         let mut details = |item: &Item| view_cells(space.view(), item, is_onedrive);
@@ -534,19 +535,23 @@ impl App {
         self.refresh_settings(ui);
     }
 
-    /// Repaints spaces using `Backdrop::Wallpaper` (Mica) after a desktop
-    /// wallpaper or display change.
+    /// Repaints the spaces whose look follows the wallpaper after it or a
+    /// display changed.
     pub(super) fn on_wallpaper_changed(&mut self, ui: &mut Ui) {
         let ids: Vec<SpaceId> = self
             .config
             .desktop
             .spaces()
             .iter()
-            .filter(|space| self.theme_for(space.id).backdrop == plinth_core::Backdrop::Wallpaper)
+            .filter(|space| self.theme_for(space.id).follows_wallpaper())
             .map(|space| space.id)
             .collect();
-        for id in ids {
-            self.refresh_space(ui, id);
+        for id in &ids {
+            self.refresh_space(ui, *id);
+        }
+        // Its Items page shows the icons too.
+        if !ids.is_empty() {
+            self.refresh_settings(ui);
         }
     }
 

@@ -1236,6 +1236,27 @@ show_border = true
     }
 
     #[test]
+    fn icon_tint_round_trips_and_an_older_or_newer_config_leaves_icons_alone() {
+        use plinth_core::{Color, IconTint};
+
+        let theme = |settings: &str| {
+            let text = format!("version = {CURRENT_VERSION}\n[theme]\n{settings}\n");
+            toml::from_str::<Config>(&text).unwrap().theme
+        };
+        assert_eq!(theme("show_border = true").icon_tint, IconTint::Off);
+        assert_eq!(theme("icon_tint = \"sepia\"").icon_tint, IconTint::Off);
+
+        let mut config = Config::new();
+        config.theme.icon_tint = IconTint::FromWallpaper;
+        config.theme.icon_tint_color = Color::rgb(10, 20, 30);
+        config.theme.icon_tint_strength = 45;
+        let text = toml::to_string_pretty(&config).unwrap();
+        assert!(text.contains("icon_tint = \"from_wallpaper\""), "{text}");
+        let parsed: Config = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.theme, config.theme);
+    }
+
+    #[test]
     fn a_theme_from_before_shadows_gets_the_default_shadow() {
         let text = format!(
             "version = {CURRENT_VERSION}

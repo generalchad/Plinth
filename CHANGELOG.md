@@ -15,6 +15,8 @@ Notable changes to Plinth, newest first. The format follows
 
 - Plinth can suggest apps for a new space from its name. Turn on **Suggest apps for a new space** on the New spaces page in Settings, then name a new space Games, Photo editing, or School, and pick from the apps you have installed. It is off until you turn it on, and never asks about lenses.
 
+- **Icon tint** draws the icons in your spaces in light and dark shades of one color, so apps that look nothing alike match. Pick a color or let it follow your wallpaper, one color for each monitor, and set how strong it is. Find it in Settings under **Icons & labels**, for all spaces or just one. Thumbnails and the icons on the desktop itself keep their own colors.
+
 ### Changed
 
 - A space's right-click menu is shorter. New space, New lens, Settings, Hide spaces, and Exit are under **Plinth**; Lock position, Monitor, and **Keep visible in Quick-hide** (it was **Never hide**) are under **Position**; and Add to group and Detach tab are under **Tabs**. **Space settings…** is now in the menu itself, and **Icon size** is under **View**.

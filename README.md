@@ -178,9 +178,10 @@ In Settings, press **Ctrl+F** to find a setting by name or choice. Try
 
 Style every space at once from **All spaces**, or give one space its own look.
 Choose the backdrop (Acrylic, Blur, Mica, Clear glass, or Solid), tint, corners,
-border, shadow, icon size, labels, and a font for each kind of text. Save the
-look as a theme file to share it, then load it from Settings or apply it from a
-script.
+border, shadow, icon size, labels, and a font for each kind of text. **Icon
+tint** draws every icon in shades of one color, your own or your wallpaper's.
+Save the look as a theme file to share it, then load it from Settings or apply
+it from a script.
 
 <p align="center">
   <img src="docs/media/settings-themes.png" width="560" alt="The Plinth Settings window on the All spaces Theme and colors page, with the Theme list open on thirteen saved themes.">

@@ -405,6 +405,11 @@ impl App {
             }
             Drag::Space { id, .. } => {
                 ui.set_snap_guides(None);
+                // The window moved without a new scene, and the wallpaper is
+                // another one on another monitor.
+                if self.theme_for(id).follows_wallpaper() {
+                    self.refresh_space(ui, id);
+                }
                 self.drop_title(ui, id);
                 self.finish_undo();
                 self.schedule_save(ui);
@@ -472,6 +477,7 @@ impl App {
                     layout,
                     metrics,
                     scale: space_dpi(id.0),
+                    icon_shade: self.icon_shade_for(id),
                 };
                 drag_scene(entry, ids, look, view, &mut self.icons)
             }
@@ -485,6 +491,7 @@ impl App {
                     layout,
                     metrics,
                     scale: 1.0,
+                    icon_shade: None,
                 },
                 view,
                 &mut self.icons,

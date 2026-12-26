@@ -622,3 +622,6 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **P70.** Keep a space's fonts when its menu changes its look (app, needs human).
 - **P71.** Show shortcuts installed for all users at once (platform, app, needs human).
 - **P72.** List installed apps again when the Start menu changes (platform, app, needs human).
+- **C39b.** Add the icon tint setting to the look (core, app).
+- **C39c.** Draw item icons in shades of the tint, from a color or the wallpaper (platform, app, needs human).
+- **C39.** Icon tint (ROADMAP F-80, D37; core, platform, app).

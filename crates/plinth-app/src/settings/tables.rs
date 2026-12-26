@@ -102,6 +102,16 @@ pub(super) const BORDER_SOURCES: [(BorderSource, &str); 3] = [
     (BorderSource::Custom, "Custom"),
 ];
 
+/// What item icons are shaded with, in dropdown order.
+pub(super) const ICON_TINTS: [(plinth_core::IconTint, &str); 3] = [
+    (plinth_core::IconTint::Off, "Off"),
+    (plinth_core::IconTint::Color, "Shades of one color"),
+    (
+        plinth_core::IconTint::FromWallpaper,
+        "Shades of the wallpaper's color",
+    ),
+];
+
 /// The scroll bar's styles, thicknesses, ends, and color sources, in dropdown order.
 pub(super) const SCROLL_BAR_STYLES: [(plinth_core::ScrollBarStyle, &str); 5] = [
     (plinth_core::ScrollBarStyle::Floating, "Floating pill"),

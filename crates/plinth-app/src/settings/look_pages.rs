@@ -19,7 +19,8 @@ use chrome_rows::{
     TITLE_TEXT_COLOR, TITLE_TEXT_EFFECT, TITLE_TEXT_SOURCE,
 };
 use icon_rows::{
-    GRID_GAP, GRID_PADDING, ICON_SIZE, LABEL_LINES, LABEL_SHADOW, LABEL_SIZE, OVERLAY_SIZE, PRESET,
+    GRID_GAP, GRID_PADDING, ICON_SIZE, ICON_TINT, ICON_TINT_COLOR, ICON_TINT_STRENGTH, LABEL_LINES,
+    LABEL_SHADOW, LABEL_SIZE, OVERLAY_SIZE, PRESET,
 };
 
 /// The look the pages show, and what they offer to do with it.
@@ -191,6 +192,15 @@ impl LookView<'_> {
                 ICON_SIZE.field(look, env),
                 GRID_GAP.field(look, env),
                 GRID_PADDING.field(look, env),
+                ICON_TINT.field(look, env),
+                ICON_TINT_COLOR.field(look, env),
+                ICON_TINT_STRENGTH.field(look, env),
+                Field::note(
+                    field::ICON_TINT_NOTE,
+                    "Icon tint draws every icon in light and dark shades of one color, \
+                     like the themed icons on a phone. Thumbnails, title icons, and \
+                     icons on the desktop itself keep their own colors.",
+                ),
                 Field::heading(field::LABELS_HEADING, "Labels"),
                 LABEL_LINES.field(look, env),
                 LABEL_SIZE.field(look, env),
@@ -240,6 +250,9 @@ pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     ICON_SIZE,
     GRID_GAP,
     GRID_PADDING,
+    ICON_TINT,
+    ICON_TINT_COLOR,
+    ICON_TINT_STRENGTH,
     LABEL_LINES,
     LABEL_SIZE,
     LABEL_SHADOW,
@@ -684,6 +697,7 @@ mod tests {
             look.theme.backdrop = Backdrop::Acrylic;
             look.theme.show_shadow = true;
             look.theme.preset = Preset::Custom;
+            look.theme.icon_tint = plinth_core::IconTint::Color;
             look
         };
         let env = Env {
@@ -752,6 +766,23 @@ mod tests {
             Theme::default().palette(true).scroll_bar,
             "the bar looks the same until a color is picked"
         );
+    }
+
+    #[test]
+    fn the_icon_tint_rows_grey_until_they_apply() {
+        use plinth_core::IconTint;
+
+        let env = Env::default();
+        for (tint, color, strength) in [
+            (IconTint::Off, false, false),
+            (IconTint::Color, true, true),
+            (IconTint::FromWallpaper, false, true),
+        ] {
+            let mut look = SpaceLook::default();
+            look.theme.icon_tint = tint;
+            assert_eq!(ICON_TINT_COLOR.field(&look, &env).enabled, color);
+            assert_eq!(ICON_TINT_STRENGTH.field(&look, &env).enabled, strength);
+        }
     }
 
     #[test]

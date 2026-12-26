@@ -97,6 +97,21 @@ pub(crate) fn compute_placement(
     }
 }
 
+/// The average color of a baked monitor's opaque BGRA `pixels`, or `None`
+/// without any.
+pub(crate) fn average_color(pixels: &[u8]) -> Option<Color> {
+    let pixels = pixels.as_chunks::<4>().0;
+    let count = pixels.len() as u64;
+    if count == 0 {
+        return None;
+    }
+    let sums = pixels.iter().fold([0u64; 3], |sums, pixel| {
+        std::array::from_fn(|channel| sums[channel] + u64::from(pixel[channel]))
+    });
+    let [b, g, r] = sums.map(|sum| (sum / count) as u8);
+    Some(Color::rgb(r, g, b))
+}
+
 /// Converts a Win32 `COLORREF` (`0x00BBGGRR`) to an opaque `Color`.
 pub(crate) const fn colorref_to_color(colorref: u32) -> Color {
     Color::rgb(
@@ -155,6 +170,13 @@ mod tests {
                 "idx {i}: {actual:?} vs {expected:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_average_color_is_the_mean_of_the_pixels() {
+        assert_eq!(average_color(&[]), None);
+        let pixels = [[0, 100, 200, 255], [100, 200, 0, 255]].concat();
+        assert_eq!(average_color(&pixels), Some(Color::rgb(100, 150, 50)));
     }
 
     #[test]

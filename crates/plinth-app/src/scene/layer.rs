@@ -215,6 +215,7 @@ pub fn drag_scene(
     let show_extensions = view.show_extensions;
     let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
     let (icon_size, overlay_size) = (look.metrics.icon_size, look.theme.overlay_size);
+    let icon_shade = look.icon_shade;
     let view_layout = ViewLayout::for_space(
         space,
         ViewMetrics::for_view(space.view(), look.layout, look.scale, look.theme.label_size),
@@ -230,6 +231,7 @@ pub fn drag_scene(
             let index = space.items().iter().position(|item| item.id == *id)?;
             let item = &space.items()[index];
             let cell = view_layout.scrolled(index, scroll);
+            let icon = icons.icon_now(&item.path, icon_size, overlay_size);
             Some(ItemVisual {
                 id: item.id.0,
                 rect: Rect::new(
@@ -239,7 +241,7 @@ pub fn drag_scene(
                     cell.height,
                 ),
                 label: item_label(item, show_extensions),
-                icon: icons.icon_now(&item.path, icon_size, overlay_size),
+                icon: icons.shaded(icon, icon_shade),
                 state: ItemState::Normal,
                 hovered: false,
                 checked: false,

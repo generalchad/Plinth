@@ -337,4 +337,10 @@ pub mod field {
     // App suggestions on the New spaces page (F-108, D60).
     pub const SUGGEST_APPS: u32 = 344;
     pub const SUGGEST_APPS_NOTE: u32 = 345;
+
+    // Icon tint on the Icons & labels page (F-80, D37).
+    pub const ICON_TINT: u32 = 346;
+    pub const ICON_TINT_COLOR: u32 = 347;
+    pub const ICON_TINT_STRENGTH: u32 = 348;
+    pub const ICON_TINT_NOTE: u32 = 349;
 }

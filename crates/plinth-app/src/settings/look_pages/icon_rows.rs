@@ -1,11 +1,12 @@
 //! Settings rows of the Icons & labels page: what items look like (`Theme`)
 //! and how far apart they are (`GridSpec`).
 
-use plinth_core::SpaceLook;
+use plinth_core::theme::ICON_TINT_STRENGTH_RANGE;
+use plinth_core::{IconTint, SpaceLook};
 
 use super::ids::field;
 use super::setting::{Control, Setting};
-use super::tables::{LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, PRESETS};
+use super::tables::{ICON_TINTS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, PRESETS};
 use super::*;
 
 /// Explorer's display, while matched, sets the icon size.
@@ -25,6 +26,47 @@ pub(super) const ICON_SIZE: Setting<SpaceLook> = Setting {
             (100, "Default"),
             (ICON_SIZE_RANGE.1 as i32, "Large"),
         ],
+    },
+};
+
+pub(super) const ICON_TINT: Setting<SpaceLook> = Setting {
+    id: field::ICON_TINT,
+    label: "Icon tint",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Choice {
+        options: || labels(&ICON_TINTS),
+        get: |look, _| index_of(&ICON_TINTS, look.theme.icon_tint),
+        set: |look, index, _| look.theme.icon_tint = ICON_TINTS[index].0,
+    },
+};
+
+pub(super) const ICON_TINT_COLOR: Setting<SpaceLook> = Setting {
+    id: field::ICON_TINT_COLOR,
+    label: "Icon tint color",
+    effect: FieldEffect::Appearance,
+    enabled: |look, _| look.theme.icon_tint == IconTint::Color,
+    control: Control::Color {
+        get: |look, _| look.theme.icon_tint_color,
+        set: |look, color, _| look.theme.icon_tint_color = color.with_alpha(255),
+    },
+};
+
+pub(super) const ICON_TINT_STRENGTH: Setting<SpaceLook> = Setting {
+    id: field::ICON_TINT_STRENGTH,
+    label: "Icon tint strength",
+    effect: FieldEffect::Appearance,
+    enabled: |look, _| look.theme.icon_tint != IconTint::Off,
+    control: Control::Range {
+        range: (
+            ICON_TINT_STRENGTH_RANGE.0 as i32,
+            ICON_TINT_STRENGTH_RANGE.1 as i32,
+        ),
+        get: |look, _| look.theme.icon_tint_strength.into(),
+        set: |look, value, _| look.theme.icon_tint_strength = value as u8,
+        suffix: "%",
+        editable: false,
+        marks: &[],
     },
 };
 

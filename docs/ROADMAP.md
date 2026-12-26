@@ -1402,7 +1402,13 @@ A native, lightweight, offline Windows desktop organizer that:
     wallpaper with strength) that tints item icons only (leaving thumbnails,
     space title icons, and the desktop layer untinted). Tinted bitmaps are cached
     in `IconCache` within its LRU bound so every render target gets the same
-    appearance.
+    appearance. Settled 2026-12-25 (maintainer): an icon is drawn in shades of
+    the color, black through it to white, rather than washed with it, so its
+    shape stays readable at full strength; and the wallpaper gives one color per
+    monitor, the average of its picture made a little more vivid, so the spaces
+    of a monitor match. The rest follows from those: off by default, full
+    strength once on, the shortcut arrow and other badges shaded with the icon
+    they are part of, and no dependence on Transparency effects.
   - *Wallpaper tint (`F-91`, `C50`):* Adds a `"From the wallpaper"` tint source
     that computes a softened average color of the wallpaper under each space,
     sharing `C38`'s `IDesktopWallpaper` sampler.
@@ -2134,8 +2140,9 @@ coordinates the clean profile checks in section V. Measure pickers (B49)
 and attribute idle wake-ups (O11) before tuning them.
 
 M2's stored-file watch (F-105) is built and awaiting its on-screen check in
-section V, and so is assisted organization (F-103, D54). Return to M5's Quick-hide gesture (C36e), icon tint (C39) and wallpaper
-tint (C50). See [the task order](TASKS.md#tasks) for independent work.
+section V, and so are assisted organization (F-103, D54), Quick-hide's
+gesture (C36e), and icon tint (C39). Return to M5's wallpaper tint (C50). See
+[the task order](TASKS.md#tasks) for independent work.
 
 ## 5. Milestones
 
@@ -2653,7 +2660,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-77 | Quick-hide options: keep loose icons visible, and spaces that never hide (with F-10, F-11) | M5 | Built (D35); check pending (`TASKS.md` V: C36c) |
 | F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Built (D36); checks pending (`TASKS.md` V: C37) |
 | F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D37); check pending (`TASKS.md` V: C38) |
-| F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Open; decided in D37 (`TASKS.md` C39) |
+| F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Built (D37); check pending (`TASKS.md` V: C39) |
 | F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; decided in D44 (`TASKS.md` C40) |
 | F-82 | Windows on ARM: native ARM64 builds, installer, and update feed | M8 | Open; decided in D6 (`TASKS.md` C41) |
 | F-83 | Policies: registry policies, with ADMX templates, that set and lock settings | M10 | Open; decided in D48 (`TASKS.md` C42) |

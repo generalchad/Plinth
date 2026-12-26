@@ -625,6 +625,7 @@ mod tests {
                 layout: app.layout_for(id),
                 metrics: app.metrics_for(id),
                 scale: 1.0,
+                icon_shade: None,
             },
             app.view_for(surface),
             None,

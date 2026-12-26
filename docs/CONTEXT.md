@@ -647,6 +647,16 @@ beside it.
   effects are off. The painter prepares Mica before opening the composition
   surface. A wallpaper query can dispatch another space's paint, and the
   shared composition device allows only one active draw at a time.
+- `IconTint` draws item icons in shades of one color (D37), chosen or taken
+  from the wallpaper. `Theme::icon_shade` resolves it to an `IconShade`, the
+  scene builder hands it to `IconCache::shaded`, and `render/icon_tint.rs`
+  does the pixels. The app asks for a space's through `App::icon_shade_for`;
+  the desktop layer passes none, and a thumbnail comes back as it was.
+  `wallpaper_color_at` gives the average color of a monitor's wallpaper from
+  Mica's bake, whatever Transparency effects say, so the first scene after a
+  wallpaper change reads the pictures on the UI thread.
+  `Theme::follows_wallpaper` says which spaces to draw again when the
+  wallpaper changes and when a space is dropped after a move.
 - Enums serialize snake_case. Old spellings still load: `Backdrop::Blur`
   accepts `"mica"`, `corner_radius` reads `corners = "round" | "small" |
   "square"` ("round" and unknown strings load as 8 px, `corner::WINDOWS`), and
@@ -1899,7 +1909,8 @@ section numbers stable.
   renames, a desktop-layer sync, and a lens listing.** Adding or removing an
   item, creating a shortcut, deleting or restoring a space, releasing a
   stored file to the desktop, and reversing a file change on undo or redo all
-  invalidate the affected paths. Its key includes the pixel and overlay size,
+  invalidate the affected paths. A tinted copy is kept under its icon's id, so
+  a reloaded icon is tinted afresh. Its key includes the pixel and overlay size,
   so an icon-size or DPI change reloads, and `sync_desktop_layer` forgets a
   loose item whose modification time changed. A lens listing invalidates
   every entry whose `modified` changed. Nothing watches the files in spaces,

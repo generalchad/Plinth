@@ -2,15 +2,16 @@
 //! fallback, and the overlays composited as Explorer draws them. A scene's
 //! icons load on a worker thread, so a slow folder never stalls the spaces.
 //! The same worker reads item facts when the app asks, behind the icons.
+//! Tinted copies (ROADMAP D37) are made here too and share the cache's bounds.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use plinth_core::{ItemId, ItemKind, SpaceId, UnavailableReason};
+use plinth_core::{IconShade, ItemId, ItemKind, SpaceId, UnavailableReason};
 
 use crate::fact_jobs::FactBatch;
-use crate::render::Icon;
+use crate::render::{Icon, icon_tint};
 use crate::win32::runtime;
 
 mod load;
@@ -90,8 +91,19 @@ impl GenericIcon {
     }
 }
 
-/// Icons decoded per path, pixel size, overlay size, and thumbnail mode,
-/// bounded by both an entry-count limit and a soft byte budget. Evicting is
+/// What a tinted copy is of: the icon's id and the shades. An icon that is
+/// loaded again has another id, so an old copy is never drawn for it and ages
+/// out.
+type ShadedKey = (u64, IconShade);
+
+/// An entry of either kind, as the age list names it.
+enum Aged {
+    Loaded(Key),
+    Shaded(ShadedKey),
+}
+
+/// Icons decoded per path, pixel size, overlay size, and thumbnail mode, and
+/// their tinted copies, together bounded by both an entry-count limit and a soft byte budget. Evicting is
 /// always safe: scenes hold their own reference-counted `Icon`s.
 pub struct IconCache {
     capacity: usize,
@@ -99,9 +111,10 @@ pub struct IconCache {
     cached_bytes: usize,
     clock: u64,
     entries: HashMap<Key, CachedIcon>,
-    /// The entries' keys by last use, so the oldest is the first and eviction
-    /// needs no scan of `entries`.
-    by_age: BTreeMap<u64, Key>,
+    shaded: HashMap<ShadedKey, ShadedIcon>,
+    /// The keys of both by last use, so the oldest is the first and eviction
+    /// needs no scan.
+    by_age: BTreeMap<u64, Aged>,
     /// The generic icon per kind and size, including a failed shell read, so a
     /// missing one is not asked for again on every item.
     generic: HashMap<(GenericIcon, i32), Option<Icon>>,
@@ -139,6 +152,11 @@ struct CachedIcon {
     last_used: u64,
 }
 
+struct ShadedIcon {
+    icon: Icon,
+    last_used: u64,
+}
+
 impl IconCache {
     /// Enough for every visible item on a crowded desktop.
     pub const DEFAULT_CAPACITY: usize = 1024;
@@ -161,6 +179,7 @@ impl IconCache {
             cached_bytes: 0,
             clock: 0,
             entries: HashMap::new(),
+            shaded: HashMap::new(),
             by_age: BTreeMap::new(),
             generic: HashMap::new(),
             scene: None,
@@ -328,6 +347,42 @@ impl IconCache {
         icon.or_else(|| self.generic_icon(GenericIcon::for_kind(kind), size))
     }
 
+    /// `icon` in the shades of `shade`, made once and kept for as long as it is
+    /// drawn. Without a shade it is the icon itself, and so is a thumbnail,
+    /// which is a picture of the file rather than an icon.
+    pub fn shaded(&mut self, icon: Option<Icon>, shade: Option<IconShade>) -> Option<Icon> {
+        let icon = icon?;
+        let Some(shade) = shade.filter(|_| !icon.is_thumbnail()) else {
+            return Some(icon);
+        };
+        self.scene_items += 1;
+        self.scene_bytes += icon.byte_len();
+        self.clock += 1;
+        let key = (icon.id(), shade);
+        let shaded = match self.shaded.get_mut(&key) {
+            Some(entry) => {
+                self.by_age.remove(&entry.last_used);
+                entry.last_used = self.clock;
+                entry.icon.clone()
+            }
+            None => {
+                let shaded = icon_tint::shaded(&icon, shade);
+                self.cached_bytes += shaded.byte_len();
+                self.shaded.insert(
+                    key,
+                    ShadedIcon {
+                        icon: shaded.clone(),
+                        last_used: self.clock,
+                    },
+                );
+                shaded
+            }
+        };
+        self.by_age.insert(self.clock, Aged::Shaded(key));
+        self.evict();
+        Some(shaded)
+    }
+
     /// The current scene's missing first-pass icons, before end_scene submits them.
     pub fn wanted_len(&self) -> usize {
         self.wanted.len()
@@ -478,6 +533,7 @@ impl IconCache {
     /// Forgets every cached icon, so each is rendered again on next use.
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.shaded.clear();
         self.by_age.clear();
         self.cached_bytes = 0;
         if let Some(worker) = &self.worker {
@@ -502,11 +558,11 @@ impl IconCache {
     }
 
     pub fn len(&self) -> usize {
-        self.entries.len()
+        self.entries.len() + self.shaded.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.entries.is_empty()
+        self.len() == 0
     }
 
     /// Marks `key` as used now and returns its entry, when it is cached.
@@ -515,7 +571,7 @@ impl IconCache {
         self.clock += 1;
         self.by_age.remove(&entry.last_used);
         entry.last_used = self.clock;
-        self.by_age.insert(self.clock, key.clone());
+        self.by_age.insert(self.clock, Aged::Loaded(key.clone()));
         Some(entry)
     }
 
@@ -538,7 +594,7 @@ impl IconCache {
             self.cached_bytes -= entry.bytes;
         }
         self.cached_bytes += bytes;
-        self.by_age.insert(self.clock, key.clone());
+        self.by_age.insert(self.clock, Aged::Loaded(key.clone()));
         self.entries.insert(
             key,
             CachedIcon {
@@ -549,15 +605,22 @@ impl IconCache {
                 last_used: self.clock,
             },
         );
-        while (self.entries.len() > self.limit() || self.cached_bytes > self.byte_limit())
-            && self.entries.len() > 1
+        self.evict();
+    }
+
+    /// Drops the entries used longest ago until the cache is within its
+    /// limits, but always keeps the last one.
+    fn evict(&mut self) {
+        while (self.len() > self.limit() || self.cached_bytes > self.byte_limit()) && self.len() > 1
         {
             let Some((_, oldest)) = self.by_age.pop_first() else {
                 break;
             };
-            if let Some(removed) = self.entries.remove(&oldest) {
-                self.cached_bytes -= removed.bytes;
-            }
+            let removed = match oldest {
+                Aged::Loaded(key) => self.entries.remove(&key).map(|entry| entry.bytes),
+                Aged::Shaded(key) => self.shaded.remove(&key).map(|entry| entry.icon.byte_len()),
+            };
+            self.cached_bytes -= removed.unwrap_or(0);
         }
     }
 
@@ -1085,6 +1148,99 @@ mod tests {
         cache.end_scene();
         assert_eq!(load_all(&cache, Some(icon())), 0);
         assert_eq!(cache.len(), 1);
+    }
+
+    fn blue_shade() -> Option<IconShade> {
+        Some(IconShade {
+            color: plinth_core::Color::rgb(0, 0, 200),
+            strength: 100,
+        })
+    }
+
+    #[test]
+    fn a_tinted_icon_is_made_once_and_again_for_a_reloaded_icon() {
+        let mut cache = IconCache::with_capacity(8);
+        let gray = || Icon::new(1, 1, Box::new([128, 128, 128, 255]));
+        let first = gray();
+        assert_eq!(
+            cache.shaded(Some(first.clone()), None),
+            Some(first.clone()),
+            "nothing to do without a tint"
+        );
+        let tinted = cache.shaded(Some(first.clone()), blue_shade()).unwrap();
+        assert_eq!(tinted.pixels(), [200, 0, 0, 255]);
+        assert_eq!(
+            cache.shaded(Some(first), blue_shade()),
+            Some(tinted.clone()),
+            "painters upload it once"
+        );
+        assert_ne!(cache.shaded(Some(gray()), blue_shade()), Some(tinted));
+        let picture = Icon::new_thumbnail(1, 1, Box::new([128, 128, 128, 255]));
+        assert_eq!(
+            cache.shaded(Some(picture.clone()), blue_shade()),
+            Some(picture),
+            "a thumbnail shows the file"
+        );
+        assert_eq!(cache.shaded(None, blue_shade()), None);
+    }
+
+    #[test]
+    fn tinted_icons_share_the_caches_limits() {
+        let mut cache = IconCache::with_limits(100, 12);
+        cache.insert(key("a"), icon());
+        let shown = icon();
+        let tinted = cache.shaded(Some(shown.clone()), blue_shade()).unwrap();
+        cache.insert(key("b"), icon());
+        assert_eq!((cache.len(), cache.cached_bytes), (3, 12));
+
+        // Used again, the tinted copy outlives the icons loaded before it.
+        cache.shaded(Some(shown.clone()), blue_shade());
+        cache.insert(key("c"), icon());
+        cache.insert(key("d"), icon());
+        assert_eq!((cache.len(), cache.cached_bytes), (3, 12));
+        assert_eq!(
+            cache.shaded(Some(shown.clone()), blue_shade()),
+            Some(tinted.clone())
+        );
+        for name in ["e", "f", "g"] {
+            cache.insert(key(name), icon());
+        }
+        assert_eq!((cache.len(), cache.cached_bytes), (3, 12));
+        assert_ne!(
+            cache.shaded(Some(shown), blue_shade()),
+            Some(tinted),
+            "it aged out as they do"
+        );
+        cache.clear();
+        assert!(cache.is_empty());
+        assert_eq!(cache.cached_bytes, 0);
+    }
+
+    /// A scene draws the icon and its copy, so both count as on screen;
+    /// otherwise every repaint of a big space would make its copies again.
+    #[test]
+    fn a_tinted_scene_keeps_its_copies() {
+        let mut cache = IconCache::with_limits(1, 1);
+        cache.insert(key("a"), icon());
+        cache.insert(key("b"), icon());
+        let draw = |cache: &mut IconCache| {
+            cache.begin_scene(SPACE);
+            let drawn = ["a", "b"].map(|name| {
+                let loaded = cache.icon_for(
+                    Path::new(name),
+                    ItemKind::File,
+                    32,
+                    80,
+                    ThumbnailMode::IconOnly,
+                );
+                cache.shaded(loaded, blue_shade())
+            });
+            cache.end_scene();
+            drawn
+        };
+        draw(&mut cache);
+        let second = draw(&mut cache);
+        assert_eq!(draw(&mut cache), second);
     }
 
     #[test]

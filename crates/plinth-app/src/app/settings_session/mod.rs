@@ -191,6 +191,7 @@ impl App {
         let id = space.id;
         let show_extensions = self.shows_extensions(Surface::Space(id));
         let overlay_size = space.theme(&self.config.theme).overlay_size;
+        let icon_shade = self.icon_shade_for(id);
         let title = space.title().to_owned();
         let entries: Vec<(PathBuf, ItemKind, String)> = space
             .items()
@@ -221,6 +222,7 @@ impl App {
                     self.icons
                         .icon_ready(&path, kind, PREVIEW_ICON_SIZE, overlay_size)
                 };
+                let icon = self.icons.shaded(icon, icon_shade);
                 PreviewItem { label, icon }
             })
             .collect();
