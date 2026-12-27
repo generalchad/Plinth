@@ -635,3 +635,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C29c.** Edit ordered desktop rules in Settings (app, config, needs human).
 - **C29d.** Route incoming desktop files and review existing matches (core, config, app, platform, needs human).
 - **C29.** Auto-consolidate rules for incoming desktop icons (D41, needs human).
+- **C47.** What's new in a lens (ROADMAP F-88; app, render, needs human).

@@ -123,6 +123,7 @@ impl App {
             self.fold.invalidate_title(stale_id);
             self.privacy.forget(stale_id);
             self.desktop_lock.forget(stale_id);
+            self.lens_new.forget(stale_id);
             ui.destroy_space(*stale, delete);
         }
         self.refresh_tray(ui);
@@ -246,6 +247,14 @@ impl App {
                 .map(|drop| drop.mark),
             hovered_or_focused: self.selection.surface == Some(surface)
                 || matches!(surface, Surface::Space(id) if self.pointer.over == Some(id)),
+            new_item_dots: match surface {
+                Surface::Space(id) => self.new_item_dots(id),
+                Surface::Desktop => HashMap::new(),
+            },
+            folded_new_count: match surface {
+                Surface::Space(id) => self.folded_new_count(id),
+                Surface::Desktop => 0,
+            },
         }
     }
 

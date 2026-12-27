@@ -11,8 +11,8 @@ use plinth_core::{Command, Desktop, ResizeEdges, Space, SpaceId};
 use plinth_platform::{TitleTabs, Ui};
 
 use crate::scene::{
-    TabMember, TabSlot, back_button_rect, tab_bar, tab_bar_within, tab_slots, title_icon_rect,
-    title_icon_rect_of, title_picture, title_tab_at, title_tabs,
+    TabMember, TabSlot, back_button_rect, folded_lens_title, tab_bar, tab_bar_within, tab_slots,
+    title_icon_rect, title_icon_rect_of, title_picture, title_tab_at, title_tabs,
 };
 
 use super::desktop_lock::LockedAt;
@@ -176,8 +176,14 @@ impl App {
                 icons.folder_icon(&space.folder_view()?.path, size, unavailable)
             });
             let has_icon_slot = icon.is_some() || self.is_renaming_title(member);
+            let show_new_count = self.is_effectively_folded(member) || space.is_hidden_tab();
+            let label = folded_lens_title(
+                space.title().to_owned(),
+                show_new_count,
+                self.lens_new.unseen_count(member),
+            );
             members.push(TabMember {
-                label: space.title().to_owned(),
+                label,
                 icon,
                 has_icon_slot,
             });

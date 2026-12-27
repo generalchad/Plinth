@@ -96,6 +96,10 @@ pub struct LensList {
     pub listed_any: bool,
     /// Whether the listed folder lies under a OneDrive root.
     pub in_onedrive: bool,
+    /// Listed paths that were not in the previous listing and passed the
+    /// lens's rules and limit. Empty on the first listing, on rule rebuilds,
+    /// and after `folder_gone`.
+    pub arrived: Vec<PathBuf>,
 }
 
 /// What the builder knows about a path that keeps its id.
@@ -152,6 +156,7 @@ impl LensBuilder {
 
     /// Takes a fresh listing of the folder and builds the list from it.
     pub fn listed(&mut self, entries: Vec<FolderEntry>) -> LensList {
+        let had_listing = self.entries.is_some();
         let rewritten = entries
             .iter()
             .filter(|entry| {
@@ -163,15 +168,19 @@ impl LensBuilder {
             .collect();
         let mut seen = HashSet::with_capacity(entries.len());
         let mut known = HashMap::with_capacity(entries.len());
+        let mut arrived_ids = HashSet::new();
         for entry in &entries {
             if !seen.insert(entry.path.as_path()) {
                 continue;
             }
-            let id = self.known.get(&entry.path).map(|known| known.id);
+            let existing = self.known.get(&entry.path).map(|known| known.id);
             // A used-up block leaves the path out rather than repeat an id.
-            let Some(id) = id.or_else(|| self.ids.take()) else {
+            let Some(id) = existing.or_else(|| self.ids.take()) else {
                 continue;
             };
+            if had_listing && existing.is_none() {
+                arrived_ids.insert(id);
+            }
             known.insert(
                 entry.path.clone(),
                 Known {
@@ -182,10 +191,17 @@ impl LensBuilder {
         }
         self.known = known;
         self.entries = Some(entries);
-        LensList {
-            rewritten,
-            ..self.build()
+        let mut list = self.build();
+        list.rewritten = rewritten;
+        if !arrived_ids.is_empty() {
+            list.arrived = list
+                .items
+                .iter()
+                .filter(|item| arrived_ids.contains(&item.id))
+                .map(|item| item.path.clone())
+                .collect();
         }
+        list
     }
 
     /// Takes new rules, and builds the list again from the last listing if the
@@ -223,6 +239,7 @@ impl LensBuilder {
             rewritten: Vec::new(),
             listed_any: !entries.is_empty(),
             in_onedrive: self.in_onedrive,
+            arrived: Vec::new(),
         }
     }
 }
@@ -501,5 +518,50 @@ mod tests {
         let list = builder.listed(vec![entry("a.txt"), entry("b.txt")]);
         assert_eq!(list.items.len(), 1);
         assert_eq!(list.items[0].id, ItemId(1));
+    }
+
+    #[test]
+    fn first_listing_and_rule_rebuilds_report_no_arrivals() {
+        let mut builder = builder();
+        let first = builder.listed(vec![entry("a.txt"), entry("b.txt")]);
+        assert!(first.arrived.is_empty());
+
+        let rules = LensRules {
+            include: vec!["*.txt".into()],
+            ..LensRules::default()
+        };
+        let rebuilt = builder.set_rules(rules).unwrap();
+        assert!(rebuilt.arrived.is_empty());
+    }
+
+    #[test]
+    fn subsequent_listing_reports_only_visible_newly_arrived_paths() {
+        let rules = LensRules {
+            include: vec!["*.txt".into()],
+            limit: NonZeroU32::new(2),
+            ..LensRules::default()
+        };
+        let mut builder = LensBuilder::new(rules, ids(), &[]);
+        let _ = builder.listed(vec![entry("b.txt")]);
+        let next = builder.listed(vec![
+            entry("a.txt"),
+            entry("b.txt"),
+            entry("c.pdf"),
+            entry("d.txt"),
+        ]);
+        assert_eq!(next.arrived, vec![PathBuf::from("C:/folder/a.txt")]);
+    }
+
+    #[test]
+    fn noted_rename_and_folder_gone_recovery_report_no_arrivals() {
+        let mut builder = builder();
+        let id = builder.listed(vec![entry("a.txt")]).items[0].id;
+        builder.note_item(PathBuf::from("C:/folder/renamed.txt"), id, Some(2));
+        let after_rename = builder.listed(vec![entry("renamed.txt")]);
+        assert!(after_rename.arrived.is_empty());
+
+        builder.folder_gone();
+        let recovered = builder.listed(vec![entry("fresh.txt")]);
+        assert!(recovered.arrived.is_empty());
     }
 }

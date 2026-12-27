@@ -10,7 +10,7 @@ use plinth_core::geometry::Rect;
 use plinth_core::{Command, Desktop, Space, SpaceId};
 use plinth_platform::{Ui, Way, space_dpi};
 
-use crate::scene::{browse_title, compact_folded_width};
+use crate::scene::{browse_title, compact_folded_width, folded_lens_title};
 
 use super::drag::Drag;
 use super::effect::Effect;
@@ -348,7 +348,12 @@ impl App {
 
     fn effective_title_for(&self, space: &Space) -> String {
         let sub = self.subfolder_of(space.id);
-        browse_title(space.title(), &sub)
+        let base = browse_title(space.title(), &sub);
+        folded_lens_title(
+            base,
+            self.is_effectively_folded(space.id),
+            self.folded_new_count(space.id),
+        )
     }
 
     pub(super) fn ensure_measured_title(&mut self, ui: &Ui, id: SpaceId) {

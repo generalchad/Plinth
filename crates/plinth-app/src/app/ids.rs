@@ -66,10 +66,12 @@ pub(crate) enum Timer {
     AppList = 26,
     /// Sample newly arrived desktop files until they settle.
     DesktopRules = 27,
+    /// Step and clear fading new-item dots in lenses (`app/lens_new.rs`).
+    LensNewFade = 28,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 26] = [
+    pub(crate) const ALL: [Self; 27] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -96,6 +98,7 @@ impl Timer {
         Self::AppSuggestions,
         Self::AppList,
         Self::DesktopRules,
+        Self::LensNewFade,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

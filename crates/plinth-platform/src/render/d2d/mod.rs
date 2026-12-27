@@ -26,6 +26,7 @@ mod guides;
 mod item;
 mod label_lines;
 mod label_widths;
+mod new_dot;
 #[cfg(test)]
 pub(crate) mod png;
 mod prepared;
@@ -884,6 +885,7 @@ pub(crate) mod tests {
                 cut: false,
                 label_color: None,
                 cloud_status: plinth_core::CloudStatus::None,
+                new_dot_alpha: 0,
                 cells: Vec::new(),
             }],
             group_headers: Vec::new(),

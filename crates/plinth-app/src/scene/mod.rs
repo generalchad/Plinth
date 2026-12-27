@@ -7,6 +7,7 @@ mod tabs;
 mod thumbnails;
 mod title_tabs;
 
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
@@ -167,6 +168,11 @@ pub struct ViewState {
     /// target reads it from the scene, which is pushed the moment the lock
     /// switches.
     pub desktop_locked: bool,
+    /// Per-item opacity (`0..=255`) for the new-item dot on newly arrived lens
+    /// items (ROADMAP F-88).
+    pub new_item_dots: HashMap<PathBuf, u8>,
+    /// Unseen arrived items counted on a folded lens's title (ROADMAP F-88).
+    pub folded_new_count: usize,
 }
 
 /// What a drop on `space` lands in: nothing while the desktop is locked, a
@@ -194,6 +200,15 @@ pub fn browse_title(title: &str, sub: &Path) -> String {
         .chain(sub.iter().map(|part| part.to_string_lossy().into_owned()))
         .collect::<Vec<_>>()
         .join(BROWSE_SEPARATOR)
+}
+
+/// Appends the unseen-item count (`· N new`) to a folded lens title.
+pub(crate) fn folded_lens_title(base: String, folded: bool, new_count: usize) -> String {
+    if folded && new_count > 0 {
+        format!("{base} \u{00B7} {new_count} new")
+    } else {
+        base
+    }
 }
 
 /// `root` joined with `sub`, or `root` itself when `sub` is empty, where
@@ -357,6 +372,7 @@ pub fn space_scene_with_details(
                 } else {
                     CloudStatus::None
                 },
+                new_dot_alpha: view.new_item_dots.get(&item.path).copied().unwrap_or(0),
                 cells,
             });
         }
@@ -416,8 +432,12 @@ pub fn space_scene_with_details(
     let local_thumb = |bar: ScrollBar| bar.thumb.offset(-origin.x, -origin.y);
     let mut scene = SpaceScene {
         chrome: true,
-        title: browse_title(space.title(), &view.subfolder),
-        title_keeps_end: browsed,
+        title: folded_lens_title(
+            browse_title(space.title(), &view.subfolder),
+            folded,
+            view.folded_new_count,
+        ),
+        title_keeps_end: browsed || (folded && view.folded_new_count > 0),
         back_button: back,
         fold_button: fold_button_for(
             theme.fold_button,
@@ -2989,5 +3009,56 @@ pub(crate) mod tests {
             style_for("Adwaita Dark").1.title_alignment,
             TitleAlignment::Center
         );
+    }
+
+    #[test]
+    fn folded_lens_title_and_new_item_dots_reach_scene_and_mask_titles() {
+        let space = work_space_after(|id| Command::SetFolded { id, folded: true });
+        let theme = Theme::default();
+        let folded = space_scene(
+            &space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState {
+                folded_new_count: 3,
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert_eq!(folded.title, "Work \u{00B7} 3 new");
+        assert!(folded.title_keeps_end);
+
+        let masked = space_scene(
+            &space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState {
+                folded_new_count: 3,
+                masked: Masking {
+                    titles: true,
+                    ..Masking::default()
+                },
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert!(!masked.title.contains("Work"));
+        assert!(!masked.title.contains("new"));
+        assert!(!masked.title.contains('3'));
+
+        let open_space = work_space_after(|id| Command::SetFolded { id, folded: false });
+        let mut dots = HashMap::new();
+        dots.insert(PathBuf::from("C:/missing/report.txt"), 180);
+        let open = space_scene(
+            &open_space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState {
+                folded_new_count: 3,
+                new_item_dots: dots,
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert_eq!(open.title, "Work");
+        assert!(!open.title_keeps_end);
+        assert_eq!(open.items[0].new_dot_alpha, 180);
     }
 }

@@ -187,6 +187,7 @@ pub(super) unsafe fn draw_item(
             }
         }
 
+        let mut icon_rect = layout.icon;
         if let Some(bitmap) = icon {
             let draw_rect = item.icon.as_ref().map_or(layout.icon, |meta| {
                 fit_icon_rect(
@@ -197,6 +198,7 @@ pub(super) unsafe fn draw_item(
                     scene.item_layout,
                 )
             });
+            icon_rect = draw_rect;
             target.DrawBitmap(
                 bitmap,
                 Some(&draw_rect),
@@ -220,6 +222,10 @@ pub(super) unsafe fn draw_item(
                     target.DrawRectangle(&border, brush, 1.0, None);
                 }
             }
+        }
+        if item.new_dot_alpha > 0 && item.state != ItemState::Dragged {
+            let dot_alpha = ((u16::from(item.new_dot_alpha) * u16::from(alpha)) / 255) as u8;
+            super::new_dot::draw_new_dot(ctx, scene, icon_rect, layout.frame, dot_alpha);
         }
         // Explorer shows a check box while pointing at the item, and keeps it
         // while the item stays selected (independent item check boxes are

@@ -213,6 +213,7 @@ impl App {
         self.view_cache.set_scroll(id, 0);
         self.view_cache.set_scroll_x(id, 0);
         self.unavailable_lenses.remove(&id);
+        self.lens_new.forget(id);
     }
 
     /// Points lens `id` (on `root`) at `sub` below its own folder, or at its
@@ -243,6 +244,8 @@ impl App {
         });
         self.listed
             .retain(|id, _| spaces.space(*id).is_some_and(Space::is_lens));
+        self.lens_new
+            .retain(|id| spaces.space(id).is_some_and(Space::is_lens));
         self.onedrive_lenses
             .retain(|id| spaces.space(*id).is_some_and(Space::is_lens));
         self.pending_new_lenses
@@ -422,6 +425,7 @@ impl App {
             FolderListing::Listed(list) => {
                 self.listed
                     .insert(id, (folder.to_path_buf(), list.listed_any));
+                self.record_lens_arrivals(ui, id, folder, &list.items, &list.arrived);
                 (onedrive_changed, view_changed) =
                     self.apply_onedrive_listing_state(id, list.in_onedrive);
             }

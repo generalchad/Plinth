@@ -113,6 +113,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `space_icons` | `SpaceIcons`: the title icons' sets, loaded off the main thread, the automatic match memo, the glyph cache, and the download consent (D16) |
   | `title_icon` | the title icon as a button while a space's title is renamed (D16) |
   | `lens` | keeping folder watches in line with the model, swapping in a lens's list, browsing into subfolders |
+  | `lens_new` | `LensNewItems`: session-only newly arrived paths per lens, fading dots, and folded title counts (F-88) |
   | `organize` | "Organize desktop…": planning the cleanup, carrying out what the review confirmed, and the report (D54); `review_stage` is the desktop a review window pictures |
   | `rules` | Track arrivals on the personal desktop and share the routing plan between automatic runs and the manual review (D41) |
   | `undo` | `UndoStack`, recording an action, and undoing or redoing it (ROADMAP D11) |
@@ -343,10 +344,16 @@ an `ItemId` survives a refresh. The window's cutoff is part of the
 a lens has a window; `App::sync_watches` then sends the moved cutoff, and a
 timer runs it just after each hour turns. Ids come from a block the watch reserved
 (`Desktop::reserve_item_ids`), and an item the model re-points tells the worker
-(`App::note_renamed_lens_item`). The worker posts the finished `LensList`, and the
+(`App::note_renamed_lens_item`). The worker posts the finished `LensList` (carrying `arrived`, the newly visible paths since the previous listing), and the
 app swaps it in with `Command::SyncLens`, which places the items; the list
 it replaces is freed off the UI thread (`Desktop::take_retired_items`, in
-`App::dispatch`). A lens keeps its size whatever its folder lists, and scrolls,
+`App::dispatch`). Newly arrived items are tracked in session state (`app/lens_new.rs`,
+F-88): while a lens is folded, hidden, a hidden tab, or privacy-masked they stay
+unseen and show `· N new` on its folded title (and compact pill width, via
+`scene::folded_lens_title`); once viewed they hold briefly and fade out via
+`Timer::LensNewFade`, clearing in one step when Windows' "Animation effects" is
+off. `ItemVisual::new_dot_alpha` draws the fading dot on the icon corner
+(`render/d2d/new_dot.rs`). A lens keeps its size whatever its folder lists, and scrolls,
 unless its Folder page's "Resize to fit when contents change" is on
 (`FolderView::resize_to_fit`; ROADMAP D29). One that resizes and would need more
 than its monitor's work area stops at that edge until the folder shrinks, so a

@@ -36,6 +36,7 @@ mod hotkeys;
 mod ids;
 mod info_tip;
 mod lens;
+mod lens_new;
 mod menus;
 mod monitors;
 mod organize;
@@ -279,9 +280,11 @@ pub struct App {
     unavailable_lenses: HashMap<SpaceId, UnavailableReason>,
     /// The subfolder each browsed lens shows. Session-only.
     browsed: HashMap<SpaceId, lens::Browsed>,
-    /// The folder each lens's last list came from, and whether it held
+    /// Listed folders whose last list came from them, and whether they held
     /// anything before the lens's filters. Session-only.
     listed: HashMap<SpaceId, (PathBuf, bool)>,
+    /// Newly arrived items per lens for fading dots and folded counts. Session-only.
+    lens_new: lens_new::LensNewItems,
     /// Lenses whose folder currently lies under a OneDrive root. Session-only.
     onedrive_lenses: HashSet<SpaceId>,
     /// Newly created lenses waiting for their first listing to reveal whether
@@ -370,6 +373,7 @@ impl App {
             unavailable_lenses: HashMap::new(),
             browsed: HashMap::new(),
             listed: HashMap::new(),
+            lens_new: lens_new::LensNewItems::default(),
             onedrive_lenses: HashSet::new(),
             pending_new_lenses: HashSet::new(),
             app_suggestions: Default::default(),
@@ -530,6 +534,7 @@ impl App {
             Timer::Notice => self.clear_notices(ui),
             Timer::DesktopRules => self.settle_desktop_files(ui),
             Timer::LensWindow => self.sync_watches(ui),
+            Timer::LensNewFade => self.on_lens_new_tick(ui, std::time::Instant::now()),
             Timer::FoldTick => self.on_fold_tick(ui, std::time::Instant::now()),
             Timer::PrivacyMask => self.on_privacy_tick(ui, std::time::Instant::now()),
             Timer::SeasonalIcon => self.sync_seasonal_icon(ui),
@@ -730,6 +735,7 @@ impl EventHandler for App {
         if self.startup.is_some() {
             self.reveal_startup(ui, false);
         }
+        self.sync_viewed_lenses(ui);
         // The keyboard hook is on only while it is needed: editing captures
         // keys, a selection or current space watches the item keys, and a
         // current lens shown below its own folder watches the keys that go

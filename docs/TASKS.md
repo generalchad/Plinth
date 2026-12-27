@@ -36,7 +36,7 @@ explain the order. Skip a blocked task and take the next independent one.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
    section V), and so are `C27c` (layout snapshot export, restore, and
    automatic safety snapshots) and the desktop cleanup (`C61e`, `C61f`).
-3. **Continue M5.** Take C47 (what's new in a lens) when the higher
+3. **Continue M5.** Take `C36d` (auto-hide after idle) when the higher
    priorities are complete or blocked. Keep using shared settings rows (D47)
    and the pack loader (D46).
 
@@ -844,12 +844,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   opens the chosen item; `Shift+Enter` scrolls its space to it and selects it).
   **[needs human]** check: invoke via hotkey over apps, filter across spaces
   and lenses, test `Enter` and `Shift+Enter`.
-
-- [ ] **C47. What's new in a lens (ROADMAP F-88; app, render).** From idea Y3.
-  Track newly arrived paths per lens in session state since last viewed, draw a
-  fading new-item dot in `SpaceScene` / `render/d2d/`, and show `"N new"` on
-  folded lens titles. **[needs human]** check: drop a file into a lens's
-  folder while folded and unfolded.
 
 - [ ] **C49. Light and dark theme-file pairs (ROADMAP F-90; config, app).**
   After: C10c, N3. From idea Y6. Allow a scope to name light and dark theme
@@ -2217,6 +2211,7 @@ that has it.
 | C48 (F-89) | **[needs human]** Enable **Settings > Plinth > General > Hide spaces while presenting** and click Apply. Start a full-screen presentation or game and verify spaces hide with the Startup Out animation and return with Startup In when leaving; turning the setting off while presenting restores spaces immediately. |
 | C29c (D41, F-21) | **[needs human]** In Settings → Plinth → Rules, add an extension rule and a name exception. Move the exception up, edit its pattern, Apply, and reopen. Check the order and destinations, including a lens and a space with the same name. Delete a rule, toggle automatic sorting and Cancel. Both changes should revert. Remove the destination and check that the rule shows it as missing. |
 | C29d (D41, F-21) | **[needs human]** On a disposable desktop, test Rules with takeover off and on. Enable rules and restart. Existing files stay put. Save files matching an extension, a name pattern and a creation age. Check the notice, real moves into a lens, stored .lnk files, and working links that keep originals. A new space is reused after restart. Check partial downloads, files in use, Undo, dragging out and deleting a space. Run rules now with automatic sorting off. Cancel changes nothing. Apply a subset, check the layout snapshot, then Undo and Redo the batch. |
+| C47 (F-88) | **[needs human]** With a scratch lens over a throwaway folder at 100 % and 150 %, light and dark: (1) drop or create a file while unfolded in Grid and Details/List views — confirm a contrasting accent dot appears on the icon's upper-right corner, holds briefly, then fades out smoothly; (2) fold the lens and add two files — confirm the folded title reads `Title · 2 new` (and a compact pill widens to fit); (3) delete one unseen file in Explorer and confirm the count drops to `1 new`; (4) unfold the lens and confirm the title count clears while the remaining item shows its fading dot, and refolding does not bring the count back; (5) add a file to a hidden lens tab in a tab group and verify its tab label shows `· 1 new`; (6) turn Windows' "Animation effects" off and verify dots clear in one step after the hold. |
 
 ## Found while working
 

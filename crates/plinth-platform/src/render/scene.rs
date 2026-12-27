@@ -597,6 +597,8 @@ pub struct ItemVisual {
     pub label_color: Option<Color>,
     /// OneDrive cloud availability state for a Details Status column.
     pub cloud_status: CloudStatus,
+    /// Opacity of the new-item dot drawn on a lens item's icon corner (0 for none).
+    pub new_dot_alpha: u8,
     /// The text for the view's secondary lines: Details column texts after
     /// Name, a tile's type and size, or a content row's right-hand
     /// texts. Empty outside those views.

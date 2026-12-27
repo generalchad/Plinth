@@ -68,6 +68,7 @@ pub fn desktop_layer_scene(
             cut: view.cut.contains(&item.id),
             label_color: compressed_label(item, view.show_compressed_color),
             cloud_status: CloudStatus::None,
+            new_dot_alpha: 0,
             cells: Vec::new(),
         })
         .collect();
@@ -193,6 +194,7 @@ pub fn desktop_layer_drag_scene(
                 cut: false,
                 label_color: None,
                 cloud_status: CloudStatus::None,
+                new_dot_alpha: 0,
                 cells: Vec::new(),
             })
         })
@@ -250,6 +252,7 @@ pub fn drag_scene(
                 } else {
                     CloudStatus::None
                 },
+                new_dot_alpha: 0,
                 cells: Vec::new(),
             })
         })
