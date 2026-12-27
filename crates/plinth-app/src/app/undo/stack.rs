@@ -192,9 +192,14 @@ impl UndoStack {
         self.open.is_some()
     }
 
+    /// Completed actions in the order Undo would take them back.
+    pub(in crate::app) fn undo_labels(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.undo.iter().rev().map(|entry| entry.label.as_str())
+    }
+
     /// Label of the next action [`App::undo`](super::App::undo) will undo, if any.
     pub(in crate::app) fn undo_label(&self) -> Option<&str> {
-        self.undo.last().map(|entry| entry.label.as_str())
+        self.undo_labels().next()
     }
 
     /// Label of the next action [`App::redo`](super::App::redo) will redo, if any.

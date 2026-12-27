@@ -404,6 +404,11 @@ pub(crate) const MONITOR_MENU: MenuRange = MenuRange {
     base: 2200,
     limit: 32,
 };
+/// Newest first, so the index is the number of actions above the chosen one.
+pub(crate) const UNDO_HISTORY_MENU: MenuRange = MenuRange {
+    base: 2300,
+    limit: super::undo::UNDO_DEPTH,
+};
 
 /// A way to make a new shortcut in a space (F-53, F-54).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -569,7 +574,12 @@ mod tests {
         for menu in MenuId::ALL {
             assert!((menu as u32) < 0x8000, "{menu:?} is in the shell's range");
         }
-        let ranges = [TAB_PAGE_MENU, ADD_TO_GROUP_MENU, MONITOR_MENU];
+        let ranges = [
+            TAB_PAGE_MENU,
+            ADD_TO_GROUP_MENU,
+            MONITOR_MENU,
+            UNDO_HISTORY_MENU,
+        ];
         for (index, range) in ranges.iter().enumerate() {
             let end = range.base + range.limit as u32;
             assert!(end <= 0x8000, "{range:?} reaches the shell's range");

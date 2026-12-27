@@ -401,9 +401,12 @@ A native, lightweight, offline Windows desktop organizer that:
     never reused within a session, so a restored space or item cannot
     collide with a newer one.
   - *Keys and menus:* Ctrl+Z and Ctrl+Y act while a space is current, the
-    rule Ctrl+V follows; otherwise they still reach Explorer. The space menu
-    and the tray offer Undo and Redo, named for the action ("Undo Move 3
-    items").
+    rule Ctrl+V follows; otherwise they still reach Explorer.
+  - *Undo history (2026-12-26, maintainer, F-92).* In the space and tray
+    menus a single action keeps its one-click entry ("Undo Move 3 items").
+    With several actions the same slot opens an Undo submenu, newest first.
+    Choosing an action undoes each step through that action, stopping on
+    failure. Redo and the desktop menu keep their single-step actions.
   - U1–U7 are complete.
 
 - **D12. Animations (2026-10-17).** Decides F-33 and M5 item 5.
@@ -2734,7 +2737,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-89 | Step aside while presenting: auto-hide spaces during full-screen apps or presentation mode | M5 | Built: `step_aside_while_presenting` polls `user_is_presenting()` via `Timer::PresentationCheck` and hides/restores spaces with Startup Out/In; check pending (`TASKS.md` V: C48) |
 | F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Open; approved from idea Y6 (`TASKS.md` C49) |
 | F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Built (D37); check pending (`TASKS.md` V: C50) |
-| F-92 | Undo history submenu: "Undo ▸" lists recent entries to roll back to | M5 | Open; approved from idea Y9 (`TASKS.md` C51) |
+| F-92 | Undo history in the tray and space menus | M5 | Built (D11), check pending (`TASKS.md` V, C51) |
 | F-93 | Portable mode: `plinth.portable` marker keeps config and store local with zero registry writes | M8 | Open; approved from idea Y10 (`TASKS.md` C52) |
 | F-94 | Spaces per Windows Virtual Desktop: show a space on all virtual desktops or one | M6 | Open; decided in D40, approved from idea Y11 (`TASKS.md` C53; spike first) |
 | F-95 | Items glide on sort, Arrange, or lens change | M5 | Open; approved from idea Y12 (`TASKS.md` T49; after section T groundwork) |

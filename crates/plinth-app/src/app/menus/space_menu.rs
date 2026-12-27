@@ -154,6 +154,9 @@ impl App {
             self.set_space_monitor_choice(ui, id, index);
             return;
         }
+        if self.run_common_menu(ui, raw, at) {
+            return;
+        }
         match MenuId::from_id(raw) {
             Some(MenuId::GoToLensFolder) => {
                 if let Some((root, sub)) = self.browse_choice_target(id, MenuId::GoToLensFolder) {
@@ -282,8 +285,8 @@ impl App {
                     self.set_space_icon_size(ui, id, *icon_size, at);
                 } else if let Some(kind) = new_shortcut_choice(choice) {
                     self.new_shortcut(ui, id, kind, at);
-                } else if !self.filter_tab_chosen(ui, id, choice) {
-                    self.run_common_menu(ui, choice, at);
+                } else {
+                    self.filter_tab_chosen(ui, id, choice);
                 }
             }
             None => {}

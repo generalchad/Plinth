@@ -106,10 +106,33 @@ fn stale_redo_text(label: &str) -> String {
 
 impl App {
     pub(super) fn undo(&mut self, ui: &mut Ui) {
+        self.undo_through(ui, 0);
+    }
+
+    pub(super) fn undo_through(&mut self, ui: &mut Ui, index: usize) {
         if self.lock_refuses(ui, LockedAt::Anywhere) {
             return;
         }
-        match self.apply_undo_step(Some(ui)) {
+        self.apply_undo_through(Some(ui), index);
+    }
+
+    /// Each step sees the state left by its predecessor. A stale entry is
+    /// dropped, so continuing past it would undo an unrelated action.
+    fn apply_undo_through(&mut self, mut ui: Option<&mut Ui>, index: usize) {
+        for _ in 0..=index {
+            let outcome = self.apply_undo_step(ui.as_deref_mut());
+            let applied = matches!(outcome, StepOutcome::Applied { .. });
+            if let Some(ui) = ui.as_deref_mut() {
+                self.finish_undo_step(ui, outcome);
+            }
+            if !applied {
+                break;
+            }
+        }
+    }
+
+    fn finish_undo_step(&mut self, ui: &mut Ui, outcome: StepOutcome) {
+        match outcome {
             StepOutcome::Empty => {}
             StepOutcome::Stale(label) => {
                 ui.alert("Plinth can't undo", &stale_undo_text(&label));
@@ -387,6 +410,69 @@ mod tests {
     fn test_app_in(root: &Path) -> App {
         let store = ConfigStore::with_path(root.join("plinth.toml"));
         App::new(Config::new(), store, false)
+    }
+
+    #[test]
+    fn undo_history_includes_the_chosen_action_and_redoes_one_at_a_time() {
+        let mut app = test_app();
+        let id = create_space(&mut app.config.desktop, "Work", sample_rect(16));
+        for title in ["First", "Second", "Third"] {
+            app.commit_title(
+                id,
+                Command::RenameSpace {
+                    id,
+                    title: title.into(),
+                },
+            );
+        }
+
+        app.apply_undo_through(None, 1);
+        assert_eq!(app.config.desktop.space(id).unwrap().title(), "First");
+        assert_eq!(app.undo.undo_labels().len(), 1);
+        for title in ["Second", "Third"] {
+            assert!(matches!(app.apply_redo(), StepOutcome::Applied { .. }));
+            assert_eq!(app.config.desktop.space(id).unwrap().title(), title);
+        }
+        assert_eq!(app.undo.redo_label(), None);
+
+        app.apply_undo_through(None, 0);
+        assert_eq!(app.config.desktop.space(id).unwrap().title(), "Second");
+    }
+
+    #[test]
+    fn undo_history_stops_at_a_stale_move_and_keeps_the_successful_step() {
+        let scratch = Scratch::new("history-stale");
+        let mut app = test_app_in(&scratch.0);
+        let id = create_space(&mut app.config.desktop, "Work", sample_rect(16));
+        app.toggle_space_lock(id, Point::new(50, 50));
+
+        let from = scratch.0.join("original.txt");
+        let to = scratch.0.join("moved.txt");
+        std::fs::write(&to, "moved").unwrap();
+        app.undo.begin("Move item");
+        app.undo.note_file(FileChange::Filed {
+            from: from.clone(),
+            to: to.clone(),
+        });
+        app.undo.finish(&app.config.desktop);
+        app.commit_title(
+            id,
+            Command::RenameSpace {
+                id,
+                title: "New".into(),
+            },
+        );
+        std::fs::write(&from, "occupied").unwrap();
+
+        app.apply_undo_through(None, 2);
+        assert_eq!(app.config.desktop.space(id).unwrap().title(), "Work");
+        assert_eq!(std::fs::read_to_string(from).unwrap(), "occupied");
+        assert_eq!(std::fs::read_to_string(to).unwrap(), "moved");
+        assert_eq!(app.undo.undo_label(), Some("Lock space"));
+        assert!(app.config.desktop.space(id).unwrap().locked());
+        assert_eq!(app.undo.redo_label(), Some("Rename space"));
+        assert!(matches!(app.apply_redo(), StepOutcome::Applied { .. }));
+        assert_eq!(app.config.desktop.space(id).unwrap().title(), "New");
     }
 
     #[test]

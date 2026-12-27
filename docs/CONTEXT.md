@@ -1682,8 +1682,11 @@ exact steps, ranges, edge cases, and the code behind them.
 - The space and tray menus are listed in README and built in `app/menus/`.
   The space menu's top level is about that space, in D59's order; what
   concerns the whole app is in its Plinth submenu (`plinth_menu`).
-  Rules README leaves out: Undo and Redo are named for the top entry and
-  greyed when empty; `Space::can_fit` governs Fit to contents on both menus.
+  Undo and Redo are greyed when empty. The Undo submenu uses the position
+  of each action in `UndoStack`, since consecutive actions can have the same
+  label. Each success finishes the usual restore before the next step checks
+  the space and its files. A stale entry or a failed rollback ends the run.
+  `Space::can_fit` governs Fit to contents on both menus.
   Delete space asks first unless
   the space is empty, and when it holds stored files its prompt chooses
   where they go (`STORED_FILES_CHOICES`, `app/files/delete.rs`; ROADMAP D3); a lens's Change folder… refuses a folder

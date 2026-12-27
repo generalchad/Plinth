@@ -14,7 +14,9 @@ use plinth_platform::{DropAction, ItemMenuChoice, MenuEntry, Ui, work_area_at};
 use super::committed::Change;
 use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
-use super::{App, MenuId, NewShortcut, SpaceColor, Surface, icon_size_preset_px};
+use super::{
+    App, MenuId, NewShortcut, SpaceColor, Surface, UNDO_HISTORY_MENU, icon_size_preset_px,
+};
 use entries::{
     TrayToggles, column_choice, desktop_menu_entries, details_header_menu, new_shortcut_choice,
     new_shortcut_entries, tray_menu_entries, undo_menu_entries,
@@ -400,12 +402,14 @@ impl App {
     /// entries, then Explorer's desktop background menu, which takeover would
     /// otherwise leave unreachable under the layer.
     fn show_desktop_menu(&mut self, ui: &mut Ui, at: Point) {
-        let entries = desktop_menu_entries(self.undo_entries(), self.visibility_entry());
+        let entries = desktop_menu_entries(
+            self.undo.undo_label(),
+            self.undo.redo_label(),
+            self.visibility_entry(),
+        );
         match self.desktop_menu(ui, entries, at) {
             Some(ItemMenuChoice::App(choice)) => {
-                if let Some(choice) = MenuId::from_id(choice) {
-                    self.run_common_menu(ui, choice, at);
-                }
+                self.run_common_menu(ui, choice, at);
             }
             Some(ItemMenuChoice::Shell) => {
                 self.resync_desktop_layer(ui);
@@ -548,16 +552,23 @@ impl App {
                 MenuId::RestoreSnapshot => return self.restore_snapshot(ui),
                 _ => {}
             }
-            let work = work_area_at(at);
-            self.run_common_menu(ui, choice, work.center());
         }
+        self.run_common_menu(ui, choice, work_area_at(at).center());
     }
 
     pub(super) fn undo_entries(&self) -> [MenuEntry; 2] {
-        undo_menu_entries(self.undo.undo_label(), self.undo.redo_label())
+        undo_menu_entries(self.undo.undo_labels(), self.undo.redo_label())
     }
 
-    pub(super) fn run_common_menu(&mut self, ui: &mut Ui, choice: MenuId, at: Point) {
+    /// Returns whether this was a shared choice, before a menu tries its own.
+    fn run_common_menu(&mut self, ui: &mut Ui, raw: u32, at: Point) -> bool {
+        if let Some(index) = UNDO_HISTORY_MENU.index(raw) {
+            self.undo_through(ui, index);
+            return true;
+        }
+        let Some(choice) = MenuId::from_id(raw) else {
+            return false;
+        };
         match choice {
             MenuId::Undo => self.undo(ui),
             MenuId::Redo => self.redo(ui),
@@ -574,8 +585,9 @@ impl App {
             MenuId::QuickHide => self.toggle_quick_hide(ui),
             MenuId::Peek => self.toggle_peek(ui),
             MenuId::Exit => self.exit(ui),
-            _ => {}
+            _ => return false,
         }
+        true
     }
 }
 

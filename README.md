@@ -346,6 +346,11 @@ blocks, a lock appears briefly beside the title.
 | `Alt+Enter` | Open Properties for the selection, or Settings if nothing is selected. |
 | `F5` | Refresh every space, as `F5` refreshes the desktop. |
 | `Ctrl+Z` / `Ctrl+Y` | Undo or redo a change, such as moving a space or renaming an item. |
+| **Undo** in the tray or space menu | With one change, click to undo it. With several, pick from the list, newest first. Picking number 3 undoes the three most recent changes. |
+
+If a file or space has changed since an action, Plinth stops there and tells
+you which action it couldn't undo. You can still **Redo** the actions it
+already undid, one at a time. History lasts until you exit Plinth.
 
 Scripts can drive a running Plinth with `--verb`, which starts Plinth first if
 needed:

@@ -10,7 +10,7 @@ use plinth_platform::MenuEntry;
 use super::super::{
     ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS,
     MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS,
-    TAB_PAGE_MENU, VIEW_PRESETS, icon_size_preset_px,
+    TAB_PAGE_MENU, UNDO_HISTORY_MENU, VIEW_PRESETS, icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -417,11 +417,25 @@ pub(super) fn update_menu_entry(ready_version: Option<&str>) -> MenuEntry {
     }
 }
 
-/// Undo and Redo menu entries for any menu.
-pub(super) fn undo_menu_entries(undo: Option<&str>, redo: Option<&str>) -> [MenuEntry; 2] {
-    let undo_entry = match undo {
-        Some(label) => menu_item(MenuId::Undo, format!("Undo {label}")),
-        None => menu_item(MenuId::Undo, "Undo").enabled(false),
+/// The desktop offers only the top action. The tray and spaces offer the
+/// whole history, keeping one-click Undo when there is just one choice.
+pub(super) fn undo_menu_entries<'a>(
+    mut undo: impl ExactSizeIterator<Item = &'a str>,
+    redo: Option<&str>,
+) -> [MenuEntry; 2] {
+    let undo_entry = if undo.len() > 1 {
+        let entries = undo
+            .enumerate()
+            .map_while(|(index, label)| {
+                let id = UNDO_HISTORY_MENU.id(index)?;
+                Some(MenuEntry::item(id, format!("{}. {label}", index + 1)))
+            })
+            .collect();
+        MenuEntry::submenu("Undo", entries)
+    } else if let Some(label) = undo.next() {
+        menu_item(MenuId::Undo, format!("Undo {label}"))
+    } else {
+        menu_item(MenuId::Undo, "Undo").enabled(false)
     };
     let redo_entry = match redo {
         Some(label) => menu_item(MenuId::Redo, format!("Redo {label}")),
@@ -513,9 +527,14 @@ pub(in crate::app) fn snapshots_menu() -> MenuEntry {
 /// Plinth's part of the desktop layer's menu, above Explorer's. Undo and Redo
 /// show only with something to do, since Explorer's part may list its own
 /// Undo (D59).
-pub(super) fn desktop_menu_entries(undo: [MenuEntry; 2], visibility: MenuEntry) -> Vec<MenuEntry> {
+pub(super) fn desktop_menu_entries(
+    undo: Option<&str>,
+    redo: Option<&str>,
+    visibility: MenuEntry,
+) -> Vec<MenuEntry> {
+    let actions = undo_menu_entries(undo.into_iter(), redo);
     let usable = |entry: &MenuEntry| matches!(entry, MenuEntry::Item { enabled: true, .. });
-    let mut entries: Vec<MenuEntry> = undo.into_iter().filter(usable).collect();
+    let mut entries: Vec<MenuEntry> = actions.into_iter().filter(usable).collect();
     if !entries.is_empty() {
         entries.push(MenuEntry::Separator);
     }
@@ -1476,10 +1495,7 @@ mod tests {
     #[test]
     fn the_desktop_menu_lists_undo_and_redo_only_with_something_to_do() {
         let entries = |undo, redo| {
-            desktop_menu_entries(
-                undo_menu_entries(undo, redo),
-                menu_item(MenuId::ToggleVisible, "Hide spaces"),
-            )
+            desktop_menu_entries(undo, redo, menu_item(MenuId::ToggleVisible, "Hide spaces"))
         };
         let plain = entries(None, None);
         assert_eq!(plain[0], menu_item(MenuId::NewSpace, "New space"));
@@ -1501,9 +1517,32 @@ mod tests {
     }
 
     #[test]
+    fn tray_undo_history_numbers_duplicate_labels_and_keeps_redo_direct() {
+        let history = ["Rename space", "Move space", "Rename space"];
+        let entries = tray_menu_entries(
+            undo_menu_entries(history.into_iter(), Some("Fold space")),
+            false,
+            tray_toggles(false),
+            None,
+        );
+        assert_eq!(
+            entries[0],
+            MenuEntry::submenu(
+                "Undo",
+                vec![
+                    MenuEntry::item(UNDO_HISTORY_MENU.id(0).unwrap(), "1. Rename space"),
+                    MenuEntry::item(UNDO_HISTORY_MENU.id(1).unwrap(), "2. Move space"),
+                    MenuEntry::item(UNDO_HISTORY_MENU.id(2).unwrap(), "3. Rename space"),
+                ]
+            )
+        );
+        assert_eq!(entries[1], menu_item(MenuId::Redo, "Redo Fold space"));
+    }
+
+    #[test]
     fn tray_menu_places_quick_hide_beside_visibility() {
         let entries = tray_menu_entries(
-            undo_menu_entries(None, None),
+            undo_menu_entries(std::iter::empty(), None),
             false,
             tray_toggles(false),
             None,
@@ -1519,8 +1558,12 @@ mod tests {
     #[test]
     fn tray_menu_lists_the_desktop_lock_after_privacy_mode_with_its_check() {
         for on in [false, true] {
-            let entries =
-                tray_menu_entries(undo_menu_entries(None, None), false, tray_toggles(on), None);
+            let entries = tray_menu_entries(
+                undo_menu_entries(std::iter::empty(), None),
+                false,
+                tray_toggles(on),
+                None,
+            );
             let checks = item_checks(&entries);
             let privacy_at = checks
                 .iter()

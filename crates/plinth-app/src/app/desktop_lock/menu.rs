@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use plinth_core::geometry::Point;
 use plinth_platform::{ItemMenuChoice, MenuEntry, Ui};
 
-use crate::app::{ADD_TO_GROUP_MENU, App, MONITOR_MENU, MenuId};
+use crate::app::{ADD_TO_GROUP_MENU, App, MONITOR_MENU, MenuId, UNDO_HISTORY_MENU};
 
 /// Whether choosing `id` rearranges spaces, lenses, or their items, which the
 /// lock refuses. Exhaustive with no wildcard, so a new entry must say which
@@ -120,10 +120,10 @@ fn arranges(id: MenuId) -> bool {
 
 /// Whether the lock greys the entry with raw `id`. An id the app does not
 /// know is left alone: the lock never takes away what it cannot name. The
-/// tab-page range switches pages, which stays allowed, but "Add to group"
-/// merges tabs and "Monitor" moves a space.
+/// tab-page range switches pages, which stays allowed. Undo can move spaces
+/// and files, whichever history entry was chosen.
 fn blocks(id: u32) -> bool {
-    let arranging = [ADD_TO_GROUP_MENU, MONITOR_MENU];
+    let arranging = [ADD_TO_GROUP_MENU, MONITOR_MENU, UNDO_HISTORY_MENU];
     if arranging.iter().any(|range| range.index(id).is_some()) {
         return true;
     }
@@ -345,6 +345,39 @@ mod tests {
         }
         assert!(blocks(MenuId::Delete as u32));
         assert!(!blocks(MenuId::LockDesktop as u32));
+    }
+
+    #[test]
+    fn the_lock_greys_the_whole_undo_history_in_a_space_menu() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 240, 200));
+        app.toggle_space_lock(id, Point::new(50, 50));
+        app.commit_title(
+            id,
+            plinth_core::Command::RenameSpace {
+                id,
+                title: "B".into(),
+            },
+        );
+
+        let entries = app.space_menu_entries(id, false).unwrap();
+        assert_eq!(
+            entries[0],
+            MenuEntry::submenu(
+                "Undo",
+                vec![
+                    MenuEntry::item(UNDO_HISTORY_MENU.id(0).unwrap(), "1. Rename space"),
+                    MenuEntry::item(UNDO_HISTORY_MENU.id(1).unwrap(), "2. Lock space"),
+                ]
+            )
+        );
+        let locked = greyed(entries);
+        assert!(!enabled(&locked[0]));
+        let MenuEntry::Submenu { entries, .. } = &locked[0] else {
+            panic!("expected Undo submenu");
+        };
+        assert!(entries.iter().all(|entry| !enabled(entry)));
     }
 
     #[test]
