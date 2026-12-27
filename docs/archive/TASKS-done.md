@@ -633,3 +633,5 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C69.** Open a lens on one of the user's folders from New collection (ROADMAP D62; core, platform, app, needs human).
 - **C51.** Undo history submenu (ROADMAP F-92, app, needs human).
 - **C29c.** Edit ordered desktop rules in Settings (app, config, needs human).
+- **C29d.** Route incoming desktop files and review existing matches (core, config, app, platform, needs human).
+- **C29.** Auto-consolidate rules for incoming desktop icons (D41, needs human).

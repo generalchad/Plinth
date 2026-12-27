@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
-use std::os::windows::fs::MetadataExt;
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -23,7 +23,8 @@ use windows::Win32::Globalization::{
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_COMPRESSED, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_ENCRYPTED,
-    FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_SYSTEM, FileTimeToLocalFileTime,
+    FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_SYSTEM,
+    FileTimeToLocalFileTime,
 };
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -75,6 +76,41 @@ pub fn enumerate_desktop_items() -> Result<Vec<DesktopEntry>, PlatformError> {
 /// files, whatever Explorer shows, and nothing from the public desktop.
 pub fn loose_desktop_files() -> Result<Vec<PathBuf>, PlatformError> {
     visible_files(&desktop_directory()?)
+}
+
+/// A sample for comparing a desktop file before and after settling or review.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DesktopFile {
+    pub created: Option<u64>,
+    creation_time: u64,
+    modified: u64,
+    bytes: u64,
+}
+
+/// Only visible, local files that can be opened exclusively. Check attributes
+/// before opening to avoid fetching an offline file just to classify it.
+pub fn sample_desktop_file(path: &Path) -> Option<DesktopFile> {
+    let name = path.file_name()?.to_str()?;
+    let eligible = |meta: &std::fs::Metadata| {
+        meta.is_file()
+            && meta.file_attributes() & FILE_ATTRIBUTE_OFFLINE.0 == 0
+            && keep_attributes(name, meta.file_attributes(), &ShellDisplay::default())
+    };
+    if !eligible(&std::fs::symlink_metadata(path).ok()?) {
+        return None;
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(path)
+        .ok()?;
+    let meta = file.metadata().ok()?;
+    eligible(&meta).then(|| DesktopFile {
+        created: meta.created().ok().and_then(epoch_seconds),
+        creation_time: meta.creation_time(),
+        modified: meta.last_write_time(),
+        bytes: meta.file_size(),
+    })
 }
 
 fn visible_files(directory: &Path) -> Result<Vec<PathBuf>, PlatformError> {

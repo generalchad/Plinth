@@ -226,6 +226,13 @@ impl Editor {
 }
 
 impl Session {
+    pub fn bind_rule(&mut self, index: usize, space: SpaceId) {
+        let edit = &mut self.rule_editor;
+        if edit.selected == Some(index) && edit.target == Target::New {
+            edit.target = Target::Existing(space);
+        }
+    }
+
     pub fn edit_rules(&mut self, config: &mut Config, button: RuleButton) {
         let edit = &mut self.rule_editor;
         let selected = edit.selected;
@@ -323,7 +330,7 @@ pub(super) fn page(config: &Config, session: &Session, env: &Env) -> SettingsPag
             ENABLED.field(config, env),
             Field::note(
                 field::RULES_NOTE,
-                "The first match wins. This build saves rules but does not run them yet.",
+                "The first match wins. A new space is created once and reused for later matches.",
             ),
             choice(
                 field::RULE_LIST,
@@ -350,7 +357,12 @@ pub(super) fn page(config: &Config, session: &Session, env: &Env) -> SettingsPag
                 .enabled(edit.target == Target::New),
             Field::button(field::RULE_SAVE, "", save).enabled(draft.is_ok()),
             Field::note(field::RULE_RUN_NOTE, note),
-            Field::button(field::RULE_RUN, "", "Run rules now").enabled(false),
+            Field::note(
+                field::RULE_PREVIEW,
+                "Apply changes first. Review existing desktop files before running saved rules, even with automatic rules off.",
+            ),
+            Field::button(field::RULE_RUN, "", "Run rules now")
+                .enabled(!rules.is_empty() && !session.dirty && !env.desktop_locked),
         ],
     }
 }
@@ -367,7 +379,7 @@ mod tests {
             name: "keep.pdf",
             created: None,
         };
-        evaluate_rules(&config.window.consolidate_rules, entry, 0)
+        evaluate_rules(&config.window.consolidate_rules, entry, 0).map(|(_, action)| action.clone())
     }
 
     #[test]

@@ -120,6 +120,7 @@ impl App {
                 };
                 let ok = finish_move(ui, &src, &dst, moved);
                 if ok {
+                    self.rules.remember_return(&dst);
                     self.icons.invalidate(&src);
                     self.icons.invalidate(&dst);
                 }
@@ -152,6 +153,7 @@ impl App {
                 let since = *at;
                 match self.reverse_recycled(ui, &target, since) {
                     Some(restored) => {
+                        self.rules.remember_return(&restored);
                         self.icons.invalidate(&target);
                         self.icons.invalidate(&restored);
                         *change = FileChange::Created { path: restored };

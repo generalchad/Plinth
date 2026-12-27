@@ -219,6 +219,27 @@ pub(crate) fn display_name(item: &IShellItem, form: SIGDN) -> Option<String> {
     }
 }
 
+/// Reads the stored path without resolving a missing link or opening its target.
+/// COM must be initialized on the calling thread.
+pub fn link_target(link_path: &Path) -> Option<PathBuf> {
+    use windows::Win32::System::Com::STGM_READ;
+    use windows::Win32::UI::Shell::SLGP_RAWPATH;
+
+    let file = wide(&link_path.to_string_lossy());
+    let mut read = [0u16; 520];
+    // SAFETY: the caller initialized COM, file is NUL-terminated and lives
+    // through Load, and read is the writable buffer passed to GetPath.
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let persist: IPersistFile = link.cast().ok()?;
+        persist.Load(PCWSTR(file.as_ptr()), STGM_READ).ok()?;
+        link.GetPath(&mut read, std::ptr::null_mut(), SLGP_RAWPATH.0 as u32)
+            .ok()?;
+    }
+    let length = read.iter().position(|unit| *unit == 0)?;
+    (length > 0).then(|| PathBuf::from(String::from_utf16_lossy(&read[..length])))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -249,7 +270,7 @@ mod tests {
         create_custom_shortcut(&shortcut, &temp).unwrap();
         std::fs::rename(&temp, &link_path).unwrap();
 
-        let read = link_target(&link_path);
+        let read = link_target(&link_path).unwrap();
         // The temp folder can be spelled with a short name; the link's is long.
         let same_file = std::fs::canonicalize(&read).ok() == std::fs::canonicalize(&target).ok();
         let _ = std::fs::remove_dir_all(&folder);
@@ -275,7 +296,7 @@ mod tests {
 
         let item = shell_item_at(&target).expect("the shell reads a real file");
         create_shortcut(&item, &link_path).unwrap();
-        let read = link_target(&link_path);
+        let read = link_target(&link_path).unwrap();
         let gone = shell_item_at(&folder.join("missing.txt"));
         let same =
             |a: &Path, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
@@ -289,26 +310,6 @@ mod tests {
         assert!(at_path && !item.id_list.is_empty());
         assert!(points, "the link points at {}", read.display());
         assert!(gone.is_none());
-    }
-
-    /// The path the `.lnk` at `link_path` points at. COM must be initialized
-    /// on the calling thread.
-    fn link_target(link_path: &Path) -> PathBuf {
-        use windows::Win32::System::Com::STGM_READ;
-
-        let file = wide(&link_path.to_string_lossy());
-        let mut read = [0u16; 520];
-        // SAFETY: the caller initialized COM; `file` is NUL-terminated and
-        // outlives the load, and `read` is the buffer the path is copied to.
-        unsafe {
-            let link: IShellLinkW =
-                CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).unwrap();
-            let persist: IPersistFile = link.cast().unwrap();
-            persist.Load(PCWSTR(file.as_ptr()), STGM_READ).unwrap();
-            link.GetPath(&mut read, std::ptr::null_mut(), 0).unwrap();
-        }
-        let length = read.iter().position(|unit| *unit == 0).unwrap_or(0);
-        PathBuf::from(String::from_utf16_lossy(&read[..length]))
     }
 
     #[test]

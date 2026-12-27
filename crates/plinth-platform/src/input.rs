@@ -93,7 +93,7 @@ pub enum WatchKey {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FolderListing {
     /// The folder's contents, as a lens's finished list. A watch that builds
-    /// no list (the Desktop's) posts an empty one.
+    /// no list (such as a layer-only desktop watch) posts an empty one.
     Listed(LensList),
     /// The folder is missing or cannot be read; the worker keeps retrying.
     Unavailable(UnavailableReason),

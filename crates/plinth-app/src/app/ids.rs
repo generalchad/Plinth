@@ -64,10 +64,12 @@ pub(crate) enum Timer {
     /// Listing the installed apps again after the Start menu changed
     /// (`app/collections.rs`).
     AppList = 26,
+    /// Sample newly arrived desktop files until they settle.
+    DesktopRules = 27,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 25] = [
+    pub(crate) const ALL: [Self; 26] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -93,6 +95,7 @@ impl Timer {
         Self::OrganizeOffer,
         Self::AppSuggestions,
         Self::AppList,
+        Self::DesktopRules,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

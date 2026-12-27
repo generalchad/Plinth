@@ -43,7 +43,7 @@ const OFFER_DELAY_MS: u32 = 1_500;
 
 /// Why a confirmed file is still on the desktop.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Stayed {
+pub(super) enum Stayed {
     /// It is no longer there, or no longer a file.
     Gone,
     /// A space or lens took it while the review was open.
@@ -221,19 +221,10 @@ impl App {
             let landed = if claimed.contains(&path_key(&file.from)) {
                 Err(Stayed::Claimed)
             } else {
-                file_away(ui, file, &mut other_drives)
+                self.file_desktop_item(ui, file, &mut other_drives)
             };
             match landed {
-                Ok(to) => {
-                    notify_moved(&file.from, &to);
-                    self.icons.invalidate(&file.from);
-                    self.icons.invalidate(&to);
-                    self.undo.note_file(FileChange::Filed {
-                        from: file.from.clone(),
-                        to,
-                    });
-                    organized.moved += 1;
-                }
+                Ok(()) => organized.moved += 1,
                 Err(why) => {
                     tracing::info!(path = %file.from.display(), ?why, "stays on the desktop");
                     organized.stayed.push((file.from.clone(), why));
@@ -249,6 +240,24 @@ impl App {
         }
         self.finish_undo();
         Ok(organized)
+    }
+
+    /// Desktop cleanup and rules both record the actual path the shell used.
+    pub(super) fn file_desktop_item(
+        &mut self,
+        ui: &mut Option<&mut Ui>,
+        file: &PlannedMove,
+        other_drives: &mut bool,
+    ) -> Result<(), Stayed> {
+        let to = file_away(ui, file, other_drives)?;
+        notify_moved(&file.from, &to);
+        self.icons.invalidate(&file.from);
+        self.icons.invalidate(&to);
+        self.undo.note_file(FileChange::Filed {
+            from: file.from.clone(),
+            to,
+        });
+        Ok(())
     }
 
     /// A lens on `group`'s folder at exactly `rect`, as the preview showed it.

@@ -729,26 +729,7 @@ bulk-operation safety (`C29`).
 
 ### Event-driven auto-consolidate rules (ROADMAP M7, F-21, D41)
 
-- [ ] **C29. Auto-consolidate rules for incoming desktop icons (core, config,
-  app, platform).** Design in `ROADMAP.md` D41.
-  - [ ] **C29d (senior, platform, app).** After: C29c, C27c. Extend
-    `App::sync_watches` (`app/lens.rs`) so `WatchKey::Desktop` runs through
-    the existing `ReadDirectoryChangesW` watcher (`win32/folder_watch/`)
-    whenever rules are enabled, even with takeover off. Track a
-    known-desktop baseline so startup does not sweep existing desktop icons
-    unless "Run rules now" is clicked (which takes an automatic `F-20`
-    snapshot first). Route newly arrived settled files by `D41`: move real
-    files into a target lens's folder, move `.lnk` files into the store for a
-    normal space, and create `.lnk` shortcuts for non-`.lnk` files targeting a
-    normal space without deleting originals; skip `.tmp`/`.crdownload`/`.part`,
-    locked files, and recently returned paths; record undo and show
-    `SpaceScene::notice`. Update `CONTEXT.md`, `README.md`, `ROADMAP.md`
-    section 7, and `CHANGELOG.md`. **[needs human]** check: with takeover off
-    and with takeover on, create/save files matching extension, glob, and date
-    rules on the desktop; each routes to its target lens or space within a
-    moment, partial downloads wait until renamed/finished, dragging an item
-    back out or deleting a space is not immediately undone by rules, and "Run
-    rules now" creates a snapshot and consolidates existing matches safely.
+Built (D41). On-screen checks in section V.
 
 ### OneDrive status parity in lenses (ROADMAP M4, F-73, D49)
 
@@ -2235,6 +2216,7 @@ that has it.
 | C36e (F-10, D35, D27) | **[needs human]** Double-click an empty spot of the desktop with takeover off and with takeover on to toggle Quick-hide off and back on; confirm double-clicking a desktop icon still opens it, double-clicking empty space inside a space does nothing, and double-clicking while Quick-hidden restores spaces and icons cleanly. |
 | C48 (F-89) | **[needs human]** Enable **Settings > Plinth > General > Hide spaces while presenting** and click Apply. Start a full-screen presentation or game and verify spaces hide with the Startup Out animation and return with Startup In when leaving; turning the setting off while presenting restores spaces immediately. |
 | C29c (D41, F-21) | **[needs human]** In Settings → Plinth → Rules, add an extension rule and a name exception. Move the exception up, edit its pattern, Apply, and reopen. Check the order and destinations, including a lens and a space with the same name. Delete a rule, toggle automatic sorting and Cancel. Both changes should revert. Remove the destination and check that the rule shows it as missing. |
+| C29d (D41, F-21) | **[needs human]** On a disposable desktop, test Rules with takeover off and on. Enable rules and restart. Existing files stay put. Save files matching an extension, a name pattern and a creation age. Check the notice, real moves into a lens, stored .lnk files, and working links that keep originals. A new space is reused after restart. Check partial downloads, files in use, Undo, dragging out and deleting a space. Run rules now with automatic sorting off. Cancel changes nothing. Apply a subset, check the layout snapshot, then Undo and Redo the batch. |
 
 ## Found while working
 

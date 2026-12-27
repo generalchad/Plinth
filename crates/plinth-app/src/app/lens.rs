@@ -21,7 +21,7 @@ use crate::scene::subfolder_path;
 use crate::storage::same_folder as listing_is_current;
 
 /// How long a space's notice bar shows.
-const NOTICE_MS: u32 = 3_000;
+pub(super) const NOTICE_MS: u32 = 3_000;
 
 /// How long after a "Modified" window's step begins the lenses are built
 /// again, so the clock has surely passed it when the timer fires.
@@ -272,6 +272,11 @@ impl App {
             }
             let (root, builder) = match key {
                 WatchKey::Space(id) => (self.browsed_root(id), self.new_lens_builder(id)),
+                WatchKey::Desktop if self.committed_window().rules_enabled => {
+                    self.reset_desktop_rules(ui);
+                    let ids = self.config.desktop.reserve_item_ids();
+                    (None, Some(LensBuilder::new(Default::default(), ids, &[])))
+                }
                 WatchKey::Desktop
                 | WatchKey::PublicDesktop
                 | WatchKey::StartMenu
@@ -320,7 +325,7 @@ impl App {
     }
 
     /// The watches the model wants: the Start menu, the desktop while the
-    /// layer is drawn, the storage while a space keeps a file there, and the
+    /// layer is drawn or rules are enabled, storage while a space keeps a file there, and the
     /// folder every lens shows. Pure: the caller passes Windows' own folders as
     /// it resolved them, so the set is tested without the shell.
     pub(super) fn desired_watches(
@@ -329,7 +334,9 @@ impl App {
     ) -> HashMap<WatchKey, PathBuf> {
         let mut wanted: HashMap<_, _> = shell.into_iter().collect();
         if !self.layer_active() {
-            wanted.remove(&WatchKey::Desktop);
+            if !self.committed_window().rules_enabled {
+                wanted.remove(&WatchKey::Desktop);
+            }
             wanted.remove(&WatchKey::PublicDesktop);
         }
         if self.has_stored_items() {
@@ -347,16 +354,25 @@ impl App {
     /// layer re-reads the shell, not the listing, so a listing from another
     /// folder is not stale data: it means the Desktop moved (OneDrive backup,
     /// the Location tab), and the watch follows it before the layer re-reads.
-    pub(super) fn on_desktop_listing(&mut self, ui: &mut Ui, folder: &Path) {
-        if let Ok(directory) = desktop_directory()
-            && !listing_is_current(folder, &directory)
-        {
-            tracing::debug!(
-                listed = %folder.display(),
-                desktop = %directory.display(),
-                "the Desktop folder moved; watching the new one"
-            );
-            self.sync_watches(ui);
+    pub(super) fn on_desktop_listing(
+        &mut self,
+        ui: &mut Ui,
+        folder: &Path,
+        listing: FolderListing,
+    ) {
+        match desktop_directory() {
+            Ok(directory) if !listing_is_current(folder, &directory) => {
+                self.reset_desktop_rules(ui);
+                self.sync_watches(ui);
+            }
+            Ok(_) if self.committed_window().rules_enabled => {
+                if let FolderListing::Listed(list) = listing {
+                    self.note_desktop_files(ui, folder, list.items);
+                } else {
+                    self.reset_desktop_rules(ui);
+                }
+            }
+            _ => {}
         }
         self.resync_desktop_layer(ui);
     }

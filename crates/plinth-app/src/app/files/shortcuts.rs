@@ -126,7 +126,7 @@ fn write_shortcut(folder: &Path, source: &ShortcutSource) -> anyhow::Result<Path
     }
     match source {
         ShortcutSource::Shell(item) => write_link(folder, item),
-        ShortcutSource::File(path) => match shell_item_at(path) {
+        ShortcutSource::File(path) | ShortcutSource::LinkTo(path) => match shell_item_at(path) {
             Some(item) => write_link(folder, &item),
             None => anyhow::bail!("the shell cannot read {}", path.display()),
         },
@@ -188,6 +188,8 @@ pub(in crate::app) enum ShortcutSource {
     /// A file or folder dropped on a normal space, which holds shortcuts
     /// (ROADMAP D3): it stays where it is.
     File(PathBuf),
+    /// Rules leave every non-.lnk original on the desktop, even a .url.
+    LinkTo(PathBuf),
     /// A shortcut described in the "Custom shortcut" dialog.
     Custom(CustomShortcut),
 }
@@ -197,7 +199,9 @@ impl ShortcutSource {
     fn name(&self) -> &str {
         match self {
             Self::Shell(item) => &item.name,
-            Self::File(path) => path.file_stem().and_then(OsStr::to_str).unwrap_or_default(),
+            Self::File(path) | Self::LinkTo(path) => {
+                path.file_stem().and_then(OsStr::to_str).unwrap_or_default()
+            }
             Self::Custom(shortcut) => &shortcut.name,
         }
     }
@@ -208,7 +212,7 @@ impl ShortcutSource {
         let path = match self {
             Self::Shell(item) => item.path.as_deref()?,
             Self::File(path) => path,
-            Self::Custom(_) => return None,
+            Self::Custom(_) | Self::LinkTo(_) => return None,
         };
         is_shortcut_file(path).then_some(path)
     }

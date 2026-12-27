@@ -126,17 +126,18 @@ impl RuleAction {
     }
 }
 
-/// The action of the first of `rules` that covers `entry` at `now`, or `None`
-/// when none does.
-pub fn evaluate_rules(
-    rules: &[ConsolidateRule],
+/// Keep the winning position so a new space can be bound to the exact rule
+/// that created it, even when two rules request the same title.
+pub fn evaluate_rules<'a>(
+    rules: &'a [ConsolidateRule],
     entry: RuleEntry<'_>,
     now: u64,
-) -> Option<RuleAction> {
+) -> Option<(usize, &'a RuleAction)> {
     rules
         .iter()
-        .find(|rule| rule.condition.matches(entry, now))
-        .map(|rule| rule.action.clone())
+        .enumerate()
+        .find(|(_, rule)| rule.condition.matches(entry, now))
+        .map(|(index, rule)| (index, &rule.action))
 }
 
 /// `rules` made safe to run on every new file: at most
@@ -256,17 +257,20 @@ mod tests {
         ];
         assert_eq!(
             evaluate_rules(&rules, named("keep.png"), NOW),
-            Some(RuleAction::Ignore)
+            Some((0, &RuleAction::Ignore))
         );
         assert_eq!(
             evaluate_rules(&rules, named("trip.png"), NOW),
-            Some(RuleAction::MoveTo { space: SpaceId(3) })
+            Some((1, &RuleAction::MoveTo { space: SpaceId(3) }))
         );
         assert_eq!(
             evaluate_rules(&rules, named("notes.txt"), NOW),
-            Some(RuleAction::NewSpace {
-                title: "Rest".into()
-            })
+            Some((
+                2,
+                &RuleAction::NewSpace {
+                    title: "Rest".into()
+                }
+            ))
         );
         assert_eq!(evaluate_rules(&rules[..2], named("notes.txt"), NOW), None);
         assert_eq!(evaluate_rules(&[], named("notes.txt"), NOW), None);

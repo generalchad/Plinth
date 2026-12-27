@@ -365,4 +365,5 @@ pub mod field {
     pub const RULE_ACTION_NOTE: u32 = 366;
     pub const RULE_RUN: u32 = 367;
     pub const RULE_RUN_NOTE: u32 = 368;
+    pub const RULE_PREVIEW: u32 = 369;
 }

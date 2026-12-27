@@ -9,7 +9,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
-- **Settings → Plinth → Rules** lets you prepare an ordered list of rules for desktop files. Add a rule, choose its destination and move exceptions above broader matches. This build saves the list but does not run it yet.
+- **Settings → Plinth → Rules** can now sort incoming desktop files automatically, even with desktop takeover off. Send files to lens folders or add shortcuts to spaces. **Run rules now** lets you review existing files and choose what to organize. Plinth saves a layout snapshot first and groups the changes into one Undo.
 
 - **Undo** in the tray and space menus now lists recent changes when there are several. Pick a change to undo it and everything above it. **Redo** brings them back one at a time.
 

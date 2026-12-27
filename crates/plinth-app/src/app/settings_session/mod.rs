@@ -486,7 +486,11 @@ impl App {
                 session.edit_rules(&mut self.config, button);
                 self.refresh_settings(ui);
             }
-            (ButtonAction::RunRules, _) => {}
+            (ButtonAction::RunRules, _) => {
+                if !session.dirty {
+                    self.review_desktop_rules(ui);
+                }
+            }
             (ButtonAction::ResetAppearance, Some(_)) => {
                 let command = settings::copy_shared_look(&self.config, session);
                 self.apply_space_setting(ui, command);

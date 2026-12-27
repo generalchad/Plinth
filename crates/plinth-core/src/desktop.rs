@@ -36,6 +36,9 @@ pub struct Desktop {
     /// The highest space id handed out this session.
     #[serde(skip)]
     space_high_water: HighWater,
+    /// A saved rule can still point to a deleted space after a restart.
+    #[serde(skip)]
+    reserved_spaces: ReservedSpaces,
     /// The highest item id handed out this session, in a space or the layer.
     #[serde(skip)]
     item_high_water: HighWater,
@@ -82,9 +85,29 @@ impl PartialEq for HighWater {
 
 impl Eq for HighWater {}
 
+/// Like the high water marks, these are only allocator bookkeeping.
+#[derive(Debug, Clone, Default)]
+struct ReservedSpaces(Vec<SpaceId>);
+
+impl PartialEq for ReservedSpaces {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for ReservedSpaces {}
+
 impl Desktop {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Reserve only the referenced ids. Even a hand-edited rule naming the
+    /// largest possible id must leave the rest of the id range usable.
+    pub fn reserve_space_id(&mut self, id: SpaceId) {
+        if !self.reserved_spaces.0.contains(&id) {
+            self.reserved_spaces.0.push(id);
+        }
     }
 
     /// The id the next new space gets: above every id present and every id
@@ -96,7 +119,11 @@ impl Desktop {
             .map(|space| space.id.0)
             .max()
             .unwrap_or(0);
-        SpaceId(present.max(self.space_high_water.0) + 1)
+        let mut next = SpaceId(present.max(self.space_high_water.0) + 1);
+        while self.reserved_spaces.0.contains(&next) {
+            next.0 += 1;
+        }
+        next
     }
 
     /// The id the next new item gets, in a space or the layer: above every id

@@ -1466,11 +1466,15 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Rule engine:* Ordered first-match-wins rules matching extension,
     `wildcard::matches` filename glob, or creation/age, with actions to route
     to a target space/lens, create a new space, or leave loose / ignore.
+    The first successful match binds a new space to that rule. A missing
+    destination leaves the file loose until the user chooses another.
   - *Alignment with `D3`/`C21`:* Targeting a Lens moves real files into its
     folder (clearing the desktop); targeting a normal space moves `.lnk` files
     into the store and creates `.lnk` shortcuts for non-`.lnk` files without
     deleting the originals.
-  - *Safety:* Watches the Desktop via `ReadDirectoryChangesW` whenever enabled
+  - *Safety:* Automatic routing starts with a baseline of the user's own
+    desktop and handles new visible files. Existing files require a
+    selection in the manual review. Watches via `ReadDirectoryChangesW` whenever enabled
     (even with takeover off), skips partial downloads (`.tmp`, `.crdownload`,
     `.part`), locked files, and paths recently dragged out or returned by
     space deletion, takes an automatic `F-20` snapshot before `"Run rules now"`,
@@ -2427,11 +2431,8 @@ snapshot restores both the layout and the store's contents.
 Goal: new icons sort themselves, and the whole app works without a mouse.
 
 Remaining:
-1. Rules for new desktop items: consolidate incoming desktop files in real
-   time via the existing `ReadDirectoryChangesW` Desktop watcher
-   (`folder_watch/`, active whenever rules are enabled, even with takeover
-   off) into target spaces by file extension, filename pattern, or creation
-   date, create new spaces, or leave them loose (F-21, `TASKS.md` C29).
+1. Check automatic routing and the review of existing desktop files with
+   takeover on and off (F-21, D41, `TASKS.md` section V).
 2. Include/exclude filters and an ignore list for shortcuts (F-22).
 3. Keyboard navigation between spaces and onto the desktop layer (F-23).
    Within a space it is done: arrows, type-to-select, Home/End/Page, Enter,
@@ -2666,7 +2667,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-18 | Hotkeys | M3 | Done; check pending (Hotkeys page binds show/hide, new space, and settings) |
 | F-19 | Multi-monitor & display-topology resilience | M1, M6 | Built (D38): stable `QueryDisplayConfig` monitor IDs, logical 96-DPI home rects, disconnect parking/reconnect restore, debounced `WM_DISPLAYCHANGE` / wake reconciliation, Monitor menu & Settings controls, and debug simulator; check pending (`TASKS.md` section V: C26) |
 | F-20 | Backup / restore / snapshots | M6 | Built (D39): `.plinth-snapshot.toml` format, manifest diffing/validation, 10-snapshot rolling retention, tray and Settings export/full-backup/restore, single-undo non-destructive restore, and automatic pre-bulk-op triggers; on-screen check pending (`TASKS.md` section V: C27c) |
-| F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Matching and Rules page built (D41). Execution pending (`TASKS.md` C29d). |
+| F-21 | Event-driven auto-consolidate rules for incoming desktop icons | M7 | Built (D41). Automatic routing and manual review await on-screen checks (`TASKS.md` section V). |
 | F-22 | Exclude rules / filters | M7 | Partial: lens filters are done, check pending (`TASKS.md` V: W35); rules for normal spaces are open; decided in D18 |
 | F-23 | Keyboard navigation | M7 | Partial: within one space (`TASKS.md` G1, G3; check pending); between spaces open |
 | F-24 | Appearance: color, translucency, blur, OS-era chrome | M1, M3 | Done, globally and per space (a customized space has its own copy of every look setting, including chrome primitives, title height, classic/tracked scroll bars, and optional space fonts, D55); border thickness and color and drawn shadows (D15) built 2026-10-19, checks pending (`TASKS.md` section V, "Border settings", "Drawn shadows", "Windows OS-era themes (D55)") |

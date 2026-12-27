@@ -99,7 +99,7 @@ impl App {
 
     /// Where New space puts a new space for the monitor at `at`, and its
     /// size: in line with the top row of spaces there (ROADMAP D10).
-    fn new_space_spot(&self, at: Point) -> (Point, Size) {
+    pub(in crate::app) fn new_space_spot(&self, at: Point) -> (Point, Size) {
         let size = self.new_space_size();
         let spaces = self.space_rects();
         let origin = new_space_origin(&spaces, size, work_area_at(at), gap_at(at)).unwrap_or(at);

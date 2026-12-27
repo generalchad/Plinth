@@ -364,7 +364,7 @@ impl App {
     /// Moves a dropped shortcut file into the store and returns where it went.
     /// `None` when it could not move: it vanished, or it is on another drive,
     /// where a move would be a copy.
-    fn place_dropped(&mut self, path: &Path) -> Option<PathBuf> {
+    pub(super) fn place_dropped(&mut self, path: &Path) -> Option<PathBuf> {
         match self.storage.adopt(path) {
             Ok(stored) => {
                 if stored != path {
@@ -387,6 +387,7 @@ impl App {
     fn release_item(&mut self, path: PathBuf, desktop: &Path) -> Option<FileChange> {
         match self.storage.release(&path, desktop) {
             Ok(back) => {
+                self.rules.remember_return(&back);
                 tracing::info!(to = %back.display(), "moved back to the desktop");
                 self.icons.invalidate(&back);
                 notify_moved(&path, &back);

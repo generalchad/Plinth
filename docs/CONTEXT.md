@@ -114,6 +114,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `title_icon` | the title icon as a button while a space's title is renamed (D16) |
   | `lens` | keeping folder watches in line with the model, swapping in a lens's list, browsing into subfolders |
   | `organize` | "Organize desktop…": planning the cleanup, carrying out what the review confirmed, and the report (D54); `review_stage` is the desktop a review window pictures |
+  | `rules` | Track arrivals on the personal desktop and share the routing plan between automatic runs and the manual review (D41) |
   | `undo` | `UndoStack`, recording an action, and undoing or redoing it (ROADMAP D11) |
   | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
   | `settings_session` | the settings window's open, preview, Apply, and Cancel |
@@ -758,7 +759,10 @@ default in `Default`.
   `RuleCondition` that covers a file gives its `RuleAction`. The Rules page
   edits a draft in the settings session. Add or Update stages the rule in
   the list. Apply commits the list and the opt-in switch. The editor shows
-  a deleted target as missing by id. Execution is pending.
+  a deleted target as missing by id. Migration reserves ids still named by
+  rules so a later space cannot inherit a deleted space's files. A rule that
+  creates a space records the id on its first successful run, including in
+  the baseline of any open settings session.
   A condition from a newer build covers no file and an action
   from one leaves the file loose; `clamp_rules` caps the list. Settings
   backups leave the list and its switch alone, since rules name this machine's spaces by id.
@@ -1459,7 +1463,7 @@ in `ui.rs`. What spans them:
 ### Desktop shell, shell items, DPI, hotkeys
 
 - `folder_watch/` is the one watcher: one worker on an I/O completion
-  port serves every watch, one per `WatchKey`, so the UI thread does no IO.
+  port serves every watch, one per `WatchKey`, and lists folders off the UI thread.
   `WatchScope` says what each kind may open and reports: the store's watch
   opens exactly the managed store root and lists nothing, and the Start
   menu's covers its subfolders and posts only changes. Its module doc and the
@@ -1474,6 +1478,15 @@ in `ui.rs`. What spans them:
   queue while a key's watch moves, so a lens drops a stale one. The desktop
   layer re-reads the shell instead, and treats another folder as the Desktop
   having moved (`app/lens.rs`).
+- With automatic rules enabled the personal desktop watch supplies a file
+  list even without takeover. The first successful listing after startup,
+  a rules change or a watch restart establishes a baseline. `DesktopRules`
+  tracks new names, briefly excludes returned items and compares successive
+  exclusive file samples. Only pending arrivals need a timer. Public desktop
+  changes only refresh the layer. **Run rules now** reviews existing matches
+  independently of the switch. Confirmation requires an automatic layout
+  snapshot. Both paths recheck the files and destinations, group successful
+  changes into one undo entry and show a notice in each destination.
 - A change in either Start menu folder lists the installed apps again five
   seconds after the last one (`Timer::AppList`), so the picker, New
   collection, and app suggestions offer an app just installed and drop one

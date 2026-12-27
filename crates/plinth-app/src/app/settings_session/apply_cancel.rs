@@ -36,6 +36,7 @@ impl ApplyHost for Ui {
 pub(in crate::app) struct PostApply {
     pub start_with_windows: Option<bool>,
     pub takeover: bool,
+    pub rules: bool,
     pub desktop_icons_visibility: bool,
     /// An update preference changed.
     pub updates: bool,
@@ -63,6 +64,8 @@ impl PostApply {
         Self {
             start_with_windows,
             takeover,
+            rules: saved.rules_enabled != current.rules_enabled
+                || saved.consolidate_rules != current.consolidate_rules,
             desktop_icons_visibility,
             updates,
             update_channel,
@@ -123,6 +126,13 @@ impl App {
 
     /// Carries out the external side effects computed from a committed Apply.
     pub(in crate::app) fn run_post_apply(&mut self, ui: &mut Ui, post: PostApply) {
+        if post.rules {
+            self.reset_desktop_rules(ui);
+            // A layer-only watch posts no file list. Start a fresh baseline
+            // even when the watched path itself has not changed.
+            ui.unwatch_folder(plinth_platform::WatchKey::Desktop);
+            self.sync_watches(ui);
+        }
         if let Some(enabled) = post.start_with_windows {
             self.sync_start_with_windows(enabled);
         }

@@ -127,6 +127,29 @@ the result in a preview. Nothing changes until you choose **Apply**. Plinth
 never deletes or replaces a file, tells you about any it could not move, and
 puts everything back with one **Undo**.
 
+### Sort incoming desktop files
+
+Open **Settings → Plinth → Rules**. For example, send `Invoice-*.pdf` to a
+lens on your invoices folder. To keep one file on the desktop, put a
+**Leave on desktop** rule for it above the broader match. The first match
+wins. You can also match by extension or by how long ago a file was created.
+
+A lens moves the file into its folder. A regular space takes a Windows
+shortcut (`.lnk`) into Plinth storage. For other files it adds a shortcut
+and leaves the original where it is. **New space** creates a space on the
+first successful match and reuses it. If you delete the destination, edit
+the rule to choose another one.
+
+Choose **Apply rules to new desktop files** and **Apply** to start watching
+your personal desktop, even with desktop takeover off. Existing files stay
+put. Plinth waits for new files to finish writing and skips folders, hidden
+and system files, partial downloads and files still in use.
+
+To sort existing files, apply your edits and choose **Run rules now**.
+Review the destinations, uncheck any files to skip, then choose **Apply**.
+Plinth saves a layout snapshot first. One **Undo** reverses the run.
+You can do this with automatic sorting off.
+
 ### Privacy mode
 
 Blur icons and turn names into bars before you share your screen or step away.

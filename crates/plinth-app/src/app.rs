@@ -44,6 +44,7 @@ mod pointer;
 mod privacy;
 mod rename;
 mod restack_notice;
+mod rules;
 mod seasonal;
 mod selection;
 mod settings_backup;
@@ -290,6 +291,7 @@ pub struct App {
     /// The message each space shows on its notice bar until `Timer::Notice`
     /// clears it. Session-only.
     notices: HashMap<SpaceId, String>,
+    rules: rules::DesktopRules,
     /// Whether the tray notification that re-stacking paused has been shown
     /// this session. Session-only.
     restack_notice_shown: bool,
@@ -372,6 +374,7 @@ impl App {
             pending_new_lenses: HashSet::new(),
             app_suggestions: Default::default(),
             notices: HashMap::new(),
+            rules: rules::DesktopRules::default(),
             restack_notice_shown: false,
             hide_mode: if hidden {
                 visibility::HideMode::SpacesOnly
@@ -525,6 +528,7 @@ impl App {
             Timer::DebugRefresh => self.refresh_debug(ui),
             Timer::ExplorerRename => self.poll_explorer_rename(ui),
             Timer::Notice => self.clear_notices(ui),
+            Timer::DesktopRules => self.settle_desktop_files(ui),
             Timer::LensWindow => self.sync_watches(ui),
             Timer::FoldTick => self.on_fold_tick(ui, std::time::Instant::now()),
             Timer::PrivacyMask => self.on_privacy_tick(ui, std::time::Instant::now()),
@@ -612,13 +616,11 @@ impl EventHandler for App {
                 self.dismiss_peek(ui, visibility::PeekDismiss::OutsideClick);
             }
             Event::Verb(verb) => self.on_verb(ui, verb),
-            // A watched folder changed: re-read the shell's loose items
-            // and reconcile the layer. A no-op when the layer is not drawn.
             Event::FolderChanged {
                 key: WatchKey::Desktop,
                 folder,
-                ..
-            } => self.on_desktop_listing(ui, &folder),
+                listing,
+            } => self.on_desktop_listing(ui, &folder, listing),
             Event::FolderChanged {
                 key: WatchKey::PublicDesktop,
                 ..

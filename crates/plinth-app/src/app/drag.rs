@@ -599,6 +599,11 @@ impl App {
             return;
         };
         tracing::debug!(?result, files = paths.len(), "item drag ended");
+        for path in &paths {
+            if !path.exists() || result.effect != plinth_platform::DragEffect::None {
+                self.rules.remember_drag(path);
+            }
+        }
         // A drop on a space already finished the open undo entry; a drag out
         // to Explorer is owned by Explorer's undo (ROADMAP D11).
         self.undo.cancel();

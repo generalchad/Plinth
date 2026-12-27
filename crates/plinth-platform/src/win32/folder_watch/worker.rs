@@ -550,6 +550,46 @@ mod tests {
     use crate::input::WatchKey;
     use crate::win32::names::plain_path;
 
+    #[test]
+    fn a_desktop_watch_with_rules_lists_the_baseline_and_arrivals() {
+        let folder = scratch_folder("desktop-rules");
+        let watched = folder.clone();
+        let finished = finishes(move || {
+            let existing = watched.join("existing.txt");
+            let arrival = watched.join("incoming.pdf");
+            std::fs::write(&existing, "old").unwrap();
+            let builder = LensBuilder::new(
+                LensRules::default(),
+                plinth_core::Desktop::new().reserve_item_ids(),
+                &[],
+            );
+            let mut watch = FolderWatch::start(HWND::default(), 0).unwrap();
+            watch
+                .watch(
+                    WatchKey::Desktop,
+                    &watched,
+                    &no_store(),
+                    None,
+                    Some(builder),
+                )
+                .unwrap();
+            let paths = || {
+                let Some(FolderListing::Listed(list)) = first_listing(&watch, FIRST_SLOT) else {
+                    panic!("missing desktop listing");
+                };
+                let mut paths: Vec<_> = list.items.into_iter().map(|item| item.path).collect();
+                paths.sort();
+                paths
+            };
+            assert_eq!(paths(), std::slice::from_ref(&existing));
+            std::fs::write(&arrival, "new").unwrap();
+            assert_eq!(paths(), [existing, arrival]);
+            watch.stop();
+        });
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(finished, "the desktop watch did not finish");
+    }
+
     /// A watched folder renamed in place reports its new path, so a lens can
     /// follow it (ROADMAP D19).
     #[test]

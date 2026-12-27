@@ -362,6 +362,11 @@ impl Config {
         // leave the settings window showing no choice selected.
         self.theme = self.theme.clone().clamped();
         self.window = self.window.clone().clamped();
+        for rule in &self.window.consolidate_rules {
+            if let plinth_core::consolidate::RuleAction::MoveTo { space } = rule.action {
+                self.desktop.reserve_space_id(space);
+            }
+        }
         self.desktop.layout = self.desktop.layout.clamped();
         self.desktop.clamp_looks();
         self.desktop.clamp_space_views();
@@ -710,6 +715,20 @@ mod tests {
             WindowSettings::default().clamped(),
             WindowSettings::default()
         );
+    }
+
+    #[test]
+    fn a_deleted_rule_destination_is_not_reassigned_after_reloading() {
+        let mut config: Config = toml::from_str(
+            r#"
+            [[window.consolidate_rules]]
+            condition = { kind = "name", patterns = ["*"] }
+            action = { kind = "move_to", space = 1 }
+        "#,
+        )
+        .unwrap();
+        config.migrate();
+        assert_eq!(config.desktop.next_space_id(), SpaceId(2));
     }
 
     #[test]
