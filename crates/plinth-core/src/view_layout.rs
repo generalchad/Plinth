@@ -39,6 +39,10 @@ struct OrderedCells {
     gap: i32,
 }
 
+/// Edge margin kept around List columns at 96 DPI, independent of the look's
+/// `Edge padding`, so the top and bottom rows clear the title bar and border.
+const LIST_EDGE_PADDING: i32 = 2;
+
 const NORMAL_CELLS: OrderedCells = OrderedCells {
     small_icons: (200, 22),
     list: (200, 22),
@@ -198,10 +202,14 @@ impl ViewMetrics {
             ViewMode::Details => ((1, grown(cells.details_row)), 0, cells.details_header),
             ViewMode::Content => ((1, grown(cells.content_row)), 0, 0),
         };
+        let padding = match view.mode {
+            ViewMode::List => scaled(LIST_EDGE_PADDING),
+            _ => view.mode.edge_padding(grid.padding),
+        };
         Self {
             cell: Size::new(scaled(cell.0), scaled(cell.1)),
             gap: if gap == 0 { 0 } else { scaled(gap) },
-            padding: view.mode.edge_padding(grid.padding),
+            padding,
             header: if header == 0 { 0 } else { scaled(header) },
             group_header: scaled(cells.group_header),
         }
@@ -1375,17 +1383,53 @@ mod tests {
             )
             .padding
         };
-        for mode in [
-            ViewMode::List,
-            ViewMode::Details,
-            ViewMode::Tiles,
-            ViewMode::Content,
-        ] {
+        for mode in [ViewMode::Details, ViewMode::Tiles, ViewMode::Content] {
             assert_eq!(padding(mode), 0, "{mode:?}");
         }
+        assert_eq!(padding(ViewMode::List), 3, "scaled List margin at 150 %");
         for mode in [ViewMode::Icons, ViewMode::MediumIcons, ViewMode::SmallIcons] {
             assert_eq!(padding(mode), 20, "{mode:?}");
         }
+    }
+
+    #[test]
+    fn list_keeps_a_small_scaled_edge_margin_and_accounts_for_it_in_fit_size() {
+        let grid_100 = GridSpec {
+            padding: 24,
+            ..GridSpec::default()
+        };
+        let grid_150 = grid_100.on_display(1.5, 100);
+        for compact in [false, true] {
+            let view = SpaceView {
+                compact,
+                ..SpaceView::default().with_mode(ViewMode::List)
+            };
+            let m100 = ViewMetrics::for_view(&view, grid_100);
+            let m150 = ViewMetrics::for_view(&view, grid_150);
+            assert_eq!(m100.padding, LIST_EDGE_PADDING);
+            assert_eq!(m150.padding, 3);
+        }
+
+        let view = SpaceView::default().with_mode(ViewMode::List);
+        let metrics = ViewMetrics::for_view(&view, grid_100);
+        let layout = ViewLayout::new(ViewMode::List, Size::new(400, 120), 6, metrics);
+        assert_eq!(layout.rect(0).x, LIST_EDGE_PADDING);
+        assert_eq!(layout.rect(0).y, LIST_EDGE_PADDING);
+
+        let mut space = Space::new(crate::SpaceId(1), "Games", Rect::new(0, 0, 400, 200));
+        space.view = view;
+        for i in 0..3 {
+            space.push_item(crate::Item::new(
+                crate::ItemId(i + 1),
+                format!("C:/games/{i}.lnk"),
+                crate::ItemFacts::default(),
+            ));
+        }
+        let fit =
+            crate::layout::fit_size(&space, metrics, None, grid_100, Rect::new(0, 0, 1920, 1080));
+        let expected_h =
+            space.title_height + LIST_EDGE_PADDING * 2 + 3 * metrics.cell.height + 2 * metrics.gap;
+        assert_eq!(fit.height, expected_h);
     }
 
     #[test]
