@@ -89,9 +89,9 @@ pub use tabs::{
 pub use theme::{
     BUILTIN_THEMES, Backdrop, BorderSource, BuiltinTheme, Color, ContentWellInsets, ControlStyle,
     CornerRounding, FoldButtonVisibility, FrameStyle, IconShade, IconTint, LabelShadow, Palette,
-    Preset, ScrollBarColor, ScrollBarShape, ScrollBarStyle, ScrollBarWidth, Theme, ThemeDefaults,
-    ThemeMode, TitleAlignment, TitleBarStyle, TitleColorSource, TitleTextEffect, TitleTextSource,
-    builtin_theme, content_well_insets,
+    Preset, SCROLL_THUMB_MARGIN, ScrollBarColor, ScrollBarShape, ScrollBarStyle, ScrollBarWidth,
+    Theme, ThemeDefaults, ThemeMode, TitleAlignment, TitleBarStyle, TitleColorSource,
+    TitleTextEffect, TitleTextSource, builtin_theme, content_well_insets,
 };
 pub mod grouping;
 pub use view::{

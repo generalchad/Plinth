@@ -312,7 +312,8 @@ pub fn space_scene_with_details(
         view_metrics,
     )
     .with_filter(view.filter.clone())
-    .with_grouping(view.grouping.clone());
+    .with_grouping(view.grouping.clone())
+    .with_horizontal_scroll_reserve(theme.horizontal_scroll_bar_inset());
     let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
     let items = if folded {
         Vec::new()
@@ -700,11 +701,12 @@ fn contrast_shadow(text: Color) -> Color {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::chrome::{BACK_BUTTON_GAP, SCROLL_THUMB_MARGIN, title_icon_rect_after};
+    use super::chrome::{BACK_BUTTON_GAP, title_icon_rect_after};
     use super::details::tests::two_column_details;
     use super::*;
     use crate::fixtures::apply;
     use plinth_core::ItemFacts;
+    use plinth_core::SCROLL_THUMB_MARGIN;
     use plinth_core::{Command, Desktop, DesktopLayer, Item, Point, Size, SpaceId, SpaceLook};
     use plinth_core::{ScrollBarColor, ScrollBarWidth};
 
@@ -1153,15 +1155,23 @@ pub(crate) mod tests {
         };
         let top = build(0);
         assert_eq!(top.item_layout, ItemLayout::Inline);
-        // 172 px of content with 6 px List edge padding holds 6 rows of 22 with 2 px gaps.
+        // 172 px of content minus 7 px horizontal bar band and 5 px List edge
+        // padding holds 6 rows of 22 with 2 px gaps.
         assert_eq!(
             top.items[0].rect,
-            Rect::new(6, space.title_height + 6, 200, 22)
+            Rect::new(5, space.title_height + 5, 200, 22)
         );
-        assert_eq!(top.items[6].rect.x, 208, "the second column");
-        assert_eq!(top.items[6].rect.y, space.title_height + 6);
+        assert_eq!(top.items[6].rect.x, 207, "the second column");
+        assert_eq!(top.items[6].rect.y, space.title_height + 5);
+        let thumb = top.scroll_thumb.expect("horizontal scroll thumb");
+        assert!(
+            thumb.y - top.items[5].rect.bottom() >= 5,
+            "bottom row ({}) must clear horizontal scroll bar ({})",
+            top.items[5].rect.bottom(),
+            thumb.y
+        );
         // The edge padding and the first column, so none of it still shows.
-        let scrolled = build(206);
+        let scrolled = build(205);
         assert_eq!(
             scrolled.items[0].id, top.items[6].id,
             "the first column is gone"

@@ -274,7 +274,7 @@ impl Desktop {
             let min = crate::snap::resize_min_size(space, metrics, layout);
             let resized = resize_rect(space.rect, edges, to, min, layout.snap, bounds);
             space.rect = if layout.fit_to_grid {
-                crate::snap::fit_resized_rect(space, resized, edges, metrics, bounds)
+                crate::snap::fit_resized_rect(space, resized, edges, metrics, bounds, 0)
             } else {
                 resized
             };

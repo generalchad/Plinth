@@ -167,6 +167,9 @@ pub const OVERLAY_SIZE_RANGE: (u8, u8) = (40, 100);
 /// The default item icon size, in percent: 48 px at 96 DPI, Explorer's
 /// "Medium icons". The zoom pop-up's Reset returns to it.
 pub const ICON_SIZE_DEFAULT: u8 = 100;
+/// The gap between a scroll bar and the edge it runs along, at 96 DPI.
+pub const SCROLL_THUMB_MARGIN: i32 = 3;
+
 /// The bounds an item icon size is clamped to, as a percent of the default.
 pub const ICON_SIZE_RANGE: (u8, u8) = (50, 200);
 /// The bounds an item label size is clamped to, as a percent of the default.
@@ -523,6 +526,18 @@ impl Theme {
     /// Whether the theme mirrors Explorer's item rendering.
     pub fn match_explorer(&self) -> bool {
         self.preset == Preset::MatchExplorer
+    }
+
+    /// Pixels at the bottom of a space's content area occupied by the
+    /// horizontal scroll bar (its edge gap plus thickness) when shown.
+    pub fn horizontal_scroll_bar_inset(&self) -> i32 {
+        let side_inset = if self.scroll_bar_style == ScrollBarStyle::Floating {
+            SCROLL_THUMB_MARGIN
+        } else {
+            content_well_insets(self.frame_style, self.content_well_color.is_some())
+                .map_or(2, ContentWellInsets::inner_y)
+        };
+        side_inset + self.scroll_bar_width.px()
     }
 
     /// The theme with every ranged value inside its bounds. Applied on load so

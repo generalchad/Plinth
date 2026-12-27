@@ -5,8 +5,9 @@ use std::path::{Path, PathBuf};
 use plinth_core::space::DEFAULT_TITLE_HEIGHT;
 use plinth_core::view_layout::{ScrollAxis, ViewLayout};
 use plinth_core::{
-    ContentWellInsets, CornerRounding, FoldButtonVisibility, Palette, Point, Rect, ScrollBarShape,
-    ScrollBarStyle, Space, Theme, UnavailableReason, content_well_insets,
+    ContentWellInsets, CornerRounding, FoldButtonVisibility, Palette, Point, Rect,
+    SCROLL_THUMB_MARGIN, ScrollBarShape, ScrollBarStyle, Space, Theme, UnavailableReason,
+    content_well_insets,
 };
 use plinth_platform::{
     FoldButton, GroupHeaderVisual, Icon, ScrollBarVisual, TitleIcon, TitlePicture,
@@ -15,8 +16,6 @@ use plinth_platform::{
 use super::subfolder_path;
 use super::title_tabs::TAB_PADDING;
 
-/// The gap between a scroll bar and the edge it runs along.
-pub(super) const SCROLL_THUMB_MARGIN: i32 = 3;
 const SCROLL_THUMB_MIN_LENGTH: i32 = 24;
 /// A title icon is a 16 px square 10 px from the left edge at 96 DPI, scaled
 /// with the title bar like the title text.

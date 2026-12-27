@@ -282,7 +282,8 @@ impl App {
         Some(
             ViewLayout::new(space.view().mode, content, space.items().len(), metrics)
                 .with_filter(filter)
-                .with_grouping(grouping),
+                .with_grouping(grouping)
+                .with_horizontal_scroll_reserve(self.theme_for(id).horizontal_scroll_bar_inset()),
         )
     }
 

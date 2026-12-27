@@ -207,6 +207,7 @@ impl App {
                 edges.without(held_edges),
                 metrics,
                 monitor.bounds,
+                self.theme_for(id).horizontal_scroll_bar_inset(),
             );
             let guides = measure_guides(
                 fitted,

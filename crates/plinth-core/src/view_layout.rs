@@ -360,6 +360,16 @@ impl ViewLayout {
         self
     }
 
+    /// Reserves `reserve` px at the bottom of an overflowing horizontal layout
+    /// so the bottom row keeps its padding above the horizontal scroll bar.
+    pub fn with_horizontal_scroll_reserve(mut self, reserve: i32) -> Self {
+        if reserve > 0 && self.axis() == ScrollAxis::Horizontal && self.max_scroll(self.content) > 0
+        {
+            self.content.height = (self.content.height - reserve).max(1);
+        }
+        self
+    }
+
     /// The layout of a space's items under `metrics`.
     pub fn for_space(space: &Space, metrics: ViewMetrics) -> Self {
         Self::new(
@@ -1387,7 +1397,7 @@ mod tests {
         for mode in [ViewMode::Details, ViewMode::Tiles, ViewMode::Content] {
             assert_eq!(padding(mode), 0, "{mode:?}");
         }
-        assert_eq!(padding(ViewMode::List), 9, "scaled List margin at 150 %");
+        assert_eq!(padding(ViewMode::List), 8, "scaled List margin at 150 %");
         for mode in [ViewMode::Icons, ViewMode::MediumIcons, ViewMode::SmallIcons] {
             assert_eq!(padding(mode), 20, "{mode:?}");
         }
@@ -1408,7 +1418,7 @@ mod tests {
             let m100 = ViewMetrics::for_view(&view, grid_100);
             let m150 = ViewMetrics::for_view(&view, grid_150);
             assert_eq!(m100.padding, LIST_EDGE_PADDING);
-            assert_eq!(m150.padding, 9);
+            assert_eq!(m150.padding, 8);
         }
 
         let view = SpaceView::default().with_mode(ViewMode::List);
@@ -1634,5 +1644,53 @@ mod tests {
         assert_eq!(a.shown().collect::<Vec<_>>(), [1, 4]);
         assert!(a.is_shown(4));
         assert!(!a.is_shown(2));
+    }
+
+    #[test]
+    fn horizontal_scroll_reserve_only_applies_when_a_list_overflows() {
+        let view = SpaceView::default().with_mode(ViewMode::List);
+        let metrics = ViewMetrics::for_view(&view, GridSpec::default());
+        let reserve = 7;
+
+        // Fits in one column: no reserve needed.
+        let fits = ViewLayout::new(ViewMode::List, Size::new(420, 172), 6, metrics);
+        assert_eq!(fits.max_scroll(Size::new(420, 172)), 0);
+        assert_eq!(
+            fits.clone().with_horizontal_scroll_reserve(reserve),
+            fits,
+            "non-overflowing List keeps full height"
+        );
+
+        // Overflows horizontally: reserves bottom bar band so last row keeps padding.
+        let base = ViewLayout::new(ViewMode::List, Size::new(220, 172), 10, metrics);
+        assert!(base.max_scroll(Size::new(220, 172)) > 0);
+        let reserved = base.clone().with_horizontal_scroll_reserve(reserve);
+        assert!(reserved.cross_count() <= base.cross_count());
+        assert!(reserved.extent() >= base.extent());
+        let last_row = reserved.rect(reserved.cross_count() - 1);
+        assert!(
+            last_row.bottom() <= 172 - reserve - metrics.padding,
+            "bottom {} must clear reserved band {} + padding {}",
+            last_row.bottom(),
+            reserve,
+            metrics.padding
+        );
+
+        // Vertical views ignore the reserve.
+        let vertical = ViewLayout::new(ViewMode::Details, Size::new(220, 172), 10, metrics);
+        assert_eq!(
+            vertical.clone().with_horizontal_scroll_reserve(reserve),
+            vertical
+        );
+        let grouped = ViewLayout::new(ViewMode::List, Size::new(220, 172), 10, metrics)
+            .with_grouping(Some(Arc::new(Grouping::new(
+                vec![("A".into(), (0..10).collect())],
+                10,
+                |_| false,
+            ))));
+        assert_eq!(
+            grouped.clone().with_horizontal_scroll_reserve(reserve),
+            grouped
+        );
     }
 }
