@@ -968,11 +968,12 @@ A native, lightweight, offline Windows desktop organizer that:
     wide when the view has columns. Details and Content keep the icon grid's
     minimum width.
   - Amended 2026-12-23 (maintainer): an edge that lines up with another space
-    (its edge, the gutter beside it, or its size, D21) stays there and is not
+    (its edge or the gutter beside it, D21) stays there and is not
     fitted to whole cells, so the last row or column may show a remainder.
-    Every other edge still fits, the work area's margins included. Such an
-    alignment needs only half `snap` of movement; whole cells keep the longer
-    dead zone.
+    Every other edge still fits, the work area's margins included. Equal-size
+    snapping (D21) applies when `fit_to_grid` is off or on free axes and does
+    not override whole-cell fitting on fitted axes. Such an alignment needs
+    only half `snap` of movement; whole cells keep the longer dead zone.
   - Amended 2026-12-24: a dragged edge goes to the nearest whole cell the work
     area has room for, not the next smaller one, and bringing the pointer back
     to where it took the edge restores the size. The space's own monitor bounds

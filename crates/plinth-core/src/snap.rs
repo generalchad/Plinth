@@ -7,11 +7,9 @@
 //! desktop grid when no neighbor target is within threshold.
 
 use crate::geometry::{Point, Rect, Size};
-use crate::layout::{GridSpec, clamp_to_bounds, resize_rect, snap_to_grid};
+use crate::layout::{clamp_to_bounds, resize_rect, snap_to_grid};
 use crate::placement::{DEFAULT_SPACE_GAP, horizontal_gaps, median, spans_overlap, vertical_gaps};
 use crate::space::{ResizeEdges, Space};
-use crate::view::ViewMode;
-use crate::view_layout::{ViewLayout, ViewMetrics};
 
 /// Default magnetic snap distance at 96 DPI.
 const SNAP_THRESHOLD_PX: i32 = 10;
@@ -67,6 +65,8 @@ impl SnapGuides {
 pub struct SnapOptions {
     /// The step an axis falls back to, 0 for none.
     pub grid_step: (i32, i32),
+    /// Whether resizing may match another space's width/height per axis.
+    match_size: (bool, bool),
     pub space_snap: bool,
     pub threshold: i32,
     pub default_gap: i32,
@@ -88,6 +88,7 @@ impl SnapOptions {
         let max_gap = scale_px(MAX_AUTO_GAP_PX, scale).max(min_gap);
         Self {
             grid_step: (grid_step.max(0), grid_step.max(0)),
+            match_size: (true, true),
             space_snap,
             threshold: scale_px(SNAP_THRESHOLD_PX, scale).max(1),
             default_gap: scale_px(DEFAULT_AUTO_GAP_PX, scale).clamp(min_gap, max_gap),
@@ -97,17 +98,14 @@ impl SnapOptions {
         }
     }
 
-    /// These options without a grid step on the axes that `fit_resized_rect`
-    /// then rounds to whole cells of `space`, so the size it rounds is the one
-    /// the pointer asks for.
+    /// These options without a grid step or equal-size matching on the axes
+    /// that `fit_resized_rect` then rounds to whole cells of `space`, so the
+    /// size it rounds is the one the pointer asks for.
     pub fn before_fit(self, space: &Space) -> Self {
-        let step_x = if space.view().mode.rows_fill_width() {
-            self.grid_step.0
-        } else {
-            0
-        };
+        let free_x = space.view().mode.rows_fill_width();
         Self {
-            grid_step: (step_x, 0),
+            grid_step: (if free_x { self.grid_step.0 } else { 0 }, 0),
+            match_size: (free_x, false),
             ..self
         }
     }
@@ -124,10 +122,10 @@ pub struct SnapResult {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResizeSnap {
     pub snap: SnapResult,
-    /// The dragged edges that line up with another space, by its edge, the
-    /// gutter beside it, or its size. Fitting whole cells must leave these
-    /// alone, or the space could never meet a neighbor whose rows end
-    /// elsewhere.
+    /// The dragged edges that line up with another space's edge or gutter.
+    /// Fitting whole cells leaves these alone so the space can meet a neighbor
+    /// whose rows end elsewhere; equal-size matches without an aligned edge
+    /// or gutter never hold an edge here.
     pub held_edges: ResizeEdges,
 }
 
@@ -246,6 +244,13 @@ impl AxisContext<'_> {
             GuideAxis::Horizontal => self.opts.grid_step.1,
         }
     }
+
+    fn match_size(&self) -> bool {
+        match self.axis {
+            GuideAxis::Vertical => self.opts.match_size.0,
+            GuideAxis::Horizontal => self.opts.match_size.1,
+        }
+    }
 }
 
 fn snap_move_axis(span: AxisSpan, ctx: AxisContext<'_>) -> i32 {
@@ -329,8 +334,10 @@ pub fn snap_move(raw: Rect, others: &[Rect], bounds: Rect, opts: SnapOptions) ->
 /// What a resized axis's dragged edge snapped to, and where.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum EdgeSnap {
-    /// Another space's edge, gutter, or size.
+    /// Another space's edge or the gutter beside it.
     Space(i32),
+    /// Another space's width or height, without an aligned edge or gutter.
+    Size(i32),
     /// The work area's edge or outer margin.
     Bounds(i32),
     /// Nothing within reach, so the grid applies.
@@ -342,7 +349,7 @@ impl EdgeSnap {
     /// apply there.
     fn target(self, raw: i32, grid_step: i32) -> (i32, i32) {
         match self {
-            Self::Space(at) | Self::Bounds(at) => (at, 0),
+            Self::Space(at) | Self::Size(at) | Self::Bounds(at) => (at, 0),
             Self::Free => (raw, grid_step),
         }
     }
@@ -380,7 +387,7 @@ fn snap_resize_edge_axis(
 
         // Equalize span length (width/height) with another space.
         let other_len = o.len();
-        if other_len > 0 {
+        if ctx.match_size() && other_len > 0 {
             if moving_end {
                 consider(&mut best, span.start + other_len, raw_coord, threshold, 2);
             } else if moving_start {
@@ -389,7 +396,6 @@ fn snap_resize_edge_axis(
         }
     }
 
-    let space = best.map(|hit| hit.coord);
     if moving_start {
         consider(&mut best, b.start + gap, raw_coord, threshold, 3);
         consider(&mut best, b.start, raw_coord, threshold, 4);
@@ -400,7 +406,8 @@ fn snap_resize_edge_axis(
     }
 
     match best {
-        Some(hit) if space == Some(hit.coord) => EdgeSnap::Space(hit.coord),
+        Some(hit) if hit.rank <= 1 => EdgeSnap::Space(hit.coord),
+        Some(hit) if hit.rank == 2 => EdgeSnap::Size(hit.coord),
         Some(hit) => EdgeSnap::Bounds(hit.coord),
         None => EdgeSnap::Free,
     }
@@ -493,93 +500,6 @@ pub fn snap_resize(
         },
         held_edges,
     }
-}
-
-/// Minimum outer size for interactive resizing of `space`, accounting for tab
-/// strip chrome and item cells.
-pub fn resize_min_size(space: &Space, metrics: ViewMetrics, layout: GridSpec) -> Size {
-    let unfolded = space.unfolded_chrome();
-    let chrome = unfolded.height + metrics.header;
-    let fit_columns = !space.view().mode.rows_fill_width();
-    let mut min = metrics.min_size(chrome, fit_columns, layout.min_space_size().width);
-    min.width += unfolded.width;
-    min
-}
-
-/// Fits `resized` to the nearest whole columns and rows of `space`'s item
-/// cells that `bounds` has room for, keeping side-tab chrome and the edges
-/// that are not dragged. When `horizontal_scroll_reserve` is non-zero and an
-/// ungrouped, untabbed `List` overflows horizontally, the bottom bar band is
-/// reserved so the last row keeps its padding above the horizontal scroll bar.
-pub fn fit_resized_rect(
-    space: &Space,
-    resized: Rect,
-    edges: ResizeEdges,
-    metrics: ViewMetrics,
-    bounds: Rect,
-    horizontal_scroll_reserve: i32,
-) -> Rect {
-    let unfolded = space.unfolded_chrome();
-    let chrome = unfolded.height + metrics.header;
-    let fit_columns = !space.view().mode.rows_fill_width();
-    let tab_w = unfolded.width;
-    let content_resized = Rect::new(
-        resized.x,
-        resized.y,
-        (resized.width - tab_w).max(1),
-        resized.height,
-    );
-    let room = Size::new(
-        if edges.left {
-            resized.right() - bounds.x
-        } else {
-            bounds.right() - resized.x
-        } - tab_w,
-        if edges.top {
-            resized.bottom() - bounds.y
-        } else {
-            bounds.bottom() - resized.y
-        },
-    );
-    let mut fitted = metrics.fit_rect(content_resized, edges, chrome, fit_columns, room);
-    fitted.width += tab_w;
-    if edges.left {
-        fitted.x = resized.right() - fitted.width;
-    }
-    if horizontal_scroll_reserve > 0
-        && (edges.top || edges.bottom)
-        && space.view().mode == ViewMode::List
-        && space.view().group.is_none()
-        && !space.tabs().enabled
-    {
-        let content_size = Size::new(
-            (fitted.width - tab_w).max(1),
-            (fitted.height - chrome).max(1),
-        );
-        let list_layout =
-            ViewLayout::new(ViewMode::List, content_size, space.items().len(), metrics);
-        if list_layout.max_scroll(content_size) > 0 {
-            let content_fitted = Rect::new(
-                fitted.x,
-                fitted.y,
-                (fitted.width - tab_w).max(1),
-                fitted.height,
-            );
-            let mut refitted = metrics.fit_rect(
-                content_fitted,
-                edges,
-                chrome + horizontal_scroll_reserve,
-                false,
-                room,
-            );
-            refitted.width += tab_w;
-            if edges.left {
-                refitted.x = resized.right() - refitted.width;
-            }
-            fitted = refitted;
-        }
-    }
-    clamp_to_bounds(fitted, bounds)
 }
 
 fn collect_axis_alignments(
@@ -1000,59 +920,91 @@ mod tests {
     }
 
     #[test]
-    fn fit_resized_rect_reserves_list_horizontal_scroll_band_only_when_overflowing() {
-        let mut space = Space::new(crate::SpaceId(1), "Games", Rect::new(100, 100, 620, 200));
-        space.view = crate::SpaceView::default().with_mode(ViewMode::List);
-        for i in 0..18 {
-            space.push_item(crate::Item::new(
-                crate::ItemId(i + 1),
-                format!("C:/games/{i}.lnk"),
-                crate::ItemFacts::default(),
-            ));
-        }
-        let metrics = ViewMetrics::for_view(space.view(), GridSpec::default());
-        let edges = ResizeEdges {
-            right: true,
+    fn equal_height_snap_does_not_hold_edges_and_skips_fitted_axes() {
+        let other = Rect::new(100, 100, 200, 224);
+        let current = Rect::new(400, 500, 200, 180);
+        let bottom = ResizeEdges {
             bottom: true,
             ..ResizeEdges::NONE
         };
-        let reserve = crate::Theme::default().horizontal_scroll_bar_inset();
+        let top = ResizeEdges {
+            top: true,
+            ..ResizeEdges::NONE
+        };
+        let opts = default_opts();
 
-        // Resized narrow so columns overflow: height reserves `reserve` for the bar.
-        let narrow = fit_resized_rect(
-            &space,
-            Rect::new(100, 100, 412, 200),
-            edges,
-            metrics,
+        // With free sizing (`fit_to_grid` off), equal height snaps without holding.
+        let free = snap_resize(
+            current,
+            bottom,
+            Point::new(500, 729),
+            Size::new(120, 90),
+            &[other],
             BOUNDS,
-            reserve,
+            opts,
         );
-        let narrow_content_h = narrow.height - space.title_height;
-        let narrow_rows = (narrow_content_h - reserve - metrics.padding * 2 + metrics.gap)
-            / (metrics.cell.height + metrics.gap);
-        let expected_narrow_h = space.title_height
-            + reserve
-            + metrics.padding * 2
-            + narrow_rows * (metrics.cell.height + metrics.gap)
-            - metrics.gap;
-        assert_eq!(narrow.height, expected_narrow_h);
+        assert_eq!(free.snap.rect.height, 224);
+        assert_eq!(free.snap.rect.bottom(), 724);
+        assert_eq!(free.held_edges, ResizeEdges::NONE);
 
-        // Resized wide enough that all items fit: no extra bar reserve added.
-        let wide = fit_resized_rect(
-            &space,
-            Rect::new(100, 100, 620, 200),
-            edges,
-            metrics,
+        // With `before_fit`, List skips equal-height matching on the fitted axis.
+        let mut list = Space::new(crate::SpaceId(1), "Games", current);
+        list.view = crate::SpaceView::default().with_mode(crate::ViewMode::List);
+        let fitted = snap_resize(
+            current,
+            bottom,
+            Point::new(500, 729),
+            Size::new(120, 90),
+            &[other],
             BOUNDS,
-            reserve,
+            opts.before_fit(&list),
         );
-        let wide_content_h = wide.height - space.title_height;
-        let wide_rows = (wide_content_h - metrics.padding * 2 + metrics.gap)
-            / (metrics.cell.height + metrics.gap);
-        let expected_wide_h = space.title_height
-            + metrics.padding * 2
-            + wide_rows * (metrics.cell.height + metrics.gap)
-            - metrics.gap;
-        assert_eq!(wide.height, expected_wide_h);
+        assert_eq!(fitted.snap.rect.bottom(), 729);
+        assert_eq!(fitted.held_edges, ResizeEdges::NONE);
+
+        // Direct sibling edge alignment still snaps and holds `bottom`.
+        let edge_aligned = snap_resize(
+            Rect::new(400, 100, 200, 220),
+            bottom,
+            Point::new(500, 329),
+            Size::new(120, 90),
+            &[other],
+            BOUNDS,
+            opts.before_fit(&list),
+        );
+        assert_eq!(edge_aligned.snap.rect.bottom(), 324);
+        assert!(edge_aligned.held_edges.bottom);
+
+        // Auto-gap alignment still snaps and holds `top`.
+        let gap_target = other.bottom() + DEFAULT_AUTO_GAP_PX;
+        let gap_aligned = snap_resize(
+            Rect::new(100, 380, 200, 150),
+            top,
+            Point::new(200, gap_target + 5),
+            Size::new(120, 90),
+            &[other],
+            BOUNDS,
+            opts.before_fit(&list),
+        );
+        assert_eq!(gap_aligned.snap.rect.top(), gap_target);
+        assert!(gap_aligned.held_edges.top);
+
+        // A view whose rows fill the width keeps equal-width snapping on X without holding.
+        let mut details = Space::new(crate::SpaceId(2), "Details", Rect::new(400, 500, 180, 150));
+        details.view = crate::SpaceView::default().with_mode(crate::ViewMode::Details);
+        let width_match = snap_resize(
+            details.rect(),
+            ResizeEdges {
+                right: true,
+                ..ResizeEdges::NONE
+            },
+            Point::new(605, 550),
+            Size::new(120, 90),
+            &[other],
+            BOUNDS,
+            opts.before_fit(&details),
+        );
+        assert_eq!(width_match.snap.rect.width, 200);
+        assert_eq!(width_match.held_edges, ResizeEdges::NONE);
     }
 }

@@ -201,13 +201,18 @@ impl App {
             held_edges,
         } = snap_resize(space.rect(), edges, to, min, &others, monitor.bounds, opts);
         let (rect, guides) = if layout.fit_to_grid {
+            let horizontal_scroll_reserve = if held_edges.top || held_edges.bottom {
+                0
+            } else {
+                self.theme_for(id).horizontal_scroll_bar_inset()
+            };
             let fitted = fit_resized_rect(
                 space,
                 result.rect,
                 edges.without(held_edges),
                 metrics,
                 monitor.bounds,
-                self.theme_for(id).horizontal_scroll_bar_inset(),
+                horizontal_scroll_reserve,
             );
             let guides = measure_guides(
                 fitted,
@@ -597,5 +602,123 @@ mod tests {
             BOUNDS,
         );
         assert_eq!(fitted(&app).grid_step, (step.0, 0));
+    }
+
+    #[test]
+    fn list_resize_ignores_equal_height_snap_and_preserves_held_bottom_edge() {
+        let grid = Config::new().desktop.layout;
+        let list_view = SpaceView::default().with_mode(plinth_core::ViewMode::List);
+        let list_metrics = ViewMetrics::for_view(&list_view, grid);
+        let reserve = Config::new().theme.horizontal_scroll_bar_inset();
+        let unreserved_8_rows = grid.title_height
+            + list_metrics.padding * 2
+            + 8 * (list_metrics.cell.height + list_metrics.gap)
+            - list_metrics.gap;
+
+        let start_rect = Rect::new(100, 100, 412, unreserved_8_rows - 40);
+        let (mut app, ids) = app_with_spaces(&[
+            start_rect,
+            // Separate Y range with the exact 8-row unreserved height.
+            Rect::new(700, 600, 220, unreserved_8_rows),
+        ]);
+        app.config.desktop.apply(
+            Command::SetSpaceView {
+                id: ids[0],
+                view: list_view,
+            },
+            BOUNDS,
+        );
+        for i in 0..18 {
+            app.config.desktop.apply(
+                Command::AddItem {
+                    space: ids[0],
+                    path: format!("C:/games/{i}.lnk").into(),
+                    facts: plinth_core::ItemFacts::default(),
+                },
+                BOUNDS,
+            );
+        }
+        app.config.desktop.apply(
+            Command::PlaceSpace {
+                id: ids[0],
+                rect: start_rect,
+                resized: true,
+            },
+            BOUNDS,
+        );
+
+        let monitor = MonitorFrame {
+            bounds: BOUNDS,
+            dpi: 96,
+        };
+        let metrics = app.metrics_of(ids[0]);
+        let dragged = app
+            .snap_resize_space_in(
+                ids[0],
+                ResizeEdges {
+                    bottom: true,
+                    ..ResizeEdges::NONE
+                },
+                Point::new(300, 100 + unreserved_8_rows + 4),
+                metrics,
+                false,
+                monitor,
+            )
+            .unwrap();
+        assert!(!dragged.held_edges.bottom);
+        assert_ne!(dragged.rect.height, unreserved_8_rows);
+        assert_eq!(
+            dragged.rect.height,
+            metrics.fit_height(dragged.rect.height, grid.title_height + reserve),
+            "overflowing List keeps whole rows above the horizontal scroll bar"
+        );
+
+        // Corner drag where bottom aligns directly with an adjacent neighbor holds bottom unchanged.
+        let neighbor_bottom = 100 + unreserved_8_rows;
+        let corner_start = Rect::new(100, 100, 614, unreserved_8_rows - 4);
+        let (mut app, ids) =
+            app_with_spaces(&[corner_start, Rect::new(800, 100, 220, unreserved_8_rows)]);
+        app.config.desktop.apply(
+            Command::SetSpaceView {
+                id: ids[0],
+                view: SpaceView::default().with_mode(plinth_core::ViewMode::List),
+            },
+            BOUNDS,
+        );
+        for i in 0..18 {
+            app.config.desktop.apply(
+                Command::AddItem {
+                    space: ids[0],
+                    path: format!("C:/games/{i}.lnk").into(),
+                    facts: plinth_core::ItemFacts::default(),
+                },
+                BOUNDS,
+            );
+        }
+        app.config.desktop.apply(
+            Command::PlaceSpace {
+                id: ids[0],
+                rect: corner_start,
+                resized: true,
+            },
+            BOUNDS,
+        );
+        let metrics = app.metrics_of(ids[0]);
+        let held_corner = app
+            .snap_resize_space_in(
+                ids[0],
+                ResizeEdges {
+                    right: true,
+                    bottom: true,
+                    ..ResizeEdges::NONE
+                },
+                Point::new(512, neighbor_bottom + 4),
+                metrics,
+                false,
+                monitor,
+            )
+            .unwrap();
+        assert!(held_corner.held_edges.bottom);
+        assert_eq!(held_corner.rect.bottom(), neighbor_bottom);
     }
 }

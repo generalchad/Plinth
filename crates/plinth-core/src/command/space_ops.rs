@@ -271,10 +271,10 @@ impl Desktop {
             if space.locked || space.folded || !edges.any() {
                 return CommandOutcome::Rejected;
             }
-            let min = crate::snap::resize_min_size(space, metrics, layout);
+            let min = crate::layout::resize_min_size(space, metrics, layout);
             let resized = resize_rect(space.rect, edges, to, min, layout.snap, bounds);
             space.rect = if layout.fit_to_grid {
-                crate::snap::fit_resized_rect(space, resized, edges, metrics, bounds, 0)
+                crate::layout::fit_resized_rect(space, resized, edges, metrics, bounds, 0)
             } else {
                 resized
             };

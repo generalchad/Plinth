@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::geometry::{Point, Rect, Size};
 use crate::grouping::Grouping;
 use crate::space::{DEFAULT_TITLE_HEIGHT, ResizeEdges, Space};
+use crate::view::ViewMode;
 use crate::view_layout::{ViewLayout, ViewMetrics};
 
 /// The bounds grid `gap` and `padding` are clamped to, in logical pixels.
@@ -268,6 +269,113 @@ pub fn resize_rect(
             .max(top + min.height);
     }
     Rect::new(left, top, right - left, bottom - top)
+}
+
+/// Minimum outer size for interactive resizing of `space`, accounting for tab
+/// strip chrome and item cells.
+pub fn resize_min_size(space: &Space, metrics: ViewMetrics, layout: GridSpec) -> Size {
+    let unfolded = space.unfolded_chrome();
+    let chrome = unfolded.height + metrics.header;
+    let fit_columns = !space.view().mode.rows_fill_width();
+    let mut min = metrics.min_size(chrome, fit_columns, layout.min_space_size().width);
+    min.width += unfolded.width;
+    min
+}
+
+/// Fits `resized` to the nearest whole columns and rows of `space`'s item
+/// cells that `bounds` has room for, keeping side-tab chrome and the edges
+/// that are not dragged. When `horizontal_scroll_reserve` is non-zero and an
+/// ungrouped `List` overflows horizontally, the bottom bar band is reserved
+/// so the last row keeps its padding above the horizontal scroll bar.
+pub fn fit_resized_rect(
+    space: &Space,
+    resized: Rect,
+    edges: ResizeEdges,
+    metrics: ViewMetrics,
+    bounds: Rect,
+    horizontal_scroll_reserve: i32,
+) -> Rect {
+    let unfolded = space.unfolded_chrome();
+    let chrome = unfolded.height + metrics.header;
+    let fit_columns = !space.view().mode.rows_fill_width();
+    let tab_w = unfolded.width;
+    let content_resized = Rect::new(
+        resized.x,
+        resized.y,
+        (resized.width - tab_w).max(1),
+        resized.height,
+    );
+    let room = Size::new(
+        if edges.left {
+            resized.right() - bounds.x
+        } else {
+            bounds.right() - resized.x
+        } - tab_w,
+        if edges.top {
+            resized.bottom() - bounds.y
+        } else {
+            bounds.bottom() - resized.y
+        },
+    );
+    let mut fitted = metrics.fit_rect(content_resized, edges, chrome, fit_columns, room);
+    fitted.width += tab_w;
+    if edges.left {
+        fitted.x = resized.right() - fitted.width;
+    }
+    if horizontal_scroll_reserve > 0
+        && space.view().mode == ViewMode::List
+        && space.view().group.is_none()
+    {
+        let list_overflows = |width: i32, height: i32| {
+            let size = Size::new((width - tab_w).max(1), (height - chrome).max(1));
+            ViewLayout::new(ViewMode::List, size, space.items().len(), metrics).max_scroll(size) > 0
+        };
+        if edges.top || edges.bottom {
+            if list_overflows(fitted.width, fitted.height) {
+                let vertical_edges = ResizeEdges {
+                    top: edges.top,
+                    bottom: edges.bottom,
+                    ..ResizeEdges::NONE
+                };
+                let vertical_resized = Rect::new(
+                    fitted.x,
+                    content_resized.y,
+                    (fitted.width - tab_w).max(1),
+                    content_resized.height,
+                );
+                let mut refitted = metrics.fit_rect(
+                    vertical_resized,
+                    vertical_edges,
+                    chrome + horizontal_scroll_reserve,
+                    false,
+                    room,
+                );
+                refitted.width = fitted.width;
+                fitted = refitted;
+            }
+        } else if edges.left || edges.right {
+            let was = list_overflows(space.rect().width, fitted.height);
+            let now = list_overflows(fitted.width, fitted.height);
+            if !was && now && fitted.height == metrics.fit_height(fitted.height, chrome) {
+                let shrunk = metrics.fit_height(fitted.height, chrome + horizontal_scroll_reserve);
+                if fitted.bottom() + horizontal_scroll_reserve <= bounds.bottom()
+                    || shrunk > fitted.height
+                {
+                    fitted.height += horizontal_scroll_reserve;
+                } else {
+                    fitted.height = shrunk;
+                }
+            } else if was
+                && !now
+                && fitted.height
+                    == metrics.fit_height(fitted.height, chrome + horizontal_scroll_reserve)
+                && !list_overflows(fitted.width, fitted.height - horizontal_scroll_reserve)
+            {
+                fitted.height -= horizontal_scroll_reserve;
+            }
+        }
+    }
+    clamp_to_bounds(fitted, bounds)
 }
 
 /// How many cells of `cell` px with `gap` and `padding` fit along `length`
@@ -815,5 +923,177 @@ mod tests {
         let empty_fit = detach_fit_size(&empty, empty_metrics, None, grid, bounds);
         let min = grid.min_space_size();
         assert!(empty_fit.width >= min.width && empty_fit.height >= min.height);
+    }
+
+    fn list_space(rect: Rect, items: usize) -> Space {
+        let mut space = Space::new(SpaceId(1), "Games", rect);
+        space.view = crate::SpaceView::default().with_mode(ViewMode::List);
+        for i in 0..items {
+            space.push_item(Item::new(
+                ItemId(i as u64 + 1),
+                format!("C:/games/{i}.lnk"),
+                ItemFacts::default(),
+            ));
+        }
+        space
+    }
+
+    #[test]
+    fn fit_resized_rect_reserves_list_horizontal_scroll_band_only_when_overflowing() {
+        let bounds = Rect::new(0, 0, 1920, 1040);
+        let space = list_space(Rect::new(100, 100, 620, 200), 18);
+        let metrics = ViewMetrics::for_view(space.view(), GridSpec::default());
+        let edges = ResizeEdges {
+            right: true,
+            bottom: true,
+            ..ResizeEdges::NONE
+        };
+        let reserve = crate::Theme::default().horizontal_scroll_bar_inset();
+
+        // Resized narrow so columns overflow: height reserves `reserve` for the bar.
+        let narrow = fit_resized_rect(
+            &space,
+            Rect::new(100, 100, 412, 200),
+            edges,
+            metrics,
+            bounds,
+            reserve,
+        );
+        let narrow_content_h = narrow.height - space.title_height;
+        let narrow_rows = (narrow_content_h - reserve - metrics.padding * 2 + metrics.gap)
+            / (metrics.cell.height + metrics.gap);
+        let expected_narrow_h = space.title_height
+            + reserve
+            + metrics.padding * 2
+            + narrow_rows * (metrics.cell.height + metrics.gap)
+            - metrics.gap;
+        assert_eq!(narrow.height, expected_narrow_h);
+
+        // Resized wide enough that all items fit: no extra bar reserve added.
+        let wide = fit_resized_rect(
+            &space,
+            Rect::new(100, 100, 620, 200),
+            edges,
+            metrics,
+            bounds,
+            reserve,
+        );
+        let wide_content_h = wide.height - space.title_height;
+        let wide_rows = (wide_content_h - metrics.padding * 2 + metrics.gap)
+            / (metrics.cell.height + metrics.gap);
+        let expected_wide_h = space.title_height
+            + metrics.padding * 2
+            + wide_rows * (metrics.cell.height + metrics.gap)
+            - metrics.gap;
+        assert_eq!(wide.height, expected_wide_h);
+    }
+
+    #[test]
+    fn fit_resized_rect_refits_list_from_raw_height_without_double_rounding() {
+        let bounds = Rect::new(0, 0, 1920, 1040);
+        let space = list_space(Rect::new(100, 100, 412, 200), 18);
+        let metrics = ViewMetrics::for_view(space.view(), GridSpec::default());
+        let reserve = crate::Theme::default().horizontal_scroll_bar_inset();
+        let chrome = space.title_height;
+        let room = Size::new(bounds.right() - 100, bounds.bottom() - 100);
+
+        // Raw height 195 rounds up without `reserve` (204) but down with `reserve` (187).
+        let raw_bottom = Rect::new(100, 100, 412, 195);
+        let bottom = ResizeEdges {
+            bottom: true,
+            ..ResizeEdges::NONE
+        };
+        let expected_bottom = metrics.fit_rect(raw_bottom, bottom, chrome + reserve, false, room);
+        let got_bottom = fit_resized_rect(&space, raw_bottom, bottom, metrics, bounds, reserve);
+        assert_eq!(got_bottom, expected_bottom);
+
+        // Same check dragging the top edge with the bottom anchored at y = 300.
+        let top = ResizeEdges {
+            top: true,
+            ..ResizeEdges::NONE
+        };
+        let raw_top = Rect::new(100, 105, 412, 195);
+        let top_room = Size::new(bounds.right() - 100, 300 - bounds.y);
+        let expected_top = metrics.fit_rect(raw_top, top, chrome + reserve, false, top_room);
+        let got_top = fit_resized_rect(&space, raw_top, top, metrics, bounds, reserve);
+        assert_eq!(got_top, expected_top);
+        assert_eq!(got_top.bottom(), 300);
+    }
+
+    #[test]
+    fn fit_resized_rect_adjusts_height_on_horizontal_list_threshold() {
+        let bounds = Rect::new(0, 0, 1920, 1040);
+        let reserve = crate::Theme::default().horizontal_scroll_bar_inset();
+        let right = ResizeEdges {
+            right: true,
+            ..ResizeEdges::NONE
+        };
+
+        // 16 items fit in 3 cols x 6 rows (614x180, no bar), overflow in 2 cols (412 wide).
+        let wide = list_space(Rect::new(100, 100, 614, 180), 16);
+        let metrics = ViewMetrics::for_view(wide.view(), GridSpec::default());
+        assert_eq!(metrics.fit_height(180, wide.title_height), 180);
+
+        let narrowed = fit_resized_rect(
+            &wide,
+            Rect::new(100, 100, 412, 180),
+            right,
+            metrics,
+            bounds,
+            reserve,
+        );
+        assert_eq!(narrowed.height, 180 + reserve);
+
+        // Flush with the work area bottom: cannot grow by `reserve`, so shrink to whole rows + bar.
+        let tight_bounds = Rect::new(0, 0, 1920, 280);
+        let clamped = fit_resized_rect(
+            &wide,
+            Rect::new(100, 100, 412, 180),
+            right,
+            metrics,
+            tight_bounds,
+            reserve,
+        );
+        assert_eq!(
+            clamped.height,
+            metrics.fit_height(180, wide.title_height + reserve)
+        );
+
+        // Widening back from 2 cols (412 x 187) to 3 cols drops the bar reserve.
+        let narrow = list_space(Rect::new(100, 100, 412, 180 + reserve), 16);
+        let widened = fit_resized_rect(
+            &narrow,
+            Rect::new(100, 100, 614, 180 + reserve),
+            right,
+            metrics,
+            bounds,
+            reserve,
+        );
+        assert_eq!(widened.height, 180);
+    }
+
+    #[test]
+    fn fit_resized_rect_reserves_horizontal_scroll_band_for_tabbed_list() {
+        let bounds = Rect::new(0, 0, 1920, 1040);
+        let mut space = list_space(Rect::new(100, 100, 412, 220), 18);
+        space.tabs.enabled = true;
+        let metrics = ViewMetrics::for_view(space.view(), GridSpec::default());
+        let reserve = crate::Theme::default().horizontal_scroll_bar_inset();
+        let chrome = space.unfolded_chrome().height + metrics.header;
+        let edges = ResizeEdges {
+            bottom: true,
+            ..ResizeEdges::NONE
+        };
+
+        let fitted = fit_resized_rect(
+            &space,
+            Rect::new(100, 100, 412, 220),
+            edges,
+            metrics,
+            bounds,
+            reserve,
+        );
+        let expected_h = metrics.fit_height(fitted.height, chrome + reserve);
+        assert_eq!(fitted.height, expected_h);
     }
 }

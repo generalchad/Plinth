@@ -57,7 +57,7 @@ pub use icon::{IconRef, SpaceIcon};
 pub use icon_set::{Glyph, IconSet};
 pub use id::{GroupId, ItemId, SpaceId};
 pub use item::{CloudStatus, Item, ItemFacts, ItemKind, SortKey, is_shortcut_file};
-pub use layout::GridSpec;
+pub use layout::{GridSpec, fit_resized_rect, resize_min_size};
 pub use lens_build::{ItemIdBlock, LensBuilder, LensList, LensRules};
 pub use monitor::{MAX_MONITOR_ID_CHARS, MonitorId, MonitorInfo};
 pub use placement::{
@@ -66,7 +66,7 @@ pub use placement::{
 };
 pub use snap::{
     AlignmentGuide, GapGuide, GuideAxis, ResizeSnap, SnapGuides, SnapOptions, SnapResult,
-    auto_gap_axes, fit_resized_rect, measure_guides, resize_min_size, snap_move, snap_resize,
+    auto_gap_axes, measure_guides, snap_move, snap_resize,
 };
 pub use snapshot::{
     LayoutDiff, LayoutSnapshot, MAX_ENTRY_NAME_CHARS, MAX_MANIFEST_ENTRIES, MAX_REASON_CHARS,
