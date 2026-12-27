@@ -17,6 +17,7 @@ mod ids;
 mod look_pages;
 mod nav_groups;
 mod pages;
+mod rules;
 mod session;
 mod setting;
 mod tables;
@@ -35,6 +36,7 @@ pub use backup::{
 pub use fonts::reset_fonts;
 pub use ids::field;
 pub use nav_groups::{Page, listed_pages};
+pub use rules::RuleButton;
 pub use session::{Resized, Session, SpaceSnapshot, needs_relayout, needs_restyle};
 pub use tables::{
     AnimationCard, DETAILS_COLUMNS, EDGES, GROUP_NONE, HOTKEY_BINDINGS, HotkeyAction,
@@ -338,6 +340,7 @@ pub fn build_form(
                 fold_fields::folding_page(config, space, page == Page::SpaceFolding, &env)
             }
             Page::Desktop => desktop_page(config, &env),
+            Page::Rules => rules::page(config, session, &env),
             Page::Animations => {
                 let own = space.and_then(Space::animations);
                 let mut shown = own.unwrap_or(config.window.animations);
@@ -476,6 +479,8 @@ pub fn build_form(
 /// `on_settings_event` match on it exhaustively).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonAction {
+    Rule(RuleButton),
+    RunRules,
     /// The theme page's reset: restore the default look (All spaces) or copy
     /// the shared look (a customized space).
     ResetAppearance,
@@ -517,6 +522,11 @@ pub enum ButtonAction {
 /// The action of the button with field id `id`, or `None` for any other id.
 pub fn button_action(id: u32) -> Option<ButtonAction> {
     match id {
+        field::RULE_UP => Some(ButtonAction::Rule(RuleButton::Up)),
+        field::RULE_DOWN => Some(ButtonAction::Rule(RuleButton::Down)),
+        field::RULE_DELETE => Some(ButtonAction::Rule(RuleButton::Delete)),
+        field::RULE_SAVE => Some(ButtonAction::Rule(RuleButton::Save)),
+        field::RULE_RUN => Some(ButtonAction::RunRules),
         field::RESET => Some(ButtonAction::ResetAppearance),
         field::SAVE_THEME => Some(ButtonAction::SaveTheme),
         field::LOAD_THEME => Some(ButtonAction::LoadTheme),
@@ -664,6 +674,11 @@ mod tests {
                 field::VIEW_KEEP_SORTED,
                 field::SPACE_MONITOR,
                 field::GLOBAL_PRIVACY,
+                field::RULE_LIST,
+                field::RULE_CONDITION,
+                field::RULE_VALUE,
+                field::RULE_TARGET,
+                field::RULE_TITLE,
             ]
             .contains(&id)
     }
@@ -1221,6 +1236,7 @@ mod tests {
                 vec![
                     "General",
                     "Desktop integration",
+                    "Rules",
                     "Hotkeys",
                     "Backup & reset",
                     "Updates & About"

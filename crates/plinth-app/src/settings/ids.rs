@@ -347,4 +347,22 @@ pub mod field {
     // The wallpaper's color as the tint on the Theme & colors page (F-91, D37).
     pub const TINT_FROM_WALLPAPER: u32 = 350;
     pub const TINT_FROM_WALLPAPER_NOTE: u32 = 351;
+
+    pub const RULES_HEADING: u32 = 352;
+    pub const RULES_ENABLED: u32 = 353;
+    pub const RULES_NOTE: u32 = 354;
+    pub const RULE_LIST: u32 = 355;
+    pub const RULE_UP: u32 = 356;
+    pub const RULE_DOWN: u32 = 357;
+    pub const RULE_DELETE: u32 = 358;
+    pub const RULE_EDITOR: u32 = 359;
+    pub const RULE_CONDITION: u32 = 360;
+    pub const RULE_VALUE: u32 = 361;
+    pub const RULE_HINT: u32 = 362;
+    pub const RULE_TARGET: u32 = 363;
+    pub const RULE_TITLE: u32 = 364;
+    pub const RULE_SAVE: u32 = 365;
+    pub const RULE_ACTION_NOTE: u32 = 366;
+    pub const RULE_RUN: u32 = 367;
+    pub const RULE_RUN_NOTE: u32 = 368;
 }

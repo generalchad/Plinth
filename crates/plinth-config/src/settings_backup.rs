@@ -63,6 +63,7 @@ impl SettingsBackup {
                 last_update_check: None,
                 skipped_version: None,
                 // They name this machine's spaces by id.
+                rules_enabled: false,
                 consolidate_rules: Vec::new(),
                 ..config.window.clone()
             },
@@ -79,6 +80,7 @@ impl SettingsBackup {
         config.window = WindowSettings {
             last_update_check: config.window.last_update_check,
             skipped_version: config.window.skipped_version.take(),
+            rules_enabled: config.window.rules_enabled,
             consolidate_rules: std::mem::take(&mut config.window.consolidate_rules),
             ..self.window.clone()
         };
@@ -222,13 +224,16 @@ mod tests {
             condition: RuleCondition::OlderThan { days: 7 },
             action: RuleAction::MoveTo { space: SpaceId(3) },
         };
+        target.window.rules_enabled = true;
         target.window.consolidate_rules = vec![rule.clone()];
         let from_target = SettingsBackup::new("", &target);
         assert!(from_target.window.consolidate_rules.is_empty());
+        assert!(!from_target.window.rules_enabled);
         SettingsBackup::load(&path).unwrap().apply_to(&mut target);
         assert_eq!(target.window.last_update_check, Some(7));
         assert_eq!(target.window.skipped_version.as_deref(), Some("0.4.0"));
         assert_eq!(target.window.consolidate_rules, [rule]);
+        assert!(target.window.rules_enabled);
     }
 
     #[test]

@@ -482,6 +482,11 @@ impl App {
             return;
         };
         match (action, session.scope.space()) {
+            (ButtonAction::Rule(button), _) => {
+                session.edit_rules(&mut self.config, button);
+                self.refresh_settings(ui);
+            }
+            (ButtonAction::RunRules, _) => {}
             (ButtonAction::ResetAppearance, Some(_)) => {
                 let command = settings::copy_shared_look(&self.config, session);
                 self.apply_space_setting(ui, command);

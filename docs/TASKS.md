@@ -731,11 +731,6 @@ bulk-operation safety (`C29`).
 
 - [ ] **C29. Auto-consolidate rules for incoming desktop icons (core, config,
   app, platform).** Design in `ROADMAP.md` D41.
-  - [ ] **C29c (junior, app).** Over `consolidate.rs` (`evaluate_rules`) and
-    `WindowSettings::consolidate_rules`, add the Settings Rules page
-    (enable toggle, ordered rule list, add/edit/reorder/delete, "Run rules
-    now" button) and pure target-resolution tests (e.g., a rule targeting a
-    deleted space skips safely without error).
   - [ ] **C29d (senior, platform, app).** After: C29c, C27c. Extend
     `App::sync_watches` (`app/lens.rs`) so `WatchKey::Desktop` runs through
     the existing `ReadDirectoryChangesW` watcher (`win32/folder_watch/`)
@@ -2239,6 +2234,7 @@ that has it.
 | C26 (F-19, D38) | **[needs human]** On a mixed-DPI multi-monitor setup (e.g. 100 % + 150 %): unplug/replug a monitor, change primary monitor, rearrange monitors in Display Settings, and sleep/wake with takeover off and on — verify spaces stay crisp, never drift or scatter, park cleanly with "Disconnected monitor" shown while unplugged, return to their home monitor on reconnect without adding undo steps, move via both the space menu **Position ▸ Monitor** submenu and **Settings > This space > View > Monitor**, and that the takeover layer covers the exact virtual screen. Also test `--debug` **Simulate > Display topology changed** and the expanded **Monitors** table. |
 | C36e (F-10, D35, D27) | **[needs human]** Double-click an empty spot of the desktop with takeover off and with takeover on to toggle Quick-hide off and back on; confirm double-clicking a desktop icon still opens it, double-clicking empty space inside a space does nothing, and double-clicking while Quick-hidden restores spaces and icons cleanly. |
 | C48 (F-89) | **[needs human]** Enable **Settings > Plinth > General > Hide spaces while presenting** and click Apply. Start a full-screen presentation or game and verify spaces hide with the Startup Out animation and return with Startup In when leaving; turning the setting off while presenting restores spaces immediately. |
+| C29c (D41, F-21) | **[needs human]** In Settings → Plinth → Rules, add an extension rule and a name exception. Move the exception up, edit its pattern, Apply, and reopen. Check the order and destinations, including a lens and a space with the same name. Delete a rule, toggle automatic sorting and Cancel. Both changes should revert. Remove the destination and check that the rule shows it as missing. |
 
 ## Found while working
 

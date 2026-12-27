@@ -37,10 +37,11 @@ pub enum Page {
     SpacePrivacy,
     Folding,
     SpaceFolding,
+    Rules,
 }
 
 impl Page {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Theme,
         Self::Background,
         Self::Border,
@@ -65,6 +66,7 @@ impl Page {
         Self::SpacePrivacy,
         Self::Folding,
         Self::SpaceFolding,
+        Self::Rules,
     ];
 
     /// The look pages, which a space can override.
@@ -106,7 +108,7 @@ pub(super) fn nav_groups(scope: ScopeKind) -> Vec<NavGroup> {
     match scope {
         ScopeKind::App => vec![NavGroup::new(
             "",
-            [General, Desktop, Hotkeys, Backup, About],
+            [General, Desktop, Page::Rules, Hotkeys, Backup, About],
         )],
         ScopeKind::AllSpaces => vec![
             NavGroup::new(

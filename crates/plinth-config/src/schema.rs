@@ -134,6 +134,8 @@ pub struct WindowSettings {
     /// Hide spaces automatically during full-screen apps or presentations and
     /// restore them when done (ROADMAP F-89). Off by default.
     pub step_aside_while_presenting: bool,
+    /// Apply saved rules to new desktop files. A saved list alone never opts in.
+    pub rules_enabled: bool,
     /// The rules for files that arrive on the desktop (ROADMAP D41), first
     /// match first. Clamped on load.
     #[serde(deserialize_with = "known_rules")]
@@ -282,6 +284,7 @@ impl Default for WindowSettings {
             privacy: PrivacyChoices::default(),
             type_to_filter: false,
             step_aside_while_presenting: false,
+            rules_enabled: false,
             consolidate_rules: Vec::new(),
         }
     }
@@ -736,6 +739,8 @@ mod tests {
         "#;
         let mut parsed: Config = toml::from_str(text).unwrap();
         parsed.migrate();
+        assert!(!parsed.window.rules_enabled);
+        parsed.window.rules_enabled = true;
         let rules = &parsed.window.consolidate_rules;
         let expected = [
             ConsolidateRule {
@@ -765,6 +770,7 @@ mod tests {
 
         let saved = toml::to_string_pretty(&parsed).unwrap();
         let reloaded: Config = toml::from_str(&saved).unwrap();
+        assert!(reloaded.window.rules_enabled);
         assert_eq!(reloaded.window.consolidate_rules, *rules);
     }
 

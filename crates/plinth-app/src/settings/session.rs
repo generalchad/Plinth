@@ -109,6 +109,7 @@ pub struct Session {
     /// A lens filter field's text as typed, by space and field id, so the
     /// form shows it back unchanged; the lens holds the parsed list.
     pub filter_texts: HashMap<(SpaceId, u32), String>,
+    pub(super) rule_editor: rules::Editor,
     /// The theme files found in the themes folder when the window opened,
     /// for the theme page's list.
     pub themes: Vec<ThemeFile>,
@@ -183,6 +184,7 @@ impl Session {
             hotkey_texts: saved_hotkey_texts(&config.window),
             hotkey_errors: Default::default(),
             filter_texts: HashMap::new(),
+            rule_editor: Default::default(),
             themes: Vec::new(),
             fonts: Vec::new(),
             glyphs: BTreeMap::new(),

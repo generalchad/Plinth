@@ -39,6 +39,9 @@ pub fn apply_field(
     value: FieldValue,
     system_dark: bool,
 ) -> FieldEffect {
+    if session.rule_editor.edit(config, id, &value) {
+        return FieldEffect::None;
+    }
     if let (field::THEMES, FieldValue::Choice(index)) = (id, &value) {
         let Some(theme) = session.theme_file(*index).cloned() else {
             return FieldEffect::None;

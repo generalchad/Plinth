@@ -755,10 +755,13 @@ default in `Default`.
   removed `background_alpha`) are ignored.
 - `WindowSettings::consolidate_rules` holds the rules for files arriving on
   the desktop (D41, `plinth-core/src/consolidate.rs`): the first
-  `RuleCondition` that covers a file gives its `RuleAction`. Nothing runs or
-  edits them yet. A condition from a newer build covers no file and an action
+  `RuleCondition` that covers a file gives its `RuleAction`. The Rules page
+  edits a draft in the settings session. Add or Update stages the rule in
+  the list. Apply commits the list and the opt-in switch. The editor shows
+  a deleted target as missing by id. Execution is pending.
+  A condition from a newer build covers no file and an action
   from one leaves the file loose; `clamp_rules` caps the list. Settings
-  backups leave them out, since they name this machine's spaces by id.
+  backups leave the list and its switch alone, since rules name this machine's spaces by id.
 - A space saves its `source`; a lens's items are omitted because they are a
   live view of its folder (`Space`'s `Serialize`). On load `Config::migrate`
   drops any items a hand-edited file listed under a lens, and the next
