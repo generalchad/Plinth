@@ -41,7 +41,8 @@ struct OrderedCells {
 
 /// Edge margin kept around List columns at 96 DPI, independent of the look's
 /// `Edge padding`, so the top and bottom rows clear the title bar and border.
-const LIST_EDGE_PADDING: i32 = 6;
+/// * SETTABLE: This is the extra padding applied to the edges of the list view. *
+const LIST_EDGE_PADDING: i32 = 5;
 
 const NORMAL_CELLS: OrderedCells = OrderedCells {
     small_icons: (200, 22),
