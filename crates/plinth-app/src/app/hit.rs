@@ -692,21 +692,21 @@ mod tests {
             })
             .collect();
         let content = app.config.desktop.space(id).unwrap().content_rect();
-        // Seven rows fit the content height, so the eighth item starts the
-        // second column, one column step (200 + 2 px) to the right.
-        let second = Point::new(content.x + 202 + 5, content.y + 5);
+        // Six rows fit inside the 6 px edge padding, so the seventh item starts
+        // the second column, one column step (200 + 2 px) to the right.
+        let second = Point::new(content.x + 6 + 202 + 5, content.y + 6 + 5);
         assert_eq!(
             app.surface_item_at(Surface::Space(id), second),
-            Some(items[7])
+            Some(items[6])
         );
         let layout = app.view_layout(id).unwrap();
         let max = layout.max_scroll(content.size());
         app.view_cache.set_scroll(id, max);
-        let cell = layout.scrolled(7, max);
+        let cell = layout.scrolled(6, max);
         let scrolled = Point::new(content.x + cell.x + 5, content.y + cell.y + 5);
         assert_eq!(
             app.surface_item_at(Surface::Space(id), scrolled),
-            Some(items[7]),
+            Some(items[6]),
             "scrolling sideways moves the column under the point"
         );
     }

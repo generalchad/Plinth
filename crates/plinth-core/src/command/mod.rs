@@ -1736,7 +1736,7 @@ mod tests {
         );
         assert_eq!(
             desktop.space(id).unwrap().rect,
-            Rect::new(0, 0, 406, 390),
+            Rect::new(0, 0, 414, 398),
             "whole 200 x 22 List cells with List edge padding, not 96 px icon cells"
         );
     }
@@ -1770,7 +1770,7 @@ mod tests {
         let rect = desktop.space(id).unwrap().rect;
         assert_eq!(
             rect,
-            Rect::new(0, 0, 204, 300),
+            Rect::new(0, 0, 212, 300),
             "the fit does not leave the screen"
         );
     }

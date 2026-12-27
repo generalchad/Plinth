@@ -1153,19 +1153,20 @@ pub(crate) mod tests {
         };
         let top = build(0);
         assert_eq!(top.item_layout, ItemLayout::Inline);
-        // 172 px of content with 2 px List edge padding holds 7 rows of 22 with 2 px gaps.
+        // 172 px of content with 6 px List edge padding holds 6 rows of 22 with 2 px gaps.
         assert_eq!(
             top.items[0].rect,
-            Rect::new(2, space.title_height + 2, 200, 22)
+            Rect::new(6, space.title_height + 6, 200, 22)
         );
-        assert_eq!(top.items[7].rect.x, 204, "the second column");
-        assert_eq!(top.items[7].rect.y, space.title_height + 2);
-        let scrolled = build(202);
+        assert_eq!(top.items[6].rect.x, 208, "the second column");
+        assert_eq!(top.items[6].rect.y, space.title_height + 6);
+        // The edge padding and the first column, so none of it still shows.
+        let scrolled = build(206);
         assert_eq!(
-            scrolled.items[0].id, top.items[7].id,
+            scrolled.items[0].id, top.items[6].id,
             "the first column is gone"
         );
-        assert_eq!(scrolled.items[0].rect.x, 2, "one column to the left");
+        assert_eq!(scrolled.items[0].rect.x, 2, "scrolled to the left");
     }
 
     #[test]

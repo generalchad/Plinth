@@ -41,7 +41,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
-- List view now keeps a small margin between its top and bottom rows and the space border (2 px at 100 %, scaled with display DPI) so rows no longer sit flush against the title bar and bottom edge.
+- List view now keeps a small margin between its top and bottom rows and the space border (6 px at 100 %, scaled with display DPI) so rows no longer sit flush against the title bar and bottom edge.
 
 - Desktop shortcuts from apps installed for all users now appear at once, and go at once when the app is removed. With takeover on, they used to wait until something else on the desktop changed or Plinth restarted.
 

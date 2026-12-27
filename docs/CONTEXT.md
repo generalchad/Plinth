@@ -276,7 +276,7 @@ full-width row with its labelled date and size on the right and a separator
 between rows. `SpaceView.compact` (W33) switches these views' cells to
 `COMPACT_CELLS`; the icon views keep the look's spacing. The lists (Details, Tiles, Content) run to the content's
 edges, as Explorer's do, so Details' first row sits right under its header;
-List keeps a small scaled margin (`2 px` at 96 DPI) independent of the look's
+List keeps a small scaled margin (`LIST_EDGE_PADDING`) independent of the look's
 edge padding so its top and bottom rows clear the title bar and border; only
 the icon views keep the look's edge padding (`ViewMode::edge_padding`).
 `SpaceView.group` groups the items in any view (D18). The stored order stays

@@ -41,7 +41,7 @@ struct OrderedCells {
 
 /// Edge margin kept around List columns at 96 DPI, independent of the look's
 /// `Edge padding`, so the top and bottom rows clear the title bar and border.
-const LIST_EDGE_PADDING: i32 = 2;
+const LIST_EDGE_PADDING: i32 = 6;
 
 const NORMAL_CELLS: OrderedCells = OrderedCells {
     small_icons: (200, 22),
@@ -1386,7 +1386,7 @@ mod tests {
         for mode in [ViewMode::Details, ViewMode::Tiles, ViewMode::Content] {
             assert_eq!(padding(mode), 0, "{mode:?}");
         }
-        assert_eq!(padding(ViewMode::List), 3, "scaled List margin at 150 %");
+        assert_eq!(padding(ViewMode::List), 9, "scaled List margin at 150 %");
         for mode in [ViewMode::Icons, ViewMode::MediumIcons, ViewMode::SmallIcons] {
             assert_eq!(padding(mode), 20, "{mode:?}");
         }
@@ -1407,7 +1407,7 @@ mod tests {
             let m100 = ViewMetrics::for_view(&view, grid_100);
             let m150 = ViewMetrics::for_view(&view, grid_150);
             assert_eq!(m100.padding, LIST_EDGE_PADDING);
-            assert_eq!(m150.padding, 3);
+            assert_eq!(m150.padding, 9);
         }
 
         let view = SpaceView::default().with_mode(ViewMode::List);
