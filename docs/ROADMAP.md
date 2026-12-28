@@ -2103,13 +2103,20 @@ installer upgrade, takeover on by default, the title-bar filter, type to
 filter, themed dialogs and tooltips, seasonal icons, settings save fixes, D55
 theming engine and built-in OS/modern themes, scroll bar controls and styling,
 edge-to-edge list views, detached tab and Details column fit, and Mica/UI
-fixes), and v0.5.0 (2026-12-22, "Rooms": multi-monitor and display-topology
+fixes), v0.5.0 (2026-12-22, "Rooms": multi-monitor and display-topology
 resilience with per-space monitor assignment and disconnect parking, layout
 snapshots and full backups with single-step undo and automatic safety
 snapshots, live stored-file refresh, desktop lock, empty-desktop double-click
 Quick-hide, step aside while presenting, Ctrl+F Settings search and scope
 reorganization, clean-start welcome flow, standardized pack dialogs, and
-Win+D/update/preview fixes). Takeover was opt-in through v0.4.1 (D8, D9).
+Win+D/update/preview fixes), and v0.5.1 (2026-12-27, lens new-item
+highlights, automatic desktop rules and manual review, multi-step Undo
+history menu, Organize desktop cleanup wizard, New collection window with
+Steam discovery and Folders lenses, app suggestions for new spaces, icon tint
+and wallpaper-tinted space backgrounds, shorter space menu and desktop
+Undo/Redo, auto-sizing in every view, resizable DPI-aware Settings window,
+and Magic lamp, List view, alignment, AltGr, dead-key, and clipboard fixes).
+Takeover was opt-in through v0.4.1 (D8, D9).
 v0.3.0 followed the pre-release v0.3.0-alpha.1
 (2026-11-05). It was tagged (maintainer) with every fix of its gate landed
 and the gate's checks still open: the lens, file, undo, install, and update
@@ -2622,12 +2629,18 @@ with a report and an undo.
   default, the title-bar filter, themed dialogs, the D55 theming engine and
   built-in themes, and scroll bar controls and styling (`v0.4.2`); remaining
   M5/M6 items stay tracked below.
-- **v0.5 "Rooms"** (`v0.5.0`, section 4): M6 and M7. `v0.5.0` ships
+- **v0.5 "Rooms"** (`v0.5.0`–`v0.5.1`, section 4): M6 and M7. `v0.5.0` ships
   multi-monitor and display-topology resilience (F-19), layout snapshots and
   automatic safety snapshots (F-20), live stored-file refresh (F-105), desktop
   lock (F-106), empty-desktop double-click Quick-hide (F-10), step aside while
   presenting (F-89), Settings search and scope reorganization, and clean-start
-  welcome (F-104); remaining M6/M7 items stay tracked below.
+  welcome (F-104); `v0.5.1` adds lens new-item highlights (F-88), automatic
+  desktop rules and manual review (F-21), Undo history menu (F-92), Organize
+  desktop (F-103), New collection with Steam and Folders lenses (F-107), app
+  suggestions (F-108), icon tint (F-80), wallpaper tint (F-91), the shorter
+  space menu (D59), auto-sizing in every view (D61), a resizable DPI-aware
+  Settings window, and Magic lamp/List/input/alignment fixes; remaining M6/M7
+  items stay tracked below.
 - **v1.0**: M8.
 - **Translation (M9)** is not yet assigned to a release. Extraction (item 2)
   changes nothing visible and can land in any release; the maintainer picks
