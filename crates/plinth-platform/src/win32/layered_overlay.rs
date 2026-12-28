@@ -163,10 +163,11 @@ impl LayeredOverlay {
 
     /// Uploads `dirty` rows of the pixel buffer (or the whole buffer on the
     /// first frame or after `follow` moves the window) and shows the overlay
-    /// directly above its owner if hidden.
-    pub(crate) fn present(&mut self, dirty: Rows) {
+    /// directly above its owner if hidden. Only a visible upload can
+    /// take over from the live space.
+    pub(crate) fn present(&mut self, dirty: Rows) -> bool {
         let Some(dirty_area) = dirty_rect(self.size, self.moved, dirty) else {
-            return;
+            return false;
         };
         // Per-pixel alpha from premultiplied source pixels.
         // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindowindirect
@@ -204,15 +205,17 @@ impl LayeredOverlay {
         );
         if let Err(error) = result.ok() {
             tracing::debug!(%error, "overlay could not be drawn");
-            return;
+            return false;
         }
         self.moved = false;
-        // SAFETY: our own window, queried once on the thread that owns it.
+        // SAFETY: visibility queries on our own window on its owning thread.
         unsafe {
             if !IsWindowVisible(self.hwnd).as_bool() {
                 self.show();
+                return IsWindowVisible(self.hwnd).as_bool();
             }
         }
+        true
     }
 
     /// Shows the overlay directly above its space, under every app above it.
@@ -347,8 +350,8 @@ unsafe extern "system" fn wndproc(
 #[cfg(test)]
 mod tests {
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SetWindowPos, WINDOW_EX_STYLE, WS_POPUP,
+        CreateWindowExW, DestroyWindow, HWND_BOTTOM, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WS_POPUP,
     };
     use windows::core::w;
 
@@ -466,7 +469,7 @@ mod tests {
     }
 
     #[test]
-    fn the_overlay_starts_directly_above_its_owner() {
+    fn the_overlay_starts_above_its_owner_and_stays_visible_after_handoff() {
         // SAFETY: windows made on this thread and destroyed before it ends.
         unsafe {
             let owner = CreateWindowExW(
@@ -484,6 +487,7 @@ mod tests {
                 None,
             )
             .expect("an owner window");
+            let _ = ShowWindow(owner, SW_SHOWNOACTIVATE);
             // A space is pinned at the bottom, where Windows' placement for a
             // new owned popup is most obviously wrong.
             let _ = SetWindowPos(
@@ -495,13 +499,19 @@ mod tests {
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
-            let overlay = LayeredOverlay::create(owner, Rect::new(-30000, -30000, 80, 60))
+            let mut overlay = LayeredOverlay::create(owner, Rect::new(-30000, -30000, 80, 60))
                 .expect("an overlay window");
             assert_eq!(
                 GetWindow(owner, GW_HWNDPREV).ok(),
                 Some(overlay.hwnd),
                 "the overlay sits directly above the space it belongs to"
             );
+            overlay.pixels().fill(0xff00_0000);
+            assert!(overlay.present(Rows::ALL));
+            assert!(IsWindowVisible(owner).as_bool());
+            assert!(IsWindowVisible(overlay.hwnd).as_bool());
+            let _ = ShowWindow(owner, SW_HIDE);
+            assert!(IsWindowVisible(overlay.hwnd).as_bool());
             drop(overlay);
             let _ = DestroyWindow(owner);
         }

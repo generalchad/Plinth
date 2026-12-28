@@ -1247,8 +1247,11 @@ one arm in `App::on_event`, whose match is exhaustive.
   progress changed: Burn fills and uploads the field rows its front crossed
   and draws only the band of cells it marks. Burn's cells, its flames'
   margins, and the flames themselves scale with the window's DPI, so the
-  effect looks the same on a 150 % display, only bigger. `TASKS.md` section T
-  has the recipe.
+  effect looks the same on a 150 % display, only bigger. Magic lamp starts
+  its clock after preparing the snapshot. The space stays visible until the
+  overlay shows its first frame, and the overlay stays until the returning
+  space repaints. As a row narrows, the outer samples spread out gradually
+  to keep fine lines from flashing. `TASKS.md` section T has the recipe.
 - The zoom pop-up is its own topmost, never-activated window using the space
   material; `win32/zoom_bar.rs` and `render/zoom_bar.rs` own it. When a space is
   zoomed, it shows an elided title row above the readout (percentage or view

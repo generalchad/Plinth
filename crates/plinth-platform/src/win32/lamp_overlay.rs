@@ -62,7 +62,7 @@ impl LampOverlay {
     }
 
     /// Renders one frame at `gone` (`0.0` = open, `1.0` = collapsed into end).
-    pub(crate) fn draw(&mut self, gone: f32) {
+    pub(crate) fn draw(&mut self, gone: f32) -> bool {
         let (width, height) = self.surface.pixel_size();
         self.drawn.clear(self.surface.pixels(), width, height);
         let style = LampStyle {
@@ -82,8 +82,10 @@ impl LampOverlay {
         };
         let touched = lamp::paint_lamp(&mut canvas, src, gone, self.space_rect, style, self.end);
         let dirty = self.drawn.union(touched);
-        self.drawn = touched;
-        self.surface.present(dirty);
+        let presented = self.surface.present(dirty);
+        // Retry the whole dirty band if Windows still has the older frame.
+        self.drawn = if presented { touched } else { dirty };
+        presented
     }
 }
 

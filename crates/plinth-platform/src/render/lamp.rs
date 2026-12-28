@@ -55,6 +55,25 @@ pub(crate) struct LampSource<'a> {
     pub(crate) size: (i32, i32),
 }
 
+impl LampCanvas<'_> {
+    fn copy_snapshot(&mut self, src: LampSource<'_>, space: Rect) -> Rows {
+        let (width, height) = self.size;
+        let bounds = Rect::new(self.origin.x, self.origin.y, width, height);
+        let visible = space.intersection(bounds);
+        if visible.is_empty() {
+            return Rows::NONE;
+        }
+        let len = visible.width as usize;
+        for y in visible.y..visible.bottom() {
+            let from = ((y - space.y) * space.width + (visible.x - space.x)) as usize;
+            let to = ((y - bounds.y) * width + (visible.x - bounds.x)) as usize;
+            self.pixels[to..to + len].copy_from_slice(&src.pixels[from..from + len]);
+        }
+        let top = visible.y - bounds.y;
+        Rows::new(top as u32, (top + visible.height) as u32)
+    }
+}
+
 /// One horizontal scanline span mapped from source Y onto destination X.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct RowSpan {
@@ -303,6 +322,11 @@ pub(crate) fn paint_lamp(
     if dst_w <= 0 || dst_h <= 0 || src_w <= 0 || src_h <= 0 {
         return Rows::NONE;
     }
+    // The open frame is the snapshot itself. Resampling it delays the
+    // handoff from the live window, especially when hiding many spaces.
+    if progress == 0.0 && src.size == (space_rect.width, space_rect.height) {
+        return canvas.copy_snapshot(src, space_rect);
+    }
     match end {
         LampEnd::Fold(folded) => {
             let params = fold_params(progress, space_rect, style, folded);
@@ -329,7 +353,7 @@ fn paint_fold_title(
         return Rows::NONE;
     }
     let (dst_w, dst_h) = canvas.size;
-    let (src_w, src_h) = src.size;
+    let (src_w, _) = src.size;
     let left_px = title.dst_left - canvas.origin.x as f32;
     let right_px = title.dst_right - canvas.origin.x as f32;
     let dx0 = (left_px.floor() as i32).clamp(0, dst_w);
@@ -353,7 +377,7 @@ fn paint_fold_title(
 
     for dy in dy0..dy1 {
         let local_y = (dy - (title.dst_y - canvas.origin.y)) as f32 + 0.5;
-        let sy = local_y.clamp(0.0, src_h as f32);
+        let samples = SampleRow::new(src, local_y);
         let dst_row = dy as usize * dst_w as usize;
         let in_bottom_corners = r > 0.0 && local_y > title_h_f - r;
 
@@ -383,11 +407,7 @@ fn paint_fold_title(
             } else {
                 local_x.clamp(0.0, src_w as f32)
             };
-            let bgra = sample_bilinear(src.pixels, src_w, src_h, sx, sy);
-            let packed = pack_pbgra(bgra, cov);
-            if packed != 0 {
-                canvas.pixels[dst_row + dx as usize] = packed;
-            }
+            canvas.pixels[dst_row + dx as usize] = covered(samples.sample(sx), cov);
         }
     }
     Rows::new(dy0 as u32, dy1 as u32)
@@ -416,7 +436,7 @@ fn paint_body_rows(
     row_fn: impl Fn(i32) -> Option<RowSpan>,
 ) -> Rows {
     let (dst_w, _) = canvas.size;
-    let (src_w, src_h) = src.size;
+    let (src_w, _) = src.size;
     let mut dirty = Rows::NONE;
 
     for dy in dy_range {
@@ -432,8 +452,10 @@ fn paint_body_rows(
             continue;
         }
         let span_w = (right_px - left_px).max(0.001);
-        let supersample = span_w < src_w as f32 * 0.55;
-        let step_u = 0.35 / span_w;
+        let scale = span_w / src_w as f32;
+        let offset = tap_offset(scale);
+        let samples = SampleRow::new(src, row.src_y);
+        let step = 1.0 / scale;
         let dst_row = dy as usize * dst_w as usize;
 
         for dx in dx0..dx1 {
@@ -443,79 +465,97 @@ fn paint_body_rows(
             if cov <= 0.0 {
                 continue;
             }
-            let u = (((dx as f32 + 0.5) - left_px) / span_w).clamp(0.0, 1.0);
-            let bgra =
-                sample_row_pixel(src.pixels, src_w, src_h, u, row.src_y, supersample, step_u);
-            let packed = pack_pbgra(bgra, cov);
-            if packed != 0 {
-                canvas.pixels[dst_row + dx as usize] = packed;
-            }
+            let sx = ((dx as f32 + 0.5 - left_px) * step).clamp(0.0, src_w as f32);
+            canvas.pixels[dst_row + dx as usize] = covered(samples.filtered(sx, offset), cov);
         }
         dirty = dirty.union(Rows::new(dy as u32, dy as u32 + 1));
     }
     dirty
 }
 
-fn sample_row_pixel(
-    src: &[u32],
-    src_w: i32,
-    src_h: i32,
-    u: f32,
-    sy: f32,
-    supersample: bool,
-    step_u: f32,
-) -> [f32; 4] {
-    let w_f = src_w as f32;
-    if !supersample {
-        return sample_bilinear(src, src_w, src_h, u * w_f, sy);
-    }
-    let s0 = sample_bilinear(src, src_w, src_h, (u - step_u).clamp(0.0, 1.0) * w_f, sy);
-    let s1 = sample_bilinear(src, src_w, src_h, u * w_f, sy);
-    let s2 = sample_bilinear(src, src_w, src_h, (u + step_u).clamp(0.0, 1.0) * w_f, sy);
-    [
-        (s0[0] + s1[0] + s2[0]) / 3.0,
-        (s0[1] + s1[1] + s2[1]) / 3.0,
-        (s0[2] + s1[2] + s2[2]) / 3.0,
-        (s0[3] + s1[3] + s2[3]) / 3.0,
-    ]
+/// The vertical neighbours and their blend stay fixed across a scanline.
+struct SampleRow<'a> {
+    top: &'a [u32],
+    bottom: &'a [u32],
+    weight: u32,
 }
 
-fn sample_bilinear(src: &[u32], src_w: i32, src_h: i32, sx: f32, sy: f32) -> [f32; 4] {
-    let max_x = (src_w - 1).max(0) as f32;
-    let max_y = (src_h - 1).max(0) as f32;
-    let x = (sx - 0.5).clamp(0.0, max_x);
-    let y = (sy - 0.5).clamp(0.0, max_y);
-    let x0 = x.floor() as i32;
-    let y0 = y.floor() as i32;
-    let x1 = (x0 + 1).min(src_w - 1);
-    let y1 = (y0 + 1).min(src_h - 1);
-    let fx = x - x0 as f32;
-    let fy = y - y0 as f32;
-
-    let p00 = src[y0 as usize * src_w as usize + x0 as usize];
-    let p10 = src[y0 as usize * src_w as usize + x1 as usize];
-    let p01 = src[y1 as usize * src_w as usize + x0 as usize];
-    let p11 = src[y1 as usize * src_w as usize + x1 as usize];
-
-    let w00 = (1.0 - fx) * (1.0 - fy);
-    let w10 = fx * (1.0 - fy);
-    let w01 = (1.0 - fx) * fy;
-    let w11 = fx * fy;
-
-    let mut out = [0.0f32; 4];
-    for (channel, slot) in out.iter_mut().enumerate() {
-        let shift = channel * 8;
-        *slot = ((p00 >> shift) & 0xff) as f32 * w00
-            + ((p10 >> shift) & 0xff) as f32 * w10
-            + ((p01 >> shift) & 0xff) as f32 * w01
-            + ((p11 >> shift) & 0xff) as f32 * w11;
+impl<'a> SampleRow<'a> {
+    fn new(src: LampSource<'a>, sy: f32) -> Self {
+        let (width, height) = src.size;
+        let y = (sy - 0.5).clamp(0.0, (height - 1) as f32);
+        let y0 = y as usize;
+        let y1 = (y0 + 1).min(height as usize - 1);
+        let width = width as usize;
+        let row = |i| &src.pixels[i * width..(i + 1) * width];
+        Self {
+            top: row(y0),
+            bottom: row(y1),
+            weight: weight(y - y0 as f32),
+        }
     }
-    out
+
+    fn sample(&self, sx: f32) -> u32 {
+        let last = self.top.len() - 1;
+        let x = (sx - 0.5).clamp(0.0, last as f32);
+        let x0 = x as usize;
+        let x1 = (x0 + 1).min(last);
+        let wx = weight(x - x0 as f32);
+        let top = mix(self.top[x0], self.top[x1], wx);
+        if self.weight == 0 {
+            return top;
+        }
+        let bottom = mix(self.bottom[x0], self.bottom[x1], wx);
+        mix(top, bottom, self.weight)
+    }
+
+    fn filtered(&self, sx: f32, offset: f32) -> u32 {
+        let center = self.sample(sx);
+        if offset == 0.0 {
+            return center;
+        }
+        let left = self.sample(sx - offset).to_le_bytes();
+        let right = self.sample(sx + offset).to_le_bytes();
+        let center = center.to_le_bytes();
+        u32::from_le_bytes(std::array::from_fn(|i| {
+            let sum = u16::from(left[i]) + u16::from(center[i]) + u16::from(right[i]);
+            ((sum + 1) / 3) as u8
+        }))
+    }
 }
 
-fn pack_pbgra(bgra: [f32; 4], coverage: f32) -> u32 {
-    let c = |v: f32| (v * coverage).round().clamp(0.0, 255.0) as u32;
-    c(bgra[0]) | (c(bgra[1]) << 8) | (c(bgra[2]) << 16) | (c(bgra[3]) << 24)
+// Bring the outer taps out gradually. Switching all three on at full
+// spacing made thin strokes flash as a row crossed the filter threshold.
+fn tap_offset(scale: f32) -> f32 {
+    const START: f32 = 0.55;
+    const FULL: f32 = 0.50;
+    const SPACING_PX: f32 = 0.35;
+    let strength = ((START - scale) / (START - FULL)).clamp(0.0, 1.0);
+    SPACING_PX * strength / scale
+}
+
+fn weight(t: f32) -> u32 {
+    (t * 256.0 + 0.5) as u32
+}
+
+/// Blend two channels at a time. Each weighted sum fits in 16 bits,
+/// including the half-unit bias for rounding.
+fn mix(a: u32, b: u32, w: u32) -> u32 {
+    if a == b {
+        return a;
+    }
+    const MASK: u32 = 0x00ff_00ff;
+    let pair =
+        |a: u32, b: u32| (((a & MASK) * (256 - w) + (b & MASK) * w + 0x0080_0080) >> 8) & MASK;
+    pair(a, b) | (pair(a >> 8, b >> 8) << 8)
+}
+
+fn covered(pixel: u32, coverage: f32) -> u32 {
+    if coverage == 1.0 {
+        pixel
+    } else {
+        mix(0, pixel, weight(coverage))
+    }
 }
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
@@ -595,6 +635,59 @@ mod tests {
         );
         assert_eq!(dirty, Rows::new(0, SPACE.height as u32));
         assert_eq!(dst, src, "p=0.0 must reproduce source pixels exactly");
+    }
+
+    #[test]
+    fn open_fly_copies_only_the_visible_snapshot_into_a_padded_canvas() {
+        let mut dst = [0; 10];
+        let mut canvas = LampCanvas {
+            pixels: &mut dst,
+            origin: Point::new(-2, 1),
+            size: (5, 2),
+        };
+        let src = LampSource {
+            pixels: &[1, 2, 3, 4, 5, 6, 7, 8, 9],
+            size: (3, 3),
+        };
+        let dirty = paint_lamp(
+            &mut canvas,
+            src,
+            0.0,
+            Rect::new(-3, 0, 3, 3),
+            STYLE,
+            LampEnd::Fly(TARGET),
+        );
+        assert_eq!(dirty, Rows::new(0, 2));
+        assert_eq!(dst, [5, 6, 0, 0, 0, 8, 9, 0, 0, 0]);
+    }
+
+    #[test]
+    fn scanlines_interpolate_premultiplied_channels_and_clamp_at_edges() {
+        let src = LampSource {
+            pixels: &[0xff80_0000, 0x8000_8000, 0x4000_0040, 0],
+            size: (2, 2),
+        };
+        let row = SampleRow::new(src, 1.0);
+        assert_eq!(row.sample(1.0), 0x7020_2010);
+        assert_eq!(covered(row.sample(1.0), 0.5), 0x3810_1008);
+        assert_eq!(SampleRow::new(src, -1.0).sample(-1.0), src.pixels[0]);
+        assert_eq!(SampleRow::new(src, 3.0).sample(3.0), 0);
+        assert_eq!(mix(0, u32::MAX, 256), u32::MAX);
+    }
+
+    #[test]
+    fn thin_strokes_do_not_flash_when_a_row_starts_supersampling() {
+        let row = SampleRow::new(
+            LampSource {
+                pixels: &[0xff00_0000, 0xffff_ffff, 0xff00_0000],
+                size: (3, 1),
+            },
+            0.5,
+        );
+        let intensity = |scale| row.filtered(1.5, tap_offset(scale)) & 0xff;
+        assert!(intensity(0.5499).abs_diff(intensity(0.5501)) <= 1);
+        assert!(intensity(0.50) < intensity(0.525));
+        assert!(intensity(0.525) < intensity(0.55));
     }
 
     #[test]
@@ -878,6 +971,49 @@ mod tests {
             }
         }
         pixels
+    }
+
+    #[test]
+    #[ignore = "measure scanline painting in a release build"]
+    fn lamp_frame_cost() {
+        use std::hint::black_box;
+        use std::time::Instant;
+
+        let space = Rect::new(100, 100, 800, 600);
+        let pixels = sample_space_pixels(space.width, space.height, TITLE_H, 8);
+        let src = LampSource {
+            pixels: &pixels,
+            size: (space.width, space.height),
+        };
+        for end in [
+            LampEnd::Fold(Rect::new(space.x, space.y, space.width, TITLE_H)),
+            LampEnd::Fold(Rect::new(space.x, space.y, 180, TITLE_H)),
+            LampEnd::Fly(TARGET),
+        ] {
+            let bounds = lamp_overlay_rect(space, end);
+            let mut canvas = LampCanvas {
+                pixels: &mut vec![0; (bounds.width * bounds.height) as usize],
+                origin: bounds.origin(),
+                size: (bounds.width, bounds.height),
+            };
+            let mut samples = Vec::new();
+            let mut dirty = Rows::ALL;
+            for _ in 0..5 {
+                for frame in 0..24 {
+                    let start = Instant::now();
+                    dirty.clear(canvas.pixels, bounds.width as u32, bounds.height as u32);
+                    dirty = paint_lamp(&mut canvas, src, frame as f32 / 24.0, space, STYLE, end);
+                    black_box(&canvas.pixels);
+                    samples.push(start.elapsed());
+                }
+            }
+            samples.sort_unstable();
+            println!(
+                "{end:?} median {:?}, p95 {:?}",
+                samples[samples.len() / 2],
+                samples[samples.len() * 95 / 100]
+            );
+        }
     }
 
     /// Writes Magic lamp contact sheets to `%TEMP%\plinth-lamp-*.png` for

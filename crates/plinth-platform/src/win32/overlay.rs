@@ -1,7 +1,7 @@
 //! The windows an effect draws on beside the space's own (ROADMAP D12,
 //! amended 2026-10-19): what an effect draws past the space's frame, where
-//! the space's own window would put blur behind it. Burn's flames are one;
-//! a lamp effect would be another. `kind_for` says which effect draws on
+//! the space's own window would put blur behind it. Magic lamp draws the
+//! whole space on its overlay. `kind_for` says which effect draws on
 //! which, with a match that holds every effect to an answer.
 
 use plinth_core::animation::Effect;
@@ -93,17 +93,19 @@ impl Overlay {
         }
     }
 
-    /// Draws `frame`, `time` seconds into any clock.
-    pub(crate) fn draw(&mut self, frame: &TransitionFrame, time: f32) {
+    /// Draws `frame`, returning whether the overlay has taken over the
+    /// space's entire image and the live window can now hide.
+    pub(crate) fn draw(&mut self, frame: &TransitionFrame, time: f32) -> bool {
         match self {
             Self::Flames(flames) => {
                 if let Mask::Burn { gone, .. } = frame.mask {
                     flames.draw(gone, time);
                 }
             }
-            Self::Lamp(lamp) => lamp.draw(1.0 - frame.shown),
+            Self::Lamp(lamp) => return lamp.draw(1.0 - frame.shown),
             Self::BlackHole(hole) => hole.draw(1.0 - frame.shown, time),
         }
+        false
     }
 
     /// Follows the space to `rect`, where its window now ends up. Returns
