@@ -41,6 +41,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Magic lamp now keeps the full space body during fold animations, keeps its overlay above the desktop layer and in the right z-order band when spaces appear or sit on top, avoids redundant snapshot rebuilds while folding, and keeps the overlay up until the space finishes redrawing at the end.
+
 - List view now keeps a small margin between its top and bottom rows and the space border (5 px at 100 %, scaled with display DPI) so rows no longer sit flush against the title bar and bottom edge, reserves room for the horizontal scroll bar when overflowing, and keeps its row count intact without leaving an empty row across vertical and horizontal resizes.
 
 - Desktop shortcuts from apps installed for all users now appear at once, and go at once when the app is removed. With takeover on, they used to wait until something else on the desktop changed or Plinth restarted.

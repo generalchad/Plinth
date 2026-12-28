@@ -1,8 +1,8 @@
 //! A layered popup window that floats beside or above a space window for an
 //! animation effect: per-pixel alpha, click-through, never activated, and
 //! owned by the space window so it stays above it and closes with it. It is
-//! placed directly above the space when made (`place_above_owner`) and again
-//! whenever it shows (`insert_after`).
+//! placed directly above the space in the space's z-order band when made and
+//! again whenever it shows (`position_above_owner`).
 
 use std::time::Instant;
 
@@ -18,15 +18,14 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GW_HWNDPREV, GWL_EXSTYLE, GWL_STYLE, GetWindow,
-    GetWindowLongW, HWND_TOP, HWND_TOPMOST, IsWindowVisible, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, ULW_ALPHA, UPDATELAYEREDWINDOWINFO,
-    UpdateLayeredWindowIndirect, WINDOW_EX_STYLE, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    GetWindowLongW, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IsWindowVisible, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, ULW_ALPHA,
+    UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect, WINDOW_EX_STYLE, WS_CHILD, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
 use crate::render::flames::Rows;
-use crate::win32::space_window;
 use crate::win32::window_class::{self, WindowClass};
 
 const CLASS_NAME: PCWSTR = w!("PlinthOverlay");
@@ -71,8 +70,13 @@ impl LayeredOverlay {
         unsafe {
             let instance = HINSTANCE(GetModuleHandleW(None).ok()?.0);
             window_class::register(WindowClass::new(CLASS_NAME, Some(wndproc))).ok()?;
+            let mut ex_style =
+                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+            if is_topmost(owner) {
+                ex_style |= WS_EX_TOPMOST;
+            }
             let hwnd = CreateWindowExW(
-                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                ex_style,
                 CLASS_NAME,
                 PCWSTR::null(),
                 WS_POPUP,
@@ -88,7 +92,7 @@ impl LayeredOverlay {
             .ok()?;
             crate::win32::dwm::exclude_from_peek(hwnd);
             crate::win32::screen_capture::follow(hwnd, owner);
-            place_above_owner(hwnd, owner);
+            position_above_owner(hwnd, owner, false);
             let info = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -217,17 +221,7 @@ impl LayeredOverlay {
     /// made, it sat at the top of the z-order, so the flames burned over
     /// every app in front of the space (seen 2026-10-19).
     fn show(&self) {
-        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW;
-        let (after, flags) = match insert_after(self.hwnd, space_window::window_above(self.owner)) {
-            Some(after) => (Some(after), flags),
-            None => (None, flags | SWP_NOZORDER),
-        };
-        // SAFETY: our own window, on the thread that made it; its procedure
-        // is `DefWindowProcW`, so the messages SetWindowPos sends do not
-        // reach the app.
-        unsafe {
-            let _ = SetWindowPos(self.hwnd, after, 0, 0, 0, 0, flags);
-        }
+        position_above_owner(self.hwnd, self.owner, true);
     }
 }
 
@@ -255,16 +249,15 @@ fn dirty_rect(size: SIZE, moved: bool, dirty: Rows) -> Option<Option<RECT>> {
     }))
 }
 
-/// The `hwndInsertAfter` that puts `overlay` directly above its space, or
-/// `None` when it is there already. `above_space` is the non-topmost window
-/// directly above the space, if any (`space_window::window_above`).
-fn insert_after(overlay: HWND, above_space: Option<HWND>) -> Option<HWND> {
-    match above_space {
-        Some(above) if above == overlay => None,
-        Some(above) => Some(above),
-        // Only topmost windows are above the space, so the top of the
-        // non-topmost band is the slot directly above it.
-        None => Some(HWND_TOP),
+/// The `hwndInsertAfter` that puts `overlay` directly above its owner in the
+/// owner's z-order band, or `None` when it is there already. `above_owner` is
+/// the window directly above the owner in that same band, if any.
+fn slot_above_owner(overlay: HWND, above_owner: Option<HWND>, owner_topmost: bool) -> Option<HWND> {
+    match (above_owner, owner_topmost) {
+        (Some(above), _) if above == overlay => None,
+        (Some(above), _) => Some(above),
+        (None, true) => Some(HWND_TOPMOST),
+        (None, false) => Some(HWND_TOP),
     }
 }
 
@@ -282,38 +275,50 @@ impl Drop for LayeredOverlay {
     }
 }
 
-/// Places `window` directly above `owner`, in the owner's z-order band.
+/// Places `window` directly above `owner`, in the owner's z-order band, and
+/// shows it when `show` is true.
 ///
 /// Ownership keeps an overlay above its owner but does not put it there:
-/// Windows creates a new owned popup at the top of the non-topmost band, so
-/// Burn's flames drew over every application (seen 2026-10-22). A topmost
-/// owner (`--on-top`) needs a topmost overlay, or it would land below the
+/// Windows creates a new owned popup at the top of its band, so Burn's flames
+/// drew over every application (seen 2026-10-22). A topmost owner (`--on-top`,
+/// Peek, Win+D shield) needs a topmost overlay, or it would land below the
 /// space it belongs to.
-fn place_above_owner(window: HWND, owner: HWND) {
-    // SAFETY: both are live windows, `owner` from `create` and `window` just
-    // made on this thread. None of these calls sends a message.
+fn position_above_owner(window: HWND, owner: HWND, show: bool) {
+    // SAFETY: both are live windows, `owner` from `create` and `window` made
+    // on this thread with `DefWindowProcW`, so SetWindowPos does not re-enter
+    // the app.
     unsafe {
         let owner_topmost = is_topmost(owner);
-        // `SetWindowPos` inserts `window` below the window named here
-        // (`hWndInsertAfter` precedes it in the z-order), so the slot above
-        // the owner is the window above it now.
+        if is_topmost(window) != owner_topmost {
+            let band = if owner_topmost {
+                HWND_TOPMOST
+            } else {
+                HWND_NOTOPMOST
+            };
+            let _ = SetWindowPos(
+                window,
+                Some(band),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+        // `SetWindowPos` inserts `window` below `hWndInsertAfter`, so the slot
+        // above the owner is the window above it now in the same band.
         let above = GetWindow(owner, GW_HWNDPREV)
             .ok()
             .filter(|above| is_topmost(*above) == owner_topmost);
-        let insert_after = match (above, owner_topmost) {
-            (Some(above), _) => above,
-            (None, true) => HWND_TOPMOST,
-            (None, false) => HWND_TOP,
+        let mut flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        if show {
+            flags |= SWP_SHOWWINDOW;
+        }
+        let (after, flags) = match slot_above_owner(window, above, owner_topmost) {
+            Some(after) => (Some(after), flags),
+            None => (None, flags | SWP_NOZORDER),
         };
-        if let Err(error) = SetWindowPos(
-            window,
-            Some(insert_after),
-            0,
-            0,
-            0,
-            0,
-            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-        ) {
+        if let Err(error) = SetWindowPos(window, after, 0, 0, 0, 0, flags) {
             tracing::debug!(%error, "the overlay could not be placed above its space");
         }
     }
@@ -356,12 +361,108 @@ mod tests {
     #[test]
     fn the_flames_go_directly_above_their_space() {
         let (overlay, app) = (window(1), window(2));
-        // An app directly above the space keeps the overlay under it.
-        assert_eq!(insert_after(overlay, Some(app)), Some(app));
-        // Already directly above the space: they stay put.
-        assert_eq!(insert_after(overlay, Some(overlay)), None);
-        // Nothing but topmost windows above the space.
-        assert_eq!(insert_after(overlay, None), Some(HWND_TOP));
+        assert_eq!(slot_above_owner(overlay, Some(app), false), Some(app));
+        assert_eq!(slot_above_owner(overlay, Some(overlay), false), None);
+        assert_eq!(slot_above_owner(overlay, None, false), Some(HWND_TOP));
+        assert_eq!(slot_above_owner(overlay, Some(app), true), Some(app));
+        assert_eq!(slot_above_owner(overlay, Some(overlay), true), None);
+        assert_eq!(slot_above_owner(overlay, None, true), Some(HWND_TOPMOST));
+    }
+
+    #[test]
+    fn the_overlay_starts_directly_above_a_topmost_owner_below_another_topmost() {
+        // SAFETY: windows made on this thread and destroyed before it ends.
+        unsafe {
+            let owner = CreateWindowExW(
+                WS_EX_TOPMOST,
+                w!("Static"),
+                w!("topmost overlay test owner"),
+                WS_POPUP,
+                -30000,
+                -30000,
+                100,
+                100,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("a topmost owner window");
+            let top = CreateWindowExW(
+                WS_EX_TOPMOST,
+                w!("Static"),
+                w!("topmost overlay test ceiling"),
+                WS_POPUP,
+                -30000,
+                -30000,
+                100,
+                100,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("a topmost ceiling window");
+            let _ = SetWindowPos(
+                top,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            let _ = SetWindowPos(
+                owner,
+                Some(top),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            // SAFETY: read-only z-order walk over live windows on this thread.
+            let is_above = |higher: HWND, lower: HWND| {
+                let mut cur = GetWindow(lower, GW_HWNDPREV).ok();
+                while let Some(hwnd) = cur {
+                    if hwnd == higher {
+                        return true;
+                    }
+                    cur = GetWindow(hwnd, GW_HWNDPREV).ok();
+                }
+                false
+            };
+            assert!(is_above(top, owner), "owner starts below top");
+            let overlay = LayeredOverlay::create(owner, Rect::new(-30000, -30000, 80, 60))
+                .expect("a topmost overlay window");
+            assert!(
+                is_topmost(overlay.hwnd),
+                "overlay matches its owner's topmost band"
+            );
+            assert_eq!(
+                GetWindow(owner, GW_HWNDPREV).ok(),
+                Some(overlay.hwnd),
+                "overlay sits directly above its topmost owner"
+            );
+            assert!(
+                is_above(top, overlay.hwnd),
+                "overlay stays below higher topmost windows"
+            );
+            overlay.show();
+            assert!(is_topmost(overlay.hwnd), "overlay stays topmost after show");
+            assert_eq!(
+                GetWindow(owner, GW_HWNDPREV).ok(),
+                Some(overlay.hwnd),
+                "overlay stays directly above its topmost owner after show"
+            );
+            assert!(
+                is_above(top, overlay.hwnd),
+                "overlay stays below higher topmost windows after show"
+            );
+            drop(overlay);
+            let _ = DestroyWindow(top);
+            let _ = DestroyWindow(owner);
+        }
     }
 
     #[test]

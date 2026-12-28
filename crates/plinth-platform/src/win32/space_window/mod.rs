@@ -64,8 +64,8 @@ use paint::paint;
 pub(crate) use paint::{capture_snapshot, set_visual_transform, uses_composition};
 use zorder::on_window_pos_changing;
 pub(crate) use zorder::{
-    place_above, reanchor_desktop_stack, release_show_desktop_shield, set_on_top, set_peek,
-    shield_for_show_desktop, sink, window_above,
+    place_above, reanchor_desktop_stack, release_show_desktop_shield, seat_hidden, set_on_top,
+    set_peek, shield_for_show_desktop, sink,
 };
 
 const CLASS_NAME: PCWSTR = w!("PlinthSpace");
@@ -409,8 +409,8 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
     let prepared = PreparedScene::new(scene);
     let drop_into = prepared.scene().drop_into;
     // SAFETY: `hwnd` is a live space window; the borrow does not re-enter.
-    unsafe {
-        with_state(hwnd, |state| {
+    let applied = unsafe {
+        let applied = with_state(hwnd, |state| {
             // A folding window keeps drawing its unfolded scene until the
             // fold ends (`Animation::defer`).
             let prepared = match state.animation.as_mut() {
@@ -419,7 +419,7 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
             };
             let Some(prepared) = prepared else {
                 state.held_drop = Some(drop_into);
-                return;
+                return false;
             };
             state.held_drop = None;
             if let Some(painter) = state.painter.as_mut() {
@@ -428,10 +428,15 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
             let previous = state.scene.as_ref().map(|scene| scene.scene().highlight);
             state.highlight.follow(previous, prepared.scene(), hwnd);
             state.scene = Some(prepared);
+            true
         });
-        space_animation::refresh_overlay(hwnd);
-        let _ = InvalidateRect(Some(hwnd), None, false);
-    }
+        if applied == Some(true) {
+            space_animation::refresh_overlay(hwnd);
+            let _ = InvalidateRect(Some(hwnd), None, false);
+        }
+        applied
+    };
+    let _ = applied;
 }
 
 /// Sets the pointer shown over the space. The app calls this while handling

@@ -110,6 +110,19 @@ pub(crate) fn set_on_top(hwnd: HWND, on_top: bool) {
     }
 }
 
+/// Seats a hidden pinned space above the desktop floor without showing it.
+pub(crate) fn seat_hidden(hwnd: HWND) {
+    // SAFETY: live window of this thread; `on_window_pos_changing` keeps it hidden.
+    unsafe {
+        let skip = IsWindowVisible(hwnd).as_bool() || is_shielded(hwnd) || is_peeked(hwnd);
+        if skip || !is_pinned_space(hwnd) {
+            return;
+        }
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, flags);
+    }
+}
+
 /// Sends `hwnd` to the bottom of its siblings, where the desktop layer
 /// belongs: a top-level window lands where `on_window_pos_changing` pins it,
 /// and a desktop-hosted one below the hosted spaces. A window kept above the
@@ -772,7 +785,7 @@ pub(crate) fn place_above(window: HWND, below: HWND) {
 /// Then `HWND_TOP` names the same slot for a non-topmost window, without
 /// positioning it relative to a topmost one.
 /// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowpos#remarks
-pub(crate) fn window_above(window: HWND) -> Option<HWND> {
+fn window_above(window: HWND) -> Option<HWND> {
     // SAFETY: plain z-order and style queries; neither sends a message.
     unsafe {
         let above = GetWindow(window, GW_HWNDPREV).ok()?;

@@ -30,8 +30,8 @@ use crate::win32::frame_clock;
 use crate::win32::overlay::Overlay;
 use crate::win32::runtime;
 use crate::win32::space_window::{
-    Backing, current_rect, set_visual_transform, show, show_backing, sync_shadow, uses_composition,
-    with_state,
+    Backing, current_rect, seat_hidden, set_visual_transform, show, show_backing, sync_shadow,
+    uses_composition, with_state,
 };
 use crate::win32::system::transparency_enabled;
 use crate::win32::system::work_area_at;
@@ -75,10 +75,8 @@ struct Step {
 /// What a new rect does to a running animation (`Playing::retarget`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Retarget {
-    /// The animation took it: the window ends up there.
-    Taken,
-    /// A fold heading elsewhere ends where it is, so the window moves at
-    /// once.
+    Unchanged,
+    Moved,
     EndFold,
 }
 
@@ -196,15 +194,18 @@ impl<S> Playing<S> {
     ) -> Retarget {
         if self.is_fold() {
             return if self.end_rect() == rect {
-                Retarget::Taken
+                Retarget::Unchanged
             } else {
                 Retarget::EndFold
             };
         }
+        if self.transition.geometry().rect == rect {
+            return Retarget::Unchanged;
+        }
         let play = self.transition.play();
         let geometry = Geometry::for_visibility(rect, work_area_at(rect.center()), &play, dpi);
         self.transition.set_geometry(geometry);
-        Retarget::Taken
+        Retarget::Moved
     }
 
     /// Moves to `now`.
@@ -522,6 +523,7 @@ unsafe fn start(window: HWND, mut play: Play, geometry: Geometry, purpose: Purpo
     let folded = matches!(purpose, Purpose::Fold { .. }).then_some(geometry.rolled);
     let mut playing = Playing::new(play, geometry, purpose, now);
     let step = playing.step(now);
+    seat_hidden(window);
     let overlay = Overlay::for_play(window, geometry.rect, geometry.dpi, &play, folded);
     let overlay_hides = overlay.as_ref().is_some_and(Overlay::hides_window);
     let flat_material = transparency_enabled() == Some(false);
@@ -649,20 +651,16 @@ pub(crate) unsafe fn on_frame(window: HWND) {
 /// Ends `window`'s animation where it was going (`Playing::end`).
 unsafe fn finish(window: HWND) {
     // SAFETY: the caller's contract; the borrow does not re-enter.
-    let animation = unsafe { with_state(window, |state| state.animation.take()) }.flatten();
-    let Some(animation) = animation else {
-        return;
-    };
-    let Animation {
+    let Some(Animation {
         playing,
         overlay,
         frames,
         ..
-    } = animation;
-    // The frames stop, and the overlay window goes, outside any state
-    // borrow and before a preview's way back starts a new animation.
+    }) = unsafe { with_state(window, |state| state.animation.take()) }.flatten()
+    else {
+        return;
+    };
     drop(frames);
-    drop(overlay);
     let Ending {
         rect,
         outcome,
@@ -676,53 +674,48 @@ unsafe fn finish(window: HWND) {
             show_scene(window, scene);
         }
         if outcome == Outcome::Destroyed {
+            drop(overlay);
             destroy(window);
             return;
         }
         if outcome == Outcome::Hidden {
-            // Hidden first: moved while still shown, the window flashed at
-            // its rest rect for a frame, holding the last frame's sliver,
-            // whenever a hide's last frame still showed.
+            // Hide first so moving never flashes the rest rect for a frame.
             let _ = ShowWindow(window, SW_HIDE);
             move_to(window, rect);
+            show_backing(window, Backing::WHOLE);
+            sync_shadow(window);
+            let _ = InvalidateRect(Some(window), None, false);
+            drop(overlay);
+            if let Some(back) = then {
+                set_visible(window, true, back);
+                return;
+            }
         } else {
             move_to(window, rect);
+            show_backing(window, Backing::WHOLE);
             if !IsWindowVisible(window).as_bool() {
                 show(window);
             }
-        }
-        // After the hide, so nothing stepped aside shows around a gone space.
-        show_backing(window, Backing::WHOLE);
-        // The animation is gone, so the shadow is cast whole again.
-        sync_shadow(window);
-        let _ = InvalidateRect(Some(window), None, false);
-        if let Some(back) = then {
-            set_visible(window, true, back);
-            return;
+            sync_shadow(window);
+            let _ = RedrawWindow(Some(window), None, None, RDW_INVALIDATE | RDW_UPDATENOW);
+            drop(overlay);
         }
     }
-    // An exit waits for the last space to leave (ROADMAP D13).
     runtime::space_left();
 }
 
-/// What `space_window::set_rect` should do with `rect` while `window`
-/// animates (`Playing::retarget`). Returns true when the animation took it;
-/// a fold it ends leaves the window to move at once.
-///
-/// # Safety
-/// `window` is a live space window; call it outside any state borrow.
+/// Retargets `window` to `rect`; true if handled, false to move now.
 pub(crate) unsafe fn retarget(window: HWND, rect: Rect) -> bool {
-    // Read outside the borrow: a Win32 call has no place inside it.
     let dpi = window_dpi(window);
-    // SAFETY: the caller's contract; the borrow does not re-enter, and
-    // reading a monitor's work area sends no messages.
+    // SAFETY: the caller's contract; reading work area sends no messages.
     let retarget = unsafe {
         with_animation(window, |animation| {
             animation.playing.retarget(rect, dpi, work_area_at)
         })
     };
     match retarget {
-        Some(Retarget::Taken) => {
+        Some(Retarget::Unchanged) => true,
+        Some(Retarget::Moved) => {
             // SAFETY: the caller's contract.
             unsafe { follow_overlay(window, rect) };
             true
@@ -921,7 +914,8 @@ mod tests {
         let mut show = showing(Way::In);
         let moved = SPACE.offset(100, 50);
         let before = show.step(ms(100));
-        assert_eq!(show.retarget(moved, 96, |_| WORK_AREA), Retarget::Taken);
+        assert_eq!(show.retarget(SPACE, 96, |_| WORK_AREA), Retarget::Unchanged);
+        assert_eq!(show.retarget(moved, 96, |_| WORK_AREA), Retarget::Moved);
         let after = show.step(ms(100));
         assert_eq!(after.frame.shown, before.frame.shown);
         assert_eq!(after.frame.rect, moved);
@@ -931,10 +925,13 @@ mod tests {
     #[test]
     fn a_fold_keeps_its_own_rect_and_ends_for_any_other() {
         let mut fold = folding(Way::Out);
-        assert_eq!(fold.retarget(TITLE, 96, |_| WORK_AREA), Retarget::Taken);
+        assert_eq!(fold.retarget(TITLE, 96, |_| WORK_AREA), Retarget::Unchanged);
         assert_eq!(fold.retarget(SPACE, 96, |_| WORK_AREA), Retarget::EndFold);
         let mut unfold = folding(Way::In);
-        assert_eq!(unfold.retarget(SPACE, 96, |_| WORK_AREA), Retarget::Taken);
+        assert_eq!(
+            unfold.retarget(SPACE, 96, |_| WORK_AREA),
+            Retarget::Unchanged
+        );
     }
 
     #[test]
