@@ -9,7 +9,7 @@ use plinth_core::geometry::Size;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Shell::{
     FVM_ICON, FVM_SMALLICON, FWF_AUTOCHECKSELECT, FWF_CHECKSELECT, IFolderView, IFolderView2,
-    IShellView, SHELLSTATEA, SHGetSetSettings, SSF_DOUBLECLICKINWEBVIEW, SSF_ICONSONLY, SSF_MASK,
+    IShellView, SHELLSTATEA, SHGetSetSettings, SSF_DOUBLECLICKINWEBVIEW, SSF_ICONSONLY,
     SSF_SHOWALLOBJECTS, SSF_SHOWCOMPCOLOR, SSF_SHOWEXTENSIONS, SSF_SHOWSUPERHIDDEN,
     SSF_WIN95CLASSIC,
 };
@@ -191,15 +191,24 @@ fn view_spacing(view: &IShellView) -> Option<Size> {
     }
 }
 
-/// Bit 4 of `SHELLSTATEA::_bitfield2`: `fIconsOnly` (after `fSepProcess`,
-/// `fStartPanelOn`, `fShowStartPage`, and `fAutoCheckSelect`).
+/// Bit 0 of `SHELLSTATEA::_bitfield1`: `fShowAllObjects`.
 /// https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/ns-shlobj_core-shellstatea
-const SHELLSTATE_ICONS_ONLY_BIT: i32 = 1 << 4;
-
+const SHELLSTATE_SHOW_ALL_OBJECTS_BIT: i32 = 1 << 0;
+/// Bit 1 of `SHELLSTATEA::_bitfield1`: `fShowExtensions`.
+const SHELLSTATE_SHOW_EXTENSIONS_BIT: i32 = 1 << 1;
+/// Bit 4 of `SHELLSTATEA::_bitfield1`: `fShowCompColor` (bit 3 is
+/// `fShowSysFiles`, not compressed color).
+const SHELLSTATE_SHOW_COMP_COLOR_BIT: i32 = 1 << 4;
 /// Bit 5 of `SHELLSTATEA::_bitfield1`: `fDoubleClickInWebView`.
 const SHELLSTATE_DOUBLE_CLICK_BIT: i32 = 1 << 5;
 /// Bit 7 of `SHELLSTATEA::_bitfield1`: `fWin95Classic`.
 const SHELLSTATE_WIN95_CLASSIC_BIT: i32 = 1 << 7;
+/// Bit 15 of `SHELLSTATEA::_bitfield1`: `fShowSuperHidden`.
+const SHELLSTATE_SHOW_SUPER_HIDDEN_BIT: i32 = 1 << 15;
+
+/// Bit 4 of `SHELLSTATEA::_bitfield2`: `fIconsOnly` (after `fSepProcess`,
+/// `fStartPanelOn`, `fShowStartPage`, and `fAutoCheckSelect`).
+const SHELLSTATE_ICONS_ONLY_BIT: i32 = 1 << 4;
 
 fn icons_only_from_bitfield(bitfield2: i32) -> bool {
     bitfield2 & SHELLSTATE_ICONS_ONLY_BIT != 0
@@ -208,6 +217,20 @@ fn icons_only_from_bitfield(bitfield2: i32) -> bool {
 fn single_click_from_bitfield(bitfield1: i32) -> bool {
     (bitfield1 & SHELLSTATE_DOUBLE_CLICK_BIT == 0)
         && (bitfield1 & SHELLSTATE_WIN95_CLASSIC_BIT == 0)
+}
+
+fn global_display_from_bitfields(bitfield1: i32, bitfield2: i32) -> ShellDisplay {
+    ShellDisplay {
+        check_boxes: CheckBoxMode::Hidden,
+        show_extensions: bitfield1 & SHELLSTATE_SHOW_EXTENSIONS_BIT != 0,
+        show_hidden: bitfield1 & SHELLSTATE_SHOW_ALL_OBJECTS_BIT != 0,
+        show_superhidden: bitfield1 & SHELLSTATE_SHOW_SUPER_HIDDEN_BIT != 0,
+        show_compressed_color: bitfield1 & SHELLSTATE_SHOW_COMP_COLOR_BIT != 0,
+        icons_only: icons_only_from_bitfield(bitfield2),
+        single_click: single_click_from_bitfield(bitfield1),
+        icon_size: None,
+        icon_spacing: None,
+    }
 }
 
 fn global_display() -> ShellDisplay {
@@ -222,19 +245,7 @@ fn global_display() -> ShellDisplay {
     // SAFETY: `state` is a valid out-structure of the documented size; the
     // call only fills the masked bits.
     unsafe { SHGetSetSettings(Some(&mut state), mask, false) };
-    let bits = state._bitfield1;
-    let set = |flag: SSF_MASK| bits & flag.0 as i32 != 0;
-    ShellDisplay {
-        check_boxes: CheckBoxMode::Hidden,
-        show_extensions: set(SSF_SHOWEXTENSIONS),
-        show_hidden: set(SSF_SHOWALLOBJECTS),
-        show_superhidden: set(SSF_SHOWSUPERHIDDEN),
-        show_compressed_color: set(SSF_SHOWCOMPCOLOR),
-        icons_only: icons_only_from_bitfield(state._bitfield2),
-        single_click: single_click_from_bitfield(bits),
-        icon_size: None,
-        icon_spacing: None,
-    }
+    global_display_from_bitfields(state._bitfield1, state._bitfield2)
 }
 
 #[cfg(test)]
@@ -294,5 +305,30 @@ mod tests {
         assert!(!single_click_from_bitfield(
             SHELLSTATE_DOUBLE_CLICK_BIT | SHELLSTATE_WIN95_CLASSIC_BIT
         ));
+    }
+
+    #[test]
+    fn global_display_reads_shellstate_bitfield1_positions_not_ssf_masks() {
+        let hidden = global_display_from_bitfields(SHELLSTATE_SHOW_ALL_OBJECTS_BIT, 0);
+        assert!(hidden.show_hidden);
+        assert!(!hidden.show_extensions);
+        assert!(!hidden.show_compressed_color);
+        assert!(!hidden.show_superhidden);
+
+        let extensions = global_display_from_bitfields(SHELLSTATE_SHOW_EXTENSIONS_BIT, 0);
+        assert!(extensions.show_extensions);
+        assert!(!extensions.show_hidden);
+
+        // `SSF_SHOWCOMPCOLOR` (1 << 3) is `fShowSysFiles`, not `fShowCompColor` (1 << 4).
+        let wrong_comp = global_display_from_bitfields(SSF_SHOWCOMPCOLOR.0 as i32, 0);
+        assert!(!wrong_comp.show_compressed_color);
+        let right_comp = global_display_from_bitfields(SHELLSTATE_SHOW_COMP_COLOR_BIT, 0);
+        assert!(right_comp.show_compressed_color);
+
+        // `SSF_SHOWSUPERHIDDEN` (1 << 18) is not `fShowSuperHidden` (1 << 15).
+        let wrong_super = global_display_from_bitfields(SSF_SHOWSUPERHIDDEN.0 as i32, 0);
+        assert!(!wrong_super.show_superhidden);
+        let right_super = global_display_from_bitfields(SHELLSTATE_SHOW_SUPER_HIDDEN_BIT, 0);
+        assert!(right_super.show_superhidden);
     }
 }

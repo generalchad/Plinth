@@ -18,6 +18,11 @@ Notable changes to Plinth, newest first. The format follows
 - File sizes, folder sizes, and selection totals now use the units and
   precision Windows chooses for each value.
 
+### Fixed
+
+- Explorer's compressed/encrypted filename color and protected OS file
+  options are now read from the correct `SHELLSTATE` bit positions.
+
 ## [0.5.1] - 2026-12-27
 
 ### Known issues
