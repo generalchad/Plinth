@@ -152,6 +152,7 @@ impl App {
             // A new press starts over; one on the Back, Fold, or filter Clear
             // button sets it again.
             self.pointer.back_press = None;
+            self.pointer.breadcrumb_press = None;
             self.pointer.fold_press = None;
             self.pointer.filter_clear_press = None;
             self.pointer.rename_dismissed = dismissed_rename;

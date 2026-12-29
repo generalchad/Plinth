@@ -1,0 +1,249 @@
+//! Clickable lens breadcrumb navigation and cached hit geometry
+//! (ROADMAP F-75, D43).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+use plinth_core::geometry::{Point, Rect};
+use plinth_core::theme::TitleAlignment;
+use plinth_core::typography::Typography;
+use plinth_core::{FoldButtonVisibility, ResizeEdges, SpaceId};
+use plinth_platform::{
+    BreadcrumbSegment, Ui, measure_breadcrumb_segments, space_dpi, title_text_rect,
+};
+
+use crate::scene::{back_button_rect, browse_title, fold_button_rect, title_icon_rect_of};
+
+use super::{App, RESIZE_BORDER, Surface};
+
+/// The separator between folders in a browsed lens title (matches `BROWSE_SEPARATOR`).
+const BREADCRUMB_SEPARATOR: &str = " \u{203A} ";
+
+/// Returns the first `depth` components of `sub` (`0` is the lens root folder).
+pub(super) fn ancestor_subfolder(sub: &Path, depth: usize) -> PathBuf {
+    sub.components().take(depth).collect()
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct BreadcrumbKey {
+    title: String,
+    text_rect: Rect,
+    dpi: u32,
+    centered: bool,
+    typography: Option<Typography>,
+}
+
+#[derive(Debug, Clone)]
+struct CachedBreadcrumbs {
+    key: BreadcrumbKey,
+    segments: Vec<BreadcrumbSegment>,
+}
+
+/// Per-space cache of measured DirectWrite breadcrumb hit segments so mouse
+/// moves do zero layout work once a title has been measured at its current size
+/// and scale.
+#[derive(Debug, Default)]
+pub(super) struct BreadcrumbCache {
+    entries: HashMap<SpaceId, CachedBreadcrumbs>,
+}
+
+impl BreadcrumbCache {
+    fn get(&self, id: SpaceId, key: &BreadcrumbKey) -> Option<&[BreadcrumbSegment]> {
+        self.entries
+            .get(&id)
+            .filter(|entry| &entry.key == key)
+            .map(|entry| entry.segments.as_slice())
+    }
+
+    fn insert(&mut self, id: SpaceId, key: BreadcrumbKey, segments: Vec<BreadcrumbSegment>) {
+        self.entries.insert(id, CachedBreadcrumbs { key, segments });
+    }
+
+    pub(super) fn invalidate(&mut self, id: SpaceId) {
+        self.entries.remove(&id);
+    }
+}
+
+impl App {
+    /// Navigates browsed lens `id` directly to ancestor `depth` (`0` = root).
+    pub(super) fn browse_to_depth(&mut self, ui: &mut Ui, id: SpaceId, depth: usize) {
+        let Some(root) = self.browsed_root(id) else {
+            return;
+        };
+        let target = ancestor_subfolder(&self.subfolder_of(id), depth);
+        self.pointer.breadcrumb_cache.invalidate(id);
+        self.show_subfolder(ui, id, root, target);
+    }
+
+    /// Computes the window-local title text rectangle and centering flag used
+    /// by `title.rs`, or `None` when breadcrumbs are not currently clickable.
+    fn breadcrumb_text_rect(&mut self, id: SpaceId) -> Option<(Rect, bool)> {
+        if !self.is_browsed(id)
+            || self.is_effectively_folded(id)
+            || self.edit.surface() == Some(Surface::Space(id))
+            || self.is_masked(Surface::Space(id))
+            || self.is_lock_flashing(id)
+        {
+            return None;
+        }
+        let active_filter = self.filter_bar_visual_for(id);
+        if active_filter.as_ref().is_some_and(|bar| bar.replaces_title) {
+            return None;
+        }
+        let palette = self.palette_for(id);
+        if let Some(tabs) = self.title_tabs_for(id, &palette) {
+            let active = tabs.active()?;
+            return Some((active.text, false));
+        }
+        let space = self.config.desktop.space(id)?;
+        let theme = space.theme(&self.config.theme);
+        let bar_width = space.rect().width;
+        let title_height = space.title_height;
+        let fold_visible = match theme.fold_button {
+            FoldButtonVisibility::Always => true,
+            FoldButtonVisibility::OnHover => {
+                self.fold.title_hovered == Some(id) || self.fold.fold_button_hovered == Some(id)
+            }
+            FoldButtonVisibility::Hidden => false,
+        };
+        let fold_left = fold_visible
+            .then(|| fold_button_rect(bar_width, title_height, space.locked()).x as f32);
+        let back = back_button_rect(title_height);
+        let icon_rect = title_icon_rect_of(space, true);
+        let icon_right = Some(icon_rect.right().max(back.right()) as f32);
+        let filter_left = active_filter.as_ref().map(|bar| bar.rect.x as f32);
+        let rect = title_text_rect(
+            bar_width as f32,
+            title_height as f32,
+            space.locked(),
+            fold_left,
+            icon_right,
+            filter_left,
+            None,
+        );
+        let centered = theme.title_alignment == TitleAlignment::Center && active_filter.is_none();
+        Some((rect, centered))
+    }
+
+    /// Returns cached clickable breadcrumb segments for lens `id`.
+    pub(super) fn breadcrumb_segments_cached(&mut self, id: SpaceId) -> Vec<BreadcrumbSegment> {
+        let Some((text_rect, centered)) = self.breadcrumb_text_rect(id) else {
+            return Vec::new();
+        };
+        let Some(space) = self.config.desktop.space(id) else {
+            return Vec::new();
+        };
+        let sub = self.subfolder_of(id);
+        let title = browse_title(space.title(), &sub);
+        let dpi = (space_dpi(id.0) * 96.0).round() as u32;
+        let dpi = if dpi == 0 { 96 } else { dpi };
+        let typography = space.look().and_then(|l| l.typography.clone());
+        let key = BreadcrumbKey {
+            title,
+            text_rect,
+            dpi,
+            centered,
+            typography,
+        };
+        if let Some(cached) = self.pointer.breadcrumb_cache.get(id, &key) {
+            return cached.to_vec();
+        }
+        let segments = measure_breadcrumb_segments(
+            &key.title,
+            BREADCRUMB_SEPARATOR,
+            key.text_rect,
+            key.dpi,
+            key.centered,
+            key.typography.as_ref(),
+        );
+        self.pointer
+            .breadcrumb_cache
+            .insert(id, key, segments.clone());
+        segments
+    }
+
+    /// Returns the clickable breadcrumb ancestor depth under desktop `point`,
+    /// ignoring points on a resize border.
+    pub(in crate::app) fn breadcrumb_depth_at(
+        &mut self,
+        id: SpaceId,
+        point: Point,
+    ) -> Option<usize> {
+        let (origin, on_resize_edge) = self.config.desktop.space(id).map(|space| {
+            (
+                space.rect().origin(),
+                space.resize_edges_at(point, RESIZE_BORDER) != ResizeEdges::NONE,
+            )
+        })?;
+        if on_resize_edge {
+            return None;
+        }
+        let local = Point::new(point.x - origin.x, point.y - origin.y);
+        self.breadcrumb_segments_cached(id)
+            .into_iter()
+            .find(|seg| seg.rect.contains(local))
+            .map(|seg| seg.depth)
+    }
+
+    /// Press handler in `SPACE_PRESS_TARGETS`: jumps straight to a clicked
+    /// ancestor folder when pressing a browsed lens breadcrumb segment.
+    pub(super) fn breadcrumb_clicked(&mut self, ui: &mut Ui, id: SpaceId, point: Point) -> bool {
+        let Some(depth) = self.breadcrumb_depth_at(id, point) else {
+            return false;
+        };
+        self.pointer.breadcrumb_press = Some(id);
+        self.pointer.breadcrumb_hover = None;
+        if let Some(previous) = self.selection.enter(Surface::Space(id)) {
+            self.refresh_surface(ui, previous);
+        }
+        self.browse_to_depth(ui, id, depth);
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures;
+    use plinth_config::{Config, ConfigStore};
+    use plinth_core::ItemId;
+
+    #[test]
+    fn ancestor_subfolder_takes_first_depth_components() {
+        let sub = Path::new(r"2026\Q4\Invoices");
+        assert_eq!(ancestor_subfolder(sub, 0), PathBuf::new());
+        assert_eq!(ancestor_subfolder(sub, 1), PathBuf::from("2026"));
+        assert_eq!(ancestor_subfolder(sub, 2), PathBuf::from(r"2026\Q4"));
+        assert_eq!(
+            ancestor_subfolder(sub, 5),
+            PathBuf::from(r"2026\Q4\Invoices")
+        );
+        assert_eq!(ancestor_subfolder(Path::new(""), 0), PathBuf::new());
+    }
+
+    #[test]
+    fn set_subfolder_via_ancestor_updates_browsed_state_and_clears_selection() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let root = PathBuf::from(r"C:\Users\me\Docs");
+        let lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Docs",
+            Rect::new(0, 0, 320, 240),
+            root.to_string_lossy().as_ref(),
+        );
+        app.set_subfolder_state(lens, root.clone(), PathBuf::from(r"2026\Q4\Invoices"));
+        app.selection.surface = Some(Surface::Space(lens));
+        app.selection.items = vec![ItemId(9)];
+
+        let target = ancestor_subfolder(&app.subfolder_of(lens), 1);
+        assert_eq!(target, PathBuf::from("2026"));
+        app.set_subfolder_state(lens, root.clone(), target);
+        assert_eq!(app.subfolder_of(lens), PathBuf::from("2026"));
+        assert!(app.selection.items.is_empty());
+
+        let root_target = ancestor_subfolder(&app.subfolder_of(lens), 0);
+        app.set_subfolder_state(lens, root, root_target);
+        assert!(!app.is_browsed(lens));
+    }
+}

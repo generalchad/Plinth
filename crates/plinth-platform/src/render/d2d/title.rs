@@ -14,6 +14,7 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::Graphics::DirectWrite::DWRITE_MEASURING_MODE_NATURAL;
 use windows_numerics::Vector2;
 
+use super::breadcrumbs::underlined_title_layout;
 use super::edit::draw_edit_title;
 use super::frame::{draw_aero_glass_title, draw_bevel_3d, fill_body_shape, fill_linear_gradient};
 use super::geometry::{color_f, draw_text, fill_rounded, inset, rect_f, to_rect_f};
@@ -101,6 +102,34 @@ impl TitleLayout {
             lock: locked.then(|| rect_f(lock_right - lock_width, 0.0, lock_right, height)),
         }
     }
+}
+
+/// Public wrapper around `TitleLayout::new` so breadcrumb hit-testing uses
+/// the exact same title text box geometry as painting.
+pub fn title_text_rect(
+    width: f32,
+    height: f32,
+    locked: bool,
+    fold_left: Option<f32>,
+    icon_right: Option<f32>,
+    filter_left: Option<f32>,
+    flash_left: Option<f32>,
+) -> Rect {
+    let r = TitleLayout::new(
+        width,
+        height,
+        locked,
+        fold_left,
+        icon_right,
+        filter_left,
+        flash_left,
+    )
+    .text;
+    let left = r.left.floor() as i32;
+    let top = r.top.floor() as i32;
+    let right = r.right.ceil() as i32;
+    let bottom = r.bottom.ceil() as i32;
+    Rect::new(left, top, (right - left).max(0), (bottom - top).max(0))
 }
 
 /// Whether a flashing lock glyph is drawn on a backing: it can cover title
@@ -304,12 +333,47 @@ pub(super) unsafe fn draw_title(
             } else {
                 &formats.title_format
             };
-            let title = if scene.title_keeps_end {
+            let (title_owned, hovered_ranges) = if scene.title_keeps_end {
+                let centered = scene.style.title_alignment == TitleAlignment::Center
+                    && tabs.is_none()
+                    && active_filter.is_none();
+                let room = (text.right - text.left).max(0.0);
+                let kept = painter.title_keeping_end(
+                    &formats.dwrite,
+                    title_format,
+                    &prepared.title,
+                    room,
+                    title_height,
+                );
+                let owned = if !scene.masked.titles && scene.hovered_breadcrumb.is_some() {
+                    Some(kept.to_vec())
+                } else {
+                    None
+                };
+                if let (Some(depth), Some(_)) = (scene.hovered_breadcrumb, owned.as_ref()) {
+                    let tr = Rect::new(
+                        text.left.floor() as i32,
+                        text.top.floor() as i32,
+                        room.ceil() as i32,
+                        (text.bottom - text.top).ceil().max(0.0) as i32,
+                    );
+                    let ranges =
+                        painter.hovered_breadcrumb_ranges(" \u{203A} ", room, tr, centered, depth);
+                    (owned, ranges)
+                } else {
+                    (owned, Vec::new())
+                }
+            } else {
+                (None, Vec::new())
+            };
+            let title: &[u16] = if let Some(ref owned) = title_owned {
+                owned.as_slice()
+            } else if scene.title_keeps_end {
                 painter.title_keeping_end(
                     &formats.dwrite,
                     title_format,
                     &prepared.title,
-                    text.right - text.left,
+                    (text.right - text.left).max(0.0),
                     title_height,
                 )
             } else {
@@ -375,15 +439,50 @@ pub(super) unsafe fn draw_title(
             } else {
                 None
             };
-            draw_name(
-                ctx,
-                scene.masked.titles,
-                title,
-                title_format,
-                text,
-                active_text_color,
-                fallback_shadow,
-            );
+            if !hovered_ranges.is_empty()
+                && let Some(layout) = underlined_title_layout(
+                    &formats.dwrite,
+                    title_format,
+                    title,
+                    text.right - text.left,
+                    text.bottom - text.top,
+                    &hovered_ranges,
+                )
+            {
+                if let Some(shadow) = fallback_shadow {
+                    draw_text(
+                        target,
+                        brush,
+                        title,
+                        title_format,
+                        rect_f(
+                            text.left + 1.0,
+                            text.top + 1.0,
+                            text.right + 1.0,
+                            text.bottom + 1.0,
+                        ),
+                        shadow,
+                        None,
+                    );
+                }
+                brush.SetColor(&color_f(active_text_color));
+                target.DrawTextLayout(
+                    Vector2::new(text.left, text.top),
+                    &layout,
+                    brush,
+                    D2D1_DRAW_TEXT_OPTIONS_NONE,
+                );
+            } else {
+                draw_name(
+                    ctx,
+                    scene.masked.titles,
+                    title,
+                    title_format,
+                    text,
+                    active_text_color,
+                    fallback_shadow,
+                );
+            }
         }
         if tabs.is_some() {
             target.PopAxisAlignedClip();

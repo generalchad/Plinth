@@ -654,3 +654,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C33b.** Command::MoveSpaces, multi-space selection, and steady accent outline (ROADMAP F-74, D42; core, app).
 - **C33c.** Multi-space drag movement with snapping and guides, plus batch Lock, Fold, and Delete (ROADMAP F-74, D42; app, platform).
 - **C33.** Select and move several spaces (ROADMAP F-74, D42; core, app).
+- **C34c.** Clickable DirectWrite lens breadcrumbs with hover underline and hand cursor (ROADMAP F-75, D43; platform, app).

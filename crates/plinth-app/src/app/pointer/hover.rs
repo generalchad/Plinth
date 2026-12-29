@@ -36,6 +36,7 @@ impl PointerState {
         self.status_cell_hover = None;
         self.tab_hover = None;
         self.title_tab_hover = None;
+        self.breadcrumb_hover = None;
     }
 
     /// Forgets the hover when it is on `surface`.
@@ -60,6 +61,12 @@ impl PointerState {
             .is_some_and(|(id, _)| Surface::Space(id) == surface)
         {
             self.title_tab_hover = None;
+        }
+        if self
+            .breadcrumb_hover
+            .is_some_and(|(id, _)| Surface::Space(id) == surface)
+        {
+            self.breadcrumb_hover = None;
         }
     }
 
@@ -174,6 +181,10 @@ impl App {
         let cursor = if !edges.any()
             && (self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear)
                 || self.tab_at_point(id, point).is_some()
+                || self
+                    .pointer
+                    .breadcrumb_hover
+                    .is_some_and(|(owner, _)| owner == id)
                 || (self.single_click_open()
                     && self.surface_item_at(Surface::Space(id), point).is_some()
                     && self.checkbox_at(Surface::Space(id), point).is_none()))
@@ -331,6 +342,12 @@ impl App {
                 .map(|(index, _)| (id, index)),
             _ => None,
         };
+        let breadcrumb_hover = match surface {
+            Surface::Space(id) if self.fold.fold_button_hovered != Some(id) => {
+                self.breadcrumb_depth_at(id, point).map(|depth| (id, depth))
+            }
+            _ => None,
+        };
         if !fold_repaint
             && hovered == self.pointer.hovered
             && status_cell_hover == self.pointer.status_cell_hover
@@ -339,6 +356,7 @@ impl App {
             && icon_hover == self.pointer.title_icon_hover
             && tab_hover == self.pointer.tab_hover
             && title_tab_hover == self.pointer.title_tab_hover
+            && breadcrumb_hover == self.pointer.breadcrumb_hover
         {
             return;
         }
@@ -366,6 +384,8 @@ impl App {
         let previous_tab = std::mem::replace(&mut self.pointer.tab_hover, tab_hover);
         let previous_title_tab =
             std::mem::replace(&mut self.pointer.title_tab_hover, title_tab_hover);
+        let previous_breadcrumb =
+            std::mem::replace(&mut self.pointer.breadcrumb_hover, breadcrumb_hover);
         // A different item (or none) cancels any shown tip and its delay.
         ui.hide_info_tip();
         Self::clear_timer(ui, Timer::InfoTip);
@@ -381,7 +401,7 @@ impl App {
         if let Some(owner) = previous_title.filter(|owner| Surface::of(*owner) != surface) {
             self.refresh_surface(ui, Surface::of(owner));
         }
-        for (owner, _) in [previous_tab, previous_title_tab]
+        for (owner, _) in [previous_tab, previous_title_tab, previous_breadcrumb]
             .into_iter()
             .flatten()
             .filter(|(owner, _)| Surface::Space(*owner) != surface)
@@ -458,6 +478,14 @@ impl App {
             .is_some_and(|(owner, _)| Surface::Space(owner) == surface)
         {
             self.pointer.title_tab_hover = None;
+            repaint = true;
+        }
+        if self
+            .pointer
+            .breadcrumb_hover
+            .is_some_and(|(owner, _)| Surface::Space(owner) == surface)
+        {
+            self.pointer.breadcrumb_hover = None;
             repaint = true;
         }
         if repaint {

@@ -27,7 +27,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub(crate) use d2d::{BorderStroke, PaintFrame};
-pub use d2d::{Painter, PreparedScene};
+pub use d2d::{
+    BreadcrumbSegment, Painter, PreparedScene, measure_breadcrumb_segments, title_text_rect,
+};
 pub use guides::GuidesVisual;
 pub use scene::{
     ColumnAlign, DetailsColumnKind, DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual,

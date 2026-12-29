@@ -193,6 +193,14 @@ impl App {
                 .is_some_and(|id| surface == Surface::Space(id)),
             highlight_fades: self.animations_play(),
             selected_space: matches!(surface, Surface::Space(id) if self.selection.is_space_selected(id)),
+            hovered_breadcrumb: match surface {
+                Surface::Space(id) => self
+                    .pointer
+                    .breadcrumb_hover
+                    .filter(|(owner, _)| *owner == id)
+                    .map(|(_, depth)| depth),
+                Surface::Desktop => None,
+            },
             masked: self.masking(surface),
             lock_flash: matches!(surface, Surface::Space(id) if self.is_lock_flashing(id)),
             desktop_locked: self.config.desktop.is_locked(),

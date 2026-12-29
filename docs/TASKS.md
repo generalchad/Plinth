@@ -757,12 +757,7 @@ Gaps found by a review on 2026-12-06, against comparable tools' release of
 into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C34. Lens breadcrumbs (ROADMAP F-75, D43; app, platform).** Design in
-  `ROADMAP.md` D43 (`C34a` is done).
-  - [ ] **C34c (senior, platform, app).** Compute per-segment breadcrumb hit
-    rects from the painter's DirectWrite cluster metrics (mapping truncated
-    leading `…` to the lens root folder), show underline + hand cursor on
-    hover, and jump to the clicked ancestor folder on click. Unit tests for
-    segment mapping and truncation.
+  `ROADMAP.md` D43 (`C34a` and `C34c` are done).
   - [ ] **C34d (senior, app, platform).** After: C34c. Make breadcrumb
     segments drop targets that move or copy dropped items into that ancestor
     folder via `Ui::transfer_files`. Update `CONTEXT.md`, `README.md`,

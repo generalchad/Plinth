@@ -84,6 +84,7 @@ pub fn desktop_layer_scene(
         chrome: false,
         title: String::new(),
         title_keeps_end: false,
+        hovered_breadcrumb: None,
         back_button: None,
         fold_button: None,
         title_icon: None,

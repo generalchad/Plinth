@@ -10,6 +10,7 @@
 mod backdrop;
 mod badge;
 mod bitmap;
+mod breadcrumbs;
 mod canvas;
 mod checkbox;
 mod chrome;
@@ -40,6 +41,7 @@ mod zoom_bar;
 
 pub(crate) use badge::debug_badge;
 pub(crate) use bitmap::{decode_bitmap, decode_icon, decode_thumbnail_bitmap};
+pub use breadcrumbs::{BreadcrumbSegment, measure_breadcrumb_segments};
 pub(crate) use checkbox::render_checkbox;
 pub(crate) use color_picker::ColorPickerPainter;
 pub(crate) use desktop_preview::{PreviewLook, render_desktop_preview, render_space_preview};
@@ -50,6 +52,7 @@ pub(crate) use guides::render_guides;
 pub(crate) use label_widths::{measure_label_widths, measure_title_width};
 pub use prepared::PreparedScene;
 pub(crate) use snapshot::{Snapshot, render_snapshot};
+pub use title::title_text_rect;
 pub(crate) use zoom_bar::ZoomBarPainter;
 
 use std::cell::RefCell;
@@ -834,6 +837,7 @@ pub(crate) mod tests {
             chrome: true,
             title: "Test".into(),
             title_keeps_end: false,
+            hovered_breadcrumb: None,
             title_icon: None,
             back_button: None,
             fold_button: None,

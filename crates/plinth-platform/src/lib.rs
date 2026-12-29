@@ -24,12 +24,13 @@ pub use input::{
 };
 pub use plinth_core::Glyph;
 pub use render::{
-    CheckBoxAnchor, ColumnAlign, Content, DetailsColumnKind, DetailsColumnVisual, DetailsView,
-    DropInto, FilterBarVisual, FoldButton, Geometry, GroupHeaderVisual, GuidesVisual,
-    ITEM_ICON_SIZE, Icon, ItemLayout, ItemMetrics, ItemState, ItemVisual, Mask, Masking, Play,
-    ScrollBarVisual, ScrollThumbStyle, ShadowStyle, Side, SpaceScene, SpaceStyle, StatusBar,
-    StatusButtonVisual, TabStripVisual, TabVisual, TitleEdit, TitleIcon, TitlePicture, TitleTab,
-    TitleTabs, Transition, TransitionFrame, Way, ZoomBar, item_check_box, item_check_box_hit,
+    BreadcrumbSegment, CheckBoxAnchor, ColumnAlign, Content, DetailsColumnKind,
+    DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual, FoldButton, Geometry,
+    GroupHeaderVisual, GuidesVisual, ITEM_ICON_SIZE, Icon, ItemLayout, ItemMetrics, ItemState,
+    ItemVisual, Mask, Masking, Play, ScrollBarVisual, ScrollThumbStyle, ShadowStyle, Side,
+    SpaceScene, SpaceStyle, StatusBar, StatusButtonVisual, TabStripVisual, TabVisual, TitleEdit,
+    TitleIcon, TitlePicture, TitleTab, TitleTabs, Transition, TransitionFrame, Way, ZoomBar,
+    item_check_box, item_check_box_hit, measure_breadcrumb_segments, title_text_rect,
 };
 pub use startup::{millis as startup_millis, start as start_startup_clock};
 pub use ui::{

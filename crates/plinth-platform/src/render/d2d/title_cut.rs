@@ -9,26 +9,26 @@ use windows::Win32::Graphics::DirectWrite::{
 use super::Painter;
 
 /// The ellipsis a title cut from its start begins with.
-const ELLIPSIS: &[u16] = &[0x2026];
+pub(super) const ELLIPSIS: &[u16] = &[0x2026];
 
 /// One DirectWrite cluster of a title: the UTF-16 units it spans and its
 /// width. A cluster is what a cut may not split: a surrogate pair, a letter
 /// with its accents, an emoji sequence.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Cluster {
-    length: usize,
-    width: f32,
+pub(super) struct Cluster {
+    pub(super) length: usize,
+    pub(super) width: f32,
 }
 
 /// A title measured once, and its last cut. A width change recuts it from
 /// the kept clusters without DirectWrite; only a new title measures again.
 pub(super) struct TitleCut {
-    full: Vec<u16>,
+    pub(super) full: Vec<u16>,
     /// The font size it was measured at, which follows the display.
     size: f32,
-    clusters: Vec<Cluster>,
-    ellipsis: f32,
-    width: f32,
+    pub(super) clusters: Vec<Cluster>,
+    pub(super) ellipsis: f32,
+    pub(super) width: f32,
     text: Vec<u16>,
 }
 
@@ -36,7 +36,7 @@ pub(super) struct TitleCut {
 /// it fits `room` after an ellipsis `ellipsis` wide: 0 when the whole title
 /// fits, and the title's length (the ellipsis alone) when no cluster does.
 /// Pure, so the cut is tested without DirectWrite.
-fn keep_end_start(clusters: &[Cluster], ellipsis: f32, room: f32) -> usize {
+pub(super) fn keep_end_start(clusters: &[Cluster], ellipsis: f32, room: f32) -> usize {
     if clusters.iter().map(|cluster| cluster.width).sum::<f32>() <= room {
         return 0;
     }
@@ -73,7 +73,7 @@ fn one_line(
 
 /// The clusters of `text` in `format`, or `None` when DirectWrite cannot lay
 /// it out.
-fn clusters(
+pub(super) fn clusters(
     dwrite: &IDWriteFactory,
     format: &IDWriteTextFormat,
     text: &[u16],

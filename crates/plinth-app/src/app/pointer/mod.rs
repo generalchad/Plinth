@@ -125,6 +125,13 @@ pub(super) struct PointerState {
     /// the double-click that follows finds it here instead of folding the
     /// space.
     pub(super) back_press: Option<SpaceId>,
+    /// The hovered clickable lens breadcrumb `(space, depth)` (ROADMAP F-75, D43).
+    pub(super) breadcrumb_hover: Option<(SpaceId, usize)>,
+    /// The space whose clickable breadcrumb took the last left press, so rapid
+    /// clicks do not double-click-to-fold the space.
+    pub(super) breadcrumb_press: Option<SpaceId>,
+    /// Cached per-space breadcrumb measurements.
+    pub(super) breadcrumb_cache: super::lens_breadcrumbs::BreadcrumbCache,
     /// The space whose fold button took the last left press, so a rapid second
     /// click on the chevron does not double-toggle via the title bar.
     pub(super) fold_press: Option<SpaceId>,
@@ -165,12 +172,15 @@ type SpacePressTarget = fn(&mut App, &mut Ui, SpaceId, Point) -> bool;
 /// The chrome targets a press on a space may claim, in the order they are
 /// asked. A divider is checked before the header, and the Back button before
 /// the title bar can start a move.
-const SPACE_PRESS_TARGETS: [SpacePressTarget; 10] = [
+const SPACE_PRESS_TARGETS: [SpacePressTarget; 11] = [
     // The tracks overlay rows, group headers and part of the resize border.
     App::scroll_bar_pressed,
     // A click on a browsed lens's Back button shows the parent folder, before
     // the title bar can start a move.
     App::back_button_clicked,
+    // A click on a browsed lens's ancestor breadcrumb jumps straight to that
+    // folder before a tab switch or drag starts.
+    App::breadcrumb_clicked,
     // A click on the title-bar fold chevron toggles or collapses the space
     // before a tab switch or move starts.
     App::fold_button_clicked,
@@ -664,6 +674,9 @@ impl App {
         }
         if matches!(surface, Surface::Space(id) if self.pointer.fold_press == Some(id) || self.fold_button_hit(id, point))
         {
+            return;
+        }
+        if matches!(surface, Surface::Space(id) if self.pointer.breadcrumb_press == Some(id)) {
             return;
         }
         let back = matches!(surface, Surface::Space(id) if self.back_button_clicked(ui, id, point));

@@ -175,6 +175,9 @@ pub struct SpaceScene {
     /// than the end, so a lens browsed into a subfolder keeps the folder it
     /// shows in view.
     pub title_keeps_end: bool,
+    /// Hovered clickable breadcrumb ancestor depth while browsing a lens
+    /// (ROADMAP F-75, D43), underlined when drawn.
+    pub hovered_breadcrumb: Option<usize>,
     /// The small icon drawn left of the title text, if the space has one. A
     /// lens shows its folder's shell icon; another space shows the glyph its
     /// icon setting resolves to.

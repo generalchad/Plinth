@@ -36,8 +36,8 @@ use status::status_bar;
 
 pub(crate) use chrome::title_tip;
 pub use chrome::{
-    back_button_at, back_button_rect, compact_folded_width, fold_button_at, title_edit_rect,
-    title_icon_button, title_icon_rect, title_icon_rect_of,
+    back_button_at, back_button_rect, compact_folded_width, fold_button_at, fold_button_rect,
+    title_edit_rect, title_icon_button, title_icon_rect, title_icon_rect_of,
 };
 pub use details::DetailsCellText;
 pub(crate) use details::{
@@ -123,6 +123,7 @@ pub struct ViewState {
     pub highlight_fades: bool,
     /// Steady accent outline for multi-space selection (ROADMAP F-74, D42).
     pub selected_space: bool,
+    pub hovered_breadcrumb: Option<usize>,
     /// What Privacy mode hides (ROADMAP D34): the parts the user chose, while
     /// the space's own or the session's Privacy mode is on and nothing
     /// reveals it; nothing otherwise.
@@ -443,6 +444,9 @@ pub fn space_scene_with_details(
             view.folded_new_count,
         ),
         title_keeps_end: browsed || (folded && view.folded_new_count > 0),
+        hovered_breadcrumb: (browsed && !folded)
+            .then_some(view.hovered_breadcrumb)
+            .flatten(),
         back_button: back,
         fold_button: fold_button_for(
             theme.fold_button,
