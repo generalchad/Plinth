@@ -130,15 +130,14 @@ impl Builder {
     }
 }
 
-/// Creates every control of the settings window. Fails, leaving the caller to
-/// destroy `hwnd`, if a page container cannot be created: the navigation and
-/// the field diff in `update` index pages and fields by their position in
-/// `form`, so a skipped page would shift every page after it.
+/// Creates the settings window's frame controls and materializes only the
+/// initial page; every other page builds lazily when first shown
+/// (`ensure_page`). Fails, leaving the caller to destroy `hwnd`, if the initial
+/// page cannot be created.
 pub(super) unsafe fn build(hwnd: HWND, form: &SettingsForm) -> Result<(), PlatformError> {
     // SAFETY: every call creates children of `hwnd`; no state borrow is held
     // while controls are created.
     unsafe {
-        let instance = HINSTANCE(GetModuleHandleW(None)?.0);
         let dpi = GetDpiForWindow(hwnd).max(96);
         let builder = Builder {
             dpi,
@@ -147,14 +146,11 @@ pub(super) unsafe fn build(hwnd: HWND, form: &SettingsForm) -> Result<(), Platfo
         // The state owns the fonts from here, whether or not this succeeds.
         with_state(hwnd, |state| state.fonts = builder.fonts);
 
-        let pages = create_pages(hwnd, instance, form.pages.len())?;
         let mut fields = Vec::new();
         let mut roles = Vec::new();
-        for (&container, page) in pages.iter().zip(&form.pages) {
+        for page in &form.pages {
             for (field, placement) in page.fields.iter().zip(card_plan(&page.fields)) {
-                let controls = builder.field(container, fields.len(), field);
-                apply_enabled(&controls, field.enabled);
-                fields.push((field.clone(), controls));
+                fields.push((field.clone(), FieldControls::default()));
                 roles.push(placement.role);
             }
         }
@@ -165,10 +161,10 @@ pub(super) unsafe fn build(hwnd: HWND, form: &SettingsForm) -> Result<(), Platfo
         with_state(hwnd, |state| {
             state.fields = fields;
             state.roles = roles;
-            state.cards = vec![PageCards::default(); pages.len()];
-            state.scrolls = vec![PageScroll::default(); pages.len()];
-            state.placed = vec![None; pages.len()];
-            state.pages = pages.clone();
+            state.cards = vec![PageCards::default(); form.pages.len()];
+            state.scrolls = vec![PageScroll::default(); form.pages.len()];
+            state.placed = vec![None; form.pages.len()];
+            state.pages = vec![None; form.pages.len()];
             state.nav_rows = panes.nav_rows;
             state.scope_rows = form.nav.scopes.clone();
             state.list = panes.list;
@@ -179,12 +175,93 @@ pub(super) unsafe fn build(hwnd: HWND, form: &SettingsForm) -> Result<(), Platfo
             state.dpi = dpi;
             state.updating = false;
         });
-        show_page(
-            hwnd,
-            &pages,
-            form.nav.page_of(form.nav.selected).unwrap_or(0),
-        );
+        let initial = form.nav.page_of(form.nav.selected).unwrap_or(0);
+        ensure_page(hwnd, initial)?;
+        show_page(hwnd, initial);
         Ok(())
+    }
+}
+
+/// Ensures page `index`'s container HWND and field controls exist, themed for
+/// the window's current dark mode and fonts. Returns `Ok(None)` when `index`
+/// is out of range.
+pub(super) unsafe fn ensure_page(
+    window: HWND,
+    index: usize,
+) -> Result<Option<HWND>, PlatformError> {
+    // SAFETY: state borrows copy out plain values and handles; all Win32
+    // creation and theming runs outside the borrow.
+    unsafe {
+        let Some(data) = with_state(window, |state| {
+            if index >= state.pages.len() {
+                return None;
+            }
+            if let Some(existing) = state.pages[index] {
+                return Some(Err(existing));
+            }
+            let first: usize = state.form.pages[..index]
+                .iter()
+                .map(|page| page.fields.len())
+                .sum();
+            let len = state.form.pages[index].fields.len();
+            let snapshot: Vec<Field> = state.fields[first..first + len]
+                .iter()
+                .map(|(field, _)| field.clone())
+                .collect();
+            let prev = std::mem::replace(&mut state.updating, true);
+            Some(Ok((
+                Builder::of(state),
+                state.colors.dark,
+                first,
+                snapshot,
+                prev,
+            )))
+        })
+        .flatten() else {
+            return Ok(None);
+        };
+        let (builder, dark, first, fields_snapshot, prev_updating) = match data {
+            Ok(data) => data,
+            Err(existing) => return Ok(Some(existing)),
+        };
+
+        let instance = HINSTANCE(GetModuleHandleW(None)?.0);
+        let page = match create_page(window, instance) {
+            Ok(page) => page,
+            Err(error) => {
+                with_state(window, |state| state.updating = prev_updating);
+                return Err(error);
+            }
+        };
+        let mut built = Vec::with_capacity(fields_snapshot.len());
+        for (offset, field) in fields_snapshot.iter().enumerate() {
+            let controls = builder.field(page, first + offset, field);
+            apply_enabled(&controls, field.enabled);
+            built.push(controls);
+        }
+        dark_mode::theme_control(page, dark_mode::ControlTheme::Explorer, dark);
+        dark_mode::theme_children(page, dark);
+
+        let installed = with_state(window, |state| {
+            state.updating = prev_updating;
+            if state.pages.get(index) == Some(&None) && state.fields.len() >= first + built.len() {
+                state.pages[index] = Some(page);
+                for (offset, controls) in built.into_iter().enumerate() {
+                    state.fields[first + offset].1 = controls;
+                }
+                Ok(Some(page))
+            } else {
+                Err(state.pages.get(index).copied().flatten())
+            }
+        })
+        .unwrap_or(Err(None));
+        match installed {
+            Ok(stored) => Ok(stored),
+            Err(existing) => {
+                let _ = DestroyWindow(page);
+                Ok(existing)
+            }
+        }
     }
 }
 
@@ -251,34 +328,26 @@ unsafe fn build_command_bar(builder: &Builder, hwnd: HWND, can_apply: bool) -> [
     }
 }
 
-/// Creates one hidden page container per form page, in form order.
-unsafe fn create_pages(
-    parent: HWND,
-    instance: HINSTANCE,
-    count: usize,
-) -> Result<Vec<HWND>, PlatformError> {
-    (0..count)
-        .map(|_| {
-            // SAFETY: creating a child window of our own live window.
-            let page = unsafe {
-                CreateWindowExW(
-                    WS_EX_CONTROLPARENT,
-                    PAGE_CLASS,
-                    w!(""),
-                    WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL,
-                    0,
-                    0,
-                    0,
-                    0,
-                    Some(parent),
-                    None,
-                    Some(instance),
-                    None,
-                )
-            };
-            Ok(page?)
-        })
-        .collect()
+/// Creates one hidden page container for a lazily materialized form page.
+unsafe fn create_page(parent: HWND, instance: HINSTANCE) -> Result<HWND, PlatformError> {
+    // SAFETY: creating a child window of our own live window.
+    let page = unsafe {
+        CreateWindowExW(
+            WS_EX_CONTROLPARENT,
+            PAGE_CLASS,
+            w!(""),
+            WS_CHILD | WS_CLIPCHILDREN | WS_VSCROLL,
+            0,
+            0,
+            0,
+            0,
+            Some(parent),
+            None,
+            Some(instance),
+            None,
+        )
+    };
+    Ok(page?)
 }
 
 #[cfg(test)]

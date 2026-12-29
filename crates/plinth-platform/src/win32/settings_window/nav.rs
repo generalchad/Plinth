@@ -220,13 +220,8 @@ pub(super) unsafe fn on_nav_changed(window: HWND) {
     // SAFETY: the list and pages are live children of `window`; the state
     // borrow ends before the list messages and the dispatch.
     unsafe {
-        let Some((Some(list), mut rows, pages, nav)) = with_state(window, |state| {
-            (
-                state.list,
-                state.nav_rows.clone(),
-                state.pages.clone(),
-                state.form.nav.clone(),
-            )
+        let Some((Some(list), mut rows, nav)) = with_state(window, |state| {
+            (state.list, state.nav_rows.clone(), state.form.nav.clone())
         }) else {
             return;
         };
@@ -257,7 +252,7 @@ pub(super) unsafe fn on_nav_changed(window: HWND) {
         if let Some(page) = nav.page_of(entry) {
             let started = std::time::Instant::now();
             super::frame::relayout(window);
-            show_page(window, &pages, page);
+            show_page(window, page);
             tracing::debug!(
                 page,
                 elapsed_us = started.elapsed().as_micros(),

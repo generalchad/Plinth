@@ -15,6 +15,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
+- Settings now creates each page's controls on demand instead of building all 25 pages upfront, making the Settings window open much faster.
 - File sizes, folder sizes, and selection totals now use the units and
   precision Windows chooses for each value.
 

@@ -57,7 +57,7 @@ pub(super) unsafe fn scroll_page(settings: HWND, page: HWND, input: ScrollInput)
     // it, since scrolling sends messages.
     unsafe {
         let Some((moved, scroll)) = with_state(settings, |state| {
-            let index = state.pages.iter().position(|each| *each == page)?;
+            let index = state.pages.iter().position(|each| *each == Some(page))?;
             let line = scaled(SCROLL_LINE, state.dpi);
             let scroll = state.scrolls.get_mut(index)?;
             Some((scroll.apply(input, line), *scroll))
@@ -90,7 +90,8 @@ pub(super) unsafe fn scroll_page(settings: HWND, page: HWND, input: ScrollInput)
 pub(super) unsafe fn to_top(settings: HWND, index: usize) {
     // SAFETY: the handle is copied out under a short borrow.
     unsafe {
-        if let Some(page) = with_state(settings, |state| state.pages.get(index).copied()).flatten()
+        if let Some(page) =
+            with_state(settings, |state| state.pages.get(index).copied().flatten()).flatten()
         {
             scroll_page(settings, page, ScrollInput::Top);
         }
@@ -231,7 +232,9 @@ pub(crate) fn on_page_key(settings: HWND, message: &MSG) -> bool {
     // SAFETY: `settings` is the live settings window; the handles are copied
     // out under a short borrow, and the class read is into a sized buffer.
     unsafe {
-        let Some(pages) = with_state(settings, |state| state.pages.clone()) else {
+        let Some(pages) = with_state(settings, |state| {
+            state.pages.iter().flatten().copied().collect::<Vec<_>>()
+        }) else {
             return false;
         };
         let Some(page) = pages
@@ -271,7 +274,7 @@ pub(crate) fn reveal_focus(settings: HWND) {
                 controls.main == Some(focus) && matches!(field.kind, FieldKind::Choice { .. })
             });
             let index = state.form.nav.page_of(state.form.nav.selected)?;
-            let page = *state.pages.get(index)?;
+            let page = (*state.pages.get(index)?)?;
             let scroll = *state.scrolls.get(index)?;
             Some((page, scroll, scaled(REVEAL_MARGIN, state.dpi), is_choice))
         }) else {
@@ -300,6 +303,13 @@ pub(crate) fn focus_field(settings: HWND, id: u32) {
     // SAFETY: `settings` is the live settings window; the state borrow ends
     // before SetFocus, whose focus messages reach the window procedures.
     unsafe {
+        if let Some(index) = with_state(settings, |state| {
+            state.form.nav.page_of(state.form.nav.selected)
+        })
+        .flatten()
+        {
+            let _ = super::build::ensure_page(settings, index);
+        }
         let control = with_state(settings, |state| {
             state
                 .fields
@@ -311,7 +321,7 @@ pub(crate) fn focus_field(settings: HWND, id: u32) {
                         controls.main?,
                         field.enabled,
                         matches!(field.kind, FieldKind::Text { .. }),
-                        *state.pages.get(index)?,
+                        (*state.pages.get(index)?)?,
                         *state.scrolls.get(index)?,
                         scaled(REVEAL_MARGIN, state.dpi),
                     ))

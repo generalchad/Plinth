@@ -163,7 +163,9 @@ pub(super) struct SettingsState {
     roles: Vec<Role>,
     /// Each page's cards and hairlines, by page index.
     cards: Vec<cards::PageCards>,
-    pages: Vec<HWND>,
+    /// Page container HWNDs by page index. `None` until the page is first
+    /// shown (all of its `fields` hold `FieldControls::default()` until then).
+    pages: Vec<Option<HWND>>,
     /// What each page was last laid out for, by page index; `None` when a text
     /// on it changed since.
     placed: Vec<Option<place::PlacedFor>>,

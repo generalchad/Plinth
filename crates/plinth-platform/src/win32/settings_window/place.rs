@@ -358,6 +358,9 @@ pub(super) unsafe fn place_page(window: HWND, index: usize) {
     // SAFETY: the borrow copies out what the page needs. The controls are
     // measured and moved after it, since that sends messages.
     unsafe {
+        let Ok(Some(_)) = super::build::ensure_page(window, index) else {
+            return;
+        };
         let Some(Some((page, builder, layout, fields, controls))) = with_state(window, |state| {
             let spot = PlacedFor {
                 page: state.layout.page,
@@ -376,7 +379,7 @@ pub(super) unsafe fn place_page(window: HWND, index: usize) {
             let (fields, controls): (Vec<_>, Vec<_>) =
                 state.fields.get(range)?.iter().cloned().unzip();
             let builder = Builder::of(state);
-            let page = *state.pages.get(index)?;
+            let page = (*state.pages.get(index)?)?;
             Some((page, builder, state.layout.clone(), fields, controls))
         }) else {
             return;

@@ -64,7 +64,6 @@ struct UpdatePlan {
     apply: Option<HWND>,
     rail: Option<(HWND, Vec<NavRow>, bool, Option<usize>)>,
     page: Option<usize>,
-    pages: Vec<HWND>,
     scopes: Option<(HWND, Vec<SettingsScope>, bool, usize)>,
     /// Whether the lines above the page or the number of scopes changed.
     frame: bool,
@@ -95,7 +94,7 @@ pub(crate) fn update(hwnd: HWND, form: &SettingsForm) -> bool {
         if plan.frame {
             relayout(hwnd);
         }
-        update_panes(hwnd, plan.rail, plan.page, plan.pages, plan.scopes);
+        update_panes(hwnd, plan.rail, plan.page, plan.scopes);
         // Only a page with a changed text has anything to place.
         if let Some(shown) = form.nav.page_of(form.nav.selected) {
             place_page(hwnd, shown);
@@ -166,7 +165,6 @@ unsafe fn plan_update(hwnd: HWND, form: &SettingsForm) -> Option<UpdatePlan> {
                 apply: state.buttons[2],
                 rail,
                 page,
-                pages: state.pages.clone(),
                 scopes,
                 frame,
             })
@@ -205,16 +203,8 @@ unsafe fn update_pages(updates: Vec<Update>, apply: Option<HWND>, form: &Setting
                 }
                 Update::Options(control, options, index) => {
                     SendMessageW(control, CB_RESETCONTENT, None, None);
-                    for option in options {
-                        let text = wide(&option);
-                        SendMessageW(
-                            control,
-                            CB_ADDSTRING,
-                            None,
-                            Some(LPARAM(text.as_ptr() as isize)),
-                        );
-                    }
-                    SendMessageW(control, CB_SETCURSEL, Some(WPARAM(index)), None);
+                    super::field::fill_combo(control, &options, index);
+                    let _ = InvalidateRect(Some(control), None, true);
                 }
                 Update::Check(control, on) => {
                     SendMessageW(control, BM_SETCHECK, Some(WPARAM(on as usize)), None);
@@ -243,7 +233,6 @@ unsafe fn update_panes(
     settings: HWND,
     rail: Option<(HWND, Vec<NavRow>, bool, Option<usize>)>,
     page: Option<usize>,
-    pages: Vec<HWND>,
     scopes: Option<(HWND, Vec<SettingsScope>, bool, usize)>,
 ) {
     // SAFETY: every handle is a live control of this window.
@@ -255,7 +244,7 @@ unsafe fn update_panes(
                 sync_selection(list, selected_row);
             }
             if let Some(page) = page {
-                show_page(settings, &pages, page);
+                show_page(settings, page);
             }
         }
         if let Some((list, scopes, rebuild, selected)) = scopes {
@@ -283,7 +272,9 @@ fn texts(field: &Field) -> (&str, Option<&str>) {
 }
 
 fn plan_field(old: &Field, controls: &mut FieldControls, new: &Field, updates: &mut Vec<Update>) {
-    if old.enabled != new.enabled {
+    let built =
+        controls.main.is_some() || controls.value_edit.is_some() || !controls.labels().is_empty();
+    if old.enabled != new.enabled && built {
         updates.push(Update::Enable(
             controls.main,
             controls.value_edit,
@@ -588,15 +579,20 @@ pub(super) mod tests {
         // and both counters outlive `window`.
         unsafe {
             let window = create_test_window(&initial);
-            let (list, scopes_list, title, pages) = with_state(window.0, |state| {
+            let (list, scopes_list, title, page0) = with_state(window.0, |state| {
                 (
                     state.list.expect("categories list"),
                     state.scopes_list.expect("scopes list"),
                     state.header.title.expect("header title"),
-                    state.pages.clone(),
+                    state.pages[0].expect("initial page built"),
                 )
             })
             .expect("window state");
+            assert_eq!(
+                with_state(window.0, |state| state.pages[1]),
+                Some(None),
+                "unvisited page starts unbuilt"
+            );
             let _ = SetWindowSubclass(
                 list,
                 Some(count_paints),
@@ -609,7 +605,7 @@ pub(super) mod tests {
                 TEST_PAINT_WATCH,
                 (&raw const title_paints) as usize,
             );
-            for each in [window.0, list, scopes_list, title, pages[0], pages[1]] {
+            for each in [window.0, list, scopes_list, title, page0] {
                 let _ = ValidateRect(Some(each), None);
             }
             list_paints.store(0, Ordering::Relaxed);
@@ -619,8 +615,11 @@ pub(super) mod tests {
             let _ = UpdateWindow(list);
             let _ = UpdateWindow(title);
 
-            assert!(!IsWindowVisible(pages[0]).as_bool());
-            assert!(IsWindowVisible(pages[1]).as_bool());
+            let page1 = with_state(window.0, |state| state.pages[1])
+                .flatten()
+                .expect("switched page built");
+            assert!(!IsWindowVisible(page0).as_bool());
+            assert!(IsWindowVisible(page1).as_bool());
             assert_eq!(SendMessageW(list, LB_GETCOUNT, None, None).0, 1);
             assert!(list_paints.load(Ordering::Relaxed) >= 1);
             assert!(title_paints.load(Ordering::Relaxed) >= 1);
@@ -636,8 +635,11 @@ pub(super) mod tests {
         // and `list_paints` outlives `window`.
         unsafe {
             let window = create_test_window(&initial);
-            let (list, pages) = with_state(window.0, |state| {
-                (state.list.expect("categories list"), state.pages.clone())
+            let (list, page0) = with_state(window.0, |state| {
+                (
+                    state.list.expect("categories list"),
+                    state.pages[0].expect("initial page built"),
+                )
             })
             .expect("window state");
             let _ = SetWindowSubclass(
@@ -646,18 +648,80 @@ pub(super) mod tests {
                 TEST_PAINT_WATCH,
                 (&raw const list_paints) as usize,
             );
-            for each in [window.0, list, pages[0], pages[1]] {
+            for each in [window.0, list, page0] {
                 let _ = ValidateRect(Some(each), None);
             }
             list_paints.store(0, Ordering::Relaxed);
             let _ = InvalidateRect(Some(list), None, true);
 
-            show_page(window.0, &pages, 1);
+            show_page(window.0, 1);
             let _ = UpdateWindow(list);
 
-            assert!(!IsWindowVisible(pages[0]).as_bool());
-            assert!(IsWindowVisible(pages[1]).as_bool());
+            let page1 = with_state(window.0, |state| state.pages[1])
+                .flatten()
+                .expect("shown page built");
+            assert!(!IsWindowVisible(page0).as_bool());
+            assert!(IsWindowVisible(page1).as_bool());
             assert!(list_paints.load(Ordering::Relaxed) >= 1);
+        }
+    }
+
+    #[test]
+    fn lazy_pages_materialize_only_when_shown_with_latest_values_theme_and_dpi() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+        let mut form = test_form(1);
+        form.pages.push(SettingsPage {
+            title: "Extra".into(),
+            fields: vec![Field::toggle(50, "Extra toggle", false).enabled(true)],
+        });
+        // SAFETY: test window lives on this thread.
+        unsafe {
+            let window = create_test_window(&form);
+            let built: Vec<bool> = with_state(window.0, |state| {
+                state.pages.iter().map(Option::is_some).collect()
+            })
+            .unwrap();
+            assert_eq!(built, [true, false, false]);
+
+            // Update an unbuilt page's field value & enabled flag, plus dark mode and DPI.
+            form.pages[2].fields[0] = Field::toggle(50, "Extra toggle", true).enabled(false);
+            assert!(update(window.0, &form));
+            assert_eq!(
+                with_state(window.0, |state| state.pages[2]),
+                Some(None),
+                "updating an unbuilt page leaves it unbuilt"
+            );
+
+            set_dark(window.0, true);
+            let rect = RECT {
+                left: -32000,
+                top: -32000,
+                right: -32000 + 1200,
+                bottom: -32000 + 900,
+            };
+            SendMessageW(
+                window.0,
+                WM_DPICHANGED,
+                Some(WPARAM((144u32 << 16 | 144u32) as usize)),
+                Some(LPARAM(&raw const rect as isize)),
+            );
+
+            show_page(window.0, 2);
+            let (page, control, dark) = with_state(window.0, |state| {
+                let page = state.pages[2].expect("page 2 materialized");
+                let control = state
+                    .fields
+                    .iter()
+                    .find(|(f, _)| f.id == 50)
+                    .and_then(|(_, c)| c.main)
+                    .expect("toggle control created");
+                (page, control, state.colors.dark)
+            })
+            .unwrap();
+            assert!(dark);
+            assert!(IsWindowVisible(page).as_bool());
+            assert_eq!(SendMessageW(control, BM_GETCHECK, None, None).0, 1);
+            assert!(!IsWindowEnabled(control).as_bool());
         }
     }
 }

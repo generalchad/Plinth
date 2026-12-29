@@ -215,12 +215,16 @@ pub(super) unsafe fn on_scroll(window: HWND, control: HWND) {
 /// discards pending invalidations across unrelated sibling panes—each page is
 /// toggled with `SWP_NOREDRAW`, then the area they cover is painted in one
 /// pass. Nothing happens when the page already shows alone.
-pub(super) unsafe fn show_page(settings: HWND, pages: &[HWND], index: usize) {
-    let Some(&page) = pages.get(index) else {
-        return;
-    };
+pub(super) unsafe fn show_page(settings: HWND, index: usize) {
     // SAFETY: the handles are live page windows of the settings window.
     unsafe {
+        let Ok(Some(page)) = super::build::ensure_page(settings, index) else {
+            return;
+        };
+        let pages: Vec<HWND> = with_state(settings, |state| {
+            state.pages.iter().flatten().copied().collect()
+        })
+        .unwrap_or_default();
         let shown: Vec<HWND> = pages
             .iter()
             .copied()

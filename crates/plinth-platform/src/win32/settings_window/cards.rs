@@ -49,7 +49,7 @@ pub(super) unsafe fn erase_page(settings: HWND, page: HWND, dc: HDC) -> bool {
             return false;
         }
         let Some((colors, cards, dpi, offset)) = with_state(settings, |state| {
-            let index = state.pages.iter().position(|each| *each == page)?;
+            let index = state.pages.iter().position(|each| *each == Some(page))?;
             let offset = state.scrolls.get(index).map_or(0, |scroll| scroll.offset());
             Some((
                 state.colors,

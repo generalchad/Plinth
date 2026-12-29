@@ -336,7 +336,7 @@ mod tests {
                     })
                     .collect();
                 (
-                    state.pages[0],
+                    state.pages[0].unwrap(),
                     controls,
                     state.layout.column,
                     state.scrolls[0],
@@ -396,7 +396,7 @@ mod tests {
             let window = create_test_window(&full_form());
             resize(&window, (900, 420));
             let (page, button) = with_state(window.0, |state| {
-                (state.pages[0], state.fields[10].1.main.unwrap())
+                (state.pages[0].unwrap(), state.fields[10].1.main.unwrap())
             })
             .unwrap();
             let offset = || with_state(window.0, |state| state.scrolls[0].offset()).unwrap();
@@ -421,7 +421,7 @@ mod tests {
             let window = create_test_window(&form);
             resize(&window, (760, 600));
             let below = with_state(window.0, |state| {
-                (state.pages[0], state.fields[3].1.main.unwrap())
+                (state.pages[0].unwrap(), state.fields[3].1.main.unwrap())
             })
             .unwrap();
             let before = client_rect_of(below.0, below.1).top;
@@ -480,7 +480,9 @@ mod tests {
             resize(&window, (1500, 900));
             form.nav.selected = 0;
             assert!(super::super::update(window.0, &form));
-            let page = with_state(window.0, |state| state.pages[0]).unwrap();
+            let page = with_state(window.0, |state| state.pages[0])
+                .flatten()
+                .unwrap();
             assert!(IsWindowVisible(page).as_bool());
             assert_page_is_tidy(&window, "shown later");
         }

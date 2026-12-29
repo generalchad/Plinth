@@ -1,6 +1,8 @@
 //! Creates the controls for each settings field kind. `place.rs` gives them
 //! their places, so they are made without any here.
 
+use windows::Win32::UI::WindowsAndMessaging::WM_SETREDRAW;
+
 use crate::win32::dialog::ControlSpec;
 use crate::win32::wheel_to_page::pass_wheel_to_page;
 
@@ -10,6 +12,44 @@ use super::*;
 /// Makes a check box's or button's text wrap (BS_MULTILINE, WinUser.h).
 /// https://learn.microsoft.com/en-us/windows/win32/controls/button-styles
 const BS_MULTILINE: u32 = 0x2000;
+
+/// Pre-allocates memory for combo-box items (WinUser.h).
+/// https://learn.microsoft.com/en-us/windows/win32/controls/cb-initstorage
+const CB_INITSTORAGE: u32 = 0x0161;
+
+/// Minimum item count where batching redraws and pre-allocating pays off.
+const COMBO_BATCH_MIN: usize = 16;
+
+/// Populates `combo` with `options` and selects `selected`, batching redraws
+/// and pre-allocating storage for long lists such as installed font families.
+pub(super) unsafe fn fill_combo(combo: HWND, options: &[String], selected: usize) {
+    let batch = options.len() > COMBO_BATCH_MIN;
+    // SAFETY: `combo` is a live combo-box control on this thread.
+    unsafe {
+        if batch {
+            SendMessageW(combo, WM_SETREDRAW, Some(WPARAM(0)), None);
+            let utf16_bytes: usize = options
+                .iter()
+                .map(|option| (option.encode_utf16().count() + 1) * 2)
+                .sum();
+            SendMessageW(
+                combo,
+                CB_INITSTORAGE,
+                Some(WPARAM(options.len())),
+                Some(LPARAM(utf16_bytes as isize)),
+            );
+        }
+        for option in options {
+            let text = wide(option);
+            let text = LPARAM(text.as_ptr() as isize);
+            SendMessageW(combo, CB_ADDSTRING, None, Some(text));
+        }
+        SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(selected)), None);
+        if batch {
+            SendMessageW(combo, WM_SETREDRAW, Some(WPARAM(1)), None);
+        }
+    }
+}
 
 impl Builder {
     /// Creates the controls of `field`, the form's field number `index`, in
@@ -39,12 +79,7 @@ impl Builder {
                     let style = CBS_DROPDOWNLIST as u32 | WS_VSCROLL.0 | tab;
                     controls.main = make(WC_COMBOBOXW, "", style, id_main);
                     if let Some(combo) = controls.main {
-                        for option in options {
-                            let text = wide(option);
-                            let text = LPARAM(text.as_ptr() as isize);
-                            SendMessageW(combo, CB_ADDSTRING, None, Some(text));
-                        }
-                        SendMessageW(combo, CB_SETCURSEL, Some(WPARAM(*selected)), None);
+                        fill_combo(combo, options, *selected);
                     }
                 }
                 FieldKind::Toggle { on } => {
