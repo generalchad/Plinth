@@ -13,6 +13,11 @@ Notable changes to Plinth, newest first. The format follows
   Everything 1.5 is running. Unknown sizes stay blank, including the
   Size line in Content.
 
+### Changed
+
+- File sizes, folder sizes, and selection totals now use the units and
+  precision Windows chooses for each value.
+
 ## [0.5.1] - 2026-12-27
 
 ### Known issues

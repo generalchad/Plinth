@@ -345,6 +345,11 @@ ask Everything 1.5's local index (`win32/everything.rs`) in the same Windows
 session. One time budget covers the whole listing. An unavailable index or a
 timeout leaves unanswered sizes unknown, so no recursive scan delays other
 watches. Sizes refresh when the folder is listed again.
+
+Views and selection totals use `format_bytes` to let Windows choose the
+units and local decimal separators. Sorting uses the original
+byte counts, even when two sizes round to the same text.
+
 The worker gives the entries to the lens's `LensBuilder` (`lens_build.rs`, pure),
 which filters hidden entries, the view's "Show only" and "Hide" patterns
 (`wildcard::matches`), and its "Modified" window, sorts by the space's

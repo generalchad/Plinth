@@ -21,7 +21,7 @@ use plinth_core::{
 use plinth_platform::{
     DropInto, FilterBarVisual, Icon, IconCache, ItemLayout, ItemMetrics, ItemState, ItemVisual,
     Masking, ScrollThumbStyle, ShadowStyle, SpaceScene, SpaceStyle, TabStripVisual, TitleIcon,
-    format_date, format_kb, type_name,
+    format_bytes, format_date, type_name,
 };
 
 pub(crate) use chrome::{ScrollBar, ScrollBars, ScrollTarget};
@@ -631,7 +631,7 @@ pub(crate) fn view_cells(view: &SpaceView, item: &Item, include_status: bool) ->
 /// A tile's second and third lines: its type and its size.
 fn tile_cells(item: &Item) -> Vec<String> {
     let type_name = type_name(&item.path, item.kind == ItemKind::Folder).unwrap_or_default();
-    let size = item.size.map(format_kb).unwrap_or_default();
+    let size = item.size.map(format_bytes).unwrap_or_default();
     vec![type_name, size]
 }
 
@@ -640,7 +640,7 @@ fn content_cells(item: &Item) -> Vec<String> {
     let date = item.modified.map(format_date).unwrap_or_default();
     let size = item
         .size
-        .map(|bytes| format!("Size: {}", format_kb(bytes)))
+        .map(|bytes| format!("Size: {}", format_bytes(bytes)))
         .unwrap_or_default();
     vec![format!("Date modified: {date}"), size]
 }
@@ -1559,9 +1559,16 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn files_and_folders_show_known_sizes_including_zero() {
+    fn files_and_folders_use_shell_units_for_known_sizes_including_zero() {
         for (path, is_folder) in [("C:/missing/report.txt", false), ("C:/missing/sub", true)] {
-            for bytes in [None, Some(0), Some(2048), Some(1_u64 << 32)] {
+            for bytes in [
+                None,
+                Some(0),
+                Some(512),
+                Some(1137),
+                Some(223 << 20),
+                Some(1_u64 << 32),
+            ] {
                 let item = Item::new(
                     ItemId(1),
                     path,
@@ -1571,7 +1578,7 @@ pub(crate) mod tests {
                         ..ItemFacts::default()
                     },
                 );
-                let size = bytes.map(format_kb).unwrap_or_default();
+                let size = bytes.map(format_bytes).unwrap_or_default();
                 assert_eq!(
                     size.chars().any(|c| c.is_ascii_digit()),
                     bytes.is_some(),

@@ -78,6 +78,7 @@ Tiles, and Content. `Ctrl` + mouse wheel moves smoothly through all of them.
 With Everything 1.5 running, a lens can show indexed folder sizes alongside
 file sizes in Details, Tiles, and Content. Plinth leaves the size blank if the
 index has no answer or takes too long. It never scans subfolders for totals.
+Windows picks the units for each size and for the selected files' total.
 
 A space fits its items in every view, and grows and shrinks as they change.
 Once you resize it, it keeps your size; right-click it and choose **Fit to

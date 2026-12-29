@@ -36,7 +36,7 @@ use windows::Win32::UI::Shell::{
     SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT, SHCNE_CREATE, SHCNE_DELETE, SHCNF_FLUSHNOWAIT,
     SHCNF_PATHW, SHChangeNotify, SHCreateItemFromParsingName, SHCreateItemWithParent, SHFILEINFOW,
     SHGFI_TYPENAME, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW, SHGetKnownFolderPath,
-    SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, StrFormatByteSizeEx, StrFormatKBSizeW,
+    SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, StrFormatByteSizeEx,
 };
 use windows::core::{GUID, Interface, PCWSTR};
 
@@ -461,18 +461,8 @@ fn system_text(format: impl FnOnce(&mut [u16]) -> i32) -> String {
     wide_text(&buffer[..(length as usize).min(buffer.len())])
 }
 
-/// Explorer's Details size for `bytes`: "1,234 KB", through the shell's own
-/// formatter so the units and separators match.
-pub fn format_kb(bytes: u64) -> String {
-    let mut buffer = [0u16; 32];
-    // SAFETY: `buffer` is a valid writable wide buffer; the returned pointer
-    // points into it.
-    unsafe { StrFormatKBSizeW(bytes.min(i64::MAX as u64) as i64, &mut buffer).to_string() }
-        .unwrap_or_default()
-}
-
-/// Explorer's status-bar size for `bytes`: "1.20 MB", through the shell's own
-/// formatter so the units and decimals match.
+/// The shell chooses the unit and precision for each size, as in Explorer's
+/// status bar. Unit labels and decimal separators follow Windows.
 pub fn format_bytes(bytes: u64) -> String {
     let mut buffer = [0u16; 32];
     // SAFETY: `buffer` is a valid writable wide buffer.
@@ -743,21 +733,32 @@ mod tests {
     }
 
     #[test]
-    fn a_status_size_uses_the_shell_formatter() {
-        let mut buffer = [0u16; 260];
-        // SAFETY: a valid writable wide buffer.
-        let result = unsafe {
-            StrFormatByteSizeEx(
-                2048,
-                SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT,
-                &mut buffer,
-            )
-        };
-        assert!(result.is_ok(), "{result:?}");
-        assert!(!wide_text(&buffer).is_empty(), "{result:?}");
-        // The unit follows the machine's locale and Windows build ("KiB" on
-        // newer ones), so compare with the raw call instead of a unit.
-        assert_eq!(format_bytes(2048), wide_text(&buffer));
+    fn sizes_follow_shell_units_and_precision_across_unit_boundaries() {
+        // Windows versions and locales differ in how they label the units.
+        for bytes in [
+            0,
+            1023,
+            1024,
+            1137,
+            1 << 20,
+            223 << 20,
+            1 << 30,
+            1_u64 << 40,
+        ] {
+            let mut buffer = [0u16; 260];
+            // SAFETY: a valid writable wide buffer.
+            unsafe {
+                StrFormatByteSizeEx(
+                    bytes,
+                    SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT,
+                    &mut buffer,
+                )
+            }
+            .unwrap();
+            let text = format_bytes(bytes);
+            assert!(!text.is_empty(), "{bytes}");
+            assert_eq!(text, wide_text(&buffer), "{bytes}");
+        }
     }
 
     #[test]
@@ -800,19 +801,6 @@ mod tests {
         ]);
         assert!(shared_type_name("txt").is_some());
         assert!(shared_type_name("<folder>").is_some());
-    }
-
-    #[test]
-    fn a_kilobyte_size_carries_its_unit() {
-        let text = format_kb(1_234 * 1024);
-        // The unit itself follows the locale and Windows build ("KB", "KiB"),
-        // so require a number and something after it rather than a unit.
-        assert!(text.chars().any(|c| c.is_ascii_digit()), "{text}");
-        assert!(
-            text.chars()
-                .any(|c| !c.is_ascii_digit() && !c.is_whitespace()),
-            "{text}"
-        );
     }
 
     #[test]

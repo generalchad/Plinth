@@ -6,7 +6,7 @@ use plinth_core::{
     Column, Item, ItemId, Point, Rect, SortKey, SortRule, Space, SpaceView, ViewMode,
 };
 use plinth_platform::{
-    DetailsColumnKind, DetailsColumnVisual, DetailsView, format_date, format_kb, type_name,
+    DetailsColumnKind, DetailsColumnVisual, DetailsView, format_bytes, format_date, type_name,
 };
 
 use crate::settings::{NAME_MIN_WIDTH, shown_details_columns};
@@ -205,7 +205,7 @@ pub(crate) fn details_cells(view: &SpaceView, item: &Item, include_status: bool)
             SortKey::Kind => {
                 type_name(&item.path, item.kind == ItemKind::Folder).unwrap_or_default()
             }
-            SortKey::Size => item.size.map(format_kb).unwrap_or_default(),
+            SortKey::Size => item.size.map(format_bytes).unwrap_or_default(),
             SortKey::Name | SortKey::Status => String::new(),
         })
         .collect()
@@ -458,7 +458,7 @@ pub(crate) mod tests {
         // compare with the shell's own formatter rather than a literal.
         assert_eq!(
             details_cells(&view, &item, false),
-            [format_kb(2048), String::new()]
+            [format_bytes(2048), String::new()]
         );
     }
 

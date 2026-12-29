@@ -3,7 +3,7 @@
 use plinth_core::item::ItemKind;
 use plinth_core::space::DEFAULT_TITLE_HEIGHT;
 use plinth_core::{Item, Point, Rect, Space, ViewMode};
-use plinth_platform::{StatusBar, StatusButtonVisual, format_kb};
+use plinth_platform::{StatusBar, StatusButtonVisual, format_bytes};
 
 use crate::settings::{STATUS_BUTTONS, VIEW_MODES};
 
@@ -80,7 +80,7 @@ fn status_segments(
         ));
     }
     if let Some(bytes) = selected_bytes {
-        segments.push(format_kb(bytes));
+        segments.push(format_bytes(bytes));
     }
     segments
 }
@@ -194,9 +194,9 @@ mod tests {
             status_segments(None, 12, 1, None),
             ["12 items", "1 item selected"]
         );
-        let sized = status_segments(None, 12, 3, Some(2048));
+        let sized = status_segments(None, 12, 3, Some(223 << 20));
         assert_eq!(sized.len(), 3);
-        assert_eq!(sized[2], format_kb(2048));
+        assert_eq!(sized[2], format_bytes(223 << 20));
     }
 
     #[test]

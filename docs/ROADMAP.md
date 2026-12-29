@@ -818,6 +818,9 @@ A native, lightweight, offline Windows desktop organizer that:
     size. Explorer's rows grow to their longest label, which one row height per
     space cannot copy, and its row would clip Plinth's looser label. The
     icon stops at 256 physical pixels, as Explorer's Extra large does.)
+  - *Size display (amended 2026-12-29).* Use the units and precision of
+    Explorer's status bar throughout. This keeps large folder totals readable
+    in the same column as small files.
   - *One sort rule for both kinds:* `SortRule { key, descending,
     folders_first }`. A space keeps its last rule, and "Keep sorted"
     decides whether it holds as items come and go. A lens is always kept
