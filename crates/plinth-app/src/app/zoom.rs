@@ -213,7 +213,7 @@ impl App {
             _ => ZoomLevel::Custom(
                 self.config
                     .theme
-                    .icon_size
+                    .effective_icon_size()
                     .clamp(ICON_SIZE_RANGE.0, ICON_SIZE_RANGE.1),
             ),
         }
@@ -279,7 +279,7 @@ impl App {
         {
             (pixels as f32 / space_dpi(id.0).max(0.1)).round() as i32
         } else {
-            (i32::from(theme.icon_size) * ITEM_ICON_SIZE + 50) / 100
+            (i32::from(theme.effective_icon_size()) * ITEM_ICON_SIZE + 50) / 100
         };
         logical.clamp(min_px, max_px) as u16
     }
@@ -455,8 +455,18 @@ impl App {
     }
 
     fn set_global_icon_size(&mut self, size: u8) -> Vec<Effect> {
-        if size == self.config.theme.icon_size {
+        if size == self.config.theme.effective_icon_size() {
             return Vec::new();
+        }
+        if let Some((_, gap, padding)) = self.config.theme.preset.fixed_metrics() {
+            self.config.desktop.layout.gap = gap;
+            self.config.desktop.layout.padding = padding;
+            self.config.theme.preset = plinth_core::Preset::Custom;
+            if let Some(session) = self.settings_ui.session_mut() {
+                session.saved_layout.gap = gap;
+                session.saved_layout.padding = padding;
+                session.saved_theme.preset = plinth_core::Preset::Custom;
+            }
         }
         self.config.theme.icon_size = size;
         if let Some(session) = self.settings_ui.session_mut() {

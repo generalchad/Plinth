@@ -134,9 +134,9 @@ pub enum BorderSource {
 }
 
 /// A bundle of item-display choices. `MatchExplorer` mirrors Explorer's own
-/// item rendering (icon size, spacing, check boxes, and extensions); `Custom` uses
-/// Plinth's own item settings. More presets and import/export are planned;
-/// this is the seed of that system (ROADMAP F-48).
+/// item rendering (icon size, spacing, check boxes, and extensions); `Custom`
+/// uses Plinth's own item settings; `Compact` and `Spacious` supply built-in
+/// icon-size, spacing, and padding values (ROADMAP F-48, D47).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Preset {
@@ -145,6 +145,22 @@ pub enum Preset {
     /// Mirror Explorer's item rendering.
     #[default]
     MatchExplorer,
+    /// Tighter icons, spacing, and padding.
+    Compact,
+    /// Larger icons, spacing, and padding.
+    Spacious,
+}
+
+impl Preset {
+    /// Built-in `(icon_size_pct, gap_px, padding_px)` values for presets that
+    /// lock those fields, or `None` for `MatchExplorer` and `Custom`.
+    pub const fn fixed_metrics(self) -> Option<(u8, i32, i32)> {
+        match self {
+            Self::Compact => Some((75, 4, 6)),
+            Self::Spacious => Some((125, 16, 16)),
+            Self::MatchExplorer | Self::Custom => None,
+        }
+    }
 }
 
 /// Corner radii in pixels at 96 DPI. `SMALL` and `WINDOWS` match the Windows
@@ -526,6 +542,14 @@ impl Theme {
     /// Whether the theme mirrors Explorer's item rendering.
     pub fn match_explorer(&self) -> bool {
         self.preset == Preset::MatchExplorer
+    }
+
+    /// Icon size percentage in effect: the active preset's fixed value when
+    /// one applies, otherwise `self.icon_size`.
+    pub fn effective_icon_size(&self) -> u8 {
+        self.preset
+            .fixed_metrics()
+            .map_or(self.icon_size, |(icon, _, _)| icon)
     }
 
     /// Pixels at the bottom of a space's content area occupied by the
@@ -976,6 +1000,34 @@ mod tests {
             "the accent is opt-in"
         );
         let _ = DARK_TINT;
+    }
+
+    #[test]
+    fn compact_and_spacious_presets_round_trip_and_supply_fixed_metrics() {
+        for (preset, name, expected) in [
+            (Preset::Compact, "compact", Some((75, 4, 6))),
+            (Preset::Spacious, "spacious", Some((125, 16, 16))),
+            (Preset::MatchExplorer, "match_explorer", None),
+            (Preset::Custom, "custom", None),
+        ] {
+            assert_eq!(preset.fixed_metrics(), expected);
+            let theme = Theme {
+                preset,
+                icon_size: 110,
+                ..Theme::default()
+            };
+            assert_eq!(
+                theme.effective_icon_size(),
+                expected.map_or(110, |(icon, _, _)| icon)
+            );
+            let text = toml::to_string(&theme).unwrap();
+            assert!(text.contains(&format!("preset = \"{name}\"")), "{text}");
+            let back: Theme = toml::from_str(&text).unwrap();
+            assert_eq!(back.preset, preset);
+        }
+
+        let unknown: Theme = toml::from_str("preset = \"future_preset\"").unwrap();
+        assert_eq!(unknown.preset, Preset::MatchExplorer);
     }
 
     #[test]

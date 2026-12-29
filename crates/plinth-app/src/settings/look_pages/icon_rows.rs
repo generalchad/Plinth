@@ -9,15 +9,15 @@ use super::setting::{Control, Setting};
 use super::tables::{ICON_TINTS, LABEL_LINES_OPTIONS, LABEL_SHADOW_OPTIONS, PRESETS};
 use super::*;
 
-/// Explorer's display, while matched, sets the icon size.
+/// Only `Custom` edits the icon size directly.
 pub(super) const ICON_SIZE: Setting<SpaceLook> = Setting {
     id: field::ICON_SIZE,
     label: "Icon size (%)",
     effect: FieldEffect::Layout,
-    enabled: |look, _| !look.theme.match_explorer(),
+    enabled: |look, _| look.theme.preset == Preset::Custom,
     control: Control::Range {
         range: (ICON_SIZE_RANGE.0 as i32, ICON_SIZE_RANGE.1 as i32),
-        get: |look, _| look.theme.icon_size.into(),
+        get: |look, _| look.theme.effective_icon_size().into(),
         set: |look, value, _| look.theme.icon_size = value as u8,
         suffix: "%",
         editable: true,
@@ -80,19 +80,34 @@ pub(super) const PRESET: Setting<SpaceLook> = Setting {
     control: Control::Choice {
         options: || labels(&PRESETS),
         get: |look, _| index_of(&PRESETS, look.theme.preset),
-        set: |look, index, _| look.theme.preset = PRESETS[index].0,
+        set: |look, index, _| {
+            let next = PRESETS[index].0;
+            if next == Preset::Custom
+                && let Some((icon, gap, padding)) = look.theme.preset.fixed_metrics()
+            {
+                look.theme.icon_size = icon;
+                look.gap = gap;
+                look.padding = padding;
+            }
+            look.theme.preset = next;
+        },
     },
 };
 
-/// Explorer's display, while matched, sets the spacing.
+/// Only `Custom` edits the icon spacing directly.
 pub(super) const GRID_GAP: Setting<SpaceLook> = Setting {
     id: field::GRID_GAP,
     label: "Icon spacing",
     effect: FieldEffect::Layout,
-    enabled: |look, _| !look.theme.match_explorer(),
+    enabled: |look, _| look.theme.preset == Preset::Custom,
     control: Control::Range {
         range: GAP_RANGE,
-        get: |look, _| look.gap,
+        get: |look, _| {
+            look.theme
+                .preset
+                .fixed_metrics()
+                .map_or(look.gap, |(_, gap, _)| gap)
+        },
         set: |look, value, _| look.gap = value,
         suffix: " px",
         editable: false,
@@ -100,15 +115,20 @@ pub(super) const GRID_GAP: Setting<SpaceLook> = Setting {
     },
 };
 
-/// Explorer's display, while matched, sets the padding.
+/// Only `Custom` edits the edge padding directly.
 pub(super) const GRID_PADDING: Setting<SpaceLook> = Setting {
     id: field::GRID_PADDING,
     label: "Edge padding",
     effect: FieldEffect::Layout,
-    enabled: |look, _| !look.theme.match_explorer(),
+    enabled: |look, _| look.theme.preset == Preset::Custom,
     control: Control::Range {
         range: GAP_RANGE,
-        get: |look, _| look.padding,
+        get: |look, _| {
+            look.theme
+                .preset
+                .fixed_metrics()
+                .map_or(look.padding, |(_, _, padding)| padding)
+        },
         set: |look, value, _| look.padding = value,
         suffix: " px",
         editable: false,

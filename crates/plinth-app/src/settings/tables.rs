@@ -197,10 +197,13 @@ pub(super) const CONTROL_STYLES: [(plinth_core::ControlStyle, &str); 5] = [
 
 /// The item-display presets the Icons & labels page offers, in dropdown order.
 /// "Match Explorer's display" mirrors Explorer's icon size, spacing, check
-/// boxes, and extensions; "Custom" uses the fields below.
-pub(super) const PRESETS: [(Preset, &str); 2] = [
+/// boxes, and extensions; "Custom" uses the fields below; "Compact" and
+/// "Spacious" apply built-in icon size, spacing, and padding values.
+pub(super) const PRESETS: [(Preset, &str); 4] = [
     (Preset::MatchExplorer, "Match Explorer's display"),
     (Preset::Custom, "Custom"),
+    (Preset::Compact, "Compact"),
+    (Preset::Spacious, "Spacious"),
 ];
 
 /// Edges along a space body where per-space tabs can sit, in dropdown order.

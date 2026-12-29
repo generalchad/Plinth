@@ -632,9 +632,11 @@ beside it.
 - `Preset` bundles the item-display choices: `MatchExplorer` mirrors
   Explorer's icon size, spacing, check boxes, and extensions; `Custom` uses
   Plinth's own item settings (`Theme::match_explorer()` reports which). It
-  is the Icons & labels page's "Item preset" dropdown, and that page's
-  icon-size, icon-spacing, and edge-padding fields are greyed under
-  `MatchExplorer`. More presets and import/export are planned (ROADMAP F-48).
+  is the Icons & labels page's "Item preset" dropdown (`MatchExplorer`,
+  `Custom`, `Compact`, `Spacious`). Under any preset other than `Custom`, the
+  icon-size, icon-spacing, and edge-padding fields are greyed and show that
+  preset's values; switching to `Custom` from `Compact` or `Spacious` seeds
+  those fields (ROADMAP F-48, D47).
 - Ranges live beside their field (`theme.rs`); `GAP_RANGE` and `SNAP_RANGE`
   are in `layout.rs`, `NEW_SPACE_SIZE_RANGE` in `plinth-config`'s
   `schema.rs`. Use the constant, never a literal range.

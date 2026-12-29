@@ -604,20 +604,6 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
   machine that has them before relying on either, and record the format's
   source.
 
-### Item presets (F-48, D47)
-
-- [ ] **C6. More item presets (F-48).** Design in `ROADMAP.md` D47. Scope decided
-  by the maintainer, 2026-10-29 & 2026-12-07: sharing is C10's theme files, so
-  C6 has no file format of its own.
-  - Keep `Preset` inside `Theme` (so `SpaceLook` inherits it per space). Add
-    built-in `Compact` and `Spacious` variants after `MatchExplorer` and
-    `Custom` that supply icon/spacing/padding values and grey those fields
-    (like `MatchExplorer`), seeding `Custom` from the active preset's values
-    when switching to `Custom`. Keep `Preset` forward-compatible
-    (`#[serde(default)]`).
-  - It grows with the remaining Explorer item settings (hidden/protected files
-    once F-22 exists).
-
 ### Draw a space on the desktop (ROADMAP F-69, D27)
 
 A right-drag lasso on the desktop, then "New space here" or "New lens here…"
@@ -2206,6 +2192,7 @@ that has it.
 | C29d (D41, F-21) | **[needs human]** On a disposable desktop, test Rules with takeover off and on. Enable rules and restart. Existing files stay put. Save files matching an extension, a name pattern and a creation age. Check the notice, real moves into a lens, stored .lnk files, and working links that keep originals. A new space is reused after restart. Check partial downloads, files in use, Undo, dragging out and deleting a space. Run rules now with automatic sorting off. Cancel changes nothing. Apply a subset, check the layout snapshot, then Undo and Redo the batch. |
 | C47 (F-88) | **[needs human]** With a scratch lens over a throwaway folder at 100 % and 150 %, light and dark: (1) drop or create a file while unfolded in Grid and Details/List views — confirm a contrasting accent dot appears on the icon's upper-right corner, holds briefly, then fades out smoothly; (2) fold the lens and add two files — confirm the folded title reads `Title · 2 new` (and a compact pill widens to fit); (3) delete one unseen file in Explorer and confirm the count drops to `1 new`; (4) unfold the lens and confirm the title count clears while the remaining item shows its fading dot, and refolding does not bring the count back; (5) add a file to a hidden lens tab in a tab group and verify its tab label shows `· 1 new`; (6) turn Windows' "Animation effects" off and verify dots clear in one step after the hold. |
 | C36d (F-11, D35) | **[needs human]** In **Settings > Plinth > General > Visibility**, set **Auto-hide after idle** to a short timeout (for example `10` s) and click Apply. (1) Leave spaces and desktop idle for 10 s: spaces (except **Keep visible in Quick-hide**) and loose desktop icons auto-hide with Startup Out. (2) Restore via empty-desktop double-click, Quick-hide hotkey, or tray menu (Startup In) and confirm the countdown restarts. (3) Move, click, or type on a space, or click Explorer's desktop (with takeover both on and off), before the timeout and verify the timer resets. (4) Keep Settings open, hold a menu open, rename, focus the filter bar, or Peek past 10 s and verify auto-hide pauses. (5) Let auto-hide fire, then set the timeout back to `0` and Apply: spaces return; repeat after a manual Quick-hide and verify manual Quick-hide stays hidden. |
+| C6 (F-48, D47) | **[needs human]** On **Settings > All spaces > Icons & labels** (and on a customized space), pick **Compact** and **Spacious** from **Item preset**: verify icon size, spacing, and edge padding update and grey out (`75 % / 4 / 6` and `125 % / 16 / 16`); switch to **Custom** and verify those values are seeded and editable; press **Cancel** to restore the previous look. |
 
 ## Found while working
 

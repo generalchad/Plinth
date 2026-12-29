@@ -591,7 +591,7 @@ mod tests {
         &form.nav
     }
 
-    fn slider_value(form: &SettingsForm, id: u32) -> i32 {
+    pub(super) fn slider_value(form: &SettingsForm, id: u32) -> i32 {
         match &form.field(id).unwrap().kind {
             FieldKind::Slider { value, .. } => *value,
             other => panic!("expected a slider, got {other:?}"),

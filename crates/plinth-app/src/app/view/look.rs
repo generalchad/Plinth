@@ -95,7 +95,10 @@ impl App {
         {
             return (pixels as f32 / ITEM_ICON_SIZE as f32).max(0.25);
         }
-        theme.icon_size.clamp(ICON_SIZE_RANGE.0, ICON_SIZE_RANGE.1) as f32 / 100.0
+        theme
+            .effective_icon_size()
+            .clamp(ICON_SIZE_RANGE.0, ICON_SIZE_RANGE.1) as f32
+            / 100.0
     }
 
     /// The full icon factor for a space: a per-space view size or fixed view
@@ -129,9 +132,13 @@ impl App {
     pub(in crate::app) fn base_layout(
         &self,
         theme: &Theme,
-        grid: GridSpec,
+        mut grid: GridSpec,
         scale: LayoutScale,
     ) -> GridSpec {
+        if let Some((_, gap, padding)) = theme.preset.fixed_metrics() {
+            grid.gap = gap;
+            grid.padding = padding;
+        }
         let mut layout = grid
             .scaled_with_title(scale.icon, scale.title)
             .on_display(scale.title, theme.label_size);
@@ -337,6 +344,70 @@ mod tests {
         assert_eq!(app.icon_scale(&app.config.theme), 2.0);
         app.config.theme.icon_size = 50;
         assert_eq!(app.icon_scale(&app.config.theme), 2.0);
+    }
+
+    #[test]
+    fn compact_and_spacious_presets_override_icon_scale_gap_and_padding() {
+        let mut app = app_with_display(ShellDisplay {
+            icon_size: Some(96),
+            icon_spacing: Some(Size::new(140, 150)),
+            ..ShellDisplay::default()
+        });
+        app.config.desktop.layout.gap = 30;
+        app.config.desktop.layout.padding = 24;
+        app.config.theme.icon_size = 150;
+
+        for (preset, expected_icon, expected_gap, expected_padding) in [
+            (Preset::Compact, 0.75, 4, 6),
+            (Preset::Spacious, 1.25, 16, 16),
+        ] {
+            app.config.theme.preset = preset;
+            assert_eq!(app.icon_scale(&app.config.theme), expected_icon);
+            let layout = app.base_layout(
+                &app.config.theme,
+                app.config.desktop.layout,
+                LayoutScale {
+                    icon: expected_icon,
+                    title: 1.0,
+                    cells: Cells::Look,
+                },
+            );
+            assert_eq!(
+                layout.gap,
+                (expected_gap as f32 * expected_icon).round() as i32
+            );
+            assert_eq!(
+                layout.padding,
+                (expected_padding as f32 * expected_icon).round() as i32
+            );
+        }
+
+        // Per-space SpaceLook inherits Compact independently of All spaces.
+        app.config.theme.preset = Preset::Custom;
+        let id = create_space(
+            &mut app.config.desktop,
+            "Compact",
+            Rect::new(0, 0, 300, 300),
+        );
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceLook {
+                id,
+                custom: true,
+                look: Some(plinth_core::SpaceLook {
+                    theme: Theme {
+                        preset: Preset::Compact,
+                        icon_size: 180,
+                        ..Theme::default()
+                    },
+                    gap: 28,
+                    padding: 20,
+                    ..plinth_core::SpaceLook::default()
+                }),
+            },
+        );
+        assert_eq!(app.icon_scale(app.theme_for(id)), 0.75);
+        assert_eq!(app.icon_scale(&app.config.theme), 1.5);
     }
 
     #[test]

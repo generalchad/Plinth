@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Compact** and **Spacious** item presets in **Settings → All spaces → Icons & labels** (and per space). Choosing either applies built-in icon size, spacing, and padding values and greys those sliders; switching to **Custom** seeds them from the active preset.
+
 - **Auto-hide after idle** in **Settings → Plinth → General → Visibility** (off by default). When set above 0 seconds, Plinth automatically Quick-hides spaces (except those marked **Keep visible in Quick-hide**) and loose desktop icons after that long without desktop or space activity.
 
 - Lenses now highlight newly arrived files with a small dot that fades away once you see them. When a lens is folded, hidden, or masked, its folded title shows how many new items arrived (for example `Downloads · 3 new`).

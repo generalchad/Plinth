@@ -899,6 +899,68 @@ mod tests {
     }
 
     #[test]
+    fn switching_from_compact_or_spacious_to_custom_seeds_values_and_cancel_restores() {
+        for (choice, preset, (icon, gap, padding)) in [
+            (2, Preset::Compact, (75, 4, 6)),
+            (3, Preset::Spacious, (125, 16, 16)),
+        ] {
+            let (mut config, mut session) = setup();
+            let original = config.clone();
+            apply_field(
+                &mut config,
+                &mut session,
+                field::PRESET,
+                FieldValue::Choice(choice),
+                true,
+            );
+            assert_eq!(config.theme.preset, preset);
+            assert_eq!(config.theme.effective_icon_size(), icon);
+
+            let form = build_form(
+                &config,
+                &session,
+                true,
+                true,
+                Path::new("C:/cfg.toml"),
+                SpacePreview::default(),
+            );
+            for id in [field::ICON_SIZE, field::GRID_GAP, field::GRID_PADDING] {
+                assert!(!form.field(id).unwrap().enabled, "{preset:?}");
+            }
+            assert_eq!(
+                crate::settings::tests::slider_value(&form, field::ICON_SIZE),
+                i32::from(icon)
+            );
+            assert_eq!(
+                crate::settings::tests::slider_value(&form, field::GRID_GAP),
+                gap
+            );
+            assert_eq!(
+                crate::settings::tests::slider_value(&form, field::GRID_PADDING),
+                padding
+            );
+
+            // Switch to Custom: seeds the active preset's values into the fields.
+            apply_field(
+                &mut config,
+                &mut session,
+                field::PRESET,
+                FieldValue::Choice(1),
+                true,
+            );
+            assert_eq!(config.theme.preset, Preset::Custom);
+            assert_eq!(config.theme.icon_size, icon);
+            assert_eq!(config.desktop.layout.gap, gap);
+            assert_eq!(config.desktop.layout.padding, padding);
+
+            // Cancel restores the original preset and values.
+            session.revert(&mut config);
+            assert_eq!(config.theme, original.theme);
+            assert_eq!(config.desktop.layout, original.desktop.layout);
+        }
+    }
+
+    #[test]
     fn cancel_restores_the_saved_settings() {
         let (mut config, mut session) = setup();
         apply_field(

@@ -638,3 +638,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C47.** What's new in a lens (ROADMAP F-88; app, render, needs human).
 - **C36d.** Auto-hide after idle (ROADMAP F-11, D35; config, platform, app, needs human).
 - **C36.** Quick-hide and auto-hide (ROADMAP F-10, F-11, F-77, D35; core, config, app, platform).
+- **C6.** More item presets (F-48).
