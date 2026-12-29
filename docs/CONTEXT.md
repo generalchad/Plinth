@@ -446,7 +446,10 @@ takes items from spaces, so `Command::MoveItem` on a layer item is `Rejected`;
 a loose item enters a space through the file-move path. `next_item_id` spans
 the spaces and the layer, and `item` finds an item in either. `is_locked()` is
 the desktop lock (D57), saved with the layout; it is not `Space::locked()`,
-one space's Lock position.
+one space's Lock position. Multiple spaces can be selected for group movement
+(`Command::MoveSpaces`) and batch Lock, Fold, and Delete actions (ROADMAP F-74,
+D42); `Drag::Spaces` snaps the group's union rect against unselected spaces
+and refuses the drag when any selected space is locked.
 
 `DesktopLayer { items: Vec<Item> }` is the desktop's loose items: the
 Desktop-folder files no space holds (ROADMAP D7). The shell is the source of

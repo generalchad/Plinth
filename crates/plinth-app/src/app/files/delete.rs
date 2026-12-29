@@ -57,7 +57,7 @@ pub(in crate::app) fn delete_consequence(space: &Space, stored: usize) -> String
 /// with where each sends them; `None` is Cancel. The first is the default, so
 /// Enter moves them to the desktop as Delete space always has. Cancel stays
 /// last: `Ui::choose` reports Esc as `IDCANCEL`, which is 2.
-const STORED_FILES_CHOICES: [(&str, Option<StoredFiles>); 3] = [
+pub(super) const STORED_FILES_CHOICES: [(&str, Option<StoredFiles>); 3] = [
     ("Move to the desktop", Some(StoredFiles::ToDesktop)),
     ("Delete them", Some(StoredFiles::ToRecycleBin)),
     ("Cancel", None),
@@ -65,7 +65,7 @@ const STORED_FILES_CHOICES: [(&str, Option<StoredFiles>); 3] = [
 
 /// Where the button at `answer` of `STORED_FILES_CHOICES` sends the stored
 /// files, or `None` to keep the space (Cancel, Esc, or a closed dialog).
-fn stored_files_for(answer: Option<usize>) -> Option<StoredFiles> {
+pub(super) fn stored_files_for(answer: Option<usize>) -> Option<StoredFiles> {
     answer
         .and_then(|index| STORED_FILES_CHOICES.get(index))
         .and_then(|(_, stored)| *stored)
@@ -73,9 +73,9 @@ fn stored_files_for(answer: Option<usize>) -> Option<StoredFiles> {
 
 /// File operations can finish only part of a batch, even when history is off.
 #[derive(Debug, Default)]
-struct FileSteps {
-    completed: Vec<(ItemId, FileChange)>,
-    failed: Vec<PathBuf>,
+pub(super) struct FileSteps {
+    pub(super) completed: Vec<(ItemId, FileChange)>,
+    pub(super) failed: Vec<PathBuf>,
 }
 
 impl App {
@@ -414,7 +414,7 @@ impl App {
     }
 
     /// Other members of `id`'s tab group, if any.
-    fn tab_group_peers(&self, id: SpaceId) -> Vec<SpaceId> {
+    pub(super) fn tab_group_peers(&self, id: SpaceId) -> Vec<SpaceId> {
         self.config
             .desktop
             .space(id)
@@ -442,7 +442,7 @@ impl App {
         self.finish_deletion(id, steps, None)
     }
 
-    fn release_files(
+    pub(super) fn release_files(
         &mut self,
         id: SpaceId,
         stored: StoredFiles,
@@ -541,7 +541,7 @@ impl App {
         Ok(())
     }
 
-    fn recover_deletion(
+    pub(super) fn recover_deletion(
         &mut self,
         id: SpaceId,
         steps: FileSteps,

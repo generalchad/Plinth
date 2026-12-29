@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Select and move several spaces:** `Ctrl`+click space title bars (or drag a marquee around whole spaces on the taken-over desktop) to select several spaces with an accent outline. Drag them together with snapping, measuring guides, and work-area clamping as one **Undo** step, or right-click to batch **Lock**, **Fold**, or **Delete** them together.
+
 - **Light and dark theme pairs** in **Settings → Theme & colors** (All spaces and per space): choose optional **Light theme** and **Dark theme** entries to switch automatically when Windows changes between light and dark mode.
 
 - **Save colors…** and **Load colors…** in **Settings → Theme & colors** save and load colour schemes (`.plinth-colors.toml`) that change only a space's colours without touching layout, backdrop, or chrome.

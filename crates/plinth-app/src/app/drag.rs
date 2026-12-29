@@ -32,6 +32,12 @@ pub(super) enum Drag {
         id: SpaceId,
         grab: Point,
     },
+    /// Several selected spaces dragged together (ROADMAP F-74, D42).
+    Spaces {
+        ids: Vec<SpaceId>,
+        starts: Vec<(SpaceId, Rect)>,
+        origin: Point,
+    },
     /// The left button went down on the shown tab of a group (D45): along
     /// its bar the drag reorders it, and off the bar it detaches, carrying on
     /// as `Space` (`tab_drag.rs`).
@@ -98,9 +104,10 @@ pub(super) enum Drag {
 
 impl App {
     pub(super) fn drag_to(&mut self, ui: &mut Ui, point: Point) -> bool {
-        match self.pointer.drag {
+        match &self.pointer.drag {
             Drag::None => false,
             Drag::Scroll { id, bar, origin } => {
+                let (id, bar, origin) = (*id, *bar, *origin);
                 let next = bar.drag_to(origin, point);
                 if self.view_cache.scroll_to(id, bar.target, next) {
                     self.refresh_space(ui, id);
@@ -113,6 +120,7 @@ impl App {
                 origin,
                 active,
             } => {
+                let (surface, item, origin, active) = (*surface, *item, *origin, *active);
                 if !active {
                     let threshold = drag_threshold();
                     if (point.x - origin.x).abs() < threshold.width
@@ -155,10 +163,12 @@ impl App {
                 origin,
                 additive,
             } => {
+                let (surface, origin, additive) = (*surface, *origin, *additive);
                 self.update_marquee(ui, surface, origin, additive, point);
                 true
             }
             Drag::Space { id, grab } => {
+                let (id, grab) = (*id, *grab);
                 if self.config.desktop.space(id).is_none() {
                     self.pointer.drag = Drag::None;
                     self.pointer.pending_fold_click = None;
@@ -191,6 +201,31 @@ impl App {
                 }
                 true
             }
+            Drag::Spaces {
+                ids,
+                starts,
+                origin,
+            } => {
+                let (ids, starts, origin) = (ids.clone(), starts.clone(), *origin);
+                if ids
+                    .iter()
+                    .any(|&id| self.config.desktop.space(id).is_none())
+                {
+                    self.pointer.drag = Drag::None;
+                    ui.set_snap_guides(None);
+                    return false;
+                }
+                let (moved, snapped) = self.drag_spaces_to(&ids, &starts, origin, point);
+                for id in moved {
+                    if self.theme_for(id).tint_from_wallpaper {
+                        self.refresh_space(ui, id);
+                    } else if let Some(space) = self.config.desktop.space(id) {
+                        ui.set_space_rect(id.0, self.effective_visible_rect(space));
+                    }
+                }
+                self.update_snap_guides(ui, snapped, false);
+                true
+            }
             Drag::Tab { .. } => {
                 self.drag_tab_to(ui, point);
                 true
@@ -203,6 +238,8 @@ impl App {
                 active_x,
                 active_y,
             } => {
+                let (id, edges, origin, start, active_x, active_y) =
+                    (*id, *edges, *origin, *start, *active_x, *active_y);
                 let grab = (origin, start);
                 let (changed, snapped) =
                     self.resize_space_to(id, edges, grab, (active_x, active_y), point);
@@ -420,6 +457,16 @@ impl App {
                     self.refresh_space(ui, id);
                 }
                 self.drop_title(ui, id);
+                self.finish_undo();
+                self.schedule_save(ui);
+            }
+            Drag::Spaces { ids, .. } => {
+                ui.set_snap_guides(None);
+                for id in ids {
+                    if self.theme_for(id).follows_wallpaper() {
+                        self.refresh_space(ui, id);
+                    }
+                }
                 self.finish_undo();
                 self.schedule_save(ui);
             }

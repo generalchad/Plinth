@@ -455,11 +455,20 @@ pub(super) struct TrayToggles {
 
 /// A space's "Position" submenu (D59): what keeps it where it is, the monitor
 /// it is on, and whether Quick-hide leaves it showing.
-pub(super) fn space_position_menu(space: &Space, monitors: &[MonitorInfo]) -> MenuEntry {
+pub(super) fn space_position_menu(
+    space: &Space,
+    monitors: &[MonitorInfo],
+    batch: Option<usize>,
+) -> MenuEntry {
+    let lock_label = match batch {
+        Some(n) if space.locked() => format!("Unlock {n} spaces"),
+        Some(n) => format!("Lock {n} spaces"),
+        None => "Lock position".to_owned(),
+    };
     MenuEntry::submenu(
         "Position",
         vec![
-            menu_item(MenuId::Lock, "Lock position").checked(space.locked()),
+            menu_item(MenuId::Lock, lock_label).checked(space.locked()),
             space_monitor_menu(space, monitors),
             menu_item(MenuId::NeverHide, "Keep visible in Quick-hide").checked(space.never_hide()),
         ],

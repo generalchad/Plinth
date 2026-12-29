@@ -1,6 +1,7 @@
 //! `App` files: drops, storage, deletion, and desktop reconciliation.
 
 mod delete;
+mod delete_batch;
 mod shortcuts;
 
 use std::collections::HashSet;

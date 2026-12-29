@@ -439,6 +439,44 @@ impl App {
                     self.selection.toggle_space(id);
                     self.refresh_space(ui, id);
                     return;
+                } else if on_title
+                    && self.selection.spaces.len() > 1
+                    && self.selection.is_space_selected(id)
+                {
+                    let ids = self.unique_group_spaces(&self.selection.spaces);
+                    if ids.len() > 1 {
+                        self.pointer.shake.reset();
+                        self.pointer.drag = if self.config.desktop.is_locked() {
+                            Drag::Refused {
+                                at,
+                                origin: point,
+                                flashed: false,
+                            }
+                        } else if let Some(locked_id) = self.first_locked_space(&ids) {
+                            Drag::Refused {
+                                at: LockedAt::Space(locked_id),
+                                origin: point,
+                                flashed: false,
+                            }
+                        } else {
+                            let starts = ids
+                                .iter()
+                                .filter_map(|&sid| {
+                                    Some((sid, self.config.desktop.space(sid)?.rect()))
+                                })
+                                .collect();
+                            Drag::Spaces {
+                                ids,
+                                starts,
+                                origin: point,
+                            }
+                        };
+                    } else if !space.locked() || self.config.desktop.is_locked() {
+                        let grab = Point::new(point.x - space.rect().x, point.y - space.rect().y);
+                        self.pointer.shake.reset();
+                        self.pointer.drag =
+                            self.arranging_press(at, point, Drag::Space { id, grab });
+                    }
                 } else if (!space.locked() || self.config.desktop.is_locked()) && on_title {
                     // A space locked in place refuses a title drag too, when
                     // the desktop lock is on, so both show the same lock.

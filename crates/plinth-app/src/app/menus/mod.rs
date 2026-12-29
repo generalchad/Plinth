@@ -242,6 +242,58 @@ impl App {
         self.record_effects(label, Command::ToggleLock { id }, at, Vec::new())
     }
 
+    pub(super) fn toggle_spaces_lock(
+        &mut self,
+        clicked: SpaceId,
+        targets: &[SpaceId],
+        at: Point,
+    ) -> Vec<super::effect::Effect> {
+        if targets.len() <= 1 {
+            return self.toggle_space_lock(clicked, at);
+        }
+        if let Some(refused) = self.lock_refusal(LockedAt::Space(clicked)) {
+            return refused;
+        }
+        let Some(target_locked) = self
+            .config
+            .desktop
+            .space(clicked)
+            .map(|space| !space.locked())
+        else {
+            return Vec::new();
+        };
+        let label = if target_locked {
+            "Lock spaces"
+        } else {
+            "Unlock spaces"
+        };
+        self.undo.begin(label);
+        let mut toggled = Vec::new();
+        for &id in targets {
+            let needs_toggle = self
+                .config
+                .desktop
+                .space(id)
+                .is_some_and(|space| space.locked() != target_locked);
+            if needs_toggle && self.dispatch(Command::ToggleLock { id }, at).is_applied() {
+                toggled.push(id);
+            }
+        }
+        self.finish_undo();
+        if toggled.is_empty() {
+            Vec::new()
+        } else {
+            vec![
+                super::effect::Effect::Refresh(plinth_core::Touched {
+                    spaces: toggled,
+                    layer: false,
+                }),
+                super::effect::Effect::RefreshSettings,
+                super::effect::Effect::ScheduleSave,
+            ]
+        }
+    }
+
     /// Opens the folder lens `id` shows in Explorer. The menu and the Lens
     /// page share this.
     pub(super) fn open_lens_folder(&mut self, ui: &mut Ui, id: SpaceId) {

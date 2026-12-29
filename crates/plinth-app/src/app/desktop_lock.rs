@@ -75,6 +75,7 @@ impl LockStep {
             Drag::Item { active: false, .. } => Self::DropPress,
             Drag::Item { active: true, .. }
             | Drag::Space { .. }
+            | Drag::Spaces { .. }
             | Drag::Tab { .. }
             | Drag::Resize { .. } => Self::End,
             Drag::HeaderPress(_) => Self::CancelHeader,

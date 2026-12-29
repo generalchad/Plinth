@@ -512,6 +512,68 @@ impl App {
         self.arm_fold_timer(ui, Instant::now());
     }
 
+    pub(super) fn toggle_spaces_fold(
+        &mut self,
+        ui: &mut Ui,
+        clicked: SpaceId,
+        targets: &[SpaceId],
+    ) {
+        if targets.len() <= 1 {
+            if self.fold.is_temp_unfolded(clicked) {
+                self.set_temp_unfolded(ui, clicked, false);
+            } else {
+                self.toggle_fold(ui, clicked);
+            }
+            return;
+        }
+        let Some(space) = self.config.desktop.space(clicked) else {
+            return;
+        };
+        let folded = self.fold.is_temp_unfolded(clicked) || !space.folded();
+        let label = if folded {
+            "Fold spaces"
+        } else {
+            "Unfold spaces"
+        };
+        let mut effects = self.set_spaces_folded_batch(targets, folded, label);
+        if !effects.is_empty() {
+            effects.push(Effect::ScheduleSave);
+        }
+        self.run(ui, effects);
+        self.arm_fold_timer(ui, Instant::now());
+    }
+
+    pub(super) fn set_spaces_folded_batch(
+        &mut self,
+        targets: &[SpaceId],
+        folded: bool,
+        label: &str,
+    ) -> Vec<Effect> {
+        self.undo.begin(label);
+        let mut effects = Vec::new();
+        for &id in targets {
+            self.fold.clear_space(id);
+            let Some(space) = self.config.desktop.space(id) else {
+                continue;
+            };
+            if space.folded() == folded {
+                continue;
+            }
+            if folded && self.selection.surface == Some(Surface::Space(id)) {
+                self.selection.clear();
+            }
+            let near = self.space_center(id);
+            if self
+                .dispatch(Command::SetFolded { id, folded }, near)
+                .is_applied()
+            {
+                effects.push(Effect::FoldSpace(id));
+            }
+        }
+        self.finish_undo();
+        effects
+    }
+
     pub(super) fn on_fold_tick(&mut self, ui: &mut Ui, now: Instant) {
         self.fold
             .sync_idle_anchors(&self.config.desktop, self.config.window.new_space_fold, now);

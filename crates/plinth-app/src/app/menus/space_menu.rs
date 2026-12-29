@@ -28,12 +28,15 @@ impl App {
         can_paste_shortcut: bool,
     ) -> Option<Vec<MenuEntry>> {
         let space = self.config.desktop.space(id)?;
+        let targets = self.selected_space_targets(id);
+        let batch = (targets.len() > 1).then_some(targets.len());
         let [undo, redo] = self.undo_entries();
         let temp_open = self.fold.is_temp_unfolded(id);
-        let fold = if !temp_open && space.folded() {
-            "Unfold"
-        } else {
-            "Fold"
+        let fold = match (batch, !temp_open && space.folded()) {
+            (Some(n), true) => format!("Unfold {n} spaces"),
+            (Some(n), false) => format!("Fold {n} spaces"),
+            (None, true) => "Unfold".to_owned(),
+            (None, false) => "Fold".to_owned(),
         };
         let mut entries = vec![
             undo,
@@ -79,16 +82,28 @@ impl App {
             space_group_menu(space.view(), is_onedrive),
             space_appearance_menu(space, space.theme(&self.config.theme)),
             space_tabs_menu(space, labels, current, &self.group_targets(id)),
-            space_position_menu(space, &self.monitors),
+            space_position_menu(space, &self.monitors, batch),
             privacy_menu(space),
             MenuEntry::Separator,
             menu_item(MenuId::SpaceSettings, "Space settings\u{2026}"),
         ]);
         // The ellipsis promises a dialog, which only non-empty spaces show.
-        let delete = if delete_needs_confirmation(space) {
-            "Delete space\u{2026}"
-        } else {
-            "Delete space"
+        let delete = match batch {
+            Some(n) => {
+                let asks = targets.iter().any(|&sid| {
+                    self.config
+                        .desktop
+                        .space(sid)
+                        .is_some_and(delete_needs_confirmation)
+                });
+                if asks {
+                    format!("Delete {n} spaces\u{2026}")
+                } else {
+                    format!("Delete {n} spaces")
+                }
+            }
+            None if delete_needs_confirmation(space) => "Delete space\u{2026}".to_owned(),
+            None => "Delete space".to_owned(),
         };
         entries.extend([
             menu_item(MenuId::Delete, delete),
@@ -166,19 +181,20 @@ impl App {
             Some(MenuId::OpenFolder) => self.open_lens_folder(ui, id),
             Some(MenuId::ChangeFolder) => self.change_lens_folder(ui, id, at),
             Some(MenuId::Fold) => {
-                if self.fold.is_temp_unfolded(id) {
-                    self.set_temp_unfolded(ui, id, false);
-                } else {
-                    self.toggle_fold(ui, id);
-                }
+                let targets = self.selected_space_targets(id);
+                self.toggle_spaces_fold(ui, id, &targets);
             }
             Some(MenuId::PinUnfolded) => self.set_folded_persisted(ui, id, false),
             Some(MenuId::Rename) => self.begin_rename(ui, id),
             Some(MenuId::FilterItems) => self.open_filter_bar(ui, id),
-            Some(MenuId::Delete) => self.delete_space(ui, id),
+            Some(MenuId::Delete) => {
+                let targets = self.selected_space_targets(id);
+                self.delete_spaces(ui, id, &targets);
+            }
             Some(MenuId::Fit) => self.fit_space_to_contents(ui, id),
             Some(MenuId::Lock) => {
-                let effects = self.toggle_space_lock(id, at);
+                let targets = self.selected_space_targets(id);
+                let effects = self.toggle_spaces_lock(id, &targets, at);
                 self.run(ui, effects);
             }
             Some(MenuId::NeverHide) => {
@@ -636,5 +652,73 @@ mod tests {
 
         app.apply_undo();
         assert_eq!(is_checked(&app), Some(false));
+    }
+
+    #[test]
+    fn multi_space_selection_pluralizes_menu_labels_and_batches_lock_fold_delete() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let a = fixtures::create_space(&mut app.config.desktop, "A", Rect::new(0, 0, 200, 160));
+        let b = fixtures::create_space(&mut app.config.desktop, "B", Rect::new(220, 0, 200, 160));
+        fixtures::add_item(&mut app.config.desktop, a, "C:/missing/a.txt");
+        app.selection.set_selected_spaces(vec![a, b]);
+
+        let entries = app.space_menu_entries(a, false).unwrap();
+        let top = labels(&entries);
+        assert!(top.contains(&"Fold 2 spaces"));
+        assert!(top.contains(&"Delete 2 spaces\u{2026}"));
+        let lock_label = entries
+            .iter()
+            .find_map(|entry| match entry {
+                MenuEntry::Submenu { label, entries, .. } if label == "Position" => {
+                    entries.iter().find_map(|item| match item {
+                        MenuEntry::Item { id, label, .. }
+                            if MenuId::from_id(*id) == Some(MenuId::Lock) =>
+                        {
+                            Some(label.as_str())
+                        }
+                        _ => None,
+                    })
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(lock_label, "Lock 2 spaces");
+
+        let targets = app.selected_space_targets(a);
+        assert_eq!(targets, vec![a, b]);
+
+        // Batch Lock undoes in one step.
+        let _ = app.toggle_spaces_lock(a, &targets, Point::new(10, 10));
+        assert!(app.config.desktop.space(a).unwrap().locked());
+        assert!(app.config.desktop.space(b).unwrap().locked());
+        assert_eq!(app.undo.undo_label(), Some("Lock spaces"));
+        app.apply_undo();
+        assert!(!app.config.desktop.space(a).unwrap().locked());
+        assert!(!app.config.desktop.space(b).unwrap().locked());
+
+        // Batch Fold undoes in one step.
+        let _ = app.set_spaces_folded_batch(&targets, true, "Fold spaces");
+        assert!(app.config.desktop.space(a).unwrap().folded());
+        assert!(app.config.desktop.space(b).unwrap().folded());
+        assert_eq!(app.undo.undo_label(), Some("Fold spaces"));
+        app.apply_undo();
+        assert!(!app.config.desktop.space(a).unwrap().folded());
+        assert!(!app.config.desktop.space(b).unwrap().folded());
+
+        // Batch Delete undoes in one step and clears selection.
+        let (deleted, errors) = app.delete_spaces_with(
+            &targets,
+            crate::app::files::StoredFiles::ToDesktop,
+            None,
+            |_| {},
+        );
+        assert_eq!(deleted, vec![a, b]);
+        assert!(errors.is_empty());
+        assert!(app.config.desktop.spaces().is_empty());
+        assert!(app.selection.spaces.is_empty());
+        assert_eq!(app.undo.undo_label(), Some("Delete spaces"));
+        app.apply_undo();
+        assert_eq!(app.config.desktop.spaces().len(), 2);
     }
 }

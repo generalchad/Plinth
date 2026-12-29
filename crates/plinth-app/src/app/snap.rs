@@ -4,8 +4,8 @@
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::layout::clamp_to_bounds;
 use plinth_core::{
-    ResizeEdges, ResizeSnap, SnapGuides, SnapOptions, Space, SpaceId, ViewMetrics,
-    fit_resized_rect, measure_guides, resize_min_size, snap_move, snap_resize,
+    ResizeEdges, ResizeSnap, SnapGuides, SnapOptions, SpaceId, ViewMetrics, fit_resized_rect,
+    measure_guides, resize_min_size, snap_move, snap_resize,
 };
 use plinth_platform::{monitor_dpi_at, scale_for, work_area_at};
 
@@ -22,29 +22,48 @@ pub(super) struct SnappedPlacement {
 
 #[derive(Clone, Copy)]
 pub(super) struct MonitorFrame {
-    bounds: Rect,
-    dpi: u32,
+    pub(super) bounds: Rect,
+    pub(super) dpi: u32,
+}
+
+impl MonitorFrame {
+    #[cfg(test)]
+    pub(super) fn new(bounds: Rect, dpi: u32) -> Self {
+        Self { bounds, dpi }
+    }
+
+    pub(super) fn at(point: Point) -> Self {
+        Self {
+            bounds: work_area_at(point),
+            dpi: monitor_dpi_at(point),
+        }
+    }
 }
 
 impl App {
     /// Visible rectangles of every other shown space on the desktop (skipping
     /// peers in the same tab group).
     pub(super) fn other_space_rects(&self, exclude: SpaceId) -> Vec<Rect> {
-        let exclude_group = self
-            .config
-            .desktop
-            .space(exclude)
-            .and_then(Space::tab)
-            .map(|tab| tab.group);
+        self.other_space_rects_excluding(std::slice::from_ref(&exclude))
+    }
+
+    /// Visible rectangles of every shown space on the desktop not in `exclude`
+    /// and not sharing a tab group with any space in `exclude`.
+    pub(super) fn other_space_rects_excluding(&self, exclude: &[SpaceId]) -> Vec<Rect> {
+        let exclude_groups: Vec<_> = exclude
+            .iter()
+            .filter_map(|&id| self.config.desktop.space(id)?.tab().map(|tab| tab.group))
+            .collect();
         self.config
             .desktop
             .spaces()
             .iter()
             .filter(|space| {
-                space.id != exclude
+                !exclude.contains(&space.id)
                     && self.space_is_shown(space)
-                    && exclude_group
-                        .is_none_or(|group| space.tab().is_none_or(|t| t.group != group))
+                    && space
+                        .tab()
+                        .is_none_or(|t| !exclude_groups.contains(&t.group))
             })
             .map(|space| self.effective_visible_rect(space))
             .collect()

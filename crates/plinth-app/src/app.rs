@@ -24,6 +24,7 @@ mod committed;
 mod debug;
 mod desktop_lock;
 mod drag;
+mod drag_spaces;
 mod effect;
 mod facts;
 mod files;
