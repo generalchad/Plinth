@@ -1,7 +1,7 @@
 //! Theme and colour-scheme pack dialogs for the settings window (ROADMAP D46).
 
 use plinth_config::{ColorSchemeFile, PackKind, ThemeFile};
-use plinth_core::Command;
+use plinth_core::{ColorScheme, Command, Theme};
 use plinth_platform::Ui;
 
 use crate::settings;
@@ -139,8 +139,10 @@ impl App {
         let Some(look) = settings::look_to_save(&self.config, scope) else {
             return;
         };
-        let scheme =
-            ColorSchemeFile::new(PackKind::Colors.name_from_path(&path), look.theme.colors());
+        let scheme = ColorSchemeFile::new(
+            PackKind::Colors.name_from_path(&path),
+            scheme_to_save(&look.theme, self.system.dark()),
+        );
         match scheme.save(&path) {
             Ok(()) => tracing::info!(path = %path.display(), "saved a color scheme"),
             Err(error) => ui.alert("Plinth could not save the color scheme", &error.to_string()),
@@ -214,5 +216,48 @@ impl App {
             self.arm_fold_timer(ui, std::time::Instant::now());
         }
         self.refresh_settings(ui);
+    }
+}
+
+/// Resolves the colours to write to a `.plinth-colors.toml` file: when
+/// `custom_colors` is off, materialize the active mode's resolved palette
+/// colours (matching `CUSTOM_COLORS` in Settings) so saving a Light-mode space
+/// never writes dark-mode backing defaults.
+fn scheme_to_save(theme: &Theme, system_dark: bool) -> ColorScheme {
+    let mut scheme = theme.colors();
+    if !theme.custom_colors {
+        let palette = theme.palette(system_dark);
+        scheme.tint = palette.tint.with_alpha(255);
+        scheme.text = palette.title_text.with_alpha(255);
+    }
+    scheme
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plinth_core::{Color, ThemeMode};
+
+    #[test]
+    fn scheme_to_save_materializes_resolved_light_palette_when_custom_colors_is_off() {
+        let light = Theme {
+            mode: ThemeMode::Light,
+            custom_colors: false,
+            ..Theme::default()
+        };
+        let saved = scheme_to_save(&light, true);
+        let expected_palette = light.palette(true);
+        assert_eq!(saved.tint, expected_palette.tint.with_alpha(255));
+        assert_eq!(saved.text, expected_palette.title_text.with_alpha(255));
+        assert_ne!(saved.tint, light.tint);
+
+        let custom = Theme {
+            mode: ThemeMode::Light,
+            custom_colors: true,
+            tint: Color::rgb(0x11, 0x22, 0x33),
+            text: Color::rgb(0xAA, 0xBB, 0xCC),
+            ..Theme::default()
+        };
+        assert_eq!(scheme_to_save(&custom, false), custom.colors());
     }
 }

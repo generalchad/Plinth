@@ -814,11 +814,10 @@ default in `Default`.
   `snapshots`, or beside `--config`), and `ConfigStore::ensure_pack_dir`
   creates it on demand when pack dialogs open.
 - `ColorSchemeFile` (`color_scheme_file.rs`, `PackKind::Colors`, D46) holds
-  only a `ColorScheme` (`tint`, `text`, `marquee_color`, `border_color`,
-  `border_source`, `use_accent`). **Save colors…** and **Load colors…** in
-  **Settings → Theme & colors** save or preview only those colour fields
-  (turning `custom_colors` on) without changing layout, backdrop, or chrome;
-  Cancel restores the previous look.
+  only a `ColorScheme` (`Theme::colors` / `Theme::with_colors`). **Save colors…**
+  and **Load colors…** in **Settings → Theme & colors** save or preview only
+  those colour fields (turning `custom_colors` on) without changing layout,
+  backdrop, or chrome; Cancel restores the previous look.
 - `ThemeFile` (`theme_file.rs`, F-58, D55) is the shared-look pack: the header,
   a `[look]` table holding a `SpaceLook` (including `title_height` and optional
   per-space `typography`), and optional `animations` and `ThemeDefaults`

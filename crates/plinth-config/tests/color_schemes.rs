@@ -82,3 +82,23 @@ fn save_then_load_round_trips_with_colors_extension() {
     scheme.save(&path).unwrap();
     assert_eq!(ColorSchemeFile::load(&path).unwrap(), scheme);
 }
+
+#[test]
+fn oversized_file_is_refused_before_parsing() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("huge.plinth-colors.toml");
+    let limit = PackKind::Colors.max_bytes() as usize;
+    std::fs::write(&path, "a".repeat(limit + 1)).unwrap();
+    assert!(matches!(
+        ColorSchemeFile::load(&path).unwrap_err(),
+        plinth_config::ConfigError::TooLarge { .. }
+    ));
+}
+
+#[test]
+fn legacy_deskspace_colors_extension_is_recognized() {
+    assert_eq!(
+        PackKind::Colors.name_from_path(std::path::Path::new("C:/old/ocean.DESKSPACE-COLORS.TOML")),
+        "ocean"
+    );
+}

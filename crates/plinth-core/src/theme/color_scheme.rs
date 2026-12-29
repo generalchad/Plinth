@@ -46,14 +46,15 @@ impl Theme {
         }
     }
 
-    /// Returns a copy of this theme with `scheme`'s colours applied and
-    /// `custom_colors` turned on, leaving every other field unchanged.
+    /// Returns a copy of this theme with `scheme`'s colours applied (normalized
+    /// to opaque alpha) and `custom_colors` turned on, leaving every other
+    /// field unchanged.
     pub fn with_colors(&self, scheme: &ColorScheme) -> Self {
         let mut next = self.clone();
-        next.tint = scheme.tint;
-        next.text = scheme.text;
-        next.marquee_color = scheme.marquee_color;
-        next.border_color = scheme.border_color;
+        next.tint = scheme.tint.with_alpha(255);
+        next.text = scheme.text.with_alpha(255);
+        next.marquee_color = scheme.marquee_color.with_alpha(255);
+        next.border_color = scheme.border_color.with_alpha(255);
         next.border_source = scheme.border_source;
         next.use_accent = scheme.use_accent;
         next.custom_colors = true;
@@ -128,5 +129,22 @@ mod tests {
 
         let unknown: ColorScheme = toml::from_str("border_source = \"rainbow\"\n").unwrap();
         assert_eq!(unknown.border_source, BorderSource::Mode);
+    }
+
+    #[test]
+    fn with_colors_normalizes_transparent_alphas_to_opaque() {
+        let scheme = ColorScheme {
+            tint: Color::rgba(0x10, 0x20, 0x30, 0),
+            text: Color::rgba(0xEE, 0xDD, 0xCC, 0),
+            marquee_color: Color::rgba(0x40, 0x50, 0x60, 0),
+            border_color: Color::rgba(0x70, 0x80, 0x90, 0),
+            border_source: BorderSource::Custom,
+            use_accent: false,
+        };
+        let applied = Theme::default().with_colors(&scheme);
+        assert_eq!(applied.tint.a, 255);
+        assert_eq!(applied.text.a, 255);
+        assert_eq!(applied.marquee_color.a, 255);
+        assert_eq!(applied.border_color.a, 255);
     }
 }
