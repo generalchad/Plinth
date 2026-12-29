@@ -128,6 +128,9 @@ pub(super) struct PointerState {
     /// Folded title bar pressed in Click open mode; unfolds on mouse-up if not
     /// dragged past the drag threshold.
     pub(super) pending_fold_click: Option<(SpaceId, Point)>,
+    /// True when the current `MouseDown` dismissed an active inline rename, so
+    /// single-click mode selects instead of launching the clicked item.
+    pub(super) rename_dismissed: bool,
     /// Tracks horizontal shakes during a title-bar drag (ROADMAP F-96).
     pub(super) shake: shake::ShakeDetector,
 }
@@ -335,6 +338,7 @@ impl App {
             self.record_fold_activity(ui, id);
         }
         self.pointer.pending_fold_click = None;
+        Self::clear_timer(ui, Timer::HoverSelect);
         if let Surface::Space(id) = surface
             && SPACE_PRESS_TARGETS
                 .iter()
@@ -347,8 +351,8 @@ impl App {
             return;
         }
         let previous = self.selection.enter(surface);
-        Self::clear_timer(ui, Timer::HoverSelect);
         self.pointer.pending_click = None;
+        let rename_dismissed = std::mem::take(&mut self.pointer.rename_dismissed);
         let single_click = self.single_click_open();
         let item = self.surface_item_at(surface, point);
         match item {
@@ -365,7 +369,9 @@ impl App {
                     } else {
                         self.selection.select_only(surface, item);
                     }
-                    self.pointer.pending_click = Some(PendingClick::Open(item));
+                    if !rename_dismissed {
+                        self.pointer.pending_click = Some(PendingClick::Open(item));
+                    }
                 } else if self.selection.is_selected(item) {
                     // Keep the whole selection so a drag of one member moves
                     // the group. On release, collapse it and maybe rename.
@@ -483,6 +489,7 @@ impl App {
     }
 
     fn begin_right_press(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        Self::clear_timer(ui, Timer::HoverSelect);
         if let Surface::Space(id) = surface {
             self.record_fold_activity(ui, id);
         }

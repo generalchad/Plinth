@@ -127,6 +127,9 @@ pub(super) unsafe fn draw_text(
 
 /// Draws clipped text with an underline (single-click mode, ROADMAP F-81, D44),
 /// first offset by one pixel in `shadow` when given.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
 pub(super) unsafe fn draw_text_underlined(
     ctx: DrawContext,
     text: &[u16],
@@ -135,8 +138,11 @@ pub(super) unsafe fn draw_text_underlined(
     color: Color,
     shadow: Option<Color>,
 ) {
-    let width = (rect.right - rect.left).max(1.0);
-    let height = (rect.bottom - rect.top).max(1.0);
+    if rect.right <= rect.left || rect.bottom <= rect.top {
+        return;
+    }
+    let width = rect.right - rect.left;
+    let height = rect.bottom - rect.top;
     // SAFETY: caller is inside BeginDraw/EndDraw with live COM objects.
     unsafe {
         let Ok(layout) = ctx

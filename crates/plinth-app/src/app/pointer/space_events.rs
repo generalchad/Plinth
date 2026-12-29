@@ -125,6 +125,10 @@ impl App {
         // mouse's back button, which empties the lens the rename is in. A
         // press on the title icon button opens the icon picker and leaves the
         // rename open behind it (D16).
+        // A space is part of the desktop, and never takes activation, so a
+        // click here is made to behave like one on the desktop: focus it and
+        // clear its icon selection.
+        let mut dismissed_rename = false;
         if self.edit.is_active()
             && matches!(
                 event,
@@ -139,10 +143,8 @@ impl App {
                 return false;
             }
             self.finish_rename(ui, true);
+            dismissed_rename = matches!(event, SpaceEvent::MouseDown { .. });
         }
-        // A space is part of the desktop, and never takes activation, so a
-        // click here is made to behave like one on the desktop: focus it and
-        // clear its icon selection.
         if matches!(event, SpaceEvent::MouseDown { .. }) {
             if surface == Surface::Desktop {
                 self.dismiss_peek(ui, crate::app::visibility::PeekDismiss::OutsideClick);
@@ -152,6 +154,7 @@ impl App {
             self.pointer.back_press = None;
             self.pointer.fold_press = None;
             self.pointer.filter_clear_press = None;
+            self.pointer.rename_dismissed = dismissed_rename;
             self.dismiss_info_tip(ui);
             self.end_keyboard_reveal(ui);
             self.refresh_shell_display(ui);

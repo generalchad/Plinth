@@ -80,9 +80,9 @@ pub use win32::shortcuts::{
 };
 pub use win32::steam::{SteamGame, steam_games};
 pub use win32::system::{
-    alt_key_down, cursor_pos, drag_threshold, idle_time, system_accent_color, system_animations,
-    system_hover_time_ms, system_uses_dark_mode, transparency_enabled, user_is_presenting,
-    virtual_desktop_rect, windows_build, work_area_at,
+    alt_key_down, cursor_pos, drag_threshold, idle_time, selection_modifier_down,
+    system_accent_color, system_animations, system_hover_time_ms, system_uses_dark_mode,
+    transparency_enabled, user_is_presenting, virtual_desktop_rect, windows_build, work_area_at,
 };
 pub use win32::verb_signal::{VerbDelivery, signal_verb};
 pub use win32::wallpaper::{wallpaper_color_at, wallpaper_color_under};

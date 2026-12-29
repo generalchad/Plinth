@@ -86,13 +86,11 @@ impl App {
     }
 
     /// Selects the hovered item after Windows' hover delay in single-click
-    /// mode, leaving multi-selection alone during drags or text edits.
+    /// mode, leaving multi-selection alone during drags, text edits,
+    /// modifier-clicks, right presses, or when already selected.
     pub(in crate::app) fn on_hover_select_timer(&mut self, ui: &mut Ui) {
         Self::clear_timer(ui, Timer::HoverSelect);
-        if !self.single_click_open()
-            || self.captures_text_input()
-            || !matches!(self.pointer.drag, Drag::None)
-        {
+        if !self.should_hover_select_now(plinth_platform::selection_modifier_down()) {
             return;
         }
         let Some((surface, item)) = self.pointer.hovered else {
@@ -118,7 +116,9 @@ impl App {
         if !exists {
             return;
         }
-        if self.selection.surface == Some(surface) && self.selection.items == [item] {
+        // Keep an existing multi-selection intact so hovering a member before
+        // dragging does not collapse it.
+        if self.selection.surface == Some(surface) && self.selection.is_selected(item) {
             return;
         }
         let previous = self.selection.enter(surface);
@@ -127,6 +127,14 @@ impl App {
             self.refresh_surface(ui, previous);
         }
         self.refresh_surface(ui, surface);
+    }
+
+    fn should_hover_select_now(&self, modifier_down: bool) -> bool {
+        self.single_click_open()
+            && !self.captures_text_input()
+            && matches!(self.pointer.drag, Drag::None)
+            && self.pointer.right_press.is_none()
+            && !modifier_down
     }
 
     pub(super) fn update_desktop_cursor(&self, ui: &mut Ui, point: Point) {
@@ -250,6 +258,10 @@ impl App {
         let hovered = self
             .surface_item_at(surface, point)
             .map(|item| (surface, item));
+        let over_checkbox = hovered.is_some() && self.checkbox_at(surface, point).is_some();
+        if over_checkbox {
+            Self::clear_timer(ui, Timer::HoverSelect);
+        }
         let status_cell_hover = match (surface, hovered) {
             (Surface::Space(id), Some(_))
                 if self.is_onedrive_lens(id) && !self.is_effectively_folded(id) =>
@@ -336,10 +348,9 @@ impl App {
         let previous = std::mem::replace(&mut self.pointer.hovered, hovered);
         if hovered != previous {
             Self::clear_timer(ui, Timer::HoverSelect);
-            if self.single_click_open()
+            if !over_checkbox
                 && hovered.is_some()
-                && !self.captures_text_input()
-                && matches!(self.pointer.drag, Drag::None)
+                && self.should_hover_select_now(plinth_platform::selection_modifier_down())
             {
                 Self::set_timer(
                     ui,
@@ -534,5 +545,26 @@ mod tests {
         app.config.window.open_click_mode = plinth_config::OpenClickMode::Automatic;
         assert!(app.single_click_open());
         assert!(app.view_for(Surface::Desktop).underline_hovered);
+    }
+
+    #[test]
+    fn hover_select_respects_modifiers_right_press_and_drag() {
+        let store = plinth_config::ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(plinth_config::Config::new(), store, false);
+        app.config.window.open_click_mode = plinth_config::OpenClickMode::SingleClick;
+        assert!(app.should_hover_select_now(false));
+        assert!(!app.should_hover_select_now(true));
+
+        app.pointer.right_press = Some((Surface::Desktop, ItemId(1), Point::new(0, 0)));
+        assert!(!app.should_hover_select_now(false));
+        app.pointer.right_press = None;
+
+        app.pointer.drag = Drag::Item {
+            surface: Surface::Desktop,
+            item: ItemId(1),
+            origin: Point::new(0, 0),
+            active: false,
+        };
+        assert!(!app.should_hover_select_now(false));
     }
 }

@@ -22,7 +22,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::HiDpi::SystemParametersInfoForDpi;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_MENU,
+    GetAsyncKeyState, GetLastInputInfo, LASTINPUTINFO, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows::Win32::UI::Shell::{
     QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState,
@@ -93,6 +93,16 @@ pub fn cursor_pos() -> Point {
 pub fn alt_key_down() -> bool {
     // SAFETY: GetAsyncKeyState takes a virtual-key code and reads key state.
     unsafe { (GetAsyncKeyState(i32::from(VK_MENU.0)) as u16 & 0x8000) != 0 }
+}
+
+/// Whether Ctrl or Shift is currently held (used to avoid hover-select
+/// clobbering multi-selection gestures in single-click mode, F-81, D44).
+pub fn selection_modifier_down() -> bool {
+    // SAFETY: GetAsyncKeyState takes virtual-key codes and reads key state.
+    unsafe {
+        (GetAsyncKeyState(i32::from(VK_CONTROL.0)) as u16 & 0x8000) != 0
+            || (GetAsyncKeyState(i32::from(VK_SHIFT.0)) as u16 & 0x8000) != 0
+    }
 }
 
 /// Where Windows keeps the personalization switches Plinth follows.

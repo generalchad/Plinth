@@ -173,12 +173,6 @@ fn blurred(
     }
 }
 
-/// Draws `text` as `draw_text` does, unless it is `hidden`, as the scene's
-/// `Masking` says for the part it names: then each of its words is a bar
-/// (`draw_bars`).
-///
-/// # Safety
-/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
 /// How [`draw_name_styled`] draws a name.
 #[derive(Clone, Copy)]
 pub(super) enum NameStyle {
@@ -199,6 +193,12 @@ impl NameStyle {
     }
 }
 
+/// Draws `text` as `draw_text` does, unless it is `hidden`, as the scene's
+/// `Masking` says for the part it names: then each of its words is a bar
+/// (`draw_bars`).
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
 pub(super) unsafe fn draw_name(
     ctx: DrawContext,
     hidden: bool,
