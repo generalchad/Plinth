@@ -838,11 +838,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   Plinth's never-activated tool windows; if viable, wire per-space
   `"All virtual desktops vs. one"` independently of `F-12` Pages.
 
-- [ ] **C54. Shake to tidy (ROADMAP F-96; app).** From idea Y13. Detect a
-  title-bar drag shake gesture in `app/pointer/` with a pure test and trigger
-  `arrange_space` as one undo entry. **[needs human]** check: shake a space
-  by its title bar and undo with Ctrl+Z.
-
 - [ ] **C56. Opt-in Win+Space for Peek (ROADMAP F-13, D32; config, platform,
   app).** From idea Y17. Add an off-by-default `"Use Win+Space for Peek"`
   toggle in Settings (with a note warning that it overrides Windows' input
@@ -2193,6 +2188,7 @@ that has it.
 | C47 (F-88) | **[needs human]** With a scratch lens over a throwaway folder at 100 % and 150 %, light and dark: (1) drop or create a file while unfolded in Grid and Details/List views — confirm a contrasting accent dot appears on the icon's upper-right corner, holds briefly, then fades out smoothly; (2) fold the lens and add two files — confirm the folded title reads `Title · 2 new` (and a compact pill widens to fit); (3) delete one unseen file in Explorer and confirm the count drops to `1 new`; (4) unfold the lens and confirm the title count clears while the remaining item shows its fading dot, and refolding does not bring the count back; (5) add a file to a hidden lens tab in a tab group and verify its tab label shows `· 1 new`; (6) turn Windows' "Animation effects" off and verify dots clear in one step after the hold. |
 | C36d (F-11, D35) | **[needs human]** In **Settings > Plinth > General > Visibility**, set **Auto-hide after idle** to a short timeout (for example `10` s) and click Apply. (1) Leave spaces and desktop idle for 10 s: spaces (except **Keep visible in Quick-hide**) and loose desktop icons auto-hide with Startup Out. (2) Restore via empty-desktop double-click, Quick-hide hotkey, or tray menu (Startup In) and confirm the countdown restarts. (3) Move, click, or type on a space, or click Explorer's desktop (with takeover both on and off), before the timeout and verify the timer resets. (4) Keep Settings open, hold a menu open, rename, focus the filter bar, or Peek past 10 s and verify auto-hide pauses. (5) Let auto-hide fire, then set the timeout back to `0` and Apply: spaces return; repeat after a manual Quick-hide and verify manual Quick-hide stays hidden. |
 | C6 (F-48, D47) | **[needs human]** On **Settings > All spaces > Icons & labels** (and on a customized space), pick **Compact** and **Spacious** from **Item preset**: verify icon size, spacing, and edge padding update and grey out (`75 % / 4 / 6` and `125 % / 16 / 16`); switch to **Custom** and verify those values are seeded and editable; press **Cancel** to restore the previous look. |
+| C54 (F-96) | **[needs human]** Scatter items in an unlocked normal space, shake it left and right by its title bar while dragging, and verify its items arrange cleanly onto the grid; press `Ctrl+Z` and verify the move and tidy undo together. Confirm locked/folded spaces and lenses are unaffected. |
 
 ## Found while working
 

@@ -68,6 +68,8 @@ impl App {
         };
         let Some(space) = self.config.desktop.space(id) else {
             self.pointer.drag = Drag::None;
+            self.pointer.shake.reset();
+            self.pointer.shake.reset();
             return;
         };
         if !active {
@@ -228,6 +230,7 @@ impl App {
             return false;
         }
         self.pointer.drag = Drag::None;
+        self.pointer.shake.reset();
         ui.set_snap_guides(None);
         self.forget_title_drop(ui);
         self.revert_open_entry(ui);

@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Shake to tidy:** shake an unlocked, unfolded space left and right by its title bar while dragging to arrange its items onto the grid as one **Undo** step.
+
 - **Compact** and **Spacious** item presets in **Settings → All spaces → Icons & labels** (and per space). Choosing either applies built-in icon size, spacing, and padding values and greys those sliders; switching to **Custom** seeds them from the active preset.
 
 - **Auto-hide after idle** in **Settings → Plinth → General → Visibility** (off by default). When set above 0 seconds, Plinth automatically Quick-hides spaces (except those marked **Keep visible in Quick-hide**) and loose desktop icons after that long without desktop or space activity.

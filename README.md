@@ -347,7 +347,7 @@ blocks, a lock appears briefly beside the title.
 | --- | --- |
 | Click the tray icon | Open Settings. |
 | Right-click the tray icon | Open the tray menu: new spaces and lenses, New collection, Organize desktop, Snapshots, Lock desktop, Privacy mode, Quick-hide, and Peek. |
-| Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. |
+| Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. Shake a title bar side to side to tidy its items. |
 | Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
 | Double-click empty desktop | Toggle Quick-hide for spaces and loose desktop icons (or enable auto-hide after idle in **Settings → Plinth → General**). |
 | Double-click a title bar | Fold or unfold the space. |

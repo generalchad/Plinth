@@ -186,6 +186,9 @@ impl App {
                 }
                 self.update_title_drop(ui, id, point);
                 self.update_snap_guides(ui, snapped, self.pointer.title_drop.is_some());
+                if self.pointer.shake.feed(point, std::time::Instant::now()) {
+                    self.shake_tidy_space(ui, id);
+                }
                 true
             }
             Drag::Tab { .. } => {
@@ -372,6 +375,7 @@ impl App {
     }
 
     pub(super) fn end_drag(&mut self, ui: &mut Ui) {
+        self.pointer.shake.reset();
         let pending = self.pointer.pending_click.take();
         let fold_click = self.pointer.pending_fold_click.take();
         match std::mem::replace(&mut self.pointer.drag, Drag::None) {
@@ -612,5 +616,149 @@ impl App {
         self.prune_all_missing(ui);
         self.resync_desktop_layer(ui);
         self.dismiss_peek(ui, super::visibility::PeekDismiss::DragOut);
+    }
+
+    pub(super) fn shake_tidy_space(&mut self, ui: &mut Ui, id: SpaceId) {
+        if self.tidy_space(id) {
+            self.refresh_space(ui, id);
+        }
+    }
+
+    pub(super) fn tidy_space(&mut self, id: SpaceId) -> bool {
+        if self.config.desktop.is_locked() || self.is_effectively_folded(id) {
+            return false;
+        }
+        let Some(space) = self.config.desktop.space(id) else {
+            return false;
+        };
+        if space.locked() || space.is_lens() || space.items().is_empty() {
+            return false;
+        }
+        if self.undo.is_recording() {
+            self.undo.set_label("Tidy space");
+        } else {
+            self.undo.begin_if_none("Tidy space");
+        }
+        self.dispatch(Command::Reflow { id }, self.space_center(id))
+            .is_applied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use plinth_config::ConfigStore;
+
+    use super::*;
+    use crate::fixtures;
+
+    fn app_with_scattered_space() -> (App, SpaceId, ItemId, ItemId, Point, Point) {
+        let p1 = Point::new(180, 120);
+        let p2 = Point::new(50, 90);
+        let text = format!(
+            r#"
+            version = 2
+            [[desktop.spaces]]
+            id = 1
+            title = "Apps"
+            rect = {{ x = 0, y = 0, width = 320, height = 240 }}
+            [[desktop.spaces.items]]
+            id = 1
+            path = "C:/a.lnk"
+            label = "a"
+            position = {{ x = {}, y = {} }}
+            [[desktop.spaces.items]]
+            id = 2
+            path = "C:/b.lnk"
+            label = "b"
+            position = {{ x = {}, y = {} }}
+            "#,
+            p1.x, p1.y, p2.x, p2.y
+        );
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "plinth-drag-test-{}-{seq}.toml",
+            std::process::id()
+        ));
+        std::fs::write(&path, text).unwrap();
+        let store = ConfigStore::with_path(&path);
+        let config = store.load().unwrap();
+        let _ = std::fs::remove_file(&path);
+        let app = App::new(config, store, false);
+        (app, SpaceId(1), ItemId(1), ItemId(2), p1, p2)
+    }
+
+    #[test]
+    fn tidy_space_reflows_scattered_items_as_one_undo_entry() {
+        let (mut app, id, first, second, p1, p2) = app_with_scattered_space();
+        assert_eq!(
+            app.config
+                .desktop
+                .space(id)
+                .unwrap()
+                .item(first)
+                .unwrap()
+                .position,
+            p1
+        );
+        assert_eq!(
+            app.config
+                .desktop
+                .space(id)
+                .unwrap()
+                .item(second)
+                .unwrap()
+                .position,
+            p2
+        );
+
+        assert!(app.tidy_space(id));
+        app.finish_undo();
+
+        let layout = app.layout_for(id);
+        let space = app.config.desktop.space(id).unwrap();
+        assert_eq!(space.item(first).unwrap().position, layout.grid_position(0));
+        assert_eq!(
+            space.item(second).unwrap().position,
+            layout.grid_position(1)
+        );
+        assert_eq!(app.undo.undo_label(), Some("Tidy space"));
+        assert!(!app.undo.is_recording());
+    }
+
+    #[test]
+    fn tidy_space_ignores_locked_folded_lens_and_desktop_locked_spaces() {
+        let (mut app, id, _, _, _, _) = app_with_scattered_space();
+        fixtures::apply(&mut app.config.desktop, Command::ToggleLock { id });
+        assert!(!app.tidy_space(id));
+        fixtures::apply(&mut app.config.desktop, Command::ToggleLock { id });
+
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetFolded { id, folded: true },
+        );
+        assert!(!app.tidy_space(id));
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetFolded { id, folded: false },
+        );
+
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetDesktopLocked { on: true },
+        );
+        assert!(!app.tidy_space(id));
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetDesktopLocked { on: false },
+        );
+
+        let lens = fixtures::create_lens(
+            &mut app.config.desktop,
+            "Downloads",
+            Rect::new(400, 0, 240, 180),
+            "C:/Downloads",
+        );
+        assert!(!app.tidy_space(lens));
     }
 }

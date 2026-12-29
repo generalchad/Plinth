@@ -1762,6 +1762,10 @@ exact steps, ranges, edge cases, and the code behind them.
   `SpaceScene::lock_flash`; the desktop layer has no title and shows nothing.
   After its shortcut, keys do nothing for a moment (`Ui::pause_keys`).
   Locking during a drag ends it, and a rename in progress keeps what was typed.
+- Dragging a space by its title bar snaps edges and centers when enabled;
+  shaking it rapidly left and right (`ShakeDetector` in `app/pointer/shake.rs`)
+  calls `Command::Reflow` on an unlocked, unfolded normal space as one undo
+  step (ROADMAP F-96).
 - New space opens beside the monitor's top row, one typical gutter right
   (ROADMAP D10); a space from the tray opens on the pointer's monitor, and
   creating one while hidden shows the spaces. New lens… (`App::create_lens`)

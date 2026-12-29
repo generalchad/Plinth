@@ -1,6 +1,7 @@
 //! `App` pointer gestures: selection, drag, resize, and the marquee.
 
 mod hover;
+mod shake;
 mod space_events;
 
 use plinth_core::fold::FoldOpenMode;
@@ -120,6 +121,8 @@ pub(super) struct PointerState {
     /// Folded title bar pressed in Click open mode; unfolds on mouse-up if not
     /// dragged past the drag threshold.
     pub(super) pending_fold_click: Option<(SpaceId, Point)>,
+    /// Tracks horizontal shakes during a title-bar drag (ROADMAP F-96).
+    pub(super) shake: shake::ShakeDetector,
 }
 
 impl PointerState {
@@ -407,6 +410,7 @@ impl App {
                     // A space locked in place refuses a title drag too, when
                     // the desktop lock is on, so both show the same lock.
                     let grab = Point::new(point.x - space.rect().x, point.y - space.rect().y);
+                    self.pointer.shake.reset();
                     self.pointer.drag = self.arranging_press(at, point, Drag::Space { id, grab });
                 } else if !eff_folded && self.space_content_rect(space).contains(point) {
                     // Empty content: start a rubber-band selection.

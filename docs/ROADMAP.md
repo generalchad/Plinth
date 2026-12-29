@@ -2743,7 +2743,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-93 | Portable mode: `plinth.portable` marker keeps config and store local with zero registry writes | M8 | Open; approved from idea Y10 (`TASKS.md` C52) |
 | F-94 | Spaces per Windows Virtual Desktop: show a space on all virtual desktops or one | M6 | Open; decided in D40, approved from idea Y11 (`TASKS.md` C53; spike first) |
 | F-95 | Items glide on sort, Arrange, or lens change | M5 | Open; approved from idea Y12 (`TASKS.md` T49; after section T groundwork) |
-| F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Open; approved from idea Y13 (`TASKS.md` C54) |
+| F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Built (`C54`): rapid horizontal title-bar shake calls `Command::Reflow` in one undo entry; check pending (`TASKS.md` V: C54) |
 | F-97 | Pre-release update channel: opt-in second feed for pre-release updates | M8 | Built: "Get pre-release updates" on Updates & About, and the `update-prerelease` feed `release.yml` refreshes; check pending (`TASKS.md` V: C55); decided in D6 |
 | F-98 | Kept out of screen captures: omit spaces from screen shares and screenshots (`WDA_EXCLUDEFROMCAPTURE`) | M5 | Built; decided in D34, approved from idea Y16; check pending (`TASKS.md` V: C25d) |
 | F-99 | Settings import/export (backup & reset): save/load `.plinth-settings.toml` packs and reset to defaults without touching spaces or stored files | M3, M6 | Built: Export settings…, Import settings…, and Reset to defaults on Settings > General, and the `export-settings` and `import-settings` verbs; checks pending (`TASKS.md` V: C57b, C57c) |
