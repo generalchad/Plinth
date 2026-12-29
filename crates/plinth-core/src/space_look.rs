@@ -4,6 +4,36 @@ use crate::theme::Theme;
 use crate::typography::Typography;
 use serde::{Deserialize, Serialize};
 
+/// Optional light and dark theme-file pair (ROADMAP F-90). When set on All
+/// spaces or a space, Plinth switches automatically on Windows theme changes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThemePair {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub light: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dark: String,
+}
+
+impl ThemePair {
+    pub fn is_empty(&self) -> bool {
+        self.light.is_empty() && self.dark.is_empty()
+    }
+
+    pub fn for_mode(&self, system_dark: bool) -> Option<&str> {
+        let name = if system_dark { &self.dark } else { &self.light };
+        (!name.is_empty()).then_some(name.as_str())
+    }
+
+    pub fn set(&mut self, dark_slot: bool, name: String) {
+        if dark_slot {
+            self.dark = name;
+        } else {
+            self.light = name;
+        }
+    }
+}
+
 /// A space's own look: every look-related setting (the theme, plus the grid's
 /// icon spacing, edge padding, title bar height, and optional space
 /// typography). It starts as a copy of the global settings when the space is
@@ -23,6 +53,9 @@ pub struct SpaceLook {
     /// Optional space typography (`Role::SPACES`); `None` follows the global table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typography: Option<Typography>,
+    /// Optional light/dark theme-file pair for automatic switching (ROADMAP F-90).
+    #[serde(default, skip_serializing_if = "ThemePair::is_empty")]
+    pub theme_pair: ThemePair,
 }
 
 impl Default for SpaceLook {
@@ -33,6 +66,7 @@ impl Default for SpaceLook {
             padding: GridSpec::default().padding,
             title_height: DEFAULT_TITLE_HEIGHT,
             typography: None,
+            theme_pair: ThemePair::default(),
         }
     }
 }
@@ -46,6 +80,7 @@ impl SpaceLook {
             padding: layout.padding,
             title_height: layout.title_height,
             typography: None,
+            theme_pair: ThemePair::default(),
         }
     }
 
@@ -61,6 +96,7 @@ impl SpaceLook {
             padding: layout.padding,
             title_height: layout.title_height,
             typography: Some(typography.clone()),
+            theme_pair: ThemePair::default(),
         }
     }
 
@@ -118,5 +154,18 @@ mod tests {
         assert_eq!(grid.gap, 12);
         assert_eq!(grid.padding, 16);
         assert_eq!(grid.title_height, 22);
+    }
+
+    #[test]
+    fn theme_pair_selects_active_mode_and_omits_empty_slots() {
+        let mut pair = ThemePair::default();
+        assert!(pair.is_empty());
+        assert_eq!(pair.for_mode(false), None);
+        assert_eq!(pair.for_mode(true), None);
+        pair.set(false, "Windows 11".into());
+        pair.set(true, "Dark Mode".into());
+        assert!(!pair.is_empty());
+        assert_eq!(pair.for_mode(false), Some("Windows 11"));
+        assert_eq!(pair.for_mode(true), Some("Dark Mode"));
     }
 }

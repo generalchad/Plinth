@@ -20,6 +20,7 @@ fn modern_look(theme: Theme) -> SpaceLook {
         typography: Some(era_typography(
             "Segoe UI", 12.0, 600, "Segoe UI", 12.0, 13.0, 600,
         )),
+        theme_pair: crate::ThemePair::default(),
     }
 }
 

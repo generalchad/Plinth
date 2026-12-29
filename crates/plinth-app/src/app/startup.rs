@@ -59,6 +59,7 @@ impl App {
         for verb in std::mem::take(&mut self.verbs_on_start) {
             self.on_verb(ui, verb);
         }
+        self.sync_theme_pairs(ui);
         self.sync_updates(ui, false);
         self.sync_seasonal_icon(ui);
         self.sync_presentation_watch(ui);

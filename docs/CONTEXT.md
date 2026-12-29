@@ -827,7 +827,10 @@ default in `Default`.
   `pack_dir(PackKind::Theme)` to save and load packs (refreshing the open
   Theme list after saving), and `--verb apply-theme` accepts built-in names,
   user theme names or file stems in `pack_dir(PackKind::Theme)`, or file paths
-  through `ThemeFile::resolve_in` (alongside `ThemeFile::resolve`). A word this
+  through `ThemeFile::resolve_in` (alongside `ThemeFile::resolve`). Optional
+  light/dark `ThemePair` entries (`WindowSettings::theme_pair`,
+  `SpaceLook::theme_pair`, F-90) switch automatically via `sync_theme_pairs`
+  on startup and `Event::SystemThemeChanged` (skipping while Settings is open). A word this
   build does not know in an enum field, in a theme file or the config, loads
   as that field's default through `plinth_core::lenient::known_or_default`, so a
   file from a newer build still opens; a value of the wrong type still fails

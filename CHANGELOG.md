@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Light and dark theme pairs** in **Settings → Theme & colors** (All spaces and per space): choose optional **Light theme** and **Dark theme** entries to switch automatically when Windows changes between light and dark mode.
+
 - **Save colors…** and **Load colors…** in **Settings → Theme & colors** save and load colour schemes (`.plinth-colors.toml`) that change only a space's colours without touching layout, backdrop, or chrome.
 
 - **Single-click to open** (**Settings → Plinth → General → Open items with**): defaults to **Match Explorer**, following Windows' "Single-click to open an item" option, with overrides for **Single-click** and **Double-click**. In single-click mode, hovering selects an item after Windows' hover delay, underlines its label, and shows a hand cursor while preserving dragging, Ctrl/Shift selection, marquee, and rename on both spaces and the desktop layer.

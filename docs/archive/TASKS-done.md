@@ -650,3 +650,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **N4c.** Save colors and Load colors buttons in Settings (ROADMAP D46; app, needs human).
 - **N4d.** README documentation for colour schemes (ROADMAP D46; docs).
 - **N4.** Colour schemes (ROADMAP D46; core, config, app, docs).
+- **C49.** Light and dark theme-file pairs (ROADMAP F-90; config, app).

@@ -129,6 +129,7 @@ fn windows_11() -> SpaceLook {
         padding: GridSpec::default().padding,
         title_height: DEFAULT_TITLE_HEIGHT,
         typography: Some(Typography::new()),
+        theme_pair: crate::ThemePair::default(),
     }
 }
 
@@ -167,6 +168,7 @@ fn windows_10() -> SpaceLook {
         typography: Some(era_typography(
             "Segoe UI", 12.0, 400, "Segoe UI", 12.0, 13.0, 600,
         )),
+        theme_pair: crate::ThemePair::default(),
     }
 }
 
@@ -220,6 +222,7 @@ fn windows_8() -> SpaceLook {
         typography: Some(era_typography(
             "Segoe UI", 12.0, 400, "Segoe UI", 12.0, 13.0, 400,
         )),
+        theme_pair: crate::ThemePair::default(),
     }
 }
 
@@ -287,6 +290,7 @@ fn windows_vista() -> SpaceLook {
         typography: Some(era_typography(
             "Segoe UI", 12.0, 400, "Segoe UI", 12.0, 13.0, 400,
         )),
+        theme_pair: crate::ThemePair::default(),
     }
 }
 
@@ -345,6 +349,7 @@ fn windows_xp() -> SpaceLook {
             12.0,
             700,
         )),
+        theme_pair: crate::ThemePair::default(),
     }
 }
 
@@ -448,5 +453,6 @@ fn windows_95_98() -> SpaceLook {
             12.0,
             700,
         )),
+        theme_pair: crate::ThemePair::default(),
     }
 }

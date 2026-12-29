@@ -2737,7 +2737,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-87 | Find anything: global hotkey search pop-up across all spaces and lenses | M7 | Open; approved from idea Y1 (`TASKS.md` C46) |
 | F-88 | What's new in a lens: fading dot on newly arrived items and count on folded title | M5 | Built; check pending (`TASKS.md` V: C47) |
 | F-89 | Step aside while presenting: auto-hide spaces during full-screen apps or presentation mode | M5 | Built: `step_aside_while_presenting` polls `user_is_presenting()` via `Timer::PresentationCheck` and hides/restores spaces with Startup Out/In; check pending (`TASKS.md` V: C48) |
-| F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Open; approved from idea Y6 (`TASKS.md` C49) |
+| F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Built (`C49`): `ThemePair` on **Settings → Theme & colors** (All spaces and per space) switches automatically on `Event::SystemThemeChanged` and startup; check pending (`TASKS.md` V: C49) |
 | F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Built (D37); check pending (`TASKS.md` V: C50) |
 | F-92 | Undo history in the tray and space menus | M5 | Built (D11), check pending (`TASKS.md` V, C51) |
 | F-93 | Portable mode: `plinth.portable` marker keeps config and store local with zero registry writes | M8 | Built (`C52`): `plinth.portable` beside `plinth.exe` keeps config, storage, icons, and packs local, skips legacy DeskSpace migration, and disables Run-key and desktop-verb registry writes; check pending (`TASKS.md` V: C52) |

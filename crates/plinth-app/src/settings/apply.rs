@@ -51,6 +51,22 @@ pub fn apply_field(
         apply_theme_file(config, session, &theme);
         return FieldEffect::Look;
     }
+    if let (field::LIGHT_THEME | field::DARK_THEME, FieldValue::Choice(index)) = (id, &value) {
+        let dark_slot = id == field::DARK_THEME;
+        let selected = session
+            .theme_file(*index)
+            .map(|theme| theme.header.name.clone())
+            .unwrap_or_default();
+        config.window.theme_pair.set(dark_slot, selected);
+        session.dirty = true;
+        if dark_slot == system_dark
+            && let Some(theme) = session.theme_file(*index).cloned()
+        {
+            apply_theme_file(config, session, &theme);
+            return FieldEffect::Look;
+        }
+        return FieldEffect::Pending;
+    }
     if let Some(effect) = fonts::apply_font_field(config, id, &value, &session.fonts) {
         return effect;
     }
@@ -338,6 +354,27 @@ pub fn space_edit(
         let look = session.theme_look(*index)?;
         return apply_space_theme(config, session, look)
             .map(|command| (id, command, FieldEffect::Look));
+    }
+    if let (field::LIGHT_THEME | field::DARK_THEME, FieldValue::Choice(index)) = (id, &value) {
+        let dark_slot = id == field::DARK_THEME;
+        let space = scope_space(config, session)?;
+        let mut look = space
+            .active_look()
+            .cloned()
+            .unwrap_or_else(|| SpaceLook::from_global(&config.theme, &config.desktop.layout));
+        let selected = session
+            .theme_file(*index)
+            .map(|theme| theme.header.name.clone())
+            .unwrap_or_default();
+        look.theme_pair.set(dark_slot, selected);
+        if dark_slot == system_dark
+            && let Some(mut next) = session.theme_look(*index)
+        {
+            next.theme_pair = look.theme_pair;
+            look = next;
+        }
+        return apply_space_theme(config, session, look)
+            .map(|command| (space.id, command, FieldEffect::Look));
     }
     let space = scope_space(config, session).filter(|space| space.custom())?;
     let mut look = space
@@ -2322,5 +2359,40 @@ mod tests {
         assert_eq!(look.theme.backdrop, Backdrop::Solid);
         assert_eq!(look.theme.corner_radius, 16);
         assert_eq!(look.theme.icon_size, 125);
+    }
+
+    #[test]
+    fn theme_pair_sets_slot_previews_matching_mode_and_reverts_on_cancel() {
+        let (mut config, mut session) = setup();
+        add_theme(&mut session, sunset());
+        let before = config.clone();
+
+        // Dark slot while system_dark is false stays pending without changing the look.
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::DARK_THEME,
+            FieldValue::Choice(1),
+            false,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert_eq!(config.window.theme_pair.dark, "Sunset");
+        assert_eq!(config.theme, before.theme);
+
+        // Light slot while system_dark is false previews immediately.
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::LIGHT_THEME,
+            FieldValue::Choice(1),
+            false,
+        );
+        assert_eq!(effect, FieldEffect::Look);
+        assert_eq!(config.window.theme_pair.light, "Sunset");
+        assert_eq!(config.theme.tint_opacity, 42);
+
+        session.revert(&mut config);
+        assert!(config.window.theme_pair.is_empty());
+        assert_eq!(config.theme, before.theme);
     }
 }

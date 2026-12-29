@@ -80,6 +80,7 @@ pub use source::{
     lens_title,
 };
 pub use space::{ResizeEdges, Space, SpaceLook};
+pub use space_look::ThemePair;
 pub use space_settings::SpaceSettings;
 pub use tabs::{
     DEFAULT_TAB_SIZE, Paginate, TAB_SIZE_RANGE, TabMembership, TabOrientation, TabSettings,

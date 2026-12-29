@@ -383,4 +383,9 @@ pub mod field {
     // Colour-scheme pack buttons on the Theme & colors page (ROADMAP D46).
     pub const SAVE_COLORS: u32 = 377;
     pub const LOAD_COLORS: u32 = 378;
+
+    // Light and dark theme-file pair selectors on Theme & colors (F-90).
+    pub const LIGHT_THEME: u32 = 379;
+    pub const DARK_THEME: u32 = 380;
+    pub const THEME_PAIR_NOTE: u32 = 381;
 }

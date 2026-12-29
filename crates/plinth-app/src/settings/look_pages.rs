@@ -26,6 +26,7 @@ use icon_rows::{
 /// The look the pages show, and what they offer to do with it.
 pub(super) struct LookView<'a> {
     pub(super) look: &'a SpaceLook,
+    pub(super) theme_pair: &'a plinth_core::ThemePair,
     pub(super) themes: &'a [ThemeFile],
     pub(super) env: Env,
     /// The look is one space's rather than every space's.
@@ -73,6 +74,20 @@ impl LookView<'_> {
         } else {
             "Restore default look"
         };
+        let mut pair_options: Vec<&str> = vec!["(None)"];
+        pair_options.extend(self.themes.iter().map(|theme| theme.header.name.as_str()));
+        let pair_choice = |name: &str| {
+            if name.is_empty() {
+                0
+            } else {
+                self.themes
+                    .iter()
+                    .position(|theme| theme.header.name == name)
+                    .map_or(0, |index| index + 1)
+            }
+        };
+        let light_choice = pair_choice(&self.theme_pair.light);
+        let dark_choice = pair_choice(&self.theme_pair.dark);
         self.page(
             "Theme & colors",
             vec![
@@ -87,6 +102,20 @@ impl LookView<'_> {
                 Field::button(field::SAVE_THEME, "", "Save theme\u{2026}"),
                 Field::button(field::LOAD_THEME, "", "Load theme\u{2026}"),
                 Field::button(field::RESET, "", reset),
+                Field::choice(
+                    field::LIGHT_THEME,
+                    "Light theme",
+                    &pair_options,
+                    light_choice,
+                )
+                .enabled(!self.themes.is_empty()),
+                Field::choice(field::DARK_THEME, "Dark theme", &pair_options, dark_choice)
+                    .enabled(!self.themes.is_empty()),
+                Field::note(
+                    field::THEME_PAIR_NOTE,
+                    "Optional themes to apply automatically when Windows switches between \
+                     light and dark mode.",
+                ),
                 Field::heading(field::COLORS_HEADING, "Colors"),
                 MODE.field(look, env),
                 TINT_FROM_WALLPAPER.field(look, env),
@@ -681,6 +710,8 @@ fn is_theme_field(id: u32) -> bool {
             | field::LOAD_THEME
             | field::SAVE_COLORS
             | field::LOAD_COLORS
+            | field::LIGHT_THEME
+            | field::DARK_THEME
     )
 }
 

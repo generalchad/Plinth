@@ -5,6 +5,7 @@ mod change;
 mod layer;
 mod look;
 mod system_look;
+mod theme_pair;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -537,6 +538,7 @@ impl App {
     /// repaint what it changes.
     pub(super) fn on_system_theme_changed(&mut self, ui: &mut Ui) {
         self.system.refresh();
+        self.sync_theme_pairs(ui);
         ui.set_ui_dark(self.ui_dark());
         // The desktop view can change its icon size with the theme;
         // refresh its display options, then restyle for dark mode.

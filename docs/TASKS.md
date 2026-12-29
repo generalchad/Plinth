@@ -808,10 +808,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   **[needs human]** check: invoke via hotkey over apps, filter across spaces
   and lenses, test `Enter` and `Shift+Enter`.
 
-- [ ] **C49. Light and dark theme-file pairs (ROADMAP F-90; config, app).**
-  After: C10c, N3. From idea Y6. Allow a scope to name light and dark theme
-  files and switch automatically on `Event::SystemThemeChanged`.
-
 - [ ] **C53. Spaces per Windows Virtual Desktop (ROADMAP F-94, D40; platform,
   app).** From idea Y11. First run a spike verifying `IVirtualDesktopManager`
   (`IsWindowOnCurrentVirtualDesktop`, `MoveWindowToDesktop`) works on
@@ -2151,6 +2147,7 @@ that has it.
 | C52 (F-93) | **[needs human]** Place an empty `plinth.portable` file beside `plinth.exe` and launch it. Verify `plinth.toml`, `storage/`, `icons/`, and pack folders (`themes/`, `backups/`, `snapshots/`) are created beside `plinth.exe` (not in AppData), DeskSpace migration is skipped, and no Run-key or desktop background context-menu registry entries are written (even if **Start with Windows** is toggled). |
 | C40 (F-81, D44) | **[needs human]** In **Settings > Plinth > General > Items**, test **Match Explorer** (toggling Explorer's "Single-click to open an item" in Folder Options), **Single-click**, and **Double-click** on both spaces and the desktop layer. Verify hover selects after Windows' hover delay with an underlined label and hand cursor, single-click opens (without double-launching on double-click), and drag-past-threshold, marquee, Ctrl/Shift selection, and rename still work. |
 | N4c (D46) | **[needs human]** In **Settings > All spaces > Theme & colors** (or a space), click **Save colors…** to save a `.plinth-colors.toml` file, switch to another space with a different theme/backdrop, click **Load colors…** and pick it. Verify only the colour fields change (layout, backdrop, and chrome stay intact) and **Cancel** restores the previous colours. |
+| C49 (F-90) | **[needs human]** In **Settings > All spaces > Theme & colors** (and on a space), pick a **Light theme** and **Dark theme**, press **Apply**, and toggle Windows between light and dark mode. Verify Plinth switches automatically to the matching theme (preserving `ui_mode` and pair settings). |
 
 ## Found while working
 

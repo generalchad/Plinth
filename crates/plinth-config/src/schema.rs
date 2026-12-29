@@ -4,7 +4,7 @@ use plinth_core::lenient::known_or_default;
 use plinth_core::source::LensTitle;
 use plinth_core::theme::RECENT_COLORS_LIMIT;
 use plinth_core::typography::Typography;
-use plinth_core::{Color, Desktop, FoldSettings, SpaceIcon, SpaceView, Theme};
+use plinth_core::{Color, Desktop, FoldSettings, SpaceIcon, SpaceView, Theme, ThemePair};
 use serde::{Deserialize, Serialize};
 
 /// Version 2 replaced the color-key theme with the Windows 11 theme model and
@@ -146,6 +146,10 @@ pub struct WindowSettings {
     /// following Explorer's folder option (ROADMAP F-81, D44).
     #[serde(deserialize_with = "known_or_default")]
     pub open_click_mode: OpenClickMode,
+    /// Optional light and dark theme-file pair for automatic switching on
+    /// Windows color mode changes (ROADMAP F-90).
+    #[serde(default)]
+    pub theme_pair: ThemePair,
     /// Apply saved rules to new desktop files. A saved list alone never opts in.
     pub rules_enabled: bool,
     /// The rules for files that arrive on the desktop (ROADMAP D41), first
@@ -324,6 +328,7 @@ impl Default for WindowSettings {
             step_aside_while_presenting: false,
             auto_hide_idle_secs: 0,
             open_click_mode: OpenClickMode::Automatic,
+            theme_pair: ThemePair::default(),
             rules_enabled: false,
             consolidate_rules: Vec::new(),
         }

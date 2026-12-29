@@ -314,8 +314,12 @@ pub fn build_form(
         system_animations,
         desktop_locked: config.desktop.is_locked(),
     };
+    let theme_pair = space
+        .and_then(Space::active_look)
+        .map_or(&config.window.theme_pair, |look| &look.theme_pair);
     let look = LookView {
         look: &shown_look,
+        theme_pair,
         themes: &session.themes,
         env,
         for_space: space.is_some(),
@@ -673,6 +677,8 @@ mod tests {
                 .any(|card| [card.effect, card.duration, card.detail, card.direction].contains(&id))
             || [
                 field::THEMES,
+                field::LIGHT_THEME,
+                field::DARK_THEME,
                 field::LENS_SHOW_ONLY,
                 field::LENS_HIDE,
                 field::LENS_SHOW_SYNC_STATUS,
