@@ -55,7 +55,7 @@ impl App {
         at: Point,
         sources: Vec<ShortcutSource>,
     ) -> Option<usize> {
-        let lens = self.lens_folder(target);
+        let lens = self.lens_drop_folder_at(target, at);
         let destination = match &lens {
             Some(folder) if !folder.is_dir() || !self.storage.allows_lens(folder) => {
                 tracing::warn!(folder = %folder.display(), "lens folder is unavailable; no shortcut written");

@@ -187,6 +187,23 @@ impl App {
         }
     }
 
+    /// Target folder for a file or shortcut drop on lens `target` at desktop
+    /// point `at`, honoring clickable ancestor breadcrumbs.
+    pub(super) fn lens_drop_folder_at(&mut self, target: SpaceId, at: Point) -> Option<PathBuf> {
+        let root = self
+            .config
+            .desktop
+            .space(target)
+            .and_then(|space| space.folder_view().map(|view| view.path.clone()))?;
+        let sub = self.subfolder_of(target);
+        let depth = if !sub.as_os_str().is_empty() {
+            self.breadcrumb_drop_depth_at(target, at)
+        } else {
+            None
+        };
+        Some(resolve_lens_drop_folder(&root, &sub, depth))
+    }
+
     pub(super) fn add_dropped(
         &mut self,
         ui: &mut Ui,
@@ -198,19 +215,7 @@ impl App {
         // A lens shows a real folder (ROADMAP D3): the files go there through
         // the shell, never into the store or the lens's item list. Dropping on
         // a browsed lens breadcrumb targets that ancestor folder (ROADMAP F-75, D43).
-        if let Some(root) = self
-            .config
-            .desktop
-            .space(target)
-            .and_then(|space| space.folder_view().map(|view| view.path.clone()))
-        {
-            let sub = self.subfolder_of(target);
-            let depth = if !sub.as_os_str().is_empty() {
-                self.breadcrumb_depth_at(target, at)
-            } else {
-                None
-            };
-            let folder = resolve_lens_drop_folder(&root, &sub, depth);
+        if let Some(folder) = self.lens_drop_folder_at(target, at) {
             self.drop_into_lens(ui, folder, paths, action);
             return;
         }

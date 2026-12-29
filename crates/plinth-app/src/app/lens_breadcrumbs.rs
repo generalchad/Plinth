@@ -24,13 +24,22 @@ pub(super) fn ancestor_subfolder(sub: &Path, depth: usize) -> PathBuf {
     sub.components().take(depth).collect()
 }
 
+/// Intersects `a` and `b`, returning `None` when they do not overlap.
+fn intersect_rect(a: Rect, b: Rect) -> Option<Rect> {
+    let left = a.x.max(b.x);
+    let top = a.y.max(b.y);
+    let right = a.right().min(b.right());
+    let bottom = a.bottom().min(b.bottom());
+    (right > left && bottom > top).then(|| Rect::new(left, top, right - left, bottom - top))
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct BreadcrumbKey {
     title: String,
     text_rect: Rect,
     dpi: u32,
     centered: bool,
-    typography: Option<Typography>,
+    typography: Typography,
 }
 
 #[derive(Debug, Clone)]
@@ -90,10 +99,10 @@ impl App {
         if active_filter.as_ref().is_some_and(|bar| bar.replaces_title) {
             return None;
         }
-        let palette = self.palette_for(id);
-        if let Some(tabs) = self.title_tabs_for(id, &palette) {
-            let active = tabs.active()?;
-            return Some((active.text, false));
+        if let Some(tab_layout) = self.title_tab_layout(id) {
+            let slot = tab_layout.slots.get(tab_layout.own)?;
+            let clipped = intersect_rect(slot.text, tab_layout.bar)?;
+            return Some((clipped, false));
         }
         let space = self.config.desktop.space(id)?;
         let theme = space.theme(&self.config.theme);
@@ -110,7 +119,21 @@ impl App {
             .then(|| fold_button_rect(bar_width, title_height, space.locked()).x as f32);
         let back = back_button_rect(title_height);
         let icon_rect = title_icon_rect_of(space, true);
-        let icon_right = Some(icon_rect.right().max(back.right()) as f32);
+        let folder = self.lens_folder(id);
+        let has_title_icon = folder.is_some_and(|path| {
+            self.icons
+                .folder_icon(
+                    &path,
+                    icon_rect.width,
+                    self.unavailable_lenses.get(&id).copied(),
+                )
+                .is_some()
+        }) || self.space_icons.space_glyph(space).is_some();
+        let icon_right = if has_title_icon {
+            Some(icon_rect.right().max(back.right()) as f32)
+        } else {
+            Some(back.right() as f32)
+        };
         let filter_left = active_filter.as_ref().map(|bar| bar.rect.x as f32);
         let rect = title_text_rect(
             bar_width as f32,
@@ -137,7 +160,10 @@ impl App {
         let title = browse_title(space.title(), &sub);
         let dpi = (space_dpi(id.0) * 96.0).round() as u32;
         let dpi = if dpi == 0 { 96 } else { dpi };
-        let typography = space.look().and_then(|l| l.typography.clone());
+        let typography = space
+            .active_look()
+            .and_then(|l| l.typography.clone())
+            .unwrap_or_else(|| self.config.typography.clone());
         let key = BreadcrumbKey {
             title,
             text_rect,
@@ -154,7 +180,7 @@ impl App {
             key.text_rect,
             key.dpi,
             key.centered,
-            key.typography.as_ref(),
+            Some(&key.typography),
         );
         self.pointer
             .breadcrumb_cache
@@ -169,13 +195,35 @@ impl App {
         id: SpaceId,
         point: Point,
     ) -> Option<usize> {
-        let (origin, on_resize_edge) = self.config.desktop.space(id).map(|space| {
-            (
-                space.rect().origin(),
-                space.resize_edges_at(point, RESIZE_BORDER) != ResizeEdges::NONE,
-            )
+        self.breadcrumb_depth_at_with_edge(id, point, false)
+    }
+
+    /// Like `breadcrumb_depth_at`, but allows the top `RESIZE_BORDER` strip
+    /// for OLE file/shortcut drops (which cannot resize a window).
+    pub(in crate::app) fn breadcrumb_drop_depth_at(
+        &mut self,
+        id: SpaceId,
+        point: Point,
+    ) -> Option<usize> {
+        self.breadcrumb_depth_at_with_edge(id, point, true)
+    }
+
+    fn breadcrumb_depth_at_with_edge(
+        &mut self,
+        id: SpaceId,
+        point: Point,
+        allow_top_edge: bool,
+    ) -> Option<usize> {
+        let (origin, blocked) = self.config.desktop.space(id).map(|space| {
+            let edges = space.resize_edges_at(point, RESIZE_BORDER);
+            let blocked = if allow_top_edge {
+                edges.left || edges.right || edges.bottom
+            } else {
+                edges != ResizeEdges::NONE
+            };
+            (space.rect().origin(), blocked)
         })?;
-        if on_resize_edge {
+        if blocked {
             return None;
         }
         let local = Point::new(point.x - origin.x, point.y - origin.y);
@@ -245,5 +293,38 @@ mod tests {
         let root_target = ancestor_subfolder(&app.subfolder_of(lens), 0);
         app.set_subfolder_state(lens, root, root_target);
         assert!(!app.is_browsed(lens));
+    }
+
+    #[test]
+    fn intersect_rect_clips_scrolled_tab_text() {
+        assert_eq!(
+            intersect_rect(Rect::new(10, 0, 120, 28), Rect::new(30, 0, 80, 28)),
+            Some(Rect::new(30, 0, 80, 28))
+        );
+        assert_eq!(
+            intersect_rect(Rect::new(0, 0, 20, 28), Rect::new(30, 0, 80, 28)),
+            None
+        );
+    }
+
+    #[test]
+    fn global_typography_change_invalidates_breadcrumb_cache() {
+        let mut cache = BreadcrumbCache::default();
+        let id = SpaceId(1);
+        let key1 = BreadcrumbKey {
+            title: "Docs \u{203A} Sub".to_owned(),
+            text_rect: Rect::new(20, 0, 200, 28),
+            dpi: 96,
+            centered: false,
+            typography: Typography::new(),
+        };
+        let mut key2 = key1.clone();
+        key2.typography.set(
+            plinth_core::typography::Role::SpaceTitle,
+            plinth_core::typography::Font::new("Consolas", 18.0, 400),
+        );
+        cache.insert(id, key1.clone(), Vec::new());
+        assert!(cache.get(id, &key1).is_some());
+        assert!(cache.get(id, &key2).is_none());
     }
 }

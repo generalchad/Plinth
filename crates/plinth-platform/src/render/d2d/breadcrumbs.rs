@@ -4,9 +4,7 @@
 
 use plinth_core::geometry::Rect;
 use plinth_core::typography::Typography;
-use windows::Win32::Graphics::DirectWrite::{
-    DWRITE_MEASURING_MODE_NATURAL, DWRITE_TEXT_RANGE, IDWriteFactory, IDWriteTextFormat,
-};
+use windows::Win32::Graphics::DirectWrite::{DWRITE_TEXT_RANGE, IDWriteFactory, IDWriteTextFormat};
 
 use super::title_cut::{Cluster, ELLIPSIS, clusters, keep_end_start};
 use super::{Painter, graphics, text_formats};
@@ -278,7 +276,6 @@ pub(super) unsafe fn underlined_title_layout(
             }
         }
     }
-    let _ = DWRITE_MEASURING_MODE_NATURAL;
     Some(layout)
 }
 
