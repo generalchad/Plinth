@@ -134,7 +134,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | Cut / copy / paste | `plinth-app/src/app/clipboard.rs` |
 | Space, item, and tray menus | `plinth-app/src/app/menus/` (`mod.rs` the tray, item, and desktop menus, `space_menu.rs` the space menu's entries and choices, `new_space.rs`, `entries.rs`) |
 | Settings window behavior (open, preview, Apply, Cancel) | `plinth-app/src/app/settings_session/` (`mod.rs` opening, edits, and previews, `apply_cancel.rs` Apply and Cancel) |
-| Settings pages, fields, `field::` ids (pure) | `plinth-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` Plinth's and the new-space defaults, `pages.rs` a space's own, `view_fields.rs` and `fold_fields.rs` the cards those share, `apply.rs`, `session.rs`) |
+| Settings pages, fields, `field::` ids (pure) | `plinth-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`, a field as one row), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs` the look's pages, `config_pages.rs` Plinth's and the new-space defaults, `animation_pages.rs` the Animations page and startup rows, `pages.rs` a space's own, `view_fields.rs` and `fold_fields.rs` the cards those share, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `plinth-app/src/app/visibility.rs` |
 | Update checks, downloads, automatic installs | `plinth-app/src/app/update.rs` (workers, prompts, installer), `app/update/flow.rs` (`Flow`, what each event leads to), `plinth-update/src/lib.rs` |
 | Model → `SpaceScene` (pure) | `plinth-app/src/scene/` (`mod.rs`, `details.rs`, `status.rs`, `chrome.rs`, `thumbnails.rs`, `privacy.rs`) |

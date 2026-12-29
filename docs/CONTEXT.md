@@ -1850,7 +1850,8 @@ exact steps, ranges, edge cases, and the code behind them.
   overlay size is the shortcut arrow badge as a percent of the icon (default
   80 %; 100 % matches Explorer).
 - The look's pages and fields are `settings/look_pages.rs`, the pages built
-  from the configuration itself `settings/config_pages.rs`, and a space's
+  from the configuration itself `settings/config_pages.rs` (with the
+  Animations page and startup rows in `settings/animation_pages.rs`), and a space's
   own `settings/pages.rs`. View and Sort reuse `settings/view_fields.rs`.
   The two Folding pages reuse `settings/fold_fields.rs`. Spaces without a
   saved fold or animation override follow the corresponding window policy

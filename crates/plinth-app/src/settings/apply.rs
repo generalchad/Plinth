@@ -1,7 +1,8 @@
 //! Applying form edits to the configuration: global edits write it
 //! directly, and a space's edits become Commands.
 
-use super::config_pages::{ANIMATION_SETTINGS, CONFIG_SETTINGS};
+use super::animation_pages::ANIMATION_SETTINGS;
+use super::config_pages::CONFIG_SETTINGS;
 use super::fold_fields::{NEW_SPACE_FOLD_SETTINGS, fold_edit};
 use super::ids::field;
 use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};

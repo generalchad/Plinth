@@ -8,6 +8,7 @@
 //! customized; its edits then become `Command`s the app dispatches, so
 //! `Desktop` is only changed through them.
 
+mod animation_pages;
 mod apply;
 mod backup;
 mod config_pages;
@@ -72,9 +73,9 @@ use plinth_platform::{
     SettingsScope, SliderMark, SpacePreview,
 };
 
+use animation_pages::animations_page;
 use config_pages::{
-    about_page, animations_page, desktop_page, general_page, hotkeys_page, new_lenses_page,
-    new_spaces_page,
+    about_page, desktop_page, general_page, hotkeys_page, new_lenses_page, new_spaces_page,
 };
 use look_pages::LookView;
 use pages::{folder_page, items_page, tabs_page, view_page};
@@ -687,7 +688,7 @@ mod tests {
     fn every_editable_field_is_a_row_or_hand_written() {
         let rows: std::collections::HashSet<u32> = row_ids(look_pages::LOOK_SETTINGS)
             .chain(row_ids(config_pages::CONFIG_SETTINGS))
-            .chain(row_ids(config_pages::ANIMATION_SETTINGS))
+            .chain(row_ids(animation_pages::ANIMATION_SETTINGS))
             .chain(row_ids(pages::TAB_SETTINGS))
             .chain(row_ids(pages::FOLDER_SETTINGS))
             .chain(row_ids(view_fields::SPACE_VIEW_SETTINGS))
