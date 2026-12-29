@@ -26,6 +26,12 @@ pub const FIT_AREA_LIMIT_PERCENT: i64 = 30;
 /// How tall a self-sizing space's cells get in Small icons, List, and Tiles
 /// before they take another column, at 96 DPI: about a dozen lines of a list.
 const COLUMN_HEIGHT: i32 = 300;
+/// Default List column width at 96 DPI when no labels have been measured.
+pub(crate) const LIST_DEFAULT_WIDTH: i32 = 200;
+/// Narrowest measured List column width at 96 DPI (scaled for display DPI).
+pub const LIST_MIN_WIDTH: i32 = 96;
+/// Widest measured List column width at 96 DPI, matching Explorer's cap.
+pub const LIST_MAX_WIDTH: i32 = 791;
 /// How wide a self-sizing space is in a view whose rows fill the width, at
 /// 96 DPI: a readable name beside the columns Details starts with.
 const ROWS_WIDTH: i32 = 480;
@@ -61,6 +67,9 @@ pub struct GridSpec {
     /// with.
     #[serde(skip)]
     pub label_size: u8,
+    /// Measured List column width in physical pixels for this space, if any.
+    #[serde(skip)]
+    pub list_cell_width: Option<i32>,
 }
 
 impl Default for GridSpec {
@@ -76,6 +85,7 @@ impl Default for GridSpec {
             fit_to_grid: true,
             dpi: BASE_DPI,
             label_size: 100,
+            list_cell_width: None,
         }
     }
 }
@@ -119,6 +129,14 @@ impl GridSpec {
         Self {
             dpi: (scale.max(0.1) * BASE_DPI as f32).round() as u32,
             label_size,
+            ..self
+        }
+    }
+
+    /// This grid carrying a measured List column width in physical pixels.
+    pub fn with_list_cell_width(self, width: Option<i32>) -> Self {
+        Self {
+            list_cell_width: width,
             ..self
         }
     }
@@ -272,12 +290,17 @@ pub fn resize_rect(
 }
 
 /// Minimum outer size for interactive resizing of `space`, accounting for tab
-/// strip chrome and item cells.
+/// strip chrome and item cells. For List view, the minimum width is capped at
+/// the default single-column width so wide filenames never lock the window open.
 pub fn resize_min_size(space: &Space, metrics: ViewMetrics, layout: GridSpec) -> Size {
     let unfolded = space.unfolded_chrome();
     let chrome = unfolded.height + metrics.header;
     let fit_columns = !space.view().mode.rows_fill_width();
     let mut min = metrics.min_size(chrome, fit_columns, layout.min_space_size().width);
+    if space.view().mode == ViewMode::List {
+        let cap = metrics.padding * 2 + scale_length(LIST_DEFAULT_WIDTH, layout.display_scale());
+        min.width = min.width.min(cap);
+    }
     min.width += unfolded.width;
     min
 }
@@ -297,7 +320,6 @@ pub fn fit_resized_rect(
 ) -> Rect {
     let unfolded = space.unfolded_chrome();
     let chrome = unfolded.height + metrics.header;
-    let fit_columns = !space.view().mode.rows_fill_width();
     let tab_w = unfolded.width;
     let content_resized = Rect::new(
         resized.x,
@@ -305,6 +327,9 @@ pub fn fit_resized_rect(
         (resized.width - tab_w).max(1),
         resized.height,
     );
+    let one_column = metrics.padding * 2 + metrics.cell.width;
+    let fit_columns = !space.view().mode.rows_fill_width()
+        && (space.view().mode != ViewMode::List || content_resized.width >= one_column);
     let room = Size::new(
         if edges.left {
             resized.right() - bounds.x
@@ -1095,5 +1120,65 @@ mod tests {
         );
         let expected_h = metrics.fit_height(fitted.height, chrome + reserve);
         assert_eq!(fitted.height, expected_h);
+    }
+
+    #[test]
+    fn list_resize_min_width_caps_at_default_column_width() {
+        let space = list_space(Rect::new(100, 100, 820, 220), 6);
+
+        let wide_96 = GridSpec::default().with_list_cell_width(Some(LIST_MAX_WIDTH));
+        let metrics_96 = ViewMetrics::for_view(space.view(), wide_96);
+        assert_eq!(
+            resize_min_size(&space, metrics_96, wide_96).width,
+            metrics_96.padding * 2 + LIST_DEFAULT_WIDTH
+        );
+
+        let wide_150 = GridSpec::default()
+            .on_display(1.5, 100)
+            .with_list_cell_width(Some(1187));
+        let metrics_150 = ViewMetrics::for_view(space.view(), wide_150);
+        assert_eq!(
+            resize_min_size(&space, metrics_150, wide_150).width,
+            metrics_150.padding * 2 + scale_length(LIST_DEFAULT_WIDTH, 1.5)
+        );
+
+        let short_96 = GridSpec::default().with_list_cell_width(Some(129));
+        let short_metrics = ViewMetrics::for_view(space.view(), short_96);
+        assert_eq!(
+            resize_min_size(&space, short_metrics, short_96).width,
+            short_metrics.padding * 2 + 129
+        );
+    }
+
+    #[test]
+    fn wide_list_column_allows_narrower_resize_and_snaps_whole_columns_when_wider() {
+        let bounds = Rect::new(0, 0, 1920, 1040);
+        let space = list_space(Rect::new(100, 100, 610, 220), 12);
+        let grid = GridSpec::default().with_list_cell_width(Some(600));
+        let metrics = ViewMetrics::for_view(space.view(), grid);
+        let right = ResizeEdges {
+            right: true,
+            ..ResizeEdges::NONE
+        };
+
+        let narrower = fit_resized_rect(
+            &space,
+            Rect::new(100, 100, 350, 220),
+            right,
+            metrics,
+            bounds,
+            0,
+        );
+        assert_eq!(narrower.width, 350);
+
+        let snapped = fit_resized_rect(
+            &space,
+            Rect::new(100, 100, 1200, 220),
+            right,
+            metrics,
+            bounds,
+            0,
+        );
+        assert_eq!(snapped.width, 1212);
     }
 }

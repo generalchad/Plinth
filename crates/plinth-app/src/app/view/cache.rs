@@ -4,7 +4,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use plinth_core::grouping::{Grouping, LocalDay};
+use plinth_core::typography::Font;
 use plinth_core::{FilterProjection, GroupBy, SpaceId};
+
+const BASE_DPI: f32 = 96.0;
 
 /// Per-space view state that is not persisted, keyed by `SpaceId`.
 #[derive(Debug, Default)]
@@ -25,8 +28,28 @@ pub(crate) struct ViewCache {
     icon_scales: HashMap<SpaceId, f32>,
     /// A grouped space's display order, until what it was made from changes.
     pub(super) groupings: HashMap<SpaceId, CachedGrouping>,
+    /// Measured List column widths in physical pixels, until an input changes.
+    pub(super) list_widths: HashMap<SpaceId, CachedListWidth>,
     /// The names of each space's folded groups, for the session (D18).
     pub(super) folded_groups: HashMap<SpaceId, HashSet<String>>,
+}
+
+/// A cached List column width (physical pixels) and the key it came from.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct CachedListWidth {
+    pub(super) key: ListWidthKey,
+    pub(super) width: Option<i32>,
+}
+
+/// Everything a measured List column width depends on, checked in O(1).
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct ListWidthKey {
+    pub(super) items_revision: u64,
+    pub(super) show_extensions: bool,
+    pub(super) show_cloud_status: bool,
+    pub(super) label_size: u8,
+    pub(super) dpi: u32,
+    pub(super) label_font: Font,
 }
 
 /// A display order and the key of what it was made from.
@@ -149,10 +172,26 @@ impl ViewCache {
         self.icon_scales.remove(&id);
     }
 
+    /// Cached measured List column width for `id` at display scale `dpi`.
+    /// When queried for a different monitor scale before `on_dpi_changed`
+    /// re-measures, scales linearly from the cached DPI.
+    pub(in crate::app) fn list_width_at(&self, id: SpaceId, dpi: f32) -> Option<i32> {
+        let cached = self.list_widths.get(&id)?;
+        let width = cached.width?;
+        let cached_scale = (cached.key.dpi as f32 / BASE_DPI).max(0.1);
+        let target_scale = dpi.max(0.1);
+        if (target_scale - cached_scale).abs() < 0.001 {
+            Some(width)
+        } else {
+            Some(((width as f32 * target_scale / cached_scale).round() as i32).max(1))
+        }
+    }
+
     /// Drops everything kept for a deleted space.
     pub(in crate::app) fn forget(&mut self, id: SpaceId) {
         self.pages.forget(id);
         self.groupings.remove(&id);
+        self.list_widths.remove(&id);
         self.folded_groups.remove(&id);
         self.scroll.remove(&id);
         self.scroll_x.remove(&id);

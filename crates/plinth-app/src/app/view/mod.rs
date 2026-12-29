@@ -3,6 +3,7 @@
 mod cache;
 mod change;
 mod layer;
+mod list_width;
 mod look;
 mod system_look;
 mod theme_pair;
@@ -435,6 +436,17 @@ impl App {
         self.sync_filter(id);
         self.sync_grouping(id);
         self.ensure_measured_title(ui, id);
+        if self.sync_list_width(ui, id)
+            && update_rect
+            && !self.undo.is_recording()
+            && self
+                .config
+                .desktop
+                .space(id)
+                .is_some_and(|space| space.sizes_itself() && !space.locked())
+        {
+            self.reflow(id);
+        }
         self.clamp_space_page_to_fit(ui, id);
         let view = self.view_for(Surface::Space(id));
         let palette = self.palette_for(id);
@@ -625,6 +637,7 @@ impl App {
     /// Re-flows one space for its current grid (icon size and monitor DPI) and
     /// repaints it.
     pub(super) fn reflow_space(&mut self, ui: &mut Ui, id: SpaceId) {
+        self.sync_list_width(ui, id);
         self.reflow(id);
         self.refresh_space(ui, id);
     }

@@ -1034,7 +1034,7 @@ A native, lightweight, offline Windows desktop organizer that:
   - No scene or wheel notch measures.
   - This is for what Direct2D draws. The settings window's native controls draw
     with GDI and already measure with `DT_CALCRECT`, so R18 starts from that.
-  - Work items: `TASKS.md` P16.
+  - Work items: P16a-P16e, done; their checks are in `TASKS.md` section V.
 
 - **D26. Settings window polish (2026-11-04, maintainer).** Decides F-68.
   - *Scope follows what changes (amended 2026-12-16, maintainer).*

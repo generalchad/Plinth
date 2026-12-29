@@ -199,6 +199,7 @@ impl App {
                 cells,
             },
         )
+        .with_list_cell_width(self.view_cache.list_width_at(id, dpi))
     }
 
     /// The logical global grid (icon size only, no per-monitor DPI), for

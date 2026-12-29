@@ -1350,22 +1350,6 @@ relative to `crates/plinth-app/src/`.
   - **[needs human]** check: the three combinations show no cue, Alt+Tab and
     Alt+F4 still work, and a rename still cancels on Alt.
 
-- [ ] **P16. Measure labels.** List still uses a fixed 200 px and an ellipsis.
-  The design is ROADMAP D25.
-  - [ ] **P16e.** After: P16a, P16b, P16d. List's cell width follows the longest
-    label: where it is stored, and when it is measured again. A `SyncLens` is the
-    likely trigger, and no scene or wheel notch may measure.
-    - Explorer measurement from P16d (2026-12-16, Windows 11 build
-      26300.10253, 96 DPI, 16 px icons, UI Automation). Item bounds for
-      11, 27, 47 and 67 character names were 129, 325, 545 and 765 px wide.
-      The longer samples used repeated W characters. At 87, 127 and 187
-      characters the width held at 791 px with a 10 px gap to the next
-      column. Narrowing the window from 1432 to 1000 px left the limit
-      unchanged. Treat this as a measurement for that display and font.
-    - Each column grew or shrank independently after add, rename or removal.
-      Columns to its right moved immediately. A new file was appended
-      before refresh sorted it.
-
 - [ ] **P17. Keyboard support for the Shortcuts preview (accessibility, M7).**
   The Items page's preview (`win32/settings_window/preview.rs`) is not a Tab
   stop, and its X and + are mouse-only. Take it with M7 item 4, not before.
@@ -2034,6 +2018,7 @@ that has it.
 | O6 (script) | From an unsandboxed `pwsh` session (`SendInput` gets `ERROR_ACCESS_DENIED` inside the agent sandbox), start Plinth with `Start-Plinth`, click the space with `Invoke-PlinthClick`, run `Send-PlinthKey -Chord 'Ctrl+Shift+1'` (W12) and `Send-PlinthKey -Chord 'Ctrl+Z'` (U4): both the space's window rect and saved `plinth.toml` show the view/size change and its undo. |
 | P45 (color picker) | Open the color picker from Settings > Theme & colors, drag in the field, type a hex value, use the arrows and Esc, and sample from the screen with a right-click: all behave as before. |
 | P16c (D25) | In Details on a normal space and a 50,000-file lens, at 100 % and 150 %: right-click the header and choose "Size all columns to fit": every shown column sizes to fit its header and values with no clipping and no stall, and one Ctrl+Z ("Undo Size all columns to fit") puts the widths back. |
+| P16e (D25) | **[needs human]** In List view on a normal space and a large lens at 100 % and 150 %: short names pack tighter than 200 px, long names grow without clipping up to Explorer's ~791 px cap at 96 DPI and elide past it, adding/removing/renaming/syncing files or toggling extensions, label size, or item label font updates column width (and empty List keeps 200 px), resizing a wide-column List space drags smoothly narrower than one column down to ~210 px with horizontal scrolling while snapping to whole columns at >= 1 column wide, and mouse-wheel scrolling stays smooth with no hitch. |
 | G9 (D26) | In Settings' scopes pane with one long-named and one short-named space, at 100 % and 150 %, light and dark: hovering the long-named row shows its full name in a tooltip, hovering the short-named row shows nothing, and moving between rows updates the tip. |
 | T20 (D12) | Scroll on Fold (menu and title double-click), Startup, and Delete, from each edge, on every backdrop at 100 % and 150 %: the body curls into a round, shaded roll that grows as it winds; the items stay legible on the roll; reversing mid-way unrolls from where it is; folded, only the title bar is left. |
 | Lens path box | On a lens's Folder page at 100 % and 150 %, in light and dark: a long path shows in a read-only box that scrolls horizontally and can be copied, and moving or deleting the folder shows "Folder not available" on its own note line underneath without cutting the path. |

@@ -160,6 +160,7 @@ impl App {
             return;
         };
         if !space.is_lens() {
+            self.sync_list_width(ui, id);
             self.finish_fit(ui, id, self.fit_command(id));
             return;
         }

@@ -278,7 +278,14 @@ between rows. `SpaceView.compact` (W33) switches these views' cells to
 `COMPACT_CELLS`; the icon views keep the look's spacing. The lists (Details, Tiles, Content) run to the content's
 edges, as Explorer's do, so Details' first row sits right under its header;
 List keeps a small scaled margin (`LIST_EDGE_PADDING`) independent of the look's
-edge padding so its top and bottom rows clear the title bar and border; when a
+edge padding so its top and bottom rows clear the title bar and border; its cell
+width follows the longest label (clamped between `LIST_MIN_WIDTH` and
+`LIST_MAX_WIDTH` scaled for display DPI, defaulting to 200 px when empty) via
+D25's 64-candidate DirectWrite measurement cached in `ViewCache` behind
+`ListWidthKey` (zero work on scene builds or wheel notches), attached to
+`GridSpec::list_cell_width` inside `App::layout_at`; interactive resizing caps
+its minimum width at the default single-column width while snapping to whole
+columns when at least one column wide; when a
 List overflows horizontally, `ViewLayout::with_horizontal_scroll_reserve`
 reserves `Theme::horizontal_scroll_bar_inset` so the bottom row keeps that
 margin above the horizontal scroll bar; only

@@ -15,6 +15,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
+- List view now sizes its columns to fit the longest item name, shrinking for short names and growing up to Explorer's width cap for long ones.
 - Settings now creates each page's controls on demand instead of building all 25 pages upfront, making the Settings window open much faster.
 - File sizes, folder sizes, and selection totals now use the units and
   precision Windows chooses for each value.

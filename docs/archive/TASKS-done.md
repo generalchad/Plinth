@@ -658,3 +658,5 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C34d.** Breadcrumb segments as drop targets moving or copying dropped files into ancestor folders (ROADMAP F-75, D43; app, platform).
 - **C34.** Lens breadcrumbs (ROADMAP F-75, D43; app, platform).
 - **C46.** Find anything global search pop-up (ROADMAP F-87; core, config, platform, app).
+- **P16e.** List cell width follows the longest label (ROADMAP D25; core, app, needs human).
+- **P16.** Measure labels (ROADMAP D25; core, platform, app).

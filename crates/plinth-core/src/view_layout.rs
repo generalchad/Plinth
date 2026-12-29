@@ -7,10 +7,8 @@
 //! `Item.position`, so switching back to an icon view restores the hand
 //! arrangement (D17).
 //!
-//! Layout is arithmetic: [`ViewLayout::rect`] is `O(1)` (`O(log groups)` in a
-//! grouped space), and
-//! [`ViewLayout::visible`] finds the items in a scroll window without walking
-//! every item.
+//! Layout is arithmetic: [`ViewLayout::rect`] is `O(1)` (`O(log groups)` when
+//! grouped), and [`ViewLayout::visible`] finds items without walking all.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -39,9 +37,7 @@ struct OrderedCells {
     gap: i32,
 }
 
-/// Edge margin kept around List columns at 96 DPI, independent of the look's
-/// `Edge padding`, so the top and bottom rows clear the title bar and border.
-/// * SETTABLE: This is the extra padding applied to the edges of the list view. *
+/// Margin around List columns at 96 DPI, independent of the look's `Edge padding`.
 const LIST_EDGE_PADDING: i32 = 5;
 
 const NORMAL_CELLS: OrderedCells = OrderedCells {
@@ -198,17 +194,20 @@ impl ViewMetrics {
             ),
             ViewMode::List => ((cells.list.0, grown(cells.list.1)), cells.gap, 0),
             ViewMode::Tiles => ((cells.tile.0, grown(cells.tile.1)), cells.gap, 0),
-            // Rows touch, as Explorer's do; the width is the content width,
-            // worked out by the layout.
+            // Rows touch, as Explorer's do; the layout computes the width.
             ViewMode::Details => ((1, grown(cells.details_row)), 0, cells.details_header),
             ViewMode::Content => ((1, grown(cells.content_row)), 0, 0),
         };
-        let padding = match view.mode {
-            ViewMode::List => scaled(LIST_EDGE_PADDING),
-            _ => view.mode.edge_padding(grid.padding),
+        let (padding, cell_width) = if view.mode == ViewMode::List {
+            let w = grid
+                .list_cell_width
+                .map_or_else(|| scaled(cell.0), |w| w.max(1));
+            (scaled(LIST_EDGE_PADDING), w)
+        } else {
+            (view.mode.edge_padding(grid.padding), scaled(cell.0))
         };
         Self {
-            cell: Size::new(scaled(cell.0), scaled(cell.1)),
+            cell: Size::new(cell_width, scaled(cell.1)),
             gap: if gap == 0 { 0 } else { scaled(gap) },
             padding,
             header: if header == 0 { 0 } else { scaled(header) },
@@ -1692,5 +1691,34 @@ mod tests {
             grouped.clone().with_horizontal_scroll_reserve(reserve),
             grouped
         );
+    }
+
+    #[test]
+    fn list_default_width_matches_normal_list_cell() {
+        assert_eq!(crate::layout::LIST_DEFAULT_WIDTH, NORMAL_CELLS.list.0);
+    }
+
+    #[test]
+    fn list_cell_width_applies_only_to_list_without_double_scaling() {
+        let grid = GridSpec::default()
+            .on_display(1.5, 100)
+            .with_list_cell_width(Some(321));
+        let list_view = SpaceView::default().with_mode(ViewMode::List);
+        assert_eq!(ViewMetrics::for_view(&list_view, grid).cell.width, 321);
+
+        for mode in [
+            ViewMode::SmallIcons,
+            ViewMode::Icons,
+            ViewMode::Tiles,
+            ViewMode::Details,
+            ViewMode::Content,
+        ] {
+            let view = SpaceView::default().with_mode(mode);
+            assert_ne!(
+                ViewMetrics::for_view(&view, grid).cell.width,
+                321,
+                "{mode:?} ignores list_cell_width"
+            );
+        }
     }
 }
