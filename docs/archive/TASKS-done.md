@@ -648,3 +648,5 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **N4a.** ColorScheme type and Theme colour helpers (ROADMAP D46; core).
 - **N4b.** .plinth-colors.toml pack kind and ColorSchemeFile loader (ROADMAP D46; config).
 - **N4c.** Save colors and Load colors buttons in Settings (ROADMAP D46; app, needs human).
+- **N4d.** README documentation for colour schemes (ROADMAP D46; docs).
+- **N4.** Colour schemes (ROADMAP D46; core, config, app, docs).

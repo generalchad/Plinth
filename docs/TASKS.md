@@ -911,14 +911,6 @@ Rules for every N task:
    change test both an open session and `apply_without_window`. Check
    that a fallback relaunch cannot repeat the action (D6).
 
-- [ ] **N4. Colour schemes.** Approved option (a) in `ROADMAP.md` D46: a
-  `ColorScheme` type in core holding only the colour fields (`tint`, `text`,
-  `marquee_color`, `border_color`, `border_source`, and `use_accent`), with
-  `Theme::colors()` and `Theme::with_colors(&ColorScheme)` turning
-  `custom_colors` on when applied.
-  - [ ] **N4d (junior, docs).** README: what a colour scheme is, and where the
-    files go.
-
 ## G. Settings window polish (ROADMAP D26, F-68)
 
 All three strands of D26 (fading highlight, cards, and long names) are built;
