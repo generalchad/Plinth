@@ -15,6 +15,7 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
 };
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -331,6 +332,14 @@ pub fn user_is_presenting() -> bool {
 
 pub(crate) fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+pub(super) fn session_of(process: u32) -> Option<u32> {
+    let mut session = 0;
+    // SAFETY: `session` is a valid out-pointer.
+    unsafe { ProcessIdToSessionId(process, &mut session) }
+        .ok()
+        .map(|()| session)
 }
 
 /// The file name of the process in front (for example `CrimsonDesert.exe`),

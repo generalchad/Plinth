@@ -24,7 +24,7 @@ use windows::core::{HRESULT, PCWSTR};
 use super::{BUFFER_BYTES, SharedListing, WatchScope, filter};
 use crate::error::PlatformError;
 use crate::input::FolderListing;
-use crate::win32::folder_list::list_folder;
+use crate::win32::folder_list::{fill_folder_sizes, list_folder};
 use crate::win32::names::{in_recycle_bin, is_inside, plain_path, same_volume};
 use crate::win32::onedrive::is_onedrive_folder;
 use crate::win32::system::wide;
@@ -215,10 +215,11 @@ impl Folder {
             };
         }
         match list_folder(&self.path, self.in_onedrive) {
-            Ok(entries) => {
+            Ok(mut entries) => {
                 let Some(builder) = self.builder.as_mut() else {
                     return FolderListing::Listed(LensList::default());
                 };
+                fill_folder_sizes(&mut entries);
                 let start = Instant::now();
                 let list = builder.listed(entries);
                 tracing::debug!(

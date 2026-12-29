@@ -27,6 +27,7 @@ mod drop_formats;
 mod drop_plan;
 mod drop_target;
 mod dwm;
+mod everything;
 pub(crate) mod file_move;
 pub(crate) mod file_op;
 mod find_popup;

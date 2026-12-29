@@ -23,6 +23,7 @@ use plinth_core::source::FolderEntry;
 
 use crate::error::PlatformError;
 use crate::win32::desktop_items::prewarm_type_names;
+use crate::win32::everything::FolderSizes;
 use crate::win32::onedrive::{cloud_status_from_attributes, resolve_folder_cloud_status};
 use crate::win32::system::wide;
 
@@ -96,6 +97,30 @@ pub(crate) fn list_folder(
     }
     prewarm_type_names(&entries);
     Ok(entries)
+}
+
+/// Start the index budget only after enumeration and any OneDrive probes.
+/// Watches that discard their listing never need a connection.
+pub(super) fn fill_folder_sizes(entries: &mut [FolderEntry]) {
+    let mut folders = entries
+        .iter_mut()
+        .filter(|entry| entry.kind == ItemKind::Folder)
+        .peekable();
+    if folders.peek().is_none() {
+        return;
+    }
+    let Some(mut sizes) = FolderSizes::connect() else {
+        return;
+    };
+    for folder in folders {
+        match sizes.size(&folder.path) {
+            Ok(size) => folder.size = size,
+            Err(error) => {
+                tracing::debug!(%error, "stopped reading folder sizes from Everything");
+                break;
+            }
+        }
+    }
 }
 
 /// Closes a find handle exactly once, on every path out of `list_folder`.
@@ -206,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_has_no_size() {
+    fn a_directory_entry_does_not_report_its_contents_size() {
         let entry = entry_from(
             Path::new("C:/folder"),
             OsStr::new("sub"),

@@ -233,7 +233,7 @@ pub struct FolderEntry {
     /// The shell's display name. Empty means the file stem.
     pub label: String,
     pub kind: ItemKind,
-    /// Size in bytes; `None` for folders.
+    /// Size in bytes, if reported by the filesystem or folder index.
     pub size: Option<u64>,
     /// Last modification time in seconds since the Unix epoch.
     pub modified: Option<u64>,

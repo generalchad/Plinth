@@ -631,11 +631,7 @@ pub(crate) fn view_cells(view: &SpaceView, item: &Item, include_status: bool) ->
 /// A tile's second and third lines: its type and its size.
 fn tile_cells(item: &Item) -> Vec<String> {
     let type_name = type_name(&item.path, item.kind == ItemKind::Folder).unwrap_or_default();
-    let size = item
-        .size
-        .filter(|_| item.kind != ItemKind::Folder)
-        .map(format_kb)
-        .unwrap_or_default();
+    let size = item.size.map(format_kb).unwrap_or_default();
     vec![type_name, size]
 }
 
@@ -644,10 +640,9 @@ fn content_cells(item: &Item) -> Vec<String> {
     let date = item.modified.map(format_date).unwrap_or_default();
     let size = item
         .size
-        .filter(|_| item.kind != ItemKind::Folder)
-        .map(format_kb)
+        .map(|bytes| format!("Size: {}", format_kb(bytes)))
         .unwrap_or_default();
-    vec![format!("Date modified: {date}"), format!("Size: {size}")]
+    vec![format!("Date modified: {date}"), size]
 }
 
 /// The item's display label. Explorer never shows a shortcut's extension, even
@@ -1564,6 +1559,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn files_and_folders_show_known_sizes_including_zero() {
+        for (path, is_folder) in [("C:/missing/report.txt", false), ("C:/missing/sub", true)] {
+            for bytes in [None, Some(0), Some(2048), Some(1_u64 << 32)] {
+                let item = Item::new(
+                    ItemId(1),
+                    path,
+                    ItemFacts {
+                        is_folder,
+                        size: bytes,
+                        ..ItemFacts::default()
+                    },
+                );
+                let size = bytes.map(format_kb).unwrap_or_default();
+                assert_eq!(
+                    size.chars().any(|c| c.is_ascii_digit()),
+                    bytes.is_some(),
+                    "{size:?}"
+                );
+                for mode in [ViewMode::Details, ViewMode::Content, ViewMode::Tiles] {
+                    let view = SpaceView::default().with_mode(mode);
+                    let cells = view_cells(&view, &item, false);
+                    let expected = if mode == ViewMode::Content && bytes.is_some() {
+                        format!("Size: {size}")
+                    } else {
+                        size.clone()
+                    };
+                    assert_eq!(cells.last(), Some(&expected), "{mode:?} {path} {bytes:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn tiles_show_their_type_and_size_beside_a_48_px_icon() {
         let mut desktop = Desktop::new();
         let id = crate::fixtures::create_space(&mut desktop, "Tiles", Rect::new(0, 0, 460, 300));
@@ -1621,7 +1649,10 @@ pub(crate) mod tests {
         assert_eq!(scene.item_layout, ItemLayout::Content);
         assert_eq!(scene.items[0].rect.width, space.content_rect().width);
         assert!(scene.items[0].cells[0].starts_with("Date modified: "));
-        assert!(scene.items[0].cells[1].starts_with("Size: "));
+        assert!(
+            scene.items[0].cells[1].is_empty(),
+            "no label for an unknown size"
+        );
     }
 
     #[test]

@@ -7,6 +7,12 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Lenses show indexed folder sizes in Details, Tiles, and Content when
+  Everything 1.5 is running. Unknown sizes stay blank, including the
+  Size line in Content.
+
 ## [0.5.1] - 2026-12-27
 
 ### Known issues

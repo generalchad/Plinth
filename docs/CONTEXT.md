@@ -339,8 +339,13 @@ ungrouped). Hit tests, the marquee, keyboard
 navigation, the drag drop index, and the scroll indicator all read the same
 layout. `FolderEntry` is what the platform reads from the folder.
 A lens's items are a live cache, built off the UI thread, because filtering and
-sorting a big folder takes far longer than a frame. The watch worker lists the
-folder and gives the entries to the lens's `LensBuilder` (`lens_build.rs`, pure),
+sorting a big folder takes far longer than a frame. The watch worker and lens
+previews read file lengths directly from the listing. For subfolders they
+ask Everything 1.5's local index (`win32/everything.rs`) in the same Windows
+session. One time budget covers the whole listing. An unavailable index or a
+timeout leaves unanswered sizes unknown, so no recursive scan delays other
+watches. Sizes refresh when the folder is listed again.
+The worker gives the entries to the lens's `LensBuilder` (`lens_build.rs`, pure),
 which filters hidden entries, the view's "Show only" and "Hide" patterns
 (`wildcard::matches`), and its "Modified" window, sorts by the space's
 `SortRule`, keeps the first "Show at most" entries (D30), and reconciles by path so

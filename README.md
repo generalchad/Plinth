@@ -75,6 +75,10 @@ Each space and lens offers Explorer's views: icons at any size, List, Details,
 Tiles, and Content. `Ctrl` + mouse wheel moves smoothly through all of them.
 `Ctrl+Shift+1` to `Ctrl+Shift+8` jump straight to one, as in Explorer.
 
+With Everything 1.5 running, a lens can show indexed folder sizes alongside
+file sizes in Details, Tiles, and Content. Plinth leaves the size blank if the
+index has no answer or takes too long. It never scans subfolders for totals.
+
 A space fits its items in every view, and grows and shrinks as they change.
 Once you resize it, it keeps your size; right-click it and choose **Fit to
 contents** to have it fit again. For a lens, switch to **Details** first. Fit adjusts

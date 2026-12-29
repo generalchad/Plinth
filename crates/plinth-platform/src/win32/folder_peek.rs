@@ -10,7 +10,7 @@ use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUn
 use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_NULL};
 
 use crate::error::PlatformError;
-use crate::win32::folder_list::list_folder;
+use crate::win32::folder_list::{fill_folder_sizes, list_folder};
 use crate::win32::onedrive::is_onedrive_folder;
 use crate::win32::runtime;
 
@@ -64,7 +64,9 @@ fn list_of(folder: &Path, mut builder: LensBuilder) -> Result<LensList, Platform
     let resolved = std::fs::canonicalize(folder).ok();
     let in_onedrive = is_onedrive_folder(folder, resolved.as_deref());
     builder.set_in_onedrive(in_onedrive);
-    Ok(builder.listed(list_folder(folder, in_onedrive)?))
+    let mut entries = list_folder(folder, in_onedrive)?;
+    fill_folder_sizes(&mut entries);
+    Ok(builder.listed(entries))
 }
 
 fn wake(target: Option<isize>) {
@@ -93,6 +95,30 @@ mod tests {
     fn builder() -> LensBuilder {
         let ids = Desktop::default().reserve_item_ids();
         LensBuilder::new(LensRules::default(), ids, &[])
+    }
+
+    #[test]
+    #[ignore = "requires Everything 1.5 indexing the checkout"]
+    fn a_lens_listing_combines_indexed_folder_sizes_with_file_lengths() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        for path in [
+            root.to_path_buf(),
+            root.to_string_lossy().replace('\\', "/").into(),
+        ] {
+            let list = list_of(&path, builder()).unwrap();
+            let size = |name: &str| {
+                list.items
+                    .iter()
+                    .find(|item| item.path == path.join(name))
+                    .unwrap()
+                    .size
+            };
+            assert_eq!(
+                size("Cargo.toml"),
+                Some(root.join("Cargo.toml").metadata().unwrap().len())
+            );
+            assert!(size("src").is_some_and(|bytes| bytes > 0), "{path:?}");
+        }
     }
 
     #[test]

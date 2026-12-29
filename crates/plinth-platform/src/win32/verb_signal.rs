@@ -9,7 +9,6 @@
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
-use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetWindowThreadProcessId, HWND_MESSAGE, IsWindow, ReplyMessage,
@@ -18,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::w;
 
 use crate::input::{Event, Verb, VerbError};
+use crate::win32::system::session_of;
 use crate::win32::{desktop_entry, runtime};
 
 /// `COPYDATASTRUCT::dwData` for a verb, the ASCII of "DSVB". It crosses
@@ -229,14 +229,6 @@ fn is_trusted_sender(sender: HWND) -> bool {
         let ours = session_of(GetCurrentProcessId());
         ours.is_some() && session_of(process) == ours
     }
-}
-
-fn session_of(process: u32) -> Option<u32> {
-    let mut session = 0;
-    // SAFETY: `session` is a valid out-pointer.
-    unsafe { ProcessIdToSessionId(process, &mut session) }
-        .ok()
-        .map(|()| session)
 }
 
 #[cfg(test)]

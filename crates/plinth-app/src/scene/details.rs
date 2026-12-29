@@ -205,11 +205,7 @@ pub(crate) fn details_cells(view: &SpaceView, item: &Item, include_status: bool)
             SortKey::Kind => {
                 type_name(&item.path, item.kind == ItemKind::Folder).unwrap_or_default()
             }
-            SortKey::Size => item
-                .size
-                .filter(|_| item.kind != ItemKind::Folder)
-                .map(format_kb)
-                .unwrap_or_default(),
+            SortKey::Size => item.size.map(format_kb).unwrap_or_default(),
             SortKey::Name | SortKey::Status => String::new(),
         })
         .collect()

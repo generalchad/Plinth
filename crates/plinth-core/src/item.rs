@@ -104,7 +104,7 @@ impl CloudStatus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ItemFacts {
     pub is_folder: bool,
-    /// Size in bytes; `None` for folders.
+    /// Size in bytes, if reported by the filesystem or folder index.
     pub size: Option<u64>,
     /// Last modification time in seconds since the Unix epoch.
     pub modified: Option<u64>,
@@ -125,8 +125,7 @@ pub struct Item {
     /// Top-left of the item's grid cell, relative to its space's content area.
     #[serde(default)]
     pub position: Point,
-    /// File size in bytes, from the `ItemFacts` the item was created with.
-    /// `None` for folders and paths that cannot be read.
+    /// File length or indexed folder size in bytes, when known.
     #[serde(default)]
     pub size: Option<u64>,
     /// Last modification time in seconds since the Unix epoch, from the
