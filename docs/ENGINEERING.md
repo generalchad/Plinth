@@ -265,7 +265,8 @@ says why; the diff already shows what. Run the gates (section 1) first.
   selected), `WATCH_PASTE` (a space is current; the name is historical),
   `WATCH_BACK` (the current space is a lens shown below its own folder, D18),
   and `PEEKING` (Peek is active; `Ui::watch_peek_escape` watches plain Esc even
-  while another app holds focus, D32). `Ui::watch_selection_keys` sets the
+  while another app holds focus, D32), and `WIN_SPACE_PEEK` (opt-in `Win+Space`
+  for Peek; `Ui::watch_win_space_peek`, D32). `Ui::watch_selection_keys` sets the
   middle three. Windows sends AltGr as Ctrl with right Alt; `Mods` reports it
   as `altgr` alone. A key pressed with it types its character or passes
   through: it is never one of the shortcuts below and never ends an edit.
@@ -282,6 +283,7 @@ says why; the diff already shows what. Run the gates (section 1) first.
   | `WATCH_PASTE` | Ctrl+F, Ctrl+V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+1..8 (Explorer's views), the arrow keys (Shift extends, Ctrl moves the focus only), Home, End, PageUp, PageDown, typed characters (type-to-select, or the filter bar); also with AltGr, but never with Ctrl, Alt, or Windows, nor from a key already held when its shortcut ended |
   | `WATCH_BACK` | Backspace, Alt+Left, Alt+Up (the parent folder; otherwise they pass through, and the Alt arrows never move the selection) |
   | `PEEKING` | Esc (dismisses Peek even when another app holds foreground focus) |
+  | `WIN_SPACE_PEEK` | Win+Space (opt-in global toggle for Peek, overriding Windows' input language switcher) |
 
   Every other key passes through. `Ui::pause_keys` makes the keys above do
   nothing for a moment, as after the desktop lock's shortcut. The watch consumes keys only while the

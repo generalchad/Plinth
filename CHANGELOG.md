@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Use Win+Space for Peek** in **Settings → Plinth → Hotkeys** (off by default). Turning it on lets `Win+Space` toggle Peek from anywhere, overriding Windows' input language switcher while Plinth is running.
+
 - **Shake to tidy:** shake an unlocked, unfolded space left and right by its title bar while dragging to arrange its items onto the grid as one **Undo** step.
 
 - **Compact** and **Spacious** item presets in **Settings → All spaces → Icons & labels** (and per space). Choosing either applies built-in icon size, spacing, and padding values and greys those sliders; switching to **Custom** seeds them from the active preset.

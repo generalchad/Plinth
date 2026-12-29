@@ -363,7 +363,7 @@ pub fn build_form(
                 }
                 page
             }
-            Page::Hotkeys => hotkeys_page(session),
+            Page::Hotkeys => hotkeys_page(config, session, &env),
             Page::About => about_page(config, config_path, &env),
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session, &env),
             Page::View => view_page(space, is_onedrive, &session.monitors, &env),
@@ -912,6 +912,7 @@ mod tests {
                 field::AUTO_HIDE_IDLE_SECS,
                 field::AUTO_HIDE_IDLE_NOTE,
             ),
+            ("Hotkeys", field::PEEK_WIN_SPACE, field::PEEK_WIN_SPACE_NOTE),
             ("Background", field::BACKDROP, field::COMPATIBILITY_NOTE),
             ("Icons & labels", field::PRESET, field::PRESET_NOTE),
             (

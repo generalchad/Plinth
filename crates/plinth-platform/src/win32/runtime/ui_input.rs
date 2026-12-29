@@ -195,6 +195,13 @@ impl Ui {
         }
     }
 
+    /// Watches `Win+Space` globally to toggle Peek when opted in (F-13, D32).
+    pub fn watch_win_space_peek(&mut self, enabled: bool) {
+        if let Some(controller) = with_runtime(|runtime| runtime.controller) {
+            crate::win32::keyboard::watch_win_space_peek(controller, enabled);
+        }
+    }
+
     pub fn register_hotkey(
         &mut self,
         index: i32,

@@ -370,4 +370,8 @@ pub mod field {
     // Auto-hide after idle on the General page (F-11, D35).
     pub const AUTO_HIDE_IDLE_SECS: u32 = 370;
     pub const AUTO_HIDE_IDLE_NOTE: u32 = 371;
+
+    // Opt-in Win+Space shortcut for Peek on the Hotkeys page (F-13, D32).
+    pub const PEEK_WIN_SPACE: u32 = 372;
+    pub const PEEK_WIN_SPACE_NOTE: u32 = 373;
 }

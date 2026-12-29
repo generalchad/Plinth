@@ -336,7 +336,7 @@ cargo test --workspace --locked
 `Ctrl+Alt+D` shows or hides every space from anywhere, and `Win+Alt+L` locks or
 unlocks the desktop. In **Settings → Plinth → Hotkeys** you can change both and
 bind keys for a new space, Settings, Peek spaces, Privacy mode, and Quick-hide,
-which start unbound. Other keys act on the space or lens you last clicked.
+which start unbound (or opt in to `Win+Space` for Peek). Other keys act on the space or lens you last clicked.
 
 While the desktop is locked, you can open, select, copy, scroll, and fold as
 usual, but not move, resize, add, rename, or delete. Dragging an item out to

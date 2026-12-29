@@ -235,6 +235,8 @@ pub enum SelectionKey {
     Back,
     /// Ctrl+F: open or focus the current space's inline filter bar (D33).
     Find,
+    /// Opt-in Win+Space: toggle Peek globally (ROADMAP F-13, D32).
+    Peek,
 }
 
 /// A button on the zoom pop-up (ROADMAP F-57), which changes the icon size

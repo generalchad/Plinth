@@ -454,6 +454,7 @@ impl App {
             SelectionKey::Undo => self.undo(ui),
             SelectionKey::Redo => self.redo(ui),
             SelectionKey::Find => self.open_current_filter_bar(ui),
+            SelectionKey::Peek => self.toggle_peek(ui),
             SelectionKey::View(digit) => self.set_view_by_digit(ui, digit),
             // The current space is looked up now: it may have changed since
             // the hook took the key.
@@ -762,6 +763,7 @@ impl EventHandler for App {
             !editing && browsed,
         );
         ui.watch_peek_escape(self.peek.is_active());
+        ui.watch_win_space_peek(self.committed_window().peek_win_space);
         self.sync_outside_watch(ui);
     }
 }

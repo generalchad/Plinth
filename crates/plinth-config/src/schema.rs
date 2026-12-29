@@ -48,6 +48,9 @@ pub struct WindowSettings {
     pub settings_hotkey: String,
     /// Brings spaces above open windows to peek at items. Empty means unbound.
     pub peek_hotkey: String,
+    /// Catch `Win+Space` globally to toggle Peek, overriding Windows' input
+    /// language switcher while Plinth runs (ROADMAP F-13, D32).
+    pub peek_win_space: bool,
     /// Turns Privacy mode for every space on or off (ROADMAP D34). Empty
     /// means unbound.
     pub privacy_hotkey: String,
@@ -260,6 +263,7 @@ impl Default for WindowSettings {
             new_space_hotkey: String::new(),
             settings_hotkey: String::new(),
             peek_hotkey: String::new(),
+            peek_win_space: false,
             privacy_hotkey: String::new(),
             quick_hide_hotkey: String::new(),
             lock_hotkey: "Win+Alt+L".to_string(),
@@ -410,6 +414,18 @@ mod tests {
         assert_eq!(parsed.window.toggle_hotkey, "Ctrl+Alt+D");
         assert_eq!(parsed.window.peek_hotkey, "");
         assert_eq!(parsed.theme, Theme::default());
+    }
+
+    #[test]
+    fn peek_win_space_defaults_false_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(!parsed.window.peek_win_space);
+
+        let mut config = Config::new();
+        config.window.peek_win_space = true;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert!(back.window.peek_win_space);
     }
 
     #[test]

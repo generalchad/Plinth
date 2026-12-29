@@ -22,88 +22,23 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_0, VK_1, VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8, VK_A, VK_ADD, VK_APPS,
     VK_BACK, VK_C, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F, VK_F2, VK_F5, VK_F10, VK_HOME,
     VK_INSERT, VK_LEFT, VK_LMENU, VK_LWIN, VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS,
-    VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SUBTRACT, VK_UP, VK_V, VK_X, VK_Y, VK_Z,
+    VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SPACE, VK_SUBTRACT, VK_UP, VK_V, VK_X,
+    VK_Y, VK_Z,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GA_ROOT, GetAncestor, GetForegroundWindow, KBDLLHOOKSTRUCT, PostMessageW,
     WM_KEYDOWN, WM_SYSKEYDOWN,
 };
 
-use crate::edit::{EditKey, MoveDir};
-use crate::input::{ClipboardAction, NavDir, NavKey, SelectionKey};
 use crate::win32::hook_thread::{self, Hook};
 use crate::win32::key_char::{Press, Typed};
+pub(crate) use crate::win32::key_codes::*;
 use crate::win32::key_modes::{
     EDITING, FILTERING, Handling, MENU_OPEN, Modes, PEEKING, Pause, WATCH_BACK, WATCH_PASTE,
-    WATCH_SELECTION, WATCHES, Watch, handling, mode_bits, wants_hook,
+    WATCH_SELECTION, WATCHES, WIN_SPACE_PEEK, Watch, handling, mode_bits, wants_hook,
 };
 use crate::win32::key_modifiers::{Mods, key_down};
 use crate::win32::{desktop_shell, messages};
-
-pub(crate) const SEL_OPEN: usize = 0;
-pub(crate) const SEL_CLEAR: usize = 1;
-pub(crate) const SEL_PERMANENT_DELETE: usize = 2;
-pub(crate) const SEL_REFRESH: usize = 3;
-pub(crate) const SEL_MENU: usize = 4;
-pub(crate) const SEL_HOME: usize = 5;
-pub(crate) const SEL_END: usize = 6;
-pub(crate) const SEL_PAGE_UP: usize = 7;
-pub(crate) const SEL_PAGE_DOWN: usize = 8;
-pub(crate) const SEL_ZOOM_IN: usize = 9;
-pub(crate) const SEL_ZOOM_OUT: usize = 10;
-pub(crate) const SEL_ZOOM_RESET: usize = 11;
-pub(crate) const SEL_UNDO: usize = 12;
-pub(crate) const SEL_REDO: usize = 13;
-/// Ctrl+Shift+1 through 8: Explorer's view keys.
-pub(crate) const SEL_VIEW_1: usize = 14;
-pub(crate) const SEL_VIEW_2: usize = 15;
-pub(crate) const SEL_VIEW_3: usize = 16;
-pub(crate) const SEL_VIEW_4: usize = 17;
-pub(crate) const SEL_VIEW_5: usize = 18;
-pub(crate) const SEL_VIEW_6: usize = 19;
-pub(crate) const SEL_VIEW_7: usize = 20;
-pub(crate) const SEL_VIEW_8: usize = 21;
-pub(crate) const SEL_BACK: usize = 22;
-pub(crate) const SEL_FIND: usize = 23;
-
-/// Direction codes packed into `NAV_KEY`'s wParam low bits.
-pub(crate) const NAV_LEFT: usize = 0;
-pub(crate) const NAV_RIGHT: usize = 1;
-pub(crate) const NAV_UP: usize = 2;
-pub(crate) const NAV_DOWN: usize = 3;
-/// Shift: extend the selection along the move.
-const NAV_EXTEND: usize = 1 << 2;
-/// Ctrl: move only the focus, leaving the selection.
-const NAV_FOCUS: usize = 1 << 3;
-
-pub(crate) const ACTION_COPY: usize = 0;
-pub(crate) const ACTION_CUT: usize = 1;
-pub(crate) const ACTION_PASTE: usize = 2;
-
-const KIND_CHAR: usize = 0;
-const KIND_BACKSPACE: usize = 1;
-const KIND_DELETE: usize = 2;
-const KIND_LEFT: usize = 3;
-const KIND_RIGHT: usize = 4;
-const KIND_HOME: usize = 5;
-const KIND_END: usize = 6;
-const KIND_SELECT_LEFT: usize = 7;
-const KIND_SELECT_RIGHT: usize = 8;
-const KIND_SELECT_HOME: usize = 9;
-const KIND_SELECT_END: usize = 10;
-const KIND_SELECT_ALL: usize = 11;
-const KIND_COMMIT: usize = 12;
-const KIND_CANCEL: usize = 13;
-const KIND_BACKSPACE_WORD: usize = 14;
-const KIND_DELETE_WORD: usize = 15;
-const KIND_WORD_LEFT: usize = 16;
-const KIND_WORD_RIGHT: usize = 17;
-const KIND_SELECT_WORD_LEFT: usize = 18;
-const KIND_SELECT_WORD_RIGHT: usize = 19;
-const KIND_BLUR: usize = 20;
-const KIND_COPY: usize = 21;
-const KIND_CUT: usize = 22;
-const KIND_PASTE: usize = 23;
 
 // Process state: the hook's modes. A hook procedure gets no context;
 // `capture`, `watch_selection`, and `set_menu_open` set them, and `stop`
@@ -185,10 +120,16 @@ pub(crate) fn watch_peek(controller: HWND, enabled: bool) {
     refresh(controller, modes);
 }
 
+/// Watches `Win+Space` globally to toggle Peek when opted in. Idempotent.
+pub(crate) fn watch_win_space_peek(controller: HWND, enabled: bool) {
+    let modes = MODES.replace(WIN_SPACE_PEEK, mode_bits(WIN_SPACE_PEEK, enabled));
+    refresh(controller, modes);
+}
+
 /// Removes the hook and clears every watch mode. The modes go first, so a
 /// key the hook still sees before it is removed passes through.
 pub(crate) fn stop() {
-    MODES.replace(EDITING | FILTERING | WATCHES | PEEKING, 0);
+    MODES.replace(EDITING | FILTERING | WATCHES | PEEKING | WIN_SPACE_PEEK, 0);
     CONTROLLER.store(0, Ordering::SeqCst);
     hook_thread::set(Hook::Keyboard, false);
 }
@@ -264,15 +205,29 @@ fn handle(event: &KBDLLHOOKSTRUCT) -> bool {
     match handling(modes) {
         Handling::Pass => false,
         Handling::Edit => handle_editing(&press, modes & FILTERING != 0),
-        Handling::Watch { watch, peeking } => handle_watched_or_peek(&press, watch, peeking),
+        Handling::Watch {
+            watch,
+            peeking,
+            win_space_peek,
+        } => handle_watched_or_peek(&press, watch, peeking, win_space_peek),
     }
 }
 
-/// Posts `SEL_CLEAR` for plain Escape while Peeking even when another window
-/// has focus, then falls through to normal watched keys when the desktop has
-/// foreground focus.
-fn handle_watched_or_peek(press: &Press, watch: Watch, peeking: bool) -> bool {
-    if peeking && let Some((message, wparam)) = peek_escape_key(press.vk, Mods::current()) {
+/// Posts `SEL_CLEAR` for plain Escape while Peeking or `SEL_PEEK` for
+/// `Win+Space` when opted in even when another window has focus, then falls
+/// through to normal watched keys when the desktop has foreground focus.
+fn handle_watched_or_peek(
+    press: &Press,
+    watch: Watch,
+    peeking: bool,
+    win_space_peek: bool,
+) -> bool {
+    let mods = Mods::current();
+    if peeking && let Some((message, wparam)) = peek_escape_key(press.vk, mods) {
+        post_message(message, wparam, 0);
+        return true;
+    }
+    if win_space_peek && let Some((message, wparam)) = win_space_peek_key(press.vk, mods) {
         post_message(message, wparam, 0);
         return true;
     }
@@ -282,6 +237,11 @@ fn handle_watched_or_peek(press: &Press, watch: Watch, peeking: bool) -> bool {
 fn peek_escape_key(vk: u32, mods: Mods) -> Option<(u32, usize)> {
     (is_key(vk, VK_ESCAPE) && !mods.ctrl && !mods.alt && !mods.shift && !mods.altgr)
         .then_some((messages::SELECTION_KEY, SEL_CLEAR))
+}
+
+fn win_space_peek_key(vk: u32, mods: Mods) -> Option<(u32, usize)> {
+    (is_key(vk, VK_SPACE) && mods.win && !mods.ctrl && !mods.alt && !mods.shift && !mods.altgr)
+        .then_some((messages::SELECTION_KEY, SEL_PEEK))
 }
 
 /// Whether a key press the watch does not name types a character into the
@@ -574,22 +534,6 @@ fn arrow_dir(vk: u32) -> Option<usize> {
     })
 }
 
-/// Decodes a posted `NAV_KEY` wParam into a `NavKey`.
-pub(crate) fn nav_key(action: usize) -> Option<NavKey> {
-    let dir = match action & 0x3 {
-        NAV_LEFT => NavDir::Left,
-        NAV_RIGHT => NavDir::Right,
-        NAV_UP => NavDir::Up,
-        NAV_DOWN => NavDir::Down,
-        _ => return None,
-    };
-    Some(NavKey {
-        dir,
-        extend: action & NAV_EXTEND != 0,
-        focus: action & NAV_FOCUS != 0,
-    })
-}
-
 /// Posts each character a press typed, in order. Returns whether the press is
 /// consumed: a dead key is too, or the desktop would keep it for itself.
 fn post_typed(typed: Typed, post: impl Fn(char)) -> bool {
@@ -638,83 +582,6 @@ fn classify(vk: u32, shift: bool) -> Option<usize> {
     })
 }
 
-/// Decodes a posted `EDIT_KEY` message back into an `EditKey`.
-pub(crate) fn decode(kind: usize, character: isize) -> Option<EditKey> {
-    Some(match kind {
-        KIND_CHAR => EditKey::Char(char::from_u32(character as u32)?),
-        KIND_BACKSPACE => EditKey::Backspace,
-        KIND_DELETE => EditKey::Delete,
-        KIND_LEFT => EditKey::Move {
-            dir: MoveDir::Left,
-            select: false,
-        },
-        KIND_RIGHT => EditKey::Move {
-            dir: MoveDir::Right,
-            select: false,
-        },
-        KIND_HOME => EditKey::Move {
-            dir: MoveDir::Home,
-            select: false,
-        },
-        KIND_END => EditKey::Move {
-            dir: MoveDir::End,
-            select: false,
-        },
-        KIND_SELECT_LEFT => EditKey::Move {
-            dir: MoveDir::Left,
-            select: true,
-        },
-        KIND_SELECT_RIGHT => EditKey::Move {
-            dir: MoveDir::Right,
-            select: true,
-        },
-        KIND_SELECT_HOME => EditKey::Move {
-            dir: MoveDir::Home,
-            select: true,
-        },
-        KIND_SELECT_END => EditKey::Move {
-            dir: MoveDir::End,
-            select: true,
-        },
-        KIND_SELECT_ALL => EditKey::SelectAll,
-        KIND_COMMIT => EditKey::Commit,
-        KIND_CANCEL => EditKey::Cancel,
-        KIND_BACKSPACE_WORD => EditKey::BackspaceWord,
-        KIND_DELETE_WORD => EditKey::DeleteWord,
-        KIND_WORD_LEFT => EditKey::Move {
-            dir: MoveDir::WordLeft,
-            select: false,
-        },
-        KIND_WORD_RIGHT => EditKey::Move {
-            dir: MoveDir::WordRight,
-            select: false,
-        },
-        KIND_SELECT_WORD_LEFT => EditKey::Move {
-            dir: MoveDir::WordLeft,
-            select: true,
-        },
-        KIND_SELECT_WORD_RIGHT => EditKey::Move {
-            dir: MoveDir::WordRight,
-            select: true,
-        },
-        KIND_BLUR => EditKey::Blur,
-        KIND_COPY => EditKey::Copy,
-        KIND_CUT => EditKey::Cut,
-        KIND_PASTE => EditKey::Paste,
-        _ => return None,
-    })
-}
-
-/// Decodes a posted `CLIPBOARD_KEY` wParam into a clipboard action.
-pub(crate) fn clipboard_action(action: usize) -> Option<ClipboardAction> {
-    Some(match action {
-        ACTION_COPY => ClipboardAction::Copy,
-        ACTION_CUT => ClipboardAction::Cut,
-        ACTION_PASTE => ClipboardAction::Paste,
-        _ => return None,
-    })
-}
-
 /// The `SEL_VIEW_*` code for Ctrl+Shift+1 through 8, Explorer's view keys.
 fn view_key(vk: u32) -> Option<usize> {
     Some(match vk {
@@ -745,42 +612,13 @@ fn zoom_key(vk: u32) -> Option<usize> {
     }
 }
 
-/// Decodes a posted `SELECTION_KEY` wParam into a selection key.
-pub(crate) fn selection_key(action: usize) -> Option<SelectionKey> {
-    Some(match action {
-        SEL_OPEN => SelectionKey::Open,
-        SEL_CLEAR => SelectionKey::Clear,
-        SEL_PERMANENT_DELETE => SelectionKey::PermanentDelete,
-        SEL_REFRESH => SelectionKey::Refresh,
-        SEL_MENU => SelectionKey::Menu,
-        SEL_HOME => SelectionKey::Home,
-        SEL_END => SelectionKey::End,
-        SEL_PAGE_UP => SelectionKey::PageUp,
-        SEL_PAGE_DOWN => SelectionKey::PageDown,
-        SEL_ZOOM_IN => SelectionKey::ZoomIn,
-        SEL_ZOOM_OUT => SelectionKey::ZoomOut,
-        SEL_ZOOM_RESET => SelectionKey::ZoomReset,
-        SEL_UNDO => SelectionKey::Undo,
-        SEL_REDO => SelectionKey::Redo,
-        SEL_VIEW_1 => SelectionKey::View(1),
-        SEL_VIEW_2 => SelectionKey::View(2),
-        SEL_VIEW_3 => SelectionKey::View(3),
-        SEL_VIEW_4 => SelectionKey::View(4),
-        SEL_VIEW_5 => SelectionKey::View(5),
-        SEL_VIEW_6 => SelectionKey::View(6),
-        SEL_VIEW_7 => SelectionKey::View(7),
-        SEL_VIEW_8 => SelectionKey::View(8),
-        SEL_BACK => SelectionKey::Back,
-        SEL_FIND => SelectionKey::Find,
-        _ => return None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use windows::Win32::UI::Input::KeyboardAndMouse::VK_MENU;
 
     use super::*;
+    use crate::edit::{EditKey, MoveDir};
+    use crate::input::{ClipboardAction, NavDir, NavKey, SelectionKey};
 
     #[test]
     fn decodes_posted_kinds_to_edit_keys() {
@@ -1233,6 +1071,41 @@ mod tests {
             assert_eq!(peek_escape_key(VK_ESCAPE.0 as u32, mods), None);
         }
         assert_eq!(peek_escape_key(VK_A.0 as u32, PLAIN), None);
+    }
+
+    #[test]
+    fn win_space_peek_key_matches_plain_win_space_only() {
+        let win = Mods { win: true, ..PLAIN };
+        assert_eq!(
+            win_space_peek_key(VK_SPACE.0 as u32, win),
+            Some((messages::SELECTION_KEY, SEL_PEEK))
+        );
+        assert_eq!(selection_key(SEL_PEEK), Some(SelectionKey::Peek));
+        for mods in [
+            PLAIN,
+            CTRL,
+            SHIFT,
+            ALT,
+            ALTGR,
+            Mods {
+                ctrl: true,
+                win: true,
+                ..PLAIN
+            },
+            Mods {
+                alt: true,
+                win: true,
+                ..PLAIN
+            },
+            Mods {
+                shift: true,
+                win: true,
+                ..PLAIN
+            },
+        ] {
+            assert_eq!(win_space_peek_key(VK_SPACE.0 as u32, mods), None);
+        }
+        assert_eq!(win_space_peek_key(VK_A.0 as u32, win), None);
     }
 
     #[test]

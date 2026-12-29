@@ -1732,7 +1732,9 @@ exact steps, ranges, edge cases, and the code behind them.
   (`App::toggle_peek`), temporarily showing hidden spaces if needed and
   dismissing on the hotkey, `Esc`, a click outside spaces (including the
   takeover desktop layer), opening a non-folder item, or finishing a drag out
-  (D32).
+  (D32). **Settings > Plinth > Hotkeys** also offers an off-by-default
+  `peek_win_space` toggle (`Ui::watch_win_space_peek`, `WIN_SPACE_PEEK`) to
+  toggle Peek with `Win+Space`.
 - The space menu's Privacy submenu, after Position, and the View
   page's Privacy card set the space's own switches (`SetSpacePrivacy`,
   `SetSpaceExcludeCapture`), each one undo step from the menu. Beside them,

@@ -43,6 +43,7 @@ pub(crate) mod icons;
 mod info_tip;
 pub(crate) mod instance;
 mod key_char;
+mod key_codes;
 mod key_modes;
 mod key_modifiers;
 mod keyboard;

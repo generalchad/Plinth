@@ -640,3 +640,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C36.** Quick-hide and auto-hide (ROADMAP F-10, F-11, F-77, D35; core, config, app, platform).
 - **C6.** More item presets (F-48).
 - **C54.** Shake to tidy (ROADMAP F-96; app).
+- **C56.** Opt-in Win+Space for Peek (ROADMAP F-13, D32; config, platform, app).

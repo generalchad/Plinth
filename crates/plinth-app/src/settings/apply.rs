@@ -643,6 +643,21 @@ mod tests {
     }
 
     #[test]
+    fn peek_win_space_is_pending() {
+        let (mut config, mut session) = setup();
+        assert!(!config.window.peek_win_space);
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::PEEK_WIN_SPACE,
+            FieldValue::Toggle(true),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert!(config.window.peek_win_space);
+    }
+
+    #[test]
     fn each_privacy_choice_shows_at_once_and_cancel_puts_it_back() {
         let (mut config, mut session) = setup();
         for (id, on) in [

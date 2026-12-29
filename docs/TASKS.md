@@ -146,7 +146,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | `Ui` methods, the message loop | `plinth-platform/src/win32/runtime/` (`mod.rs`, `ui_spaces.rs`, `ui_input.rs`, `ui_shell.rs`, `ui_chrome.rs`) |
 | Controller window (tray, hotkeys, timers, `WM_APP` dispatch) | `plinth-platform/src/win32/controller.rs` |
 | `WM_APP` message ids | `plinth-platform/src/win32/messages.rs` |
-| Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_char.rs` (the text a key types, dead keys included), `win32/key_modes.rs` (the hook's flags), `win32/key_modifiers.rs` (which modifiers are held, AltGr among them), `win32/hook_thread.rs` (the thread the keyboard and mouse hooks run on) |
+| Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_codes.rs` (posted key codes and decoders), `win32/key_char.rs` (the text a key types, dead keys included), `win32/key_modes.rs` (the hook's flags), `win32/key_modifiers.rs` (which modifiers are held, AltGr among them), `win32/hook_thread.rs` (the thread the keyboard and mouse hooks run on) |
 | Space window procedure, DWM, shadow window | `plinth-platform/src/win32/space_window/` (`mod.rs`, `zorder.rs`, `mouse.rs`, `frame.rs`, `paint.rs`), `dwm.rs`, `shadow_window.rs`, `render/shadow.rs`; `win32/press_trace.rs` logs where a press or the desktop menu's click came from |
 | An animation effect | `plinth-core/src/animation.rs` (the tables), `plinth-platform/src/render/transition.rs` (frame math), `render/d2d/` (drawing), `win32/space_animation.rs` (playing it on a window), `win32/overlay.rs` and `win32/layered_overlay.rs` (windows beside the space); the recipe is section T |
 | Drawing | `plinth-platform/src/render/scene.rs`, `render/guides.rs` (`GuidesVisual`), `render/d2d/` (`mod.rs` the `Painter`, `chrome.rs` headers and the status bar, `effects.rs` an animation's resources, `prepared.rs` the `PreparedScene`, `drag_image.rs` the drag image, `guides.rs` the measuring guides renderer) |
@@ -837,11 +837,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   (`IsWindowOnCurrentVirtualDesktop`, `MoveWindowToDesktop`) works on
   Plinth's never-activated tool windows; if viable, wire per-space
   `"All virtual desktops vs. one"` independently of `F-12` Pages.
-
-- [ ] **C56. Opt-in Win+Space for Peek (ROADMAP F-13, D32; config, platform,
-  app).** From idea Y17. Add an off-by-default `"Use Win+Space for Peek"`
-  toggle in Settings (with a note warning that it overrides Windows' input
-  switcher) and catch `Win+Space` in `win32/keyboard.rs` when enabled.
 
 ### Workplace (ROADMAP M10)
 
@@ -2189,6 +2184,7 @@ that has it.
 | C36d (F-11, D35) | **[needs human]** In **Settings > Plinth > General > Visibility**, set **Auto-hide after idle** to a short timeout (for example `10` s) and click Apply. (1) Leave spaces and desktop idle for 10 s: spaces (except **Keep visible in Quick-hide**) and loose desktop icons auto-hide with Startup Out. (2) Restore via empty-desktop double-click, Quick-hide hotkey, or tray menu (Startup In) and confirm the countdown restarts. (3) Move, click, or type on a space, or click Explorer's desktop (with takeover both on and off), before the timeout and verify the timer resets. (4) Keep Settings open, hold a menu open, rename, focus the filter bar, or Peek past 10 s and verify auto-hide pauses. (5) Let auto-hide fire, then set the timeout back to `0` and Apply: spaces return; repeat after a manual Quick-hide and verify manual Quick-hide stays hidden. |
 | C6 (F-48, D47) | **[needs human]** On **Settings > All spaces > Icons & labels** (and on a customized space), pick **Compact** and **Spacious** from **Item preset**: verify icon size, spacing, and edge padding update and grey out (`75 % / 4 / 6` and `125 % / 16 / 16`); switch to **Custom** and verify those values are seeded and editable; press **Cancel** to restore the previous look. |
 | C54 (F-96) | **[needs human]** Scatter items in an unlocked normal space, shake it left and right by its title bar while dragging, and verify its items arrange cleanly onto the grid; press `Ctrl+Z` and verify the move and tidy undo together. Confirm locked/folded spaces and lenses are unaffected. |
+| C56 (F-13, D32) | **[needs human]** In **Settings > Plinth > Hotkeys**, verify **Use Win+Space for Peek** starts off and warns it overrides Windows' input switcher. Turn it on, press **Apply**, press `Win+Space` over another app to toggle Peek on and off, confirm `Win+Space` during an inline rename still behaves normally, then turn it off and verify Windows' input switcher works again. |
 
 ## Found while working
 

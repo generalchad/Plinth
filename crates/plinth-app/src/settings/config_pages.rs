@@ -207,7 +207,7 @@ pub(super) fn new_lenses_page(config: &Config, env: &Env) -> SettingsPage {
     }
 }
 
-pub(super) fn hotkeys_page(session: &Session) -> SettingsPage {
+pub(super) fn hotkeys_page(config: &Config, session: &Session, env: &Env) -> SettingsPage {
     let mut fields = vec![
         Field::heading(field::HOTKEYS_HEADING, "Hotkeys"),
         Field::note(field::HOTKEYS_NOTE, HOTKEY_HINT),
@@ -223,6 +223,11 @@ pub(super) fn hotkeys_page(session: &Session) -> SettingsPage {
             session.hotkey_errors[slot].as_deref().unwrap_or_default(),
         ));
     }
+    fields.push(PEEK_WIN_SPACE.field(config, env));
+    fields.push(Field::note(
+        field::PEEK_WIN_SPACE_NOTE,
+        "Overrides Windows' input language switcher while Plinth is running.",
+    ));
     SettingsPage {
         title: "Hotkeys".into(),
         fields,
@@ -284,6 +289,7 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     START_HIDDEN,
     STEP_ASIDE_WHILE_PRESENTING,
     AUTO_HIDE_IDLE_SECS,
+    PEEK_WIN_SPACE,
     super::rules::ENABLED,
     UI_MODE,
     ICON_DOWNLOADS,
@@ -367,6 +373,17 @@ const STEP_ASIDE_WHILE_PRESENTING: Setting<Config> = Setting {
     control: Control::Toggle {
         get: |config, _| config.window.step_aside_while_presenting,
         set: |config, on, _| config.window.step_aside_while_presenting = on,
+    },
+};
+
+const PEEK_WIN_SPACE: Setting<Config> = Setting {
+    id: field::PEEK_WIN_SPACE,
+    label: "Use Win+Space for Peek",
+    effect: FieldEffect::Pending,
+    enabled: |_, _| true,
+    control: Control::Toggle {
+        get: |config, _| config.window.peek_win_space,
+        set: |config, on, _| config.window.peek_win_space = on,
     },
 };
 
@@ -702,6 +719,7 @@ mod tests {
             moving_page(&config, &env),
             zoom_page(&config, &env),
             desktop_page(&config, &env),
+            hotkeys_page(&config, &Session::new(&config), &env),
             super::super::rules::page(&config, &Session::new(&config), &env),
             new_spaces_page(&config, &env),
             new_lenses_page(&config, &env),
