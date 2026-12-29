@@ -62,6 +62,7 @@ use mouse::{
 };
 use paint::paint;
 pub(crate) use paint::{capture_snapshot, set_visual_transform, uses_composition};
+pub(crate) use paint::{clear_handoff, handoff_or_drop, on_handoff_frame};
 use zorder::on_window_pos_changing;
 pub(crate) use zorder::{
     place_above, reanchor_desktop_stack, release_show_desktop_shield, seat_hidden, set_on_top,
@@ -145,6 +146,7 @@ pub(super) struct SpaceState {
     /// The window the space's shadow shows on, once it has cast one
     /// (`sync_shadow`).
     shadow: Option<ShadowWindow>,
+    pub(super) handoff_overlay: Option<crate::win32::overlay::HandoffOverlay>,
 }
 
 /// What DWM draws beside a space's own pixels: an animation steps it aside
@@ -184,6 +186,7 @@ pub(crate) fn create(options: SpaceWindowOptions) -> Result<HWND, PlatformError>
         visuals: None,
         backing: Backing::WHOLE,
         shadow: None,
+        handoff_overlay: None,
     }));
 
     // An OLE drop target (registered below) makes the space accept file drags
@@ -334,6 +337,7 @@ pub(crate) fn set_rect(hwnd: HWND, rect: Rect) {
     if unsafe { space_animation::retarget(hwnd, rect) } || current_rect(hwnd) == Some(rect) {
         return;
     }
+    clear_handoff(hwnd);
     // SAFETY: `hwnd` is a live space window. Messages sent synchronously by
     // SetWindowPos (WM_WINDOWPOSCHANGING, WM_SIZE) do not touch the runtime.
     unsafe {
@@ -750,8 +754,7 @@ unsafe extern "system" fn wndproc(
                 // Revoke while the window still exists so OLE releases its
                 // reference to the drop target before the HWND is gone.
                 drop_target::revoke(window);
-                // The shadow goes with its space.
-                drop(with_state(window, |state| state.shadow.take()));
+                paint::on_destroy(window);
                 LRESULT(0)
             }
             WM_CAPTURECHANGED => {

@@ -104,6 +104,7 @@ pub(crate) fn capture_snapshot(window: HWND, rect: Rect) -> Option<Snapshot> {
             let mut frame = state.frame.paint(window_dpi(window));
             frame.highlight = state.highlight.level();
             frame.composed = state.visuals.is_some();
+            frame.bake_blur = true;
             frame.screen_origin = rect.origin();
             (state.scene.take(), frame)
         })
@@ -153,4 +154,56 @@ pub(crate) fn set_visual_transform(window: HWND, transform: Option<VisualTransfo
             }
         });
     }
+}
+
+/// Drops any overlay still parked over `window` after an animation handoff.
+pub(crate) fn clear_handoff(window: HWND) {
+    // SAFETY: `window` is live; drop outside the borrow so DestroyWindow cannot re-enter.
+    let handoff = unsafe { with_state(window, |state| state.handoff_overlay.take()) }.flatten();
+    drop(handoff);
+}
+
+/// Counts down `window`'s parked handoff overlay, dropping it once its
+/// composition frames have passed.
+pub(crate) fn on_handoff_frame(window: HWND) {
+    // SAFETY: `window` is live; drop outside the borrow so DestroyWindow cannot re-enter.
+    let done = unsafe {
+        with_state(window, |state| {
+            let finished = state
+                .handoff_overlay
+                .as_mut()
+                .is_some_and(crate::win32::overlay::HandoffOverlay::tick);
+            finished.then(|| state.handoff_overlay.take()).flatten()
+        })
+    }
+    .flatten();
+    drop(done);
+}
+
+/// Parks a replacement `overlay` over a composed `window` for two refreshes so
+/// DWM commits the live space underneath before the overlay disappears.
+pub(crate) fn handoff_or_drop(window: HWND, overlay: Option<crate::win32::overlay::Overlay>) {
+    let Some(overlay) = overlay else {
+        return;
+    };
+    if !overlay.hides_window() || !uses_composition(window) {
+        return;
+    }
+    let handoff = crate::win32::overlay::HandoffOverlay::new(window, overlay, 2);
+    // SAFETY: `window` is live; drop any previous handoff outside the borrow.
+    let prev =
+        unsafe { with_state(window, |state| state.handoff_overlay.replace(handoff)) }.flatten();
+    drop(prev);
+}
+
+/// Drops owned child/overlay windows when `window` is destroyed, outside any
+/// state borrow.
+pub(super) fn on_destroy(window: HWND) {
+    // SAFETY: `window` is live; drop outside the borrow.
+    let dropped = unsafe {
+        with_state(window, |state| {
+            (state.shadow.take(), state.handoff_overlay.take())
+        })
+    };
+    drop(dropped);
 }

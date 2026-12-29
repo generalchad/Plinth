@@ -5,8 +5,6 @@ use std::f32::consts::PI;
 
 use plinth_core::geometry::{Point, Rect};
 
-use crate::render::flames::Rows;
-
 /// Fraction of `rect.width` at the centered Genie waist on full-width fold.
 const FULL_WIDTH_WAIST_FRAC: f32 = 0.24;
 /// Minimum waist width in pixels so very narrow spaces still keep a visible spout.
@@ -15,12 +13,16 @@ const MIN_WAIST_PX: f32 = 24.0;
 const FOLD_BEND_END: f32 = 0.45;
 /// Start of body upward slide into the title bar.
 const FOLD_SLIDE_START: f32 = 0.15;
+/// End of body upward slide so compact bottom corners round only after the body disappears.
+const FOLD_SLIDE_END: f32 = 0.92;
 /// End of compact title-bar horizontal collapse.
 const FOLD_PILL_END: f32 = 0.60;
 /// Gentle inward pull of the bottom edge during full-width or compact fold.
 const BASE_PULL_MAX: f32 = 0.04;
 /// Margin in pixels added around `Fly` overlay bounds for subpixel edge AA.
 const FLY_OVERLAY_PAD: i32 = 2;
+/// Stop building smaller mip levels once the relevant dimension(s) reach this size.
+const MIN_MIP_SIDE: i32 = 8;
 
 /// Where the poured space ends up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,13 +57,124 @@ pub(crate) struct LampSource<'a> {
     pub(crate) size: (i32, i32),
 }
 
+struct LampLevel {
+    width: i32,
+    height: i32,
+    pixels: Vec<u32>,
+}
+
+/// Prefiltered premultiplied-alpha mip levels (levels `1..N`, with level 0
+/// borrowed from `LampSource`). Fold halves width only to keep vertical text
+/// and icon strokes sharp; Fly halves both axes.
+pub(crate) struct LampPyramid {
+    reduced: Vec<LampLevel>,
+}
+
+impl LampPyramid {
+    pub(crate) fn new(pixels: &[u32], size: (i32, i32), end: LampEnd) -> Self {
+        let (mut w, mut h) = size;
+        let mut reduced = Vec::new();
+        if w <= 0 || h <= 0 || pixels.len() < (w as usize) * (h as usize) {
+            return Self { reduced };
+        }
+        let fold_only = matches!(end, LampEnd::Fold(_));
+        let mut prev_pixels: &[u32] = pixels;
+        loop {
+            if fold_only {
+                if w <= MIN_MIP_SIDE {
+                    break;
+                }
+            } else if w <= MIN_MIP_SIDE && h <= MIN_MIP_SIDE {
+                break;
+            }
+            let nw = if fold_only {
+                (w + 1) / 2
+            } else {
+                ((w + 1) / 2).max(1)
+            };
+            let nh = if fold_only { h } else { ((h + 1) / 2).max(1) };
+            let mut next = vec![0u32; (nw as usize) * (nh as usize)];
+            if fold_only {
+                for y in 0..nh as usize {
+                    let src_row = &prev_pixels[y * w as usize..(y + 1) * w as usize];
+                    let dst_row = &mut next[y * nw as usize..(y + 1) * nw as usize];
+                    for (dx, dst) in dst_row.iter_mut().enumerate() {
+                        let x0 = (dx * 2).min(w as usize - 1);
+                        let x1 = (x0 + 1).min(w as usize - 1);
+                        *dst = avg2(src_row[x0], src_row[x1]);
+                    }
+                }
+            } else {
+                for dy in 0..nh as usize {
+                    let y0 = (dy * 2).min(h as usize - 1);
+                    let y1 = (y0 + 1).min(h as usize - 1);
+                    let r0 = &prev_pixels[y0 * w as usize..(y0 + 1) * w as usize];
+                    let r1 = &prev_pixels[y1 * w as usize..(y1 + 1) * w as usize];
+                    let dst_row = &mut next[dy * nw as usize..(dy + 1) * nw as usize];
+                    for (dx, dst) in dst_row.iter_mut().enumerate() {
+                        let x0 = (dx * 2).min(w as usize - 1);
+                        let x1 = (x0 + 1).min(w as usize - 1);
+                        *dst = avg4(r0[x0], r0[x1], r1[x0], r1[x1]);
+                    }
+                }
+            }
+            w = nw;
+            h = nh;
+            reduced.push(LampLevel {
+                width: w,
+                height: h,
+                pixels: next,
+            });
+            prev_pixels = &reduced.last().unwrap().pixels;
+        }
+        Self { reduced }
+    }
+
+    fn level<'a>(&'a self, src: LampSource<'a>, index: usize) -> LampSource<'a> {
+        if index == 0 || self.reduced.is_empty() {
+            return src;
+        }
+        let lvl = &self.reduced[(index - 1).min(self.reduced.len() - 1)];
+        LampSource {
+            pixels: &lvl.pixels,
+            size: (lvl.width, lvl.height),
+        }
+    }
+
+    fn max_level(&self) -> usize {
+        self.reduced.len()
+    }
+}
+
+/// Zeroes only the clamped `rect` inside a `width * height` pixel buffer.
+pub(crate) fn clear_rect(pixels: &mut [u32], width: i32, height: i32, rect: Option<Rect>) {
+    let Some(rect) = rect else {
+        return;
+    };
+    if width <= 0 || height <= 0 {
+        return;
+    }
+    let bounds = Rect::new(0, 0, width, height);
+    let visible = rect.intersection(bounds);
+    if visible.is_empty() {
+        return;
+    }
+    let x0 = visible.x as usize;
+    let x1 = visible.right() as usize;
+    let stride = width as usize;
+    for y in visible.y..visible.bottom() {
+        let row = y as usize * stride;
+        pixels[row + x0..row + x1].fill(0);
+    }
+}
+
 impl LampCanvas<'_> {
-    fn copy_snapshot(&mut self, src: LampSource<'_>, space: Rect) -> Rows {
+    fn copy_snapshot(&mut self, src: LampSource<'_>, space: Rect) -> Option<Rect> {
         let (width, height) = self.size;
         let bounds = Rect::new(self.origin.x, self.origin.y, width, height);
         let visible = space.intersection(bounds);
         if visible.is_empty() {
-            return Rows::NONE;
+            return None;
         }
         let len = visible.width as usize;
         for y in visible.y..visible.bottom() {
@@ -69,8 +182,12 @@ impl LampCanvas<'_> {
             let to = ((y - bounds.y) * width + (visible.x - bounds.x)) as usize;
             self.pixels[to..to + len].copy_from_slice(&src.pixels[from..from + len]);
         }
-        let top = visible.y - bounds.y;
-        Rows::new(top as u32, (top + visible.height) as u32)
+        Some(Rect::new(
+            visible.x - bounds.x,
+            visible.y - bounds.y,
+            visible.width,
+            visible.height,
+        ))
     }
 }
 
@@ -165,19 +282,14 @@ fn fold_params(p: f32, rect: Rect, style: LampStyle, folded: Rect) -> FoldParams
     let full_right = rect.right() as f32;
 
     let bend = smoothstep((p / FOLD_BEND_END).clamp(0.0, 1.0));
-    let slide = smootherstep(((p - FOLD_SLIDE_START) / (1.0 - FOLD_SLIDE_START)).clamp(0.0, 1.0));
+    let slide = smootherstep(
+        ((p - FOLD_SLIDE_START) / (FOLD_SLIDE_END - FOLD_SLIDE_START)).clamp(0.0, 1.0),
+    );
     let pill_t = smootherstep((p / FOLD_PILL_END).clamp(0.0, 1.0));
 
     let title_left = lerp(full_left, folded.x as f32, pill_t);
     let title_right = lerp(full_right, folded.right() as f32, pill_t).max(title_left);
     let is_compact = folded.width < rect.width;
-    let bottom_radius = if p <= 0.0 {
-        0.0
-    } else if is_compact {
-        style.corner_radius * smoothstep(((p - 0.70) / 0.30).clamp(0.0, 1.0))
-    } else {
-        style.corner_radius * bend
-    };
 
     let body_top = (rect.y + title_h) as f32;
     let body_h = (rect.height - title_h).max(0) as f32;
@@ -191,6 +303,21 @@ fn fold_params(p: f32, rect: Rect, style: LampStyle, folded: Rect) -> FoldParams
         let waist_w = lerp(rect.width as f32, target_waist, bend);
         let cx = full_left + rect.width as f32 * 0.5;
         (cx - waist_w * 0.5, cx + waist_w * 0.5)
+    };
+    let bottom_radius = if is_compact {
+        if p <= FOLD_SLIDE_END {
+            0.0
+        } else {
+            style.corner_radius
+                * smoothstep(((p - FOLD_SLIDE_END) / (1.0 - FOLD_SLIDE_END)).clamp(0.0, 1.0))
+        }
+    } else if slide >= 1.0 {
+        style.corner_radius
+    } else {
+        let clearance = (neck_left - full_left)
+            .min(full_right - neck_right)
+            .max(0.0);
+        (style.corner_radius * bend).min(clearance)
     };
     let base_pull = bend * BASE_PULL_MAX;
     let base_left = lerp(full_left, neck_left, base_pull);
@@ -308,19 +435,21 @@ fn fly_row(params: &FlyParams, screen_y: i32) -> Option<RowSpan> {
 }
 
 /// Paints one frame of Magic lamp at `progress` (`0.0` = open at `space_rect`,
-/// `1.0` = collapsed into `end`) onto `canvas`.
+/// `1.0` = collapsed into `end`) onto `canvas`, returning the tight canvas-local
+/// bounding rect of every pixel written.
 pub(crate) fn paint_lamp(
     canvas: &mut LampCanvas<'_>,
     src: LampSource<'_>,
+    pyramid: &LampPyramid,
     progress: f32,
     space_rect: Rect,
     style: LampStyle,
     end: LampEnd,
-) -> Rows {
+) -> Option<Rect> {
     let (dst_w, dst_h) = canvas.size;
     let (src_w, src_h) = src.size;
     if dst_w <= 0 || dst_h <= 0 || src_w <= 0 || src_h <= 0 {
-        return Rows::NONE;
+        return None;
     }
     // The open frame is the snapshot itself. Resampling it delays the
     // handoff from the live window, especially when hiding many spaces.
@@ -330,15 +459,13 @@ pub(crate) fn paint_lamp(
     match end {
         LampEnd::Fold(folded) => {
             let params = fold_params(progress, space_rect, style, folded);
-            let title_rows = paint_fold_title(canvas, src, params.title, style.title_right_keep);
-            let body_rows = paint_fold_body(canvas, src, &params);
-            title_rows.union(body_rows)
+            let title_rect = paint_fold_title(canvas, src, params.title, style.title_right_keep);
+            let body_rect = paint_fold_body(canvas, src, pyramid, &params);
+            rect_union_opt(title_rect, body_rect)
         }
         LampEnd::Fly(target) => {
-            let Some(params) = fly_params(progress, space_rect, target) else {
-                return Rows::NONE;
-            };
-            paint_fly_body(canvas, src, &params)
+            let params = fly_params(progress, space_rect, target)?;
+            paint_fly_body(canvas, src, pyramid, &params)
         }
     }
 }
@@ -348,9 +475,9 @@ fn paint_fold_title(
     src: LampSource<'_>,
     title: TitleSpan,
     title_right_keep: i32,
-) -> Rows {
+) -> Option<Rect> {
     if title.dst_h <= 0 || title.dst_right <= title.dst_left {
-        return Rows::NONE;
+        return None;
     }
     let (dst_w, dst_h) = canvas.size;
     let (src_w, _) = src.size;
@@ -361,7 +488,7 @@ fn paint_fold_title(
     let dy0 = (title.dst_y - canvas.origin.y).clamp(0, dst_h);
     let dy1 = (title.dst_y + title.dst_h - canvas.origin.y).clamp(0, dst_h);
     if dx0 >= dx1 || dy0 >= dy1 {
-        return Rows::NONE;
+        return None;
     }
 
     let cur_w = (right_px - left_px).max(0.001);
@@ -410,34 +537,50 @@ fn paint_fold_title(
             canvas.pixels[dst_row + dx as usize] = covered(samples.sample(sx), cov);
         }
     }
-    Rows::new(dy0 as u32, dy1 as u32)
+    Some(Rect::new(dx0, dy0, dx1 - dx0, dy1 - dy0))
 }
 
-fn paint_fold_body(canvas: &mut LampCanvas<'_>, src: LampSource<'_>, params: &FoldParams) -> Rows {
+fn paint_fold_body(
+    canvas: &mut LampCanvas<'_>,
+    src: LampSource<'_>,
+    pyramid: &LampPyramid,
+    params: &FoldParams,
+) -> Option<Rect> {
     let (_, dst_h) = canvas.size;
     let dy0 = ((params.body_top.floor() as i32) - canvas.origin.y).clamp(0, dst_h);
     let dy1 = ((params.cur_bottom.ceil() as i32) - canvas.origin.y).clamp(0, dst_h);
-    paint_body_rows(canvas, src, dy0..dy1, |screen_y| {
+    paint_body_rows(canvas, src, pyramid, 1.0, dy0..dy1, |screen_y| {
         fold_body_row(params, screen_y)
     })
 }
 
-fn paint_fly_body(canvas: &mut LampCanvas<'_>, src: LampSource<'_>, params: &FlyParams) -> Rows {
+fn paint_fly_body(
+    canvas: &mut LampCanvas<'_>,
+    src: LampSource<'_>,
+    pyramid: &LampPyramid,
+    params: &FlyParams,
+) -> Option<Rect> {
     let (_, dst_h) = canvas.size;
     let dy0 = ((params.top_y.floor() as i32) - canvas.origin.y).clamp(0, dst_h);
     let dy1 = ((params.bottom_y.ceil() as i32) - canvas.origin.y).clamp(0, dst_h);
-    paint_body_rows(canvas, src, dy0..dy1, |screen_y| fly_row(params, screen_y))
+    let scale_y = (params.bottom_y - params.top_y) / params.total_h.max(1.0);
+    paint_body_rows(canvas, src, pyramid, scale_y, dy0..dy1, |screen_y| {
+        fly_row(params, screen_y)
+    })
 }
 
 fn paint_body_rows(
     canvas: &mut LampCanvas<'_>,
     src: LampSource<'_>,
+    pyramid: &LampPyramid,
+    scale_y: f32,
     dy_range: std::ops::Range<i32>,
     row_fn: impl Fn(i32) -> Option<RowSpan>,
-) -> Rows {
+) -> Option<Rect> {
     let (dst_w, _) = canvas.size;
-    let (src_w, _) = src.size;
-    let mut dirty = Rows::NONE;
+    let (src_w, src_h) = src.size;
+    let max_level = pyramid.max_level();
+    let mut dirty: Option<Rect> = None;
 
     for dy in dy_range {
         let screen_y = canvas.origin.y + dy;
@@ -452,10 +595,27 @@ fn paint_body_rows(
             continue;
         }
         let span_w = (right_px - left_px).max(0.001);
-        let scale = span_w / src_w as f32;
-        let offset = tap_offset(scale);
-        let samples = SampleRow::new(src, row.src_y);
-        let step = 1.0 / scale;
+        let scale_x = span_w / src_w as f32;
+        let effective_scale = scale_x.min(scale_y);
+        let lod = (-effective_scale.clamp(1e-4, 1.0).log2())
+            .max(0.0)
+            .min(max_level as f32);
+        let lo_idx = (lod.floor() as usize).min(max_level);
+        let hi_idx = (lo_idx + 1).min(max_level);
+        let w_lod = if hi_idx == lo_idx {
+            0
+        } else {
+            weight(lod - lo_idx as f32)
+        };
+        let v = row.src_y / src_h as f32;
+        let lo_src = pyramid.level(src, lo_idx);
+        let lo_samples = SampleRow::new(lo_src, v * lo_src.size.1 as f32);
+        let lo_step = lo_src.size.0 as f32 / span_w;
+        let hi = (w_lod > 0).then(|| {
+            let hi_src = pyramid.level(src, hi_idx);
+            let samples = SampleRow::new(hi_src, v * hi_src.size.1 as f32);
+            (samples, hi_src.size.0 as f32 / span_w)
+        });
         let dst_row = dy as usize * dst_w as usize;
 
         for dx in dx0..dx1 {
@@ -465,10 +625,18 @@ fn paint_body_rows(
             if cov <= 0.0 {
                 continue;
             }
-            let sx = ((dx as f32 + 0.5 - left_px) * step).clamp(0.0, src_w as f32);
-            canvas.pixels[dst_row + dx as usize] = covered(samples.filtered(sx, offset), cov);
+            let x_rel = dx as f32 + 0.5 - left_px;
+            let lo_px = lo_samples.sample(x_rel * lo_step);
+            let pixel = match &hi {
+                Some((hi_samples, hi_step)) => {
+                    let hi_px = hi_samples.sample(x_rel * *hi_step);
+                    mix(lo_px, hi_px, w_lod)
+                }
+                None => lo_px,
+            };
+            canvas.pixels[dst_row + dx as usize] = covered(pixel, cov);
         }
-        dirty = dirty.union(Rows::new(dy as u32, dy as u32 + 1));
+        dirty = rect_union_opt(dirty, Some(Rect::new(dx0, dy, dx1 - dx0, 1)));
     }
     dirty
 }
@@ -508,30 +676,27 @@ impl<'a> SampleRow<'a> {
         let bottom = mix(self.bottom[x0], self.bottom[x1], wx);
         mix(top, bottom, self.weight)
     }
-
-    fn filtered(&self, sx: f32, offset: f32) -> u32 {
-        let center = self.sample(sx);
-        if offset == 0.0 {
-            return center;
-        }
-        let left = self.sample(sx - offset).to_le_bytes();
-        let right = self.sample(sx + offset).to_le_bytes();
-        let center = center.to_le_bytes();
-        u32::from_le_bytes(std::array::from_fn(|i| {
-            let sum = u16::from(left[i]) + u16::from(center[i]) + u16::from(right[i]);
-            ((sum + 1) / 3) as u8
-        }))
-    }
 }
 
-// Bring the outer taps out gradually. Switching all three on at full
-// spacing made thin strokes flash as a row crossed the filter threshold.
-fn tap_offset(scale: f32) -> f32 {
-    const START: f32 = 0.55;
-    const FULL: f32 = 0.50;
-    const SPACING_PX: f32 = 0.35;
-    let strength = ((START - scale) / (START - FULL)).clamp(0.0, 1.0);
-    SPACING_PX * strength / scale
+fn avg2(a: u32, b: u32) -> u32 {
+    const MASK: u32 = 0x00ff_00ff;
+    let pair = |x: u32, y: u32| (((x & MASK) + (y & MASK) + 0x0001_0001) >> 1) & MASK;
+    pair(a, b) | (pair(a >> 8, b >> 8) << 8)
+}
+
+fn avg4(a: u32, b: u32, c: u32, d: u32) -> u32 {
+    const MASK: u32 = 0x00ff_00ff;
+    let pair = |x: u32, y: u32, z: u32, w: u32| {
+        (((x & MASK) + (y & MASK) + (z & MASK) + (w & MASK) + 0x0002_0002) >> 2) & MASK
+    };
+    pair(a, b, c, d) | (pair(a >> 8, b >> 8, c >> 8, d >> 8) << 8)
+}
+
+pub(crate) fn rect_union_opt(a: Option<Rect>, b: Option<Rect>) -> Option<Rect> {
+    match (a, b) {
+        (None, other) | (other, None) => other,
+        (Some(a), Some(b)) => Some(rect_union(a, b)),
+    }
 }
 
 fn weight(t: f32) -> u32 {
@@ -622,19 +787,25 @@ mod tests {
             origin: SPACE.origin(),
             size: (SPACE.width, SPACE.height),
         };
+        let src = LampSource {
+            pixels: &src,
+            size: (SPACE.width, SPACE.height),
+        };
+        let pyramid = LampPyramid::new(src.pixels, src.size, LampEnd::Fold(FULL_FOLDED));
         let dirty = paint_lamp(
             &mut canvas,
-            LampSource {
-                pixels: &src,
-                size: (SPACE.width, SPACE.height),
-            },
+            src,
+            &pyramid,
             0.0,
             SPACE,
             STYLE,
             LampEnd::Fold(FULL_FOLDED),
         );
-        assert_eq!(dirty, Rows::new(0, SPACE.height as u32));
-        assert_eq!(dst, src, "p=0.0 must reproduce source pixels exactly");
+        assert_eq!(dirty, Some(Rect::new(0, 0, SPACE.width, SPACE.height)));
+        assert_eq!(
+            dst, src.pixels,
+            "p=0.0 must reproduce source pixels exactly"
+        );
     }
 
     #[test]
@@ -649,15 +820,17 @@ mod tests {
             pixels: &[1, 2, 3, 4, 5, 6, 7, 8, 9],
             size: (3, 3),
         };
+        let pyramid = LampPyramid::new(src.pixels, src.size, LampEnd::Fly(TARGET));
         let dirty = paint_lamp(
             &mut canvas,
             src,
+            &pyramid,
             0.0,
             Rect::new(-3, 0, 3, 3),
             STYLE,
             LampEnd::Fly(TARGET),
         );
-        assert_eq!(dirty, Rows::new(0, 2));
+        assert_eq!(dirty, Some(Rect::new(0, 0, 2, 2)));
         assert_eq!(dst, [5, 6, 0, 0, 0, 8, 9, 0, 0, 0]);
     }
 
@@ -676,18 +849,107 @@ mod tests {
     }
 
     #[test]
-    fn thin_strokes_do_not_flash_when_a_row_starts_supersampling() {
-        let row = SampleRow::new(
-            LampSource {
-                pixels: &[0xff00_0000, 0xffff_ffff, 0xff00_0000],
-                size: (3, 1),
-            },
-            0.5,
+    fn trilinear_mip_attenuates_smoothly_across_level_boundaries() {
+        let w = 64i32;
+        let mut pixels = vec![0xff00_0000u32; w as usize];
+        for x in (0..w as usize).step_by(2) {
+            pixels[x] = 0xffff_ffff;
+        }
+        let src = LampSource {
+            pixels: &pixels,
+            size: (w, 1),
+        };
+        let pyramid = LampPyramid::new(src.pixels, src.size, LampEnd::Fold(FULL_FOLDED));
+        let mean_luma = |scale: f32| -> f32 {
+            let span_w = (w as f32 * scale).max(1.0);
+            let lod = (-scale.clamp(1e-4, 1.0).log2())
+                .max(0.0)
+                .min(pyramid.max_level() as f32);
+            let lo_idx = (lod.floor() as usize).min(pyramid.max_level());
+            let hi_idx = (lo_idx + 1).min(pyramid.max_level());
+            let w_lod = if hi_idx == lo_idx {
+                0
+            } else {
+                weight(lod - lo_idx as f32)
+            };
+            let lo_src = pyramid.level(src, lo_idx);
+            let hi_src = pyramid.level(src, hi_idx);
+            let lo_row = SampleRow::new(lo_src, 0.5);
+            let hi_row = SampleRow::new(hi_src, 0.5);
+            let mut sum = 0u64;
+            let count = span_w.ceil() as usize;
+            for dx in 0..count {
+                let x_rel = dx as f32 + 0.5;
+                let lo_px = lo_row.sample(x_rel * lo_src.size.0 as f32 / span_w);
+                let px = if w_lod > 0 {
+                    let hi_px = hi_row.sample(x_rel * hi_src.size.0 as f32 / span_w);
+                    mix(lo_px, hi_px, w_lod)
+                } else {
+                    lo_px
+                };
+                sum += u64::from(px & 0xff);
+            }
+            sum as f32 / count as f32
+        };
+        let samples: Vec<f32> = [0.55, 0.50, 0.45, 0.25, 0.125]
+            .into_iter()
+            .map(mean_luma)
+            .collect();
+        for pair in samples.windows(2) {
+            assert!(
+                (pair[0] - pair[1]).abs() < 12.0,
+                "abrupt mip jump between {} and {}: {samples:?}",
+                pair[0],
+                pair[1]
+            );
+        }
+        // A 1-pixel stripe averages to ~127.5 in mip level 1 and stays stable at 0.25 and 0.125.
+        assert!((samples[1] - 127.5).abs() < 8.0, "samples={samples:?}");
+        assert!((samples[3] - 127.5).abs() < 8.0, "samples={samples:?}");
+        assert!((samples[4] - 127.5).abs() < 8.0, "samples={samples:?}");
+    }
+
+    #[test]
+    fn fold_bottom_corners_do_not_notch_while_body_is_attached() {
+        // Early full-width fold: clearance outside the pinched neck limits bottom_radius.
+        let early = fold_params(0.05, SPACE, STYLE, FULL_FOLDED);
+        let early_clearance =
+            (early.neck_left - SPACE.x as f32).min(SPACE.right() as f32 - early.neck_right);
+        assert!(
+            early.title.bottom_radius <= early_clearance + 1e-4,
+            "early full-width radius {} must not exceed neck clearance {}",
+            early.title.bottom_radius,
+            early_clearance
         );
-        let intensity = |scale| row.filtered(1.5, tap_offset(scale)) & 0xff;
-        assert!(intensity(0.5499).abs_diff(intensity(0.5501)) <= 1);
-        assert!(intensity(0.50) < intensity(0.525));
-        assert!(intensity(0.525) < intensity(0.55));
+        let p0 = fold_params(0.0, SPACE, STYLE, FULL_FOLDED);
+        assert_eq!(p0.title.bottom_radius, 0.0);
+
+        // Compact fold stays square-bottomed until the body finishes sliding away.
+        let pill = Rect::new(300, 120, 120, TITLE_H);
+        for p in [0.0, 0.5, 0.85, FOLD_SLIDE_END] {
+            let params = fold_params(p, SPACE, STYLE, pill);
+            assert_eq!(
+                params.title.bottom_radius, 0.0,
+                "compact fold at p={p} must not notch while body is attached"
+            );
+        }
+        assert!(fold_params(0.96, SPACE, STYLE, pill).title.bottom_radius > 0.0);
+        assert_eq!(
+            fold_params(1.0, SPACE, STYLE, pill).title.bottom_radius,
+            STYLE.corner_radius
+        );
+    }
+
+    #[test]
+    fn clear_rect_zeroes_only_the_clamped_subrect() {
+        let mut pixels = vec![0xFFFF_FFFFu32; 5 * 4];
+        clear_rect(&mut pixels, 5, 4, Some(Rect::new(2, 1, 10, 2)));
+        for y in 0..4 {
+            for x in 0..5 {
+                let inside = (2..5).contains(&x) && (1..3).contains(&y);
+                assert_eq!(pixels[y * 5 + x] == 0, inside, "({x},{y})");
+            }
+        }
     }
 
     #[test]
@@ -768,12 +1030,15 @@ mod tests {
             origin: SPACE.origin(),
             size: (SPACE.width, SPACE.height),
         };
+        let src = LampSource {
+            pixels: &src,
+            size: (SPACE.width, SPACE.height),
+        };
+        let pyramid = LampPyramid::new(src.pixels, src.size, LampEnd::Fold(pill));
         paint_lamp(
             &mut canvas,
-            LampSource {
-                pixels: &src,
-                size: (SPACE.width, SPACE.height),
-            },
+            src,
+            &pyramid,
             p,
             SPACE,
             STYLE,
@@ -844,7 +1109,7 @@ mod tests {
             title,
             8,
         );
-        assert_eq!(dirty, Rows::new(0, 20));
+        assert_eq!(dirty, Some(Rect::new(2, 0, 19, 20)));
         // Top scanline: left half-covered pixel x=2 gets ~50% alpha, interior x=3 gets 100%, right x=20 ~25%.
         let a_left = (dst[2] >> 24) & 0xff;
         let a_mid = (dst[3] >> 24) & 0xff;
@@ -990,6 +1255,7 @@ mod tests {
             LampEnd::Fold(Rect::new(space.x, space.y, 180, TITLE_H)),
             LampEnd::Fly(TARGET),
         ] {
+            let pyramid = LampPyramid::new(src.pixels, src.size, end);
             let bounds = lamp_overlay_rect(space, end);
             let mut canvas = LampCanvas {
                 pixels: &mut vec![0; (bounds.width * bounds.height) as usize],
@@ -997,12 +1263,20 @@ mod tests {
                 size: (bounds.width, bounds.height),
             };
             let mut samples = Vec::new();
-            let mut dirty = Rows::ALL;
+            let mut dirty: Option<Rect> = None;
             for _ in 0..5 {
                 for frame in 0..24 {
                     let start = Instant::now();
-                    dirty.clear(canvas.pixels, bounds.width as u32, bounds.height as u32);
-                    dirty = paint_lamp(&mut canvas, src, frame as f32 / 24.0, space, STYLE, end);
+                    clear_rect(canvas.pixels, bounds.width, bounds.height, dirty);
+                    dirty = paint_lamp(
+                        &mut canvas,
+                        src,
+                        &pyramid,
+                        frame as f32 / 24.0,
+                        space,
+                        STYLE,
+                        end,
+                    );
                     black_box(&canvas.pixels);
                     samples.push(start.elapsed());
                 }
@@ -1076,6 +1350,7 @@ mod tests {
             let mut sheet = vec![BACKDROP; (sheet_w * sheet_h) as usize];
             let mut frame_buf = vec![0u32; (cell.width * cell.height) as usize];
 
+            let pyramid = LampPyramid::new(&src, (w, h), end);
             for (idx, p) in steps.iter().enumerate() {
                 frame_buf.fill(0);
                 let mut canvas = LampCanvas {
@@ -1089,6 +1364,7 @@ mod tests {
                         pixels: &src,
                         size: (w, h),
                     },
+                    &pyramid,
                     *p,
                     space,
                     style,

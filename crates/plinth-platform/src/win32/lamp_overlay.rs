@@ -4,8 +4,7 @@ use plinth_core::geometry::{Point, Rect};
 use windows::Win32::Foundation::HWND;
 
 use crate::render::d2d::Snapshot;
-use crate::render::flames::Rows;
-use crate::render::lamp::{self, LampCanvas, LampEnd, LampSource, LampStyle};
+use crate::render::lamp::{self, LampCanvas, LampEnd, LampPyramid, LampSource, LampStyle};
 use crate::win32::layered_overlay::LayeredOverlay;
 use crate::win32::{runtime, space_window, system, tray};
 
@@ -14,10 +13,11 @@ use crate::win32::{runtime, space_window, system, tray};
 pub(crate) struct LampOverlay {
     surface: LayeredOverlay,
     snapshot: Snapshot,
+    pyramid: LampPyramid,
     space_rect: Rect,
     overlay_rect: Rect,
     end: LampEnd,
-    drawn: Rows,
+    drawn: Option<Rect>,
 }
 
 impl LampOverlay {
@@ -25,14 +25,16 @@ impl LampOverlay {
     pub(crate) fn create(owner: HWND, space_rect: Rect, folded: Option<Rect>) -> Option<Self> {
         let snapshot = space_window::capture_snapshot(owner, space_rect)?;
         let (end, overlay_rect) = resolve_end(space_rect, folded);
+        let pyramid = LampPyramid::new(&snapshot.pixels, (snapshot.width, snapshot.height), end);
         let surface = LayeredOverlay::create(owner, overlay_rect)?;
         Some(Self {
             surface,
             snapshot,
+            pyramid,
             space_rect,
             overlay_rect,
             end,
-            drawn: Rows::ALL,
+            drawn: None,
         })
     }
 
@@ -40,6 +42,11 @@ impl LampOverlay {
     /// while the animation was running.
     pub(crate) fn refresh_snapshot(&mut self, owner: HWND) {
         if let Some(snapshot) = space_window::capture_snapshot(owner, self.space_rect) {
+            self.pyramid = LampPyramid::new(
+                &snapshot.pixels,
+                (snapshot.width, snapshot.height),
+                self.end,
+            );
             self.snapshot = snapshot;
         }
     }
@@ -64,7 +71,12 @@ impl LampOverlay {
     /// Renders one frame at `gone` (`0.0` = open, `1.0` = collapsed into end).
     pub(crate) fn draw(&mut self, gone: f32) -> bool {
         let (width, height) = self.surface.pixel_size();
-        self.drawn.clear(self.surface.pixels(), width, height);
+        lamp::clear_rect(
+            self.surface.pixels(),
+            width as i32,
+            height as i32,
+            self.drawn,
+        );
         let style = LampStyle {
             title_height: self.snapshot.title_height,
             title_right_keep: self.snapshot.title_right_keep,
@@ -80,10 +92,18 @@ impl LampOverlay {
             pixels: &self.snapshot.pixels,
             size: (self.snapshot.width, self.snapshot.height),
         };
-        let touched = lamp::paint_lamp(&mut canvas, src, gone, self.space_rect, style, self.end);
-        let dirty = self.drawn.union(touched);
-        let presented = self.surface.present(dirty);
-        // Retry the whole dirty band if Windows still has the older frame.
+        let touched = lamp::paint_lamp(
+            &mut canvas,
+            src,
+            &self.pyramid,
+            gone,
+            self.space_rect,
+            style,
+            self.end,
+        );
+        let dirty = lamp::rect_union_opt(self.drawn, touched);
+        let presented = self.surface.present_rect(dirty);
+        // Retry the whole dirty box if Windows still has the older frame.
         self.drawn = if presented { touched } else { dirty };
         presented
     }

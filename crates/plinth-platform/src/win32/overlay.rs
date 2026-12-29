@@ -119,6 +119,31 @@ impl Overlay {
     }
 }
 
+/// Keeps a finished replacement overlay above its space for a few compositions
+/// while `Windows.UI.Composition` commits the live shown or resized surface.
+pub(crate) struct HandoffOverlay {
+    _overlay: Overlay,
+    frames_left: u8,
+    _frames: crate::win32::frame_clock::Subscription,
+}
+
+impl HandoffOverlay {
+    pub(crate) fn new(owner: HWND, overlay: Overlay, frames_left: u8) -> Self {
+        Self {
+            _overlay: overlay,
+            frames_left,
+            _frames: crate::win32::frame_clock::Subscription::new(owner),
+        }
+    }
+
+    /// Advances one composition refresh; returns `true` when this overlay may
+    /// be dropped.
+    pub(crate) fn tick(&mut self) -> bool {
+        self.frames_left = self.frames_left.saturating_sub(1);
+        self.frames_left == 0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

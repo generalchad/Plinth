@@ -115,6 +115,7 @@ impl Frame {
             backdrop: self.backdrop,
             dark: self.dark,
             composed: false,
+            bake_blur: false,
             screen_origin: Point::default(),
             radius: self.radius,
             outline_radius: self.outline_radius(scale),

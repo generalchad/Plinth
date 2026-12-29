@@ -17,6 +17,9 @@ pub(crate) struct PaintFrame {
     pub dark: bool,
     /// Whether the window renders through Windows.UI.Composition.
     pub composed: bool,
+    /// Offscreen snapshot hint: bake the blurred desktop wallpaper behind
+    /// Acrylic/Blur so a layered overlay retains its blur while animating.
+    pub bake_blur: bool,
     /// Window top-left origin in desktop coordinates, for sampling Mica wallpapers.
     pub screen_origin: Point,
     /// Corner radius the painter rounds the body to; 0 when DWM rounds the

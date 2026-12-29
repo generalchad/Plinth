@@ -99,6 +99,10 @@ impl BackdropCache {
         if backdrop != Backdrop::Wallpaper {
             return;
         }
+        self.prepare_wallpaper(target);
+    }
+
+    pub(super) fn prepare_wallpaper(&mut self, target: &ID2D1RenderTarget) {
         let Some(cache) = wallpaper::snapshot() else {
             self.mica = None;
             return;
@@ -161,6 +165,13 @@ impl Painter {
         let surface_sheen = scene.style.surface_sheen;
         // SAFETY: caller is inside BeginDraw/EndDraw on `target`.
         unsafe {
+            if frame.bake_blur
+                && !frame.opaque
+                && matches!(frame.backdrop, Backdrop::Acrylic | Backdrop::Blur)
+                && let Some(mica) = &mut self.backdrop.mica
+            {
+                mica.draw_wallpaper_base(ctx, frame, radius, rounding, size);
+            }
             match frame.backdrop {
                 Backdrop::Acrylic if !frame.opaque && frame.composed => {
                     let veil = if frame.dark {
@@ -221,14 +232,18 @@ impl Mica {
         self.layer.as_ref()
     }
 
+    /// Draws the monitor's blurred wallpaper slice clipped to the space's
+    /// rounded shape without Mica's opacity veil, so Acrylic/Blur tints can
+    /// layer cleanly on top.
+    ///
     /// # Safety
     /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
-    unsafe fn draw(
+    unsafe fn draw_wallpaper_base(
         &mut self,
         ctx: DrawContext,
         frame: PaintFrame,
-        tint: Color,
         radius: f32,
+        rounding: CornerRounding,
         (width, height): (f32, f32),
     ) {
         let DrawContext {
@@ -244,18 +259,26 @@ impl Mica {
             width.round().max(1.0) as i32,
             height.round().max(1.0) as i32,
         );
+        let top_only = rounding == CornerRounding::TopOnly;
+        let round_rect = D2D1_ROUNDED_RECT {
+            rect: if top_only && radius > 0.0 {
+                rect_f(0.0, 0.0, width, height + radius)
+            } else {
+                whole
+            },
+            radiusX: radius,
+            radiusY: radius,
+        };
 
         // SAFETY: caller is inside BeginDraw/EndDraw on `target`.
         unsafe {
+            if top_only && radius > 0.0 {
+                target.PushAxisAlignedClip(&whole, D2D1_ANTIALIAS_MODE_ALIASED);
+            }
             let pushed = if radius > 0.0
                 && let Some(layer) = self.layer(target)
-                && let Ok(geom) = graphics
-                    .d2d
-                    .CreateRoundedRectangleGeometry(&D2D1_ROUNDED_RECT {
-                        rect: whole,
-                        radiusX: radius,
-                        radiusY: radius,
-                    }) {
+                && let Ok(geom) = graphics.d2d.CreateRoundedRectangleGeometry(&round_rect)
+            {
                 let params = D2D1_LAYER_PARAMETERS {
                     contentBounds: whole,
                     geometricMask: ManuallyDrop::new(Some(geom.into())),
@@ -291,7 +314,27 @@ impl Mica {
             if pushed {
                 target.PopLayer();
             }
+            if top_only && radius > 0.0 {
+                target.PopAxisAlignedClip();
+            }
+        }
+    }
 
+    /// # Safety
+    /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+    unsafe fn draw(
+        &mut self,
+        ctx: DrawContext,
+        frame: PaintFrame,
+        tint: Color,
+        radius: f32,
+        (width, height): (f32, f32),
+    ) {
+        let DrawContext { target, brush, .. } = ctx;
+        let whole = rect_f(0.0, 0.0, width, height);
+        // SAFETY: caller is inside BeginDraw/EndDraw on `target`.
+        unsafe {
+            self.draw_wallpaper_base(ctx, frame, radius, CornerRounding::All, (width, height));
             let veil = if frame.dark {
                 MICA_DARK_VEIL
             } else {

@@ -169,6 +169,19 @@ impl LayeredOverlay {
         let Some(dirty_area) = dirty_rect(self.size, self.moved, dirty) else {
             return false;
         };
+        self.present_area(dirty_area)
+    }
+
+    /// Uploads only the tight 2D `dirty` rect (or the whole buffer after
+    /// `follow` moves the window) and shows the overlay if hidden.
+    pub(crate) fn present_rect(&mut self, dirty: Option<Rect>) -> bool {
+        let Some(dirty_area) = dirty_box(self.size, self.moved, dirty) else {
+            return false;
+        };
+        self.present_area(dirty_area)
+    }
+
+    fn present_area(&mut self, dirty_area: Option<RECT>) -> bool {
         // Per-pixel alpha from premultiplied source pixels.
         // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-updatelayeredwindowindirect
         let blend = BLENDFUNCTION {
@@ -249,6 +262,32 @@ fn dirty_rect(size: SIZE, moved: bool, dirty: Rows) -> Option<Option<RECT>> {
         top: top as i32,
         right: size.cx,
         bottom: bottom as i32,
+    }))
+}
+
+/// The tight 2D dirty rectangle to upload for `dirty`: `None` skips the upload,
+/// `Some(None)` sends the whole buffer after a move, and `Some(Some)` clamps
+/// `dirty` to the window bounds.
+fn dirty_box(size: SIZE, moved: bool, dirty: Option<Rect>) -> Option<Option<RECT>> {
+    if moved {
+        return Some(None);
+    }
+    let rect = dirty?;
+    if size.cx <= 0 || size.cy <= 0 || rect.is_empty() {
+        return None;
+    }
+    let left = rect.x.clamp(0, size.cx);
+    let top = rect.y.clamp(0, size.cy);
+    let right = rect.right().clamp(0, size.cx);
+    let bottom = rect.bottom().clamp(0, size.cy);
+    if left >= right || top >= bottom {
+        return None;
+    }
+    Some(Some(RECT {
+        left,
+        top,
+        right,
+        bottom,
     }))
 }
 
@@ -552,6 +591,26 @@ mod tests {
         assert_eq!(rect.top, rows.top() as i32);
         assert_eq!(rect.bottom, rows.bottom().min(120) as i32);
         assert_eq!(dirty_rect(SIZE { cx: 200, cy: 0 }, false, rows), None);
+    }
+
+    #[test]
+    fn dirty_box_skips_empty_sends_whole_on_move_and_clamps_bounds() {
+        let size = SIZE { cx: 200, cy: 120 };
+        assert_eq!(dirty_box(size, false, None), None);
+        assert_eq!(dirty_box(size, true, None), Some(None));
+        assert_eq!(
+            dirty_box(size, false, Some(Rect::new(210, 10, 50, 50))),
+            None
+        );
+        assert_eq!(
+            dirty_box(size, false, Some(Rect::new(-10, 20, 40, 150))),
+            Some(Some(RECT {
+                left: 0,
+                top: 20,
+                right: 30,
+                bottom: 120,
+            }))
+        );
     }
 
     #[test]

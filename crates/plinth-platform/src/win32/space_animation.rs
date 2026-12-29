@@ -30,8 +30,8 @@ use crate::win32::frame_clock;
 use crate::win32::overlay::Overlay;
 use crate::win32::runtime;
 use crate::win32::space_window::{
-    Backing, current_rect, seat_hidden, set_visual_transform, show, show_backing, sync_shadow,
-    uses_composition, with_state,
+    Backing, clear_handoff, current_rect, handoff_or_drop, on_handoff_frame, seat_hidden,
+    set_visual_transform, show, show_backing, sync_shadow, uses_composition, with_state,
 };
 use crate::win32::system::transparency_enabled;
 use crate::win32::system::work_area_at;
@@ -329,6 +329,7 @@ pub(crate) unsafe fn set_visible(window: HWND, visible: bool, play: Play) {
             if visible {
                 show(window);
             } else {
+                clear_handoff(window);
                 let _ = ShowWindow(window, SW_HIDE);
             }
         }
@@ -446,6 +447,7 @@ pub(crate) unsafe fn dismiss(window: HWND, play: Play) {
     let shown = unsafe { IsWindowVisible(window) }.as_bool();
     let rect = current_rect(window).filter(|_| shown && !is_instant(play));
     let Some(rect) = rect else {
+        clear_handoff(window);
         // SAFETY: the caller's contract.
         unsafe { destroy(window) };
         return;
@@ -500,8 +502,7 @@ unsafe fn turn_around(
 /// A fresh seed for a starting play, mixing a counter with the clock so
 /// spaces starting on the same frame still differ and runs never repeat.
 fn next_seed(now: Duration) -> u32 {
-    // Process state: the next play seed, so spaces starting on the same frame
-    // get different seeds without a shared owner; only ever incremented.
+    // Process state: incremented per play so simultaneous starts differ.
     static NEXT: AtomicU32 = AtomicU32::new(0x9E37_79B1);
     let count = NEXT.fetch_add(0x9E37_79B1, Ordering::Relaxed);
     let nanos = now.as_nanos() as u32;
@@ -517,21 +518,18 @@ fn resolve_effect(effect: Effect, composed: bool) -> Effect {
 }
 
 unsafe fn start(window: HWND, mut play: Play, geometry: Geometry, purpose: Purpose<PreparedScene>) {
+    clear_handoff(window);
     play.seed = next_seed(now());
     play.effect = resolve_effect(play.effect, uses_composition(window));
     let folded = matches!(purpose, Purpose::Fold { .. }).then_some(geometry.rolled);
     seat_hidden(window);
     let overlay = Overlay::for_play(window, geometry.rect, geometry.dpi, &play, folded);
     let flat_material = transparency_enabled() == Some(false);
-    // Every caller ends a running animation first. One left over is dropped
-    // here, outside the borrow and before the new subscription, which its
-    // own would otherwise cancel.
+    // Every caller ends a running animation first; drop any leftover outside
+    // the borrow before the new frame subscription replaces it.
     // SAFETY: the caller's contract; the borrow does not re-enter.
     let previous = unsafe { with_state(window, |state| state.animation.take()) }.flatten();
-    debug_assert!(
-        previous.is_none(),
-        "an animation starts after the last ends"
-    );
+    debug_assert!(previous.is_none(), "animation started over running one");
     drop(previous);
     // Snapshot capture and overlay creation can take several refreshes.
     // Start the motion only once the first frame can be drawn.
@@ -623,6 +621,7 @@ pub(crate) fn refresh_overlay(window: HWND) {
 /// # Safety
 /// `window` is a live space window, handling `messages::FRAME`.
 pub(crate) unsafe fn on_frame(window: HWND) {
+    on_handoff_frame(window);
     // SAFETY: the caller's contract.
     unsafe { advance(window, now()) };
 }
@@ -642,6 +641,9 @@ unsafe fn advance(window: HWND, now: Duration) {
     // SAFETY: the caller's contract.
     unsafe {
         if step.done {
+            if replaces {
+                draw_overlay(window, step.frame, now);
+            }
             finish(window);
         } else if !step.waiting {
             if !replaces {
@@ -702,7 +704,7 @@ unsafe fn finish(window: HWND) {
             }
             sync_shadow(window);
             let _ = RedrawWindow(Some(window), None, None, RDW_INVALIDATE | RDW_UPDATENOW);
-            drop(overlay);
+            handoff_or_drop(window, overlay);
         }
     }
     runtime::space_left();

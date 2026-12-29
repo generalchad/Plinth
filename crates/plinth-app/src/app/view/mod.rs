@@ -421,6 +421,16 @@ impl App {
 
     /// Pushes the space's current geometry and draw list to its window.
     pub(super) fn refresh_space(&mut self, ui: &mut Ui, id: SpaceId) {
+        self.refresh_space_inner(ui, id, true);
+    }
+
+    /// Pushes only the space's current draw list, leaving window geometry for
+    /// a running or starting fold animation.
+    pub(super) fn refresh_space_scene(&mut self, ui: &mut Ui, id: SpaceId) {
+        self.refresh_space_inner(ui, id, false);
+    }
+
+    fn refresh_space_inner(&mut self, ui: &mut Ui, id: SpaceId, update_rect: bool) {
         let started = Instant::now();
         self.sync_filter(id);
         self.sync_grouping(id);
@@ -488,7 +498,9 @@ impl App {
                 "scene: built"
             );
         }
-        ui.set_space_rect(id.0, rect);
+        if update_rect {
+            ui.set_space_rect(id.0, rect);
+        }
         ui.set_space_scene(id.0, scene);
     }
 

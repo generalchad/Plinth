@@ -1,6 +1,8 @@
 //! Offscreen snapshot of a prepared space scene, for the Magic lamp overlay
 //! and the picture in a review window.
 
+use plinth_core::theme::Backdrop;
+
 use super::*;
 
 /// Premultiplied BGRA pixels of a space window captured at rest.
@@ -71,7 +73,17 @@ pub(crate) fn render_snapshot(
             brush: &brush,
         };
         let mut scratch = Painter::new();
-        scratch.backdrop.prepare(&target, frame.backdrop);
+        if frame.bake_blur
+            && !frame.opaque
+            && matches!(
+                frame.backdrop,
+                Backdrop::Acrylic | Backdrop::Blur | Backdrop::Wallpaper
+            )
+        {
+            scratch.backdrop.prepare_wallpaper(&target);
+        } else {
+            scratch.backdrop.prepare(&target, frame.backdrop);
+        }
         scratch.mask_icons(&target, prepared);
 
         target.BeginDraw();

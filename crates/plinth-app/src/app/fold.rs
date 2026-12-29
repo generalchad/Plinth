@@ -482,6 +482,9 @@ impl App {
         };
         let target = self.effective_visible_rect(space);
         let way = if open { Way::In } else { Way::Out };
+        if way == Way::In {
+            self.refresh_space_scene(ui, id);
+        }
         let play = self.space_play(id, Kind::Fold, way);
         ui.fold_space(id.0, target, play);
         self.refresh_space(ui, id);
