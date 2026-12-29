@@ -628,6 +628,27 @@ mod tests {
     }
 
     #[test]
+    fn open_click_mode_is_pending() {
+        let (mut config, mut session) = setup();
+        assert_eq!(
+            config.window.open_click_mode,
+            plinth_config::OpenClickMode::Automatic
+        );
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::OPEN_CLICK_MODE,
+            FieldValue::Choice(1),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert_eq!(
+            config.window.open_click_mode,
+            plinth_config::OpenClickMode::SingleClick
+        );
+    }
+
+    #[test]
     fn auto_hide_idle_secs_is_pending() {
         let (mut config, mut session) = setup();
         assert_eq!(config.window.auto_hide_idle_secs, 0);

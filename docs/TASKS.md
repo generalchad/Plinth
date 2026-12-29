@@ -789,11 +789,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C40. Single-click to open (ROADMAP F-81, D44; config, platform, app).**
   Design in `ROADMAP.md` D44.
-  - [ ] **C40b (junior, config, platform, app).** Add `OpenClickMode`
-    (`Automatic`, `SingleClick`, `DoubleClick`) to `WindowSettings`, read
-    Explorer's `"Single-click to open an item"` via `SHGetSetSettings` beside
-    `win32/display_settings.rs`, wire Settings control, and unit-test
-    resolution and config clamping.
   - [ ] **C40c (senior, app, render).** After: C40b. Implement hover-select
     after system hover delay, underlined hovered item labels, single-click
     launch (preserving drag-past-threshold, marquee, Ctrl/Shift selection, and
@@ -2191,6 +2186,7 @@ scroll's focus G13, and the settings header's keyboard path P48; the
 `locking_mode` question was answered in `TOOLS.md`, and "Pick a task" was
 refreshed.
 
+- `win32/display_settings.rs` (`global_display`, found 2026-12-29): `show_compressed_color` and `show_superhidden` test `state._bitfield1` against `SSF_SHOWCOMPCOLOR` (`1 << 3`) and `SSF_SHOWSUPERHIDDEN` (`1 << 18`) mask values instead of their `SHELLSTATEA::_bitfield1` bit positions (`fShowCompColor` = bit 4, `fShowSuperHidden` = bit 15). Suggested task: replace with explicit bit-position constants and unit tests matching `icons_only_from_bitfield` and `single_click_from_bitfield`.
 - In a Fit lens with thousands of pages, `scene/tabs.rs` builds every tab rectangle and copies every label on each scene refresh. The B58b commit measures the strip separately. Suggested task: preserve overlapping buttons' paint and hit order while reusing unchanged strip data, then measure drawing on Windows.
 - `win32/app_catalog.rs` (P72, 2026-12-25): a Store app puts no file in the Start menu's folders, so one just installed is missing from **From installed apps…**, collections, and app suggestions until the second use or a restart. Suggested task: refresh the list on `PackageCatalog`'s install and uninstall events (`Windows.ApplicationModel`), through the same timer.
 - Measuring Explorer (P14b, 2026-11-11): UI Automation reads each item's rect in an Explorer window, `ShellFolderView.CurrentViewMode` and `IconSize` set the view, and `SetWindowPos` steps the width, so a script can measure what P16d and section B's "Explorer is the reference" ask a person to read off a screenshot. Suggested task: an `OnScreen.psm1` function that does it, with section O's rules.

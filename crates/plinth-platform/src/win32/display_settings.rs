@@ -9,8 +9,9 @@ use plinth_core::geometry::Size;
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Shell::{
     FVM_ICON, FVM_SMALLICON, FWF_AUTOCHECKSELECT, FWF_CHECKSELECT, IFolderView, IFolderView2,
-    IShellView, SHELLSTATEA, SHGetSetSettings, SSF_ICONSONLY, SSF_MASK, SSF_SHOWALLOBJECTS,
-    SSF_SHOWCOMPCOLOR, SSF_SHOWEXTENSIONS, SSF_SHOWSUPERHIDDEN,
+    IShellView, SHELLSTATEA, SHGetSetSettings, SSF_DOUBLECLICKINWEBVIEW, SSF_ICONSONLY, SSF_MASK,
+    SSF_SHOWALLOBJECTS, SSF_SHOWCOMPCOLOR, SSF_SHOWEXTENSIONS, SSF_SHOWSUPERHIDDEN,
+    SSF_WIN95CLASSIC,
 };
 use windows::core::Interface;
 
@@ -54,6 +55,9 @@ pub struct ShellDisplay {
     /// Explorer's "Always show icons, never thumbnails" folder option
     /// (`SSF_ICONSONLY`).
     pub icons_only: bool,
+    /// Explorer's "Single-click to open an item" folder option: active when
+    /// neither `fDoubleClickInWebView` nor `fWin95Classic` is set.
+    pub single_click: bool,
     /// The desktop's icon size in pixels
     /// (`IFolderView2::GetViewModeAndIconSize`). `None` when the view is not
     /// showing icons or the read failed.
@@ -192,8 +196,18 @@ fn view_spacing(view: &IShellView) -> Option<Size> {
 /// https://learn.microsoft.com/en-us/windows/win32/api/shlobj_core/ns-shlobj_core-shellstatea
 const SHELLSTATE_ICONS_ONLY_BIT: i32 = 1 << 4;
 
+/// Bit 5 of `SHELLSTATEA::_bitfield1`: `fDoubleClickInWebView`.
+const SHELLSTATE_DOUBLE_CLICK_BIT: i32 = 1 << 5;
+/// Bit 7 of `SHELLSTATEA::_bitfield1`: `fWin95Classic`.
+const SHELLSTATE_WIN95_CLASSIC_BIT: i32 = 1 << 7;
+
 fn icons_only_from_bitfield(bitfield2: i32) -> bool {
     bitfield2 & SHELLSTATE_ICONS_ONLY_BIT != 0
+}
+
+fn single_click_from_bitfield(bitfield1: i32) -> bool {
+    (bitfield1 & SHELLSTATE_DOUBLE_CLICK_BIT == 0)
+        && (bitfield1 & SHELLSTATE_WIN95_CLASSIC_BIT == 0)
 }
 
 fn global_display() -> ShellDisplay {
@@ -202,7 +216,9 @@ fn global_display() -> ShellDisplay {
         | SSF_SHOWEXTENSIONS
         | SSF_SHOWSUPERHIDDEN
         | SSF_SHOWCOMPCOLOR
-        | SSF_ICONSONLY;
+        | SSF_ICONSONLY
+        | SSF_DOUBLECLICKINWEBVIEW
+        | SSF_WIN95CLASSIC;
     // SAFETY: `state` is a valid out-structure of the documented size; the
     // call only fills the masked bits.
     unsafe { SHGetSetSettings(Some(&mut state), mask, false) };
@@ -215,6 +231,7 @@ fn global_display() -> ShellDisplay {
         show_superhidden: set(SSF_SHOWSUPERHIDDEN),
         show_compressed_color: set(SSF_SHOWCOMPCOLOR),
         icons_only: icons_only_from_bitfield(state._bitfield2),
+        single_click: single_click_from_bitfield(bits),
         icon_size: None,
         icon_spacing: None,
     }
@@ -267,5 +284,15 @@ mod tests {
         assert!(!icons_only_from_bitfield(1 << 3));
         assert!(icons_only_from_bitfield(1 << 4));
         assert!(icons_only_from_bitfield((1 << 4) | 0b1111));
+    }
+
+    #[test]
+    fn single_click_reads_bits_five_and_seven_of_shellstate_bitfield1() {
+        assert!(single_click_from_bitfield(0));
+        assert!(!single_click_from_bitfield(SHELLSTATE_DOUBLE_CLICK_BIT));
+        assert!(!single_click_from_bitfield(SHELLSTATE_WIN95_CLASSIC_BIT));
+        assert!(!single_click_from_bitfield(
+            SHELLSTATE_DOUBLE_CLICK_BIT | SHELLSTATE_WIN95_CLASSIC_BIT
+        ));
     }
 }

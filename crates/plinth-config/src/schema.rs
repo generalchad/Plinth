@@ -142,6 +142,10 @@ pub struct WindowSettings {
     /// Seconds without desktop or space activity before Quick-hiding spaces
     /// and loose desktop icons (`0` = disabled; ROADMAP F-11, D35).
     pub auto_hide_idle_secs: u16,
+    /// Whether clicking an item opens it on a single click, double-click, or
+    /// following Explorer's folder option (ROADMAP F-81, D44).
+    #[serde(deserialize_with = "known_or_default")]
+    pub open_click_mode: OpenClickMode,
     /// Apply saved rules to new desktop files. A saved list alone never opts in.
     pub rules_enabled: bool,
     /// The rules for files that arrive on the desktop (ROADMAP D41), first
@@ -256,6 +260,31 @@ impl NewSpaceIcon {
     }
 }
 
+/// How clicking an item in a space or on the desktop layer opens it
+/// (ROADMAP F-81, D44).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenClickMode {
+    /// Follow Explorer's "Single-click to open an item" folder option.
+    #[default]
+    Automatic,
+    /// Hover selects after Windows' hover delay and a single click opens.
+    SingleClick,
+    /// Require a double-click to open items.
+    DoubleClick,
+}
+
+impl OpenClickMode {
+    /// Whether items open with a single click given Explorer's current mode.
+    pub const fn is_single_click(self, explorer_single_click: bool) -> bool {
+        match self {
+            Self::Automatic => explorer_single_click,
+            Self::SingleClick => true,
+            Self::DoubleClick => false,
+        }
+    }
+}
+
 impl Default for WindowSettings {
     fn default() -> Self {
         Self {
@@ -294,6 +323,7 @@ impl Default for WindowSettings {
             type_to_filter: false,
             step_aside_while_presenting: false,
             auto_hide_idle_secs: 0,
+            open_click_mode: OpenClickMode::Automatic,
             rules_enabled: false,
             consolidate_rules: Vec::new(),
         }
@@ -1697,5 +1727,37 @@ show_border = true
         assert_eq!(desktop.active_tab(group), Some(members[0]));
         let [work, games] = [members[0], members[1]].map(|id| desktop.space(id).unwrap());
         assert_eq!(work.rect(), games.rect());
+    }
+
+    #[test]
+    fn open_click_mode_defaults_round_trips_and_falls_back_on_unknown() {
+        let missing: Config = toml::from_str("version = 2\n").unwrap();
+        assert_eq!(missing.window.open_click_mode, OpenClickMode::Automatic);
+
+        for mode in [
+            OpenClickMode::Automatic,
+            OpenClickMode::SingleClick,
+            OpenClickMode::DoubleClick,
+        ] {
+            let mut config = Config::new();
+            config.window.open_click_mode = mode;
+            let text = toml::to_string(&config).unwrap();
+            let parsed: Config = toml::from_str(&text).unwrap();
+            assert_eq!(parsed.window.open_click_mode, mode);
+        }
+
+        let unknown: Config =
+            toml::from_str("version = 2\n[window]\nopen_click_mode = \"triple_click\"\n").unwrap();
+        assert_eq!(unknown.window.open_click_mode, OpenClickMode::Automatic);
+    }
+
+    #[test]
+    fn open_click_mode_resolves_against_explorer() {
+        assert!(!OpenClickMode::Automatic.is_single_click(false));
+        assert!(OpenClickMode::Automatic.is_single_click(true));
+        assert!(OpenClickMode::SingleClick.is_single_click(false));
+        assert!(OpenClickMode::SingleClick.is_single_click(true));
+        assert!(!OpenClickMode::DoubleClick.is_single_click(false));
+        assert!(!OpenClickMode::DoubleClick.is_single_click(true));
     }
 }

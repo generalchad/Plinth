@@ -9,6 +9,11 @@ pub(super) const MODES: [(ThemeMode, &str); 3] = [
     (ThemeMode::Dark, "Dark"),
     (ThemeMode::Light, "Light"),
 ];
+pub(super) const OPEN_CLICK_MODES: [(OpenClickMode, &str); 3] = [
+    (OpenClickMode::Automatic, "Match Explorer"),
+    (OpenClickMode::SingleClick, "Single-click"),
+    (OpenClickMode::DoubleClick, "Double-click"),
+];
 pub(super) const BACKDROPS: [(Backdrop, &str); 5] = [
     (Backdrop::Acrylic, "Acrylic (frosted)"),
     (Backdrop::Blur, "Blur"),

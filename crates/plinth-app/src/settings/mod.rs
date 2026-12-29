@@ -48,7 +48,8 @@ pub use tables::{
 use std::path::Path;
 
 use plinth_config::{
-    Config, IconDownloads, NEW_SPACE_SIZE_RANGE, NewSpaceIcon, ThemeFile, WindowSettings,
+    Config, IconDownloads, NEW_SPACE_SIZE_RANGE, NewSpaceIcon, OpenClickMode, ThemeFile,
+    WindowSettings,
 };
 use plinth_core::animation::{
     Animations, DETAIL_RANGE, DURATION_MS_RANGE, Edge, Effect as AnimationEffect, EffectChoice,
@@ -851,7 +852,7 @@ mod tests {
             ("Icons & labels", vec!["Icons", "Labels", "Corner badge"]),
             (
                 "General",
-                vec!["Startup", "Visibility", "Settings and menus"],
+                vec!["Startup", "Visibility", "Items", "Settings and menus"],
             ),
             ("Space icons", vec!["Space icons"]),
             ("Privacy", vec!["Privacy"]),

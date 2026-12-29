@@ -374,4 +374,9 @@ pub mod field {
     // Opt-in Win+Space shortcut for Peek on the Hotkeys page (F-13, D32).
     pub const PEEK_WIN_SPACE: u32 = 372;
     pub const PEEK_WIN_SPACE_NOTE: u32 = 373;
+
+    // Single-click / double-click open mode on the General page (F-81, D44).
+    pub const OPEN_CLICK_MODE: u32 = 374;
+    pub const OPEN_CLICK_MODE_NOTE: u32 = 375;
+    pub const OPEN_CLICK_HEADING: u32 = 376;
 }

@@ -7,7 +7,7 @@ use super::pages::{RESIZE_TO_FIT, RESIZE_TO_FIT_NOTE};
 use super::setting::{Control, Env, Setting};
 use super::tables::{
     HOTKEY_BINDINGS, HOTKEY_HINT, ICON_DOWNLOAD_OPTIONS, LENS_TITLES, MODES,
-    NEW_SPACE_ICON_OPTIONS, SUGGEST_APPS_NOTE,
+    NEW_SPACE_ICON_OPTIONS, OPEN_CLICK_MODES, SUGGEST_APPS_NOTE,
 };
 use super::view_fields::{new_lens_view_fields, new_space_view_fields};
 use super::*;
@@ -33,6 +33,13 @@ pub(super) fn general_page(config: &Config, env: &Env) -> SettingsPage {
                 "Automatically Quick-hides spaces after this many seconds without desktop \
                  or space activity (0 turns it off). Spaces marked Keep visible in Quick-hide \
                  stay on screen.",
+            ),
+            Field::heading(field::OPEN_CLICK_HEADING, "Items"),
+            OPEN_CLICK_MODE.field(config, env),
+            Field::note(
+                field::OPEN_CLICK_MODE_NOTE,
+                "In single-click mode, hovering selects an item after Windows' hover delay \
+                 and underlines its label; a single click opens it.",
             ),
             Field::heading(field::LOOK_HEADING, "Settings and menus"),
             UI_MODE.field(config, env),
@@ -289,6 +296,7 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     START_HIDDEN,
     STEP_ASIDE_WHILE_PRESENTING,
     AUTO_HIDE_IDLE_SECS,
+    OPEN_CLICK_MODE,
     PEEK_WIN_SPACE,
     super::rules::ENABLED,
     UI_MODE,
@@ -424,6 +432,18 @@ const START_HIDDEN: Setting<Config> = Setting {
     control: Control::Toggle {
         get: |config, _| config.window.start_hidden,
         set: |config, on, _| config.window.start_hidden = on,
+    },
+};
+
+const OPEN_CLICK_MODE: Setting<Config> = Setting {
+    id: field::OPEN_CLICK_MODE,
+    label: "Open items with",
+    effect: FieldEffect::Pending,
+    enabled: |_, _| true,
+    control: Control::Choice {
+        options: || labels(&OPEN_CLICK_MODES),
+        get: |config, _| index_of(&OPEN_CLICK_MODES, config.window.open_click_mode),
+        set: |config, index, _| config.window.open_click_mode = OPEN_CLICK_MODES[index].0,
     },
 };
 
