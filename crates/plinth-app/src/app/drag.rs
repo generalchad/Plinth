@@ -212,15 +212,35 @@ impl App {
                     .any(|&id| self.config.desktop.space(id).is_none())
                 {
                     self.pointer.drag = Drag::None;
+                    self.pointer.pending_fold_click = None;
                     ui.set_snap_guides(None);
                     return false;
                 }
+                if self.pointer.pending_fold_click.is_some() {
+                    let threshold = drag_threshold();
+                    if (point.x - origin.x).abs() < threshold.width
+                        && (point.y - origin.y).abs() < threshold.height
+                    {
+                        return true;
+                    }
+                    self.pointer.pending_fold_click = None;
+                }
                 let (moved, snapped) = self.drag_spaces_to(&ids, &starts, origin, point);
                 for id in moved {
-                    if self.theme_for(id).tint_from_wallpaper {
-                        self.refresh_space(ui, id);
-                    } else if let Some(space) = self.config.desktop.space(id) {
-                        ui.set_space_rect(id.0, self.effective_visible_rect(space));
+                    for peer in self.group_and_self(id) {
+                        let shown = self
+                            .config
+                            .desktop
+                            .space(peer)
+                            .is_some_and(|space| self.space_is_shown(space));
+                        if !shown {
+                            continue;
+                        }
+                        if self.theme_for(peer).tint_from_wallpaper {
+                            self.refresh_space(ui, peer);
+                        } else if let Some(space) = self.config.desktop.space(peer) {
+                            ui.set_space_rect(peer.0, self.effective_visible_rect(space));
+                        }
                     }
                 }
                 self.update_snap_guides(ui, snapped, false);

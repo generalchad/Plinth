@@ -355,6 +355,12 @@ impl App {
         }
         self.pointer.pending_fold_click = None;
         Self::clear_timer(ui, Timer::HoverSelect);
+        if ctrl
+            && let Surface::Space(id) = surface
+            && self.ctrl_toggle_title_selection(ui, id, point)
+        {
+            return;
+        }
         if let Surface::Space(id) = surface
             && SPACE_PRESS_TARGETS
                 .iter()
@@ -411,7 +417,8 @@ impl App {
                 let eff_folded = self.is_effectively_folded(id);
                 let title_bar = self.effective_title_bar(space);
                 let on_title = title_bar.contains(point);
-                if eff_folded
+                if !ctrl
+                    && eff_folded
                     && space
                         .fold()
                         .unwrap_or(self.config.window.new_space_fold)
@@ -436,9 +443,13 @@ impl App {
                         active_x: false,
                         active_y: false,
                     };
+                    self.clear_selected_spaces(ui);
                     self.pointer.drag = self.arranging_press(at, point, resize);
                     self.selection.clear_selected();
                 } else if let Some(item) = item {
+                    if !ctrl && !shift {
+                        self.clear_selected_spaces(ui);
+                    }
                     self.pointer.drag = Drag::Item {
                         surface,
                         item,
@@ -449,44 +460,9 @@ impl App {
                     self.selection.toggle_space(id);
                     self.refresh_space(ui, id);
                     return;
-                } else if on_title
-                    && self.selection.spaces.len() > 1
-                    && self.selection.is_space_selected(id)
-                {
-                    let ids = self.unique_group_spaces(&self.selection.spaces);
-                    if ids.len() > 1 {
-                        self.pointer.shake.reset();
-                        self.pointer.drag = if self.config.desktop.is_locked() {
-                            Drag::Refused {
-                                at,
-                                origin: point,
-                                flashed: false,
-                            }
-                        } else if let Some(locked_id) = self.first_locked_space(&ids) {
-                            Drag::Refused {
-                                at: LockedAt::Space(locked_id),
-                                origin: point,
-                                flashed: false,
-                            }
-                        } else {
-                            let starts = ids
-                                .iter()
-                                .filter_map(|&sid| {
-                                    Some((sid, self.config.desktop.space(sid)?.rect()))
-                                })
-                                .collect();
-                            Drag::Spaces {
-                                ids,
-                                starts,
-                                origin: point,
-                            }
-                        };
-                    } else if !space.locked() || self.config.desktop.is_locked() {
-                        let grab = Point::new(point.x - space.rect().x, point.y - space.rect().y);
-                        self.pointer.shake.reset();
-                        self.pointer.drag =
-                            self.arranging_press(at, point, Drag::Space { id, grab });
-                    }
+                } else if on_title && let Some(drag) = self.multi_space_drag_for(id, point) {
+                    self.pointer.shake.reset();
+                    self.pointer.drag = drag;
                 } else if (!space.locked() || self.config.desktop.is_locked()) && on_title {
                     // A space locked in place refuses a title drag too, when
                     // the desktop lock is on, so both show the same lock.
@@ -540,6 +516,7 @@ impl App {
         let Some(item) = self.checkbox_at(surface, point) else {
             return false;
         };
+        self.clear_selected_spaces(ui);
         let previous = self.selection.enter(surface);
         if self.surface_check_box_mode(surface) == CheckBoxMode::Independent {
             self.selection.toggle_checked(item);
@@ -578,6 +555,9 @@ impl App {
     /// as a right-click does before its menu opens. Right-clicking an item
     /// that is already part of a multi-selection keeps the selection.
     pub(super) fn select_at(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        if matches!(surface, Surface::Space(id) if !self.selection.is_space_selected(id)) {
+            self.clear_selected_spaces(ui);
+        }
         let previous = self.selection.enter(surface);
         let item = self.surface_item_at(surface, point);
         match item {

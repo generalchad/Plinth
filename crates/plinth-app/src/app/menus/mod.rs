@@ -276,7 +276,11 @@ impl App {
                 .space(id)
                 .is_some_and(|space| space.locked() != target_locked);
             if needs_toggle && self.dispatch(Command::ToggleLock { id }, at).is_applied() {
-                toggled.push(id);
+                for peer in self.group_and_self(id) {
+                    if !toggled.contains(&peer) {
+                        toggled.push(peer);
+                    }
+                }
             }
         }
         self.finish_undo();

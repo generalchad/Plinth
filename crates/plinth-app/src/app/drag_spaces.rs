@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::layout::clamp_to_bounds;
 use plinth_core::{Command, ResizeEdges, SnapGuides, Space, SpaceId, measure_guides, snap_move};
-use plinth_platform::alt_key_down;
+use plinth_platform::{Ui, alt_key_down};
 
 use super::App;
 use super::snap::{MonitorFrame, SnappedPlacement};
@@ -68,6 +68,120 @@ impl App {
         ids.iter()
             .copied()
             .find(|&id| self.config.desktop.space(id).is_some_and(Space::locked))
+    }
+
+    /// Handles `Ctrl+click` on a space's title bar (outside scroll/back/fold/filter
+    /// controls) before tab or breadcrumb press handlers can intercept it.
+    pub(super) fn ctrl_toggle_title_selection(
+        &mut self,
+        ui: &mut Ui,
+        id: SpaceId,
+        point: Point,
+    ) -> bool {
+        let Some(space) = self.config.desktop.space(id) else {
+            return false;
+        };
+        let eff_folded = self.is_effectively_folded(id);
+        let edges = if eff_folded {
+            ResizeEdges::NONE
+        } else {
+            space.resize_edges_at(point, super::RESIZE_BORDER)
+        };
+        if edges.any() || !self.effective_title_bar(space).contains(point) {
+            return false;
+        }
+        if self
+            .scroll_bar_at(super::Surface::Space(id), point)
+            .is_some()
+            || crate::scene::back_button_at(space, self.is_browsed(id), point)
+            || self.fold_button_hit(id, point)
+            || self.filter_bar_hit_at(id, point).is_some()
+        {
+            return false;
+        }
+        self.selection.toggle_space(id);
+        self.refresh_space(ui, id);
+        true
+    }
+
+    /// Starts a `Drag::Spaces` (or `Drag::Refused` if locked) for a press on a
+    /// multi-selected space's title bar, capturing each space's visible rect.
+    pub(super) fn multi_space_drag_for(
+        &self,
+        id: SpaceId,
+        point: Point,
+    ) -> Option<super::drag::Drag> {
+        if self.selection.spaces.len() <= 1 || !self.selection.is_space_selected(id) {
+            return None;
+        }
+        let ids = self.unique_group_spaces(&self.selection.spaces);
+        if ids.len() <= 1 {
+            return None;
+        }
+        let drag = if self.config.desktop.is_locked() {
+            super::drag::Drag::Refused {
+                at: super::desktop_lock::LockedAt::Space(id),
+                origin: point,
+                flashed: false,
+            }
+        } else if let Some(locked_id) = self.first_locked_space(&ids) {
+            super::drag::Drag::Refused {
+                at: super::desktop_lock::LockedAt::Space(locked_id),
+                origin: point,
+                flashed: false,
+            }
+        } else {
+            let starts = ids
+                .iter()
+                .filter_map(|&sid| {
+                    let space = self.config.desktop.space(sid)?;
+                    Some((sid, self.effective_visible_rect(space)))
+                })
+                .collect();
+            super::drag::Drag::Spaces {
+                ids,
+                starts,
+                origin: point,
+            }
+        };
+        Some(drag)
+    }
+
+    /// Returns `id` and any peers sharing its tab group.
+    pub(super) fn group_and_self(&self, id: SpaceId) -> Vec<SpaceId> {
+        match self.config.desktop.space(id).and_then(Space::tab) {
+            Some(tab) => self.config.desktop.tab_members(tab.group),
+            None => vec![id],
+        }
+    }
+
+    /// Transfers multi-space selection from any hidden peer in `id`'s tab
+    /// group onto the newly active tab `id`.
+    pub(super) fn transfer_space_selection_to_tab(&mut self, id: SpaceId) {
+        let Some(group) = self
+            .config
+            .desktop
+            .space(id)
+            .and_then(Space::tab)
+            .map(|t| t.group)
+        else {
+            return;
+        };
+        let peers = self.config.desktop.tab_members(group);
+        let mut had_peer = false;
+        self.selection.spaces.retain(|&sid| {
+            if sid == id {
+                true
+            } else if peers.contains(&sid) {
+                had_peer = true;
+                false
+            } else {
+                true
+            }
+        });
+        if had_peer && !self.selection.spaces.contains(&id) {
+            self.selection.spaces.push(id);
+        }
     }
 
     /// Computes the snapped union placement and guides for dragging `ids` from
@@ -149,10 +263,10 @@ impl App {
         else {
             return (Vec::new(), None);
         };
-        let Some(current_union) = union_rect(
-            ids.iter()
-                .filter_map(|&id| self.config.desktop.space(id).map(Space::rect)),
-        ) else {
+        let Some(current_union) = union_rect(ids.iter().filter_map(|&id| {
+            let space = self.config.desktop.space(id)?;
+            Some(self.effective_visible_rect(space))
+        })) else {
             return (Vec::new(), None);
         };
         let delta = Point::new(
@@ -285,5 +399,63 @@ mod tests {
             app.config.desktop.space(ids[0]).unwrap().rect(),
             Rect::new(100, 100, 200, 160)
         );
+    }
+
+    #[test]
+    fn batch_fold_refreshes_touched_spaces_and_handles_temp_unfolded() {
+        let (mut app, ids) =
+            app_with_spaces(&[Rect::new(100, 100, 200, 160), Rect::new(320, 100, 200, 160)]);
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetFolded {
+                id: ids[0],
+                folded: true,
+            },
+        );
+        app.fold.temp_unfolded.insert(ids[0]);
+        let effects = app.set_spaces_folded_batch(&ids, true, "Fold spaces");
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, super::super::effect::Effect::FoldSpace(id) if *id == ids[0]))
+        );
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, super::super::effect::Effect::FoldSpace(id) if *id == ids[1]))
+        );
+        assert!(effects.iter().any(|e| matches!(
+            e,
+            super::super::effect::Effect::Refresh(touched)
+                if touched.spaces.contains(&ids[0]) && touched.spaces.contains(&ids[1])
+        )));
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, super::super::effect::Effect::RefreshSettings))
+        );
+    }
+
+    #[test]
+    fn tab_switch_transfers_multi_space_selection_to_active_tab() {
+        let (mut app, ids) = app_with_spaces(&[
+            Rect::new(100, 100, 200, 160),
+            Rect::new(320, 100, 200, 160),
+            Rect::new(600, 100, 200, 160),
+        ]);
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::MergeSpaces {
+                source: ids[0],
+                target: ids[1],
+                index: 0,
+            },
+        );
+        app.selection.set_selected_spaces(vec![ids[0], ids[2]]);
+        fixtures::apply(&mut app.config.desktop, Command::SelectTab { id: ids[1] });
+        app.transfer_space_selection_to_tab(ids[1]);
+        assert!(app.selection.is_space_selected(ids[1]));
+        assert!(!app.selection.is_space_selected(ids[0]));
+        assert!(app.selection.is_space_selected(ids[2]));
     }
 }

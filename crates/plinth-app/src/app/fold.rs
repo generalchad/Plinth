@@ -551,12 +551,22 @@ impl App {
     ) -> Vec<Effect> {
         self.undo.begin(label);
         let mut effects = Vec::new();
+        let mut refreshed = Vec::new();
         for &id in targets {
+            let was_temp_open = self.fold.is_temp_unfolded(id);
             self.fold.clear_space(id);
             let Some(space) = self.config.desktop.space(id) else {
                 continue;
             };
             if space.folded() == folded {
+                if was_temp_open && folded {
+                    effects.push(Effect::FoldSpace(id));
+                    for peer in self.group_and_self(id) {
+                        if !refreshed.contains(&peer) {
+                            refreshed.push(peer);
+                        }
+                    }
+                }
                 continue;
             }
             if folded && self.selection.surface == Some(Surface::Space(id)) {
@@ -568,9 +578,21 @@ impl App {
                 .is_applied()
             {
                 effects.push(Effect::FoldSpace(id));
+                for peer in self.group_and_self(id) {
+                    if !refreshed.contains(&peer) {
+                        refreshed.push(peer);
+                    }
+                }
             }
         }
         self.finish_undo();
+        if !refreshed.is_empty() {
+            effects.push(Effect::Refresh(plinth_core::Touched {
+                spaces: refreshed,
+                layer: false,
+            }));
+            effects.push(Effect::RefreshSettings);
+        }
         effects
     }
 

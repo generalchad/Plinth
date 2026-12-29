@@ -226,7 +226,10 @@ impl App {
     /// Esc during a title or tab drag: puts back everything the drag did and
     /// ends it. Returns whether there was such a drag.
     pub(super) fn cancel_title_drag(&mut self, ui: &mut Ui) -> bool {
-        if !matches!(self.pointer.drag, Drag::Space { .. } | Drag::Tab { .. }) {
+        if !matches!(
+            self.pointer.drag,
+            Drag::Space { .. } | Drag::Spaces { .. } | Drag::Tab { .. }
+        ) {
             return false;
         }
         self.pointer.drag = Drag::None;
