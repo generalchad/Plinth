@@ -22,6 +22,17 @@ pub(super) use delete::delete_consequence;
 pub(super) use delete::{delete_needs_confirmation, stored_paths};
 pub(super) use shortcuts::{ShortcutSource, shortcut_file_name};
 
+/// Resolves the target folder for a drop onto a lens: the clicked ancestor
+/// breadcrumb's folder when `breadcrumb_depth` hits one, otherwise the
+/// currently browsed subfolder.
+fn resolve_lens_drop_folder(root: &Path, sub: &Path, breadcrumb_depth: Option<usize>) -> PathBuf {
+    let target_sub = match breadcrumb_depth {
+        Some(depth) => super::lens_breadcrumbs::ancestor_subfolder(sub, depth),
+        None => sub.to_path_buf(),
+    };
+    crate::scene::subfolder_path(root, &target_sub)
+}
+
 /// The dropped `paths` worth handing to the shell for `folder`, in order. A
 /// path already directly in `folder`, `folder` itself, and any folder that
 /// contains `folder` are left out: the first would not change, and the others
@@ -185,8 +196,21 @@ impl App {
         action: DropAction,
     ) {
         // A lens shows a real folder (ROADMAP D3): the files go there through
-        // the shell, never into the store or the lens's item list.
-        if let Some(folder) = self.lens_folder(target) {
+        // the shell, never into the store or the lens's item list. Dropping on
+        // a browsed lens breadcrumb targets that ancestor folder (ROADMAP F-75, D43).
+        if let Some(root) = self
+            .config
+            .desktop
+            .space(target)
+            .and_then(|space| space.folder_view().map(|view| view.path.clone()))
+        {
+            let sub = self.subfolder_of(target);
+            let depth = if !sub.as_os_str().is_empty() {
+                self.breadcrumb_depth_at(target, at)
+            } else {
+                None
+            };
+            let folder = resolve_lens_drop_folder(&root, &sub, depth);
             self.drop_into_lens(ui, folder, paths, action);
             return;
         }
@@ -642,6 +666,24 @@ mod tests {
         assert_eq!(
             kept,
             paths(&["C:/Other/z.txt", "C:/Lens/a.txt", "C:/Other/b.txt"])
+        );
+    }
+
+    #[test]
+    fn lens_drop_folder_resolves_breadcrumb_ancestors_and_current_subfolder() {
+        let root = Path::new(r"C:\Users\me\Docs");
+        let sub = Path::new(r"2026\Q4\Invoices");
+        assert_eq!(
+            resolve_lens_drop_folder(root, sub, Some(0)),
+            PathBuf::from(r"C:\Users\me\Docs")
+        );
+        assert_eq!(
+            resolve_lens_drop_folder(root, sub, Some(1)),
+            PathBuf::from(r"C:\Users\me\Docs\2026")
+        );
+        assert_eq!(
+            resolve_lens_drop_folder(root, sub, None),
+            PathBuf::from(r"C:\Users\me\Docs\2026\Q4\Invoices")
         );
     }
 }

@@ -63,7 +63,7 @@ hover delay and underlining the hovered item's label.
 ### Lenses: live folders, filtered as you type
 
 Point a lens at Downloads, a project, or any other folder. It updates as files
-change, opens subfolders in place, and goes back with `Backspace`. Add filter
+change, opens subfolders in place, and goes back with `Backspace` (or click—and even drop files onto—any ancestor in the `Title › Sub › Sub2` breadcrumb). Add filter
 tabs such as Pictures or Documents, or show only recent files.
 
 Press `Ctrl+F` in any space or lens and start typing. The view narrows with each

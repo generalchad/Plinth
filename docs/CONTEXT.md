@@ -414,7 +414,11 @@ title reads `Title › Sub › Sub2` (`scene::browse_title`) and, when too
 long, is cut from its start so the folder shown stays in view
 (`SpaceScene::title_keeps_end`). The painter measures the title's
 DirectWrite clusters once per title, so a cut never splits a character,
-and recuts by arithmetic as the width changes.
+and recuts by arithmetic as the width changes. While browsed, those same
+clusters power clickable breadcrumb segments (leading `…` maps to the lens
+root) that underline on hover, jump to the ancestor folder on click, and
+accept dropped files into that ancestor via `Ui::transfer_files`
+(ROADMAP F-75, D43).
 A lens's title bar shows its folder's own shell icon once the icon worker has
 loaded it, and the generic folder icon until then; while unavailable,
 `IconCache::folder_icon` provides the shell's missing-folder overlay
