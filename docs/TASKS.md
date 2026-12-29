@@ -787,16 +787,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
     and leading `…` at 100 % and 150 %, and drag a file onto an ancestor
     segment.
 
-- [ ] **C40. Single-click to open (ROADMAP F-81, D44; config, platform, app).**
-  Design in `ROADMAP.md` D44.
-  - [ ] **C40c (senior, app, render).** After: C40b. Implement hover-select
-    after system hover delay, underlined hovered item labels, single-click
-    launch (preserving drag-past-threshold, marquee, Ctrl/Shift selection, and
-    rename), and desktop-layer parity. Update `CONTEXT.md`, `README.md`,
-    `ROADMAP.md` section 7, and `CHANGELOG.md`. **[needs human]** check: test
-    Automatic (toggling Explorer's Folder Options), Single-click, and
-    Double-click on spaces and the desktop layer.
-
 - [ ] **C41. ARM64 builds (ROADMAP F-82, D6; release, maintainer).** Design in
   `ROADMAP.md` D6.
   - [ ] **C41b (senior, config, update).** Update `plinth-update` and
@@ -2176,6 +2166,7 @@ that has it.
 | C54 (F-96) | **[needs human]** Scatter items in an unlocked normal space, shake it left and right by its title bar while dragging, and verify its items arrange cleanly onto the grid; press `Ctrl+Z` and verify the move and tidy undo together. Confirm locked/folded spaces and lenses are unaffected. |
 | C56 (F-13, D32) | **[needs human]** In **Settings > Plinth > Hotkeys**, verify **Use Win+Space for Peek** starts off and warns it overrides Windows' input switcher. Turn it on, press **Apply**, press `Win+Space` over another app to toggle Peek on and off, confirm `Win+Space` during an inline rename still behaves normally, then turn it off and verify Windows' input switcher works again. |
 | C52 (F-93) | **[needs human]** Place an empty `plinth.portable` file beside `plinth.exe` and launch it. Verify `plinth.toml`, `storage/`, `icons/`, and pack folders (`themes/`, `backups/`, `snapshots/`) are created beside `plinth.exe` (not in AppData), DeskSpace migration is skipped, and no Run-key or desktop background context-menu registry entries are written (even if **Start with Windows** is toggled). |
+| C40 (F-81, D44) | **[needs human]** In **Settings > Plinth > General > Items**, test **Match Explorer** (toggling Explorer's "Single-click to open an item" in Folder Options), **Single-click**, and **Double-click** on both spaces and the desktop layer. Verify hover selects after Windows' hover delay with an underlined label and hand cursor, single-click opens (without double-launching on double-click), and drag-past-threshold, marquee, Ctrl/Shift selection, and rename still work. |
 
 ## Found while working
 

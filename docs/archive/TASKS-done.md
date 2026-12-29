@@ -643,3 +643,5 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C56.** Opt-in Win+Space for Peek (ROADMAP F-13, D32; config, platform, app).
 - **C52.** Portable mode (ROADMAP F-93; config, app).
 - **C40b.** OpenClickMode config, Explorer reader, and Settings control (ROADMAP F-81, D44; config, platform, app).
+- **C40c.** Hover-select, underlined hovered labels, single-click launch, and desktop-layer parity (ROADMAP F-81, D44; app, render).
+- **C40.** Single-click to open (ROADMAP F-81, D44; config, platform, app).

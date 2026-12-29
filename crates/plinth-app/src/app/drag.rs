@@ -398,6 +398,7 @@ impl App {
                         self.selection.select_only(surface, item);
                         self.refresh_surface(ui, surface);
                     }
+                    PendingClickOutcome::Open => self.open_item(ui, item),
                     PendingClickOutcome::Nothing => {}
                 }
             }

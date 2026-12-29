@@ -18,7 +18,7 @@ use super::hit::space_item_at;
 use super::selection::marquee_selection;
 use super::view::CHANGE_VIEW;
 
-use super::{App, RESIZE_BORDER, Surface};
+use super::{App, RESIZE_BORDER, Surface, Timer};
 
 /// A left press on an already-selected item without Ctrl/Shift, resolved on
 /// release if it did not become a drag.
@@ -31,6 +31,9 @@ pub(super) enum PendingClick {
     /// The item was already the only selected one: a second click starts an
     /// inline rename, as a slow double-click does in Explorer.
     Rename(ItemId),
+    /// Single-click mode: release opens the item unless dragged past the
+    /// threshold (ROADMAP F-81, D44).
+    Open(ItemId),
 }
 
 /// Classifies a plain (no Ctrl/Shift) press on an already-selected item.
@@ -47,6 +50,7 @@ fn pending_click(selected: &[ItemId], item: ItemId) -> PendingClick {
 pub(super) enum PendingClickOutcome {
     Rename,
     Collapse,
+    Open,
     Nothing,
 }
 
@@ -61,6 +65,9 @@ pub(super) fn resolve_pending_click(
         }
         Some(PendingClick::Collapse(pending_item)) if pending_item == item && still_selected => {
             PendingClickOutcome::Collapse
+        }
+        Some(PendingClick::Open(pending_item)) if pending_item == item && still_selected => {
+            PendingClickOutcome::Open
         }
         _ => PendingClickOutcome::Nothing,
     }
@@ -179,6 +186,7 @@ const SPACE_PRESS_TARGETS: [SpacePressTarget; 10] = [
 
 impl App {
     fn on_capture_lost(&mut self, ui: &mut Ui) {
+        Self::clear_timer(ui, Timer::HoverSelect);
         self.pointer.right_press = None;
         self.pointer.right_dragged = false;
         self.pointer.pending_fold_click = None;
@@ -339,7 +347,9 @@ impl App {
             return;
         }
         let previous = self.selection.enter(surface);
+        Self::clear_timer(ui, Timer::HoverSelect);
         self.pointer.pending_click = None;
+        let single_click = self.single_click_open();
         let item = self.surface_item_at(surface, point);
         match item {
             Some(item) => {
@@ -349,6 +359,13 @@ impl App {
                 } else if ctrl {
                     self.selection.toggle(item);
                     self.selection.focus(item);
+                } else if single_click {
+                    if self.selection.is_selected(item) {
+                        self.selection.focus(item);
+                    } else {
+                        self.selection.select_only(surface, item);
+                    }
+                    self.pointer.pending_click = Some(PendingClick::Open(item));
                 } else if self.selection.is_selected(item) {
                     // Keep the whole selection so a drag of one member moves
                     // the group. On release, collapse it and maybe rename.
@@ -550,8 +567,9 @@ impl App {
     fn on_pointer_move(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
         if !self.right_drag_to(ui, point) && !self.drag_to(ui, point) {
             self.note_pointer_over(ui, surface);
-            if let Surface::Space(id) = surface {
-                self.update_cursor(ui, id, point);
+            match surface {
+                Surface::Space(id) => self.update_cursor(ui, id, point),
+                Surface::Desktop => self.update_desktop_cursor(ui, point),
             }
             self.update_hover(ui, surface, point);
         }
@@ -625,7 +643,11 @@ impl App {
                     }
                 }
             }
-            DoubleClickTarget::Item(item) => self.open_item(ui, item),
+            DoubleClickTarget::Item(item) => {
+                if !self.single_click_open() {
+                    self.open_item(ui, item);
+                }
+            }
             DoubleClickTarget::Nothing => {
                 if surface == Surface::Desktop {
                     self.toggle_quick_hide(ui);
@@ -782,6 +804,18 @@ mod tests {
         assert_eq!(
             resolve_pending_click(Some(PendingClick::Rename(ItemId(1))), ItemId(2), true),
             PendingClickOutcome::Nothing
+        );
+        assert_eq!(
+            resolve_pending_click(Some(PendingClick::Open(ItemId(1))), ItemId(1), true),
+            PendingClickOutcome::Open
+        );
+        assert_eq!(
+            resolve_pending_click(Some(PendingClick::Open(ItemId(1))), ItemId(1), false),
+            PendingClickOutcome::Nothing
+        );
+        assert_eq!(
+            crate::app::desktop_lock::quiet_while_locked(PendingClickOutcome::Open, true),
+            PendingClickOutcome::Open
         );
         assert_eq!(
             resolve_pending_click(Some(PendingClick::Rename(ItemId(1))), ItemId(1), false),

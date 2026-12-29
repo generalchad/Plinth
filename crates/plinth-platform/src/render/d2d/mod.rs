@@ -891,6 +891,7 @@ pub(crate) mod tests {
             group_headers: Vec::new(),
             show_check_boxes: false,
             check_boxes_persistent: false,
+            underline_hovered: false,
             marquee: None,
             scroll_thumb: None,
             scroll_thumb_x: None,

@@ -44,7 +44,10 @@ To try this on just one space or lens, select it in Settings and choose
 
 Drag a space by its title bar and resize it from any edge. Edges snap to nearby
 spaces, and guides measure the gaps so rows line up. Hold `Alt` to place a space
-freely. Drop one title bar onto another to stack spaces as tabs.
+freely. Drop one title bar onto another to stack spaces as tabs. In **Settings →
+Plinth → General**, **Open items with** can match Explorer's single-click option
+(or always use single-click or double-click), selecting on hover after Windows'
+hover delay and underlining the hovered item's label.
 
 <table>
   <tr>

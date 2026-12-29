@@ -47,6 +47,8 @@ pub(in crate::app) struct PostApply {
     pub presentation: bool,
     /// Idle auto-hide timeout changed (ROADMAP F-11, D35).
     pub auto_hide_idle: bool,
+    /// Open-click mode changed (ROADMAP F-81, D44).
+    pub open_click_mode: bool,
 }
 
 impl PostApply {
@@ -64,6 +66,7 @@ impl PostApply {
             (saved.icon_downloads != current.icon_downloads).then_some(current.icon_downloads);
         let presentation = saved.step_aside_while_presenting != current.step_aside_while_presenting;
         let auto_hide_idle = saved.auto_hide_idle_secs != current.auto_hide_idle_secs;
+        let open_click_mode = saved.open_click_mode != current.open_click_mode;
         Self {
             start_with_windows,
             takeover,
@@ -75,6 +78,7 @@ impl PostApply {
             icon_consent,
             presentation,
             auto_hide_idle,
+            open_click_mode,
         }
     }
 }
@@ -153,6 +157,10 @@ impl App {
         }
         if post.auto_hide_idle {
             self.sync_auto_hide_watch(ui);
+        }
+        if post.open_click_mode {
+            Self::clear_timer(ui, Timer::HoverSelect);
+            self.restyle_all(ui);
         }
         if let Some(consent) = post.icon_consent {
             self.space_icons.clear_pending_consent();

@@ -76,6 +76,9 @@ impl App {
             .any(|space| space.theme(&self.config.theme).match_explorer());
         let layer_matching = self.layer_active() && self.config.theme.match_explorer();
         self.system.shell = display;
+        if !self.single_click_open() {
+            Self::clear_timer(ui, Timer::HoverSelect);
+        }
         // Independent ticks do not survive a switch out of that mode.
         if self.system.shell().check_boxes != CheckBoxMode::Independent {
             self.selection.checked.clear();

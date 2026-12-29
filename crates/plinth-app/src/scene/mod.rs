@@ -98,6 +98,8 @@ pub struct ViewState {
     /// Show check boxes always (independent item check boxes) rather than only
     /// on hover and while checked (auto-check-select).
     pub check_boxes_persistent: bool,
+    /// Underline the hovered item's label (single-click mode, ROADMAP F-81, D44).
+    pub underline_hovered: bool,
     /// The ticked items when check boxes are independent.
     pub checked: Vec<ItemId>,
     /// Show filename extensions in labels, from Explorer's folder options.
@@ -548,6 +550,7 @@ pub fn space_scene_with_details(
         items,
         show_check_boxes: view.show_check_boxes,
         check_boxes_persistent: view.check_boxes_persistent,
+        underline_hovered: view.underline_hovered,
         marquee: view.marquee,
         scroll_thumb: bars.view.map(local_thumb),
         scroll_thumb_x: bars.columns.map(local_thumb),

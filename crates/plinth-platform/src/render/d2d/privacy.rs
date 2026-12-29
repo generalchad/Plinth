@@ -179,6 +179,26 @@ fn blurred(
 ///
 /// # Safety
 /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+/// How [`draw_name_styled`] draws a name.
+#[derive(Clone, Copy)]
+pub(super) enum NameStyle {
+    Plain,
+    Hidden,
+    Underlined,
+}
+
+impl NameStyle {
+    pub(super) const fn for_item(hidden: bool, underline: bool) -> Self {
+        if hidden {
+            Self::Hidden
+        } else if underline {
+            Self::Underlined
+        } else {
+            Self::Plain
+        }
+    }
+}
+
 pub(super) unsafe fn draw_name(
     ctx: DrawContext,
     hidden: bool,
@@ -188,12 +208,37 @@ pub(super) unsafe fn draw_name(
     color: Color,
     shadow: Option<Color>,
 ) {
+    let style = NameStyle::for_item(hidden, false);
     // SAFETY: the caller is inside BeginDraw/EndDraw.
     unsafe {
-        if hidden {
-            draw_bars(ctx, text, format, rect, color, shadow);
-        } else {
-            draw_text(ctx.target, ctx.brush, text, format, rect, color, shadow);
+        draw_name_styled(ctx, style, text, format, rect, color, shadow);
+    }
+}
+
+/// Like [`draw_name`], drawing visible text underlined for
+/// [`NameStyle::Underlined`] (single-click hover cue, ROADMAP F-81, D44).
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+pub(super) unsafe fn draw_name_styled(
+    ctx: DrawContext,
+    style: NameStyle,
+    text: &[u16],
+    format: &IDWriteTextFormat,
+    rect: D2D_RECT_F,
+    color: Color,
+    shadow: Option<Color>,
+) {
+    // SAFETY: the caller is inside BeginDraw/EndDraw.
+    unsafe {
+        match style {
+            NameStyle::Hidden => draw_bars(ctx, text, format, rect, color, shadow),
+            NameStyle::Underlined if !text.is_empty() => {
+                geometry::draw_text_underlined(ctx, text, format, rect, color, shadow);
+            }
+            NameStyle::Plain | NameStyle::Underlined => {
+                draw_text(ctx.target, ctx.brush, text, format, rect, color, shadow);
+            }
         }
     }
 }

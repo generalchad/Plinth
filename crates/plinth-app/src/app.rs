@@ -547,6 +547,7 @@ impl App {
             Timer::LockFlash => self.clear_lock_flash(ui),
             Timer::PresentationCheck => self.on_presentation_timer(ui),
             Timer::AutoHideIdle => self.on_auto_hide_timer(ui, std::time::Instant::now()),
+            Timer::HoverSelect => self.on_hover_select_timer(ui),
             Timer::OrganizeOffer => self.offer_organizing(ui),
             Timer::AppSuggestions => self.suggest_apps(ui),
             Timer::AppList => Self::list_apps_again(ui),
@@ -581,7 +582,7 @@ impl App {
 impl EventHandler for App {
     fn on_event(&mut self, event: Event, ui: &mut Ui) {
         self.trace_event(&event);
-        if is_desktop_activity(&event) {
+        if visibility::is_desktop_activity(&event) {
             self.note_desktop_activity(std::time::Instant::now());
         }
         match event {
@@ -768,31 +769,6 @@ impl EventHandler for App {
     }
 }
 
-fn is_desktop_activity(event: &Event) -> bool {
-    match event {
-        Event::Space { event, .. } => !matches!(
-            event,
-            plinth_platform::SpaceEvent::MouseLeave
-                | plinth_platform::SpaceEvent::CaptureLost
-                | plinth_platform::SpaceEvent::DpiChanged { .. }
-        ),
-        Event::DesktopActivity
-        | Event::DesktopDoubleClicked
-        | Event::PointerDownOutside { on_desktop: true }
-        | Event::EditKey(_)
-        | Event::DeleteSelection
-        | Event::Clipboard(_)
-        | Event::RenameSelection
-        | Event::ShowProperties
-        | Event::SelectionKey(_)
-        | Event::SelectAll
-        | Event::Typed(_)
-        | Event::Navigate(_)
-        | Event::Zoom(_) => true,
-        _ => false,
-    }
-}
-
 pub(crate) use visibility::tray_tooltip;
 
 #[cfg(test)]
@@ -952,6 +928,7 @@ mod tests {
     #[test]
     fn desktop_activity_matches_user_input_and_ignores_background_events() {
         use plinth_platform::SpaceEvent;
+        use visibility::is_desktop_activity;
         assert!(is_desktop_activity(&Event::DesktopActivity));
         assert!(is_desktop_activity(&Event::DesktopDoubleClicked));
         assert!(is_desktop_activity(&Event::PointerDownOutside {

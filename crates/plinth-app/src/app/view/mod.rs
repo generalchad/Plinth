@@ -168,6 +168,7 @@ impl App {
             },
             show_check_boxes: check_boxes != CheckBoxMode::Hidden,
             check_boxes_persistent: check_boxes == CheckBoxMode::Independent,
+            underline_hovered: self.single_click_open(),
             checked: self.selection.checked.clone(),
             show_extensions: self.shows_extensions(surface),
             show_thumbnails: self.shows_thumbnails(surface),

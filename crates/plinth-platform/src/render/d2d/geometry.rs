@@ -125,6 +125,54 @@ pub(super) unsafe fn draw_text(
     }
 }
 
+/// Draws clipped text with an underline (single-click mode, ROADMAP F-81, D44),
+/// first offset by one pixel in `shadow` when given.
+pub(super) unsafe fn draw_text_underlined(
+    ctx: DrawContext,
+    text: &[u16],
+    format: &IDWriteTextFormat,
+    rect: D2D_RECT_F,
+    color: Color,
+    shadow: Option<Color>,
+) {
+    let width = (rect.right - rect.left).max(1.0);
+    let height = (rect.bottom - rect.top).max(1.0);
+    // SAFETY: caller is inside BeginDraw/EndDraw with live COM objects.
+    unsafe {
+        let Ok(layout) = ctx
+            .graphics
+            .dwrite
+            .CreateTextLayout(text, format, width, height)
+        else {
+            draw_text(ctx.target, ctx.brush, text, format, rect, color, shadow);
+            return;
+        };
+        let _ = layout.SetUnderline(
+            true,
+            DWRITE_TEXT_RANGE {
+                startPosition: 0,
+                length: text.len() as u32,
+            },
+        );
+        if let Some(shadow) = shadow {
+            ctx.brush.SetColor(&color_f(shadow));
+            ctx.target.DrawTextLayout(
+                Vector2::new(rect.left + 1.0, rect.top + 1.0),
+                &layout,
+                ctx.brush,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP,
+            );
+        }
+        ctx.brush.SetColor(&color_f(color));
+        ctx.target.DrawTextLayout(
+            Vector2::new(rect.left, rect.top),
+            &layout,
+            ctx.brush,
+            D2D1_DRAW_TEXT_OPTIONS_CLIP,
+        );
+    }
+}
+
 pub(super) fn color_f(color: Color) -> D2D1_COLOR_F {
     D2D1_COLOR_F {
         r: color.r as f32 / 255.0,

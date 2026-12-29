@@ -8,6 +8,7 @@ use plinth_core::{ItemId, ResizeEdges, SpaceId};
 use plinth_platform::{CursorShape, Ui};
 
 use crate::app::Timer;
+use crate::app::drag::Drag;
 use crate::app::filter::FilterBarHit;
 
 use super::{App, PointerState, RESIZE_BORDER, Surface};
@@ -77,6 +78,69 @@ impl PointerState {
 }
 
 impl App {
+    /// Whether single-click open mode is currently active (ROADMAP F-81, D44).
+    pub(in crate::app) fn single_click_open(&self) -> bool {
+        self.committed_window()
+            .open_click_mode
+            .is_single_click(self.system.shell().single_click)
+    }
+
+    /// Selects the hovered item after Windows' hover delay in single-click
+    /// mode, leaving multi-selection alone during drags or text edits.
+    pub(in crate::app) fn on_hover_select_timer(&mut self, ui: &mut Ui) {
+        Self::clear_timer(ui, Timer::HoverSelect);
+        if !self.single_click_open()
+            || self.captures_text_input()
+            || !matches!(self.pointer.drag, Drag::None)
+        {
+            return;
+        }
+        let Some((surface, item)) = self.pointer.hovered else {
+            return;
+        };
+        let exists = match surface {
+            Surface::Space(id) => self
+                .config
+                .desktop
+                .space(id)
+                .is_some_and(|space| space.items().iter().any(|entry| entry.id == item)),
+            Surface::Desktop => {
+                self.layer_active()
+                    && self
+                        .config
+                        .desktop
+                        .layer()
+                        .items()
+                        .iter()
+                        .any(|entry| entry.id == item)
+            }
+        };
+        if !exists {
+            return;
+        }
+        if self.selection.surface == Some(surface) && self.selection.items == [item] {
+            return;
+        }
+        let previous = self.selection.enter(surface);
+        self.selection.select_only(surface, item);
+        if let Some(previous) = previous {
+            self.refresh_surface(ui, previous);
+        }
+        self.refresh_surface(ui, surface);
+    }
+
+    pub(super) fn update_desktop_cursor(&self, ui: &mut Ui, point: Point) {
+        let on_item = self.single_click_open()
+            && self.surface_item_at(Surface::Desktop, point).is_some()
+            && self.checkbox_at(Surface::Desktop, point).is_none();
+        let shape = if on_item {
+            CursorShape::Hand
+        } else {
+            CursorShape::Arrow
+        };
+        ui.set_desktop_layer_cursor(shape);
+    }
+
     pub(super) fn update_cursor(&self, ui: &mut Ui, id: SpaceId, point: Point) {
         if self.scroll_bar_at(Surface::Space(id), point).is_some()
             || self.title_icon_button_at(id, point)
@@ -101,7 +165,10 @@ impl App {
         };
         let cursor = if !edges.any()
             && (self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Clear)
-                || self.tab_at_point(id, point).is_some())
+                || self.tab_at_point(id, point).is_some()
+                || (self.single_click_open()
+                    && self.surface_item_at(Surface::Space(id), point).is_some()
+                    && self.checkbox_at(Surface::Space(id), point).is_none()))
         {
             CursorShape::Hand
         } else if !edges.any() && self.filter_bar_hit_at(id, point) == Some(FilterBarHit::Input) {
@@ -267,6 +334,20 @@ impl App {
             self.refresh_surface(ui, Surface::Space(prev_id));
         }
         let previous = std::mem::replace(&mut self.pointer.hovered, hovered);
+        if hovered != previous {
+            Self::clear_timer(ui, Timer::HoverSelect);
+            if self.single_click_open()
+                && hovered.is_some()
+                && !self.captures_text_input()
+                && matches!(self.pointer.drag, Drag::None)
+            {
+                Self::set_timer(
+                    ui,
+                    Timer::HoverSelect,
+                    plinth_platform::system_hover_time_ms(),
+                );
+            }
+        }
         self.pointer.status_cell_hover = status_cell_hover;
         let previous_status = std::mem::replace(&mut self.pointer.status_hover, status_hover);
         let previous_title = std::mem::replace(&mut self.pointer.title_hover, title_hover);
@@ -308,6 +389,7 @@ impl App {
             .is_some_and(|(owner, _)| owner == surface)
         {
             self.pointer.hovered = None;
+            Self::clear_timer(ui, Timer::HoverSelect);
             repaint = true;
         }
         if self
@@ -429,5 +511,28 @@ mod tests {
         state.title_tab_hover = Some((SpaceId(3), 0));
         state.clear_hover();
         assert_eq!(state.title_tab_hover, None);
+    }
+
+    #[test]
+    fn single_click_mode_drives_view_state_underline_flag() {
+        let store = plinth_config::ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(plinth_config::Config::new(), store, false);
+        assert!(!app.single_click_open());
+        assert!(!app.view_for(Surface::Desktop).underline_hovered);
+
+        app.config.window.open_click_mode = plinth_config::OpenClickMode::SingleClick;
+        assert!(app.single_click_open());
+        assert!(app.view_for(Surface::Desktop).underline_hovered);
+
+        app.config.window.open_click_mode = plinth_config::OpenClickMode::DoubleClick;
+        let mut shell = *app.system.shell();
+        shell.single_click = true;
+        app.system.set_shell(shell);
+        assert!(!app.single_click_open());
+        assert!(!app.view_for(Surface::Desktop).underline_hovered);
+
+        app.config.window.open_click_mode = plinth_config::OpenClickMode::Automatic;
+        assert!(app.single_click_open());
+        assert!(app.view_for(Surface::Desktop).underline_hovered);
     }
 }

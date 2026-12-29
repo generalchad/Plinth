@@ -7,7 +7,7 @@ use plinth_core::theme::ControlStyle;
 use super::checkbox::draw_item_check_box;
 use super::edit::{EDIT_MAX_HEIGHT, EditArea, draw_edit_buffer};
 use super::geometry::{color_f, rect_f, to_rect_f};
-use super::privacy::draw_name;
+use super::privacy::{NameStyle, draw_name, draw_name_styled};
 use super::*;
 use crate::render::{DetailsColumnKind, DetailsView, ItemLayout, ItemMetrics, item_check_box};
 
@@ -314,9 +314,9 @@ unsafe fn draw_item_label(
                 scene.caret_visible,
             );
         } else {
-            draw_name(
+            draw_name_styled(
                 ctx,
-                scene.masked.names,
+                NameStyle::for_item(scene.masked.names, scene.underline_hovered && item.hovered),
                 label,
                 format,
                 label_rect,

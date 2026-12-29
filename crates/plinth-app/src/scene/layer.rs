@@ -146,6 +146,7 @@ pub fn desktop_layer_scene(
         items,
         show_check_boxes: view.show_check_boxes,
         check_boxes_persistent: view.check_boxes_persistent,
+        underline_hovered: view.underline_hovered,
         marquee: view.marquee,
         scroll_thumb: None,
         scroll_thumb_x: None,

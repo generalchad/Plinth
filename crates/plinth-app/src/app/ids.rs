@@ -70,10 +70,13 @@ pub(crate) enum Timer {
     LensNewFade = 28,
     /// Auto-hiding spaces after desktop/space idle (`app/visibility.rs`, F-11).
     AutoHideIdle = 29,
+    /// Selecting the hovered item after Windows' hover delay in single-click
+    /// mode (`app/pointer/hover.rs`, F-81, D44).
+    HoverSelect = 30,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 28] = [
+    pub(crate) const ALL: [Self; 29] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -102,6 +105,7 @@ impl Timer {
         Self::DesktopRules,
         Self::LensNewFade,
         Self::AutoHideIdle,
+        Self::HoverSelect,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

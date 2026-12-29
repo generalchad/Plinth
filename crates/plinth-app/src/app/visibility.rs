@@ -6,11 +6,36 @@ use std::time::{Duration, Instant};
 use plinth_core::animation::Kind;
 use plinth_core::geometry::Point;
 use plinth_core::{Command, Desktop, Space, SpaceId};
-use plinth_platform::{DesktopVerb, MenuEntry, Ui, Way, set_desktop_verbs, set_start_with_windows};
+use plinth_platform::{
+    DesktopVerb, Event, MenuEntry, SpaceEvent, Ui, Way, set_desktop_verbs, set_start_with_windows,
+};
 
 use super::effect::Effect;
 use super::menus::menu_item;
 use super::{App, MenuId, Surface};
+
+pub(super) fn is_desktop_activity(event: &Event) -> bool {
+    match event {
+        Event::Space { event, .. } => !matches!(
+            event,
+            SpaceEvent::MouseLeave | SpaceEvent::CaptureLost | SpaceEvent::DpiChanged { .. }
+        ),
+        Event::DesktopActivity
+        | Event::DesktopDoubleClicked
+        | Event::PointerDownOutside { on_desktop: true }
+        | Event::EditKey(_)
+        | Event::DeleteSelection
+        | Event::Clipboard(_)
+        | Event::RenameSelection
+        | Event::ShowProperties
+        | Event::SelectionKey(_)
+        | Event::SelectAll
+        | Event::Typed(_)
+        | Event::Navigate(_)
+        | Event::Zoom(_) => true,
+        _ => false,
+    }
+}
 
 pub(crate) fn tray_tooltip(desktop: &Desktop) -> String {
     let spaces = desktop.spaces().len();

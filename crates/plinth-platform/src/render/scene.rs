@@ -294,6 +294,8 @@ pub struct SpaceScene {
     /// Show the check boxes always (independent item check boxes) rather than
     /// only on hover and while checked (auto-check-select).
     pub check_boxes_persistent: bool,
+    /// Underline the hovered item's label (single-click mode, ROADMAP F-81, D44).
+    pub underline_hovered: bool,
     /// The rubber-band selection rectangle, in window-local coordinates, while
     /// the user drags over empty space. Drawn translucent above the items.
     pub marquee: Option<Rect>,

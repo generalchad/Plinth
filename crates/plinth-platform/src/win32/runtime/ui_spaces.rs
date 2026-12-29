@@ -328,6 +328,12 @@ impl Ui {
         }
     }
 
+    pub fn set_desktop_layer_cursor(&mut self, shape: CursorShape) {
+        if let Some(hwnd) = with_runtime(|runtime| runtime.layer).flatten() {
+            space_window::set_cursor(hwnd, shape);
+        }
+    }
+
     pub fn destroy_desktop_layer(&mut self) {
         if let Some(hwnd) = with_runtime(|runtime| runtime.layer.take()).flatten() {
             // SAFETY: the layer window was created by this runtime.

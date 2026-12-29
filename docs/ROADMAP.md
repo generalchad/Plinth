@@ -2728,7 +2728,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-78 | Fold open modes: open on click or after a pause, beside F-04's open on hover | M5 | Built (D36); checks pending (`TASKS.md` V: C37) |
 | F-79 | Mica-style backdrop: the wallpaper under the space, blurred and tinted, never other windows | M5 | Built (D37); check pending (`TASKS.md` V: C38) |
 | F-80 | Icon tint: every icon drawn in one color, chosen or taken from the wallpaper, globally or per space | M5 | Built (D37); check pending (`TASKS.md` V: C39) |
-| F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Open; decided in D44 (`TASKS.md` C40) |
+| F-81 | Single-click to open, following Explorer's "Single-click to open an item" by default | M3 | Built (`C40`): `OpenClickMode` (`Match Explorer`, `Single-click`, `Double-click`) on **Settings → Plinth → General**, hover-select after `SPI_GETMOUSEHOVERTIME`, underlined hovered labels, hand cursor, and desktop-layer parity; check pending (`TASKS.md` V: C40) |
 | F-82 | Windows on ARM: native ARM64 builds, installer, and update feed | M8 | Open; decided in D6 (`TASKS.md` C41) |
 | F-83 | Policies: registry policies, with ADMX templates, that set and lock settings | M10 | Open; decided in D48 (`TASKS.md` C42) |
 | F-84 | Layout templates: deploy one layout from a file or a share, in Locked, Flexible, or Unlocked mode | M10 | Open; decided in D48 (`TASKS.md` C43) |

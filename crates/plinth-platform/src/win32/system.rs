@@ -30,8 +30,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId,
     NONCLIENTMETRICSW, SM_CXDRAG, SM_CXVIRTUALSCREEN, SM_CYDRAG, SM_CYVIRTUALSCREEN,
-    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETCLIENTAREAANIMATION, SPI_GETNONCLIENTMETRICS,
-    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+    SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETCLIENTAREAANIMATION, SPI_GETMOUSEHOVERTIME,
+    SPI_GETNONCLIENTMETRICS, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
 use windows::core::{BOOL, PCWSTR, PWSTR, w};
 
@@ -183,6 +183,34 @@ pub fn system_animations() -> bool {
         )
     };
     result.is_err() || on.as_bool()
+}
+
+/// Windows' default mouse hover delay (`SPI_GETMOUSEHOVERTIME`), in ms.
+const DEFAULT_MOUSE_HOVER_MS: u32 = 400;
+
+fn clamp_hover_time_ms(ms: u32) -> u32 {
+    ms.clamp(50, 5_000)
+}
+
+/// Windows' mouse hover delay in milliseconds (`SPI_GETMOUSEHOVERTIME`), used
+/// for hover-to-select in single-click mode (ROADMAP F-81, D44).
+/// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow
+pub fn system_hover_time_ms() -> u32 {
+    let mut ms = DEFAULT_MOUSE_HOVER_MS;
+    // SAFETY: SPI_GETMOUSEHOVERTIME writes one UINT (u32) through `pvParam`.
+    let result = unsafe {
+        SystemParametersInfoW(
+            SPI_GETMOUSEHOVERTIME,
+            0,
+            Some(&mut ms as *mut u32 as *mut core::ffi::c_void),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    clamp_hover_time_ms(if result.is_ok() {
+        ms
+    } else {
+        DEFAULT_MOUSE_HOVER_MS
+    })
 }
 
 /// The first Windows 11 build.
@@ -544,5 +572,12 @@ mod tests {
             color_from_abgr(0x00_11_22_33),
             Color::rgba(0x33, 0x22, 0x11, 0x00)
         );
+    }
+
+    #[test]
+    fn hover_time_clamps_to_sane_bounds() {
+        assert_eq!(clamp_hover_time_ms(0), 50);
+        assert_eq!(clamp_hover_time_ms(400), 400);
+        assert_eq!(clamp_hover_time_ms(20_000), 5_000);
     }
 }
