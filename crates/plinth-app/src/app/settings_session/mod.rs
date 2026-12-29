@@ -3,6 +3,7 @@
 mod apply_cancel;
 #[cfg(test)]
 mod edit_tests;
+mod packs;
 
 #[cfg(test)]
 pub(super) use apply_cancel::FakeApplyHost;
@@ -46,10 +47,6 @@ const PREVIEW_ICON_SIZE: i32 = 64;
 const PREVIEW_ICON_LIMIT: usize = 60;
 
 /// The settings window's file filters for saving and loading a theme file.
-const THEME_SAVE_FILTER: &[(&str, &str)] = &[("Plinth theme", "*.plinth-theme.toml")];
-const THEME_OPEN_FILTER: &[(&str, &str)] =
-    &[("Plinth theme", "*.plinth-theme.toml;*.deskspace-theme.toml")];
-
 /// The open settings window's state: its session, the preview it still owes
 /// the spaces, and the space it highlights.
 #[derive(Debug, Default)]
@@ -506,6 +503,8 @@ impl App {
             }
             (ButtonAction::SaveTheme, _) => self.save_theme(ui),
             (ButtonAction::LoadTheme, _) => self.load_theme(ui),
+            (ButtonAction::SaveColors, _) => self.save_colors(ui),
+            (ButtonAction::LoadColors, _) => self.load_colors(ui),
             (ButtonAction::FitToContents, Some(id)) => {
                 self.fit_space_to_contents(ui, id);
             }
@@ -653,119 +652,6 @@ impl App {
         if let Some(session) = self.settings_ui.session.as_mut() {
             session.themes = Self::theme_list(&self.store);
         }
-    }
-
-    /// Writes the selected scope's look to a theme file. The theme's name is
-    /// the file's, and the folder defaults to `PackKind::Theme`'s pack folder
-    /// (`themes` beside the configuration).
-    fn save_theme(&mut self, ui: &mut Ui) {
-        let dir = self.pack_dialog_dir(PackKind::Theme);
-        let Some(chosen) = ui.pick_save_path(
-            "Save theme",
-            "theme.plinth-theme.toml",
-            THEME_SAVE_FILTER,
-            dir.as_deref(),
-        ) else {
-            return;
-        };
-        let path = PackKind::Theme.with_extension(&chosen);
-        if path != chosen
-            && path.exists()
-            && !ui.confirm(
-                "Replace theme",
-                &format!("{} already exists.\n\nReplace it?", path.display()),
-            )
-        {
-            return;
-        }
-        // The dialog and the confirmation pump messages, so read the scope
-        // again afterwards.
-        let Some(scope) = self
-            .settings_ui
-            .session
-            .as_ref()
-            .map(|session| session.scope.space())
-        else {
-            return;
-        };
-        let Some(look) = settings::look_to_save(&self.config, scope) else {
-            return;
-        };
-        let theme = ThemeFile::new(PackKind::Theme.name_from_path(&path), look);
-        match theme.save(&path) {
-            Ok(()) => {
-                tracing::info!(path = %path.display(), "saved a theme");
-                self.reload_session_themes();
-                self.refresh_settings(ui);
-            }
-            Err(error) => ui.alert("Plinth could not save the theme", &error.to_string()),
-        }
-    }
-
-    /// Opens a theme file and previews its look on the selected scope.
-    fn load_theme(&mut self, ui: &mut Ui) {
-        let dir = self.pack_dialog_dir(PackKind::Theme);
-        let Some(path) = ui.pick_file("Load theme", THEME_OPEN_FILTER, dir.as_deref()) else {
-            return;
-        };
-        match ThemeFile::load(&path) {
-            Ok(theme) => {
-                self.reload_session_themes();
-                self.use_theme_file(ui, theme);
-            }
-            Err(error) => ui.alert("Plinth could not load the theme", &error.to_string()),
-        }
-    }
-
-    /// Previews `theme` on the selected scope as any other settings edit, so
-    /// Cancel puts the previous look, fonts, animations, and defaults back.
-    fn use_theme_file(&mut self, ui: &mut Ui, theme: ThemeFile) {
-        let Some(scope) = self
-            .settings_ui
-            .session
-            .as_ref()
-            .map(|session| session.scope.space())
-        else {
-            return;
-        };
-        match scope {
-            Some(_) => {
-                let command = match self.settings_ui.session.as_mut() {
-                    Some(session) => settings::apply_space_theme(&self.config, session, theme.look),
-                    None => None,
-                };
-                self.apply_space_setting(ui, command);
-            }
-            None => {
-                let effects = self.stage_theme_file(&theme);
-                self.run(ui, effects);
-            }
-        }
-    }
-
-    /// Dispatches a space command from the settings window (the banner's
-    /// button, "Copy from All spaces") and shows its result.
-    fn apply_space_setting(&mut self, ui: &mut Ui, command: Option<Command>) {
-        let id = match &command {
-            Some(
-                Command::CustomizeSpace { id, .. }
-                | Command::SetSpaceLook { id, .. }
-                | Command::SetSpaceFold { id, .. }
-                | Command::SetSpaceAnimations { id, .. },
-            ) => *id,
-            _ => return self.refresh_settings(ui),
-        };
-        // Not `commit`: a new look needs a restyle and re-flow, not a repaint.
-        if let Some(command) = command
-            && self
-                .dispatch_preview(command, self.space_center(id))
-                .is_applied()
-        {
-            self.restyle_space(ui, id);
-            self.reflow_space(ui, id);
-            self.arm_fold_timer(ui, std::time::Instant::now());
-        }
-        self.refresh_settings(ui);
     }
 }
 

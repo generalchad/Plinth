@@ -379,4 +379,8 @@ pub mod field {
     pub const OPEN_CLICK_MODE: u32 = 374;
     pub const OPEN_CLICK_MODE_NOTE: u32 = 375;
     pub const OPEN_CLICK_HEADING: u32 = 376;
+
+    // Colour-scheme pack buttons on the Theme & colors page (ROADMAP D46).
+    pub const SAVE_COLORS: u32 = 377;
+    pub const LOAD_COLORS: u32 = 378;
 }

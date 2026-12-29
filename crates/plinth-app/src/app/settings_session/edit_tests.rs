@@ -313,3 +313,42 @@ fn a_theme_verb_previews_in_an_open_window_and_applies_at_once_without_one() {
     assert_eq!(backdrop(&edit), Backdrop::Solid);
     assert_eq!(edit.on_disk(), (false, true), "the space keeps its own");
 }
+
+#[test]
+fn loading_a_color_scheme_previews_and_cancel_restores_the_previous_colors() {
+    let mut edit = Edit::new("colors-cancel");
+    let before_theme = edit.app.config.theme.clone();
+    let before_space = edit.space().look().cloned();
+    let scheme = plinth_core::ColorScheme {
+        tint: plinth_core::Color::rgb(0x10, 0x20, 0x30),
+        text: plinth_core::Color::rgb(0xFE, 0xDC, 0xBA),
+        marquee_color: plinth_core::Color::rgb(0x44, 0x66, 0x88),
+        border_color: plinth_core::Color::rgb(0xAA, 0xBB, 0xCC),
+        border_source: plinth_core::BorderSource::Custom,
+        use_accent: true,
+    };
+
+    // Per-space preview, then Cancel.
+    let cmd = {
+        let session = edit.app.settings_ui.session_mut().unwrap();
+        crate::settings::apply_space_colors(&edit.app.config, session, &scheme)
+    }
+    .unwrap();
+    assert!(edit.app.dispatch_preview(cmd, AT).is_applied());
+    assert_eq!(edit.space().look().unwrap().theme.colors(), scheme);
+    let effects = edit.app.revert_settings().unwrap();
+    assert!(effects.contains(&Effect::RestyleSpace(edit.id)));
+    assert_eq!(edit.space().look().cloned(), before_space);
+
+    // Global preview, then Cancel.
+    edit.open();
+    {
+        let session = edit.app.settings_ui.session_mut().unwrap();
+        crate::settings::apply_color_scheme(&mut edit.app.config, session, &scheme);
+    }
+    assert_eq!(edit.app.config.theme.colors(), scheme);
+    assert_eq!(edit.app.config.theme.backdrop, before_theme.backdrop);
+    let effects = edit.app.revert_settings().unwrap();
+    assert!(effects.contains(&Effect::RestyleAll));
+    assert_eq!(edit.app.config.theme, before_theme);
+}

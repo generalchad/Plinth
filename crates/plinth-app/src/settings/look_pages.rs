@@ -99,6 +99,8 @@ impl LookView<'_> {
                 CUSTOM_COLORS.field(look, env),
                 TINT.field(look, env),
                 TEXT.field(look, env),
+                Field::button(field::SAVE_COLORS, "", "Save colors\u{2026}"),
+                Field::button(field::LOAD_COLORS, "", "Load colors\u{2026}"),
                 Field::heading(field::TITLE_BAR_HEADING, "Title bar"),
                 TITLE_BAR_STYLE.field(look, env),
                 TITLE_COLOR_SOURCE.field(look, env),
@@ -672,7 +674,14 @@ const SHADOW_OPACITY: Setting<SpaceLook> = Setting {
 /// Whether `id` is one of the theme controls, which work before a space is
 /// customized.
 fn is_theme_field(id: u32) -> bool {
-    matches!(id, field::THEMES | field::SAVE_THEME | field::LOAD_THEME)
+    matches!(
+        id,
+        field::THEMES
+            | field::SAVE_THEME
+            | field::LOAD_THEME
+            | field::SAVE_COLORS
+            | field::LOAD_COLORS
+    )
 }
 
 /// Whether `entry` is the look shown now. `ui_mode` is ignored because a

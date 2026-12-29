@@ -27,8 +27,9 @@ mod view_fields;
 #[cfg(test)]
 pub use apply::customize_space;
 pub use apply::{
-    apply_animation_edit, apply_field, apply_shadow_edit, apply_space_theme, apply_theme_file,
-    copy_shared_look, look_to_save, reset_appearance, space_edit, toggle_override,
+    apply_animation_edit, apply_color_scheme, apply_field, apply_shadow_edit, apply_space_colors,
+    apply_space_theme, apply_theme_file, copy_shared_look, look_to_save, reset_appearance,
+    space_edit, toggle_override,
 };
 pub use backup::{
     Restore, backup_to_export, keep_system_settings, restored_system_changes, stage_backup,
@@ -490,6 +491,10 @@ pub enum ButtonAction {
     SaveTheme,
     /// The theme page's "Load theme…": open a file and preview its look.
     LoadTheme,
+    /// The Colors section's "Save colors…": write only colour fields to a file.
+    SaveColors,
+    /// The Colors section's "Load colors…": open a colour scheme and preview it.
+    LoadColors,
     /// The View page's "Fit to contents" for the selected space.
     FitToContents,
     /// The Updates & About page's "Check for updates now".
@@ -532,6 +537,8 @@ pub fn button_action(id: u32) -> Option<ButtonAction> {
         field::RESET => Some(ButtonAction::ResetAppearance),
         field::SAVE_THEME => Some(ButtonAction::SaveTheme),
         field::LOAD_THEME => Some(ButtonAction::LoadTheme),
+        field::SAVE_COLORS => Some(ButtonAction::SaveColors),
+        field::LOAD_COLORS => Some(ButtonAction::LoadColors),
         field::FIT_CONTENTS => Some(ButtonAction::FitToContents),
         field::CHECK_UPDATES_NOW => Some(ButtonAction::CheckForUpdates),
         field::SUGGEST_ICONS => Some(ButtonAction::SuggestIcons),

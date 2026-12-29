@@ -647,3 +647,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C40.** Single-click to open (ROADMAP F-81, D44; config, platform, app).
 - **N4a.** ColorScheme type and Theme colour helpers (ROADMAP D46; core).
 - **N4b.** .plinth-colors.toml pack kind and ColorSchemeFile loader (ROADMAP D46; config).
+- **N4c.** Save colors and Load colors buttons in Settings (ROADMAP D46; app, needs human).

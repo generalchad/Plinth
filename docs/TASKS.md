@@ -916,10 +916,6 @@ Rules for every N task:
   `marquee_color`, `border_color`, `border_source`, and `use_accent`), with
   `Theme::colors()` and `Theme::with_colors(&ColorScheme)` turning
   `custom_colors` on when applied.
-  - [ ] **N4c (app).** After C10c. "Save colours…" and "Load colours…" on the
-    Colors page, built as C10c builds its buttons. Loading is a previewed edit
-    that Cancel undoes. **[needs human]** check: save the colours of one space,
-    load them on another with a different theme; only the colours change.
   - [ ] **N4d (junior, docs).** README: what a colour scheme is, and where the
     files go.
 
@@ -2162,6 +2158,7 @@ that has it.
 | C56 (F-13, D32) | **[needs human]** In **Settings > Plinth > Hotkeys**, verify **Use Win+Space for Peek** starts off and warns it overrides Windows' input switcher. Turn it on, press **Apply**, press `Win+Space` over another app to toggle Peek on and off, confirm `Win+Space` during an inline rename still behaves normally, then turn it off and verify Windows' input switcher works again. |
 | C52 (F-93) | **[needs human]** Place an empty `plinth.portable` file beside `plinth.exe` and launch it. Verify `plinth.toml`, `storage/`, `icons/`, and pack folders (`themes/`, `backups/`, `snapshots/`) are created beside `plinth.exe` (not in AppData), DeskSpace migration is skipped, and no Run-key or desktop background context-menu registry entries are written (even if **Start with Windows** is toggled). |
 | C40 (F-81, D44) | **[needs human]** In **Settings > Plinth > General > Items**, test **Match Explorer** (toggling Explorer's "Single-click to open an item" in Folder Options), **Single-click**, and **Double-click** on both spaces and the desktop layer. Verify hover selects after Windows' hover delay with an underlined label and hand cursor, single-click opens (without double-launching on double-click), and drag-past-threshold, marquee, Ctrl/Shift selection, and rename still work. |
+| N4c (D46) | **[needs human]** In **Settings > All spaces > Theme & colors** (or a space), click **Save colors…** to save a `.plinth-colors.toml` file, switch to another space with a different theme/backdrop, click **Load colors…** and pick it. Verify only the colour fields change (layout, backdrop, and chrome stay intact) and **Cancel** restores the previous colours. |
 
 ## Found while working
 

@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Save colors…** and **Load colors…** in **Settings → Theme & colors** save and load colour schemes (`.plinth-colors.toml`) that change only a space's colours without touching layout, backdrop, or chrome.
+
 - **Single-click to open** (**Settings → Plinth → General → Open items with**): defaults to **Match Explorer**, following Windows' "Single-click to open an item" option, with overrides for **Single-click** and **Double-click**. In single-click mode, hovering selects an item after Windows' hover delay, underlines its label, and shows a hand cursor while preserving dragging, Ctrl/Shift selection, marquee, and rename on both spaces and the desktop layer.
 
 - **Portable mode:** placing a `plinth.portable` marker file beside `plinth.exe` keeps configuration, storage, icons, and packs beside the executable, skips DeskSpace AppData migration, and writes no Run-key or desktop-menu registry entries.

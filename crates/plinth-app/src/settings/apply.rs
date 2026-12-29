@@ -15,6 +15,7 @@ use super::tables::{
 use super::view_fields::{NEW_LENS_VIEW_SETTINGS, NEW_SPACE_VIEW_SETTINGS, view_edit};
 use super::*;
 use super::{FieldEffect, scope_space};
+use plinth_core::ColorScheme;
 use plinth_core::source::{LensTitle, lens_title};
 
 /// Applies a look-page edit to `look` through its row. `None` when `id` is
@@ -503,6 +504,26 @@ pub fn apply_space_theme(
         custom: true,
         look: Some(look),
     })
+}
+
+/// Applies a colour scheme to the global theme, turning `custom_colors` on and
+/// leaving every non-colour field untouched (ROADMAP D46).
+pub fn apply_color_scheme(config: &mut Config, session: &mut Session, scheme: &ColorScheme) {
+    config.theme = config.theme.with_colors(scheme);
+    session.dirty = true;
+}
+
+/// The command that applies a colour scheme to the selected space, customizing
+/// it if it followed All spaces and leaving non-colour fields untouched.
+pub fn apply_space_colors(
+    config: &Config,
+    session: &mut Session,
+    scheme: &ColorScheme,
+) -> Option<Command> {
+    let space = scope_space(config, session)?;
+    let mut look = look_to_save(config, Some(space.id))?;
+    look.theme = look.theme.with_colors(scheme);
+    apply_space_theme(config, session, look)
 }
 
 #[cfg(test)]
@@ -2260,5 +2281,46 @@ mod tests {
         assert!(config.desktop.apply(cmd, Rect::default()).is_applied());
         assert_eq!(config.typography, Typography::new());
         assert_eq!(config.desktop.space(id).unwrap().look().unwrap(), &xp.look);
+    }
+
+    #[test]
+    fn color_scheme_changes_only_colors_on_global_and_space_scopes() {
+        let mut config = Config::new();
+        let id =
+            crate::fixtures::create_space(&mut config.desktop, "Docs", Rect::new(0, 0, 240, 160));
+        config.theme.backdrop = Backdrop::Solid;
+        config.theme.corner_radius = 16;
+        config.theme.icon_size = 125;
+        let mut session = Session::new(&config);
+        let scheme = ColorScheme {
+            tint: plinth_core::Color::rgb(0x11, 0x22, 0x33),
+            text: plinth_core::Color::rgb(0xEE, 0xDD, 0xCC),
+            marquee_color: plinth_core::Color::rgb(0x44, 0x55, 0x66),
+            border_color: plinth_core::Color::rgb(0x77, 0x88, 0x99),
+            border_source: BorderSource::Custom,
+            use_accent: true,
+        };
+
+        apply_color_scheme(&mut config, &mut session, &scheme);
+        assert!(session.dirty);
+        assert!(config.theme.custom_colors);
+        assert_eq!(config.theme.colors(), scheme);
+        assert_eq!(config.theme.backdrop, Backdrop::Solid);
+        assert_eq!(config.theme.corner_radius, 16);
+        assert_eq!(config.theme.icon_size, 125);
+
+        session.revert(&mut config);
+        assert!(!config.theme.custom_colors);
+        assert_eq!(config.theme.backdrop, Backdrop::Solid);
+
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        let cmd = apply_space_colors(&config, &mut session, &scheme).unwrap();
+        assert!(config.desktop.apply(cmd, Rect::default()).is_applied());
+        let look = config.desktop.space(id).unwrap().look().unwrap();
+        assert!(look.theme.custom_colors);
+        assert_eq!(look.theme.colors(), scheme);
+        assert_eq!(look.theme.backdrop, Backdrop::Solid);
+        assert_eq!(look.theme.corner_radius, 16);
+        assert_eq!(look.theme.icon_size, 125);
     }
 }
