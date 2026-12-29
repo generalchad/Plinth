@@ -1,6 +1,6 @@
 //! Application pages, shared space behavior and creation defaults.
 
-use plinth_config::ICON_SETS;
+use plinth_config::{AUTO_HIDE_IDLE_SECS_RANGE, ICON_SETS};
 
 use super::ids::field;
 use super::pages::{RESIZE_TO_FIT, RESIZE_TO_FIT_NOTE};
@@ -26,6 +26,13 @@ pub(super) fn general_page(config: &Config, env: &Env) -> SettingsPage {
                 field::STEP_ASIDE_NOTE,
                 "Hides spaces automatically during full-screen apps or presentations, \
                  and brings them back when you leave.",
+            ),
+            AUTO_HIDE_IDLE_SECS.field(config, env),
+            Field::note(
+                field::AUTO_HIDE_IDLE_NOTE,
+                "Automatically Quick-hides spaces after this many seconds without desktop \
+                 or space activity (0 turns it off). Spaces marked Keep visible in Quick-hide \
+                 stay on screen.",
             ),
             Field::heading(field::LOOK_HEADING, "Settings and menus"),
             UI_MODE.field(config, env),
@@ -276,6 +283,7 @@ pub(super) const CONFIG_SETTINGS: &[Setting<Config>] = &[
     START_WITH_WINDOWS,
     START_HIDDEN,
     STEP_ASIDE_WHILE_PRESENTING,
+    AUTO_HIDE_IDLE_SECS,
     super::rules::ENABLED,
     UI_MODE,
     ICON_DOWNLOADS,
@@ -359,6 +367,24 @@ const STEP_ASIDE_WHILE_PRESENTING: Setting<Config> = Setting {
     control: Control::Toggle {
         get: |config, _| config.window.step_aside_while_presenting,
         set: |config, on, _| config.window.step_aside_while_presenting = on,
+    },
+};
+
+const AUTO_HIDE_IDLE_SECS: Setting<Config> = Setting {
+    id: field::AUTO_HIDE_IDLE_SECS,
+    label: "Auto-hide after idle (s, 0 = off)",
+    effect: FieldEffect::Pending,
+    enabled: |_, _| true,
+    control: Control::Range {
+        range: (
+            AUTO_HIDE_IDLE_SECS_RANGE.0 as i32,
+            AUTO_HIDE_IDLE_SECS_RANGE.1 as i32,
+        ),
+        get: |config, _| config.window.auto_hide_idle_secs.into(),
+        set: |config, secs, _| config.window.auto_hide_idle_secs = secs as u16,
+        suffix: " s",
+        editable: true,
+        marks: &[],
     },
 };
 

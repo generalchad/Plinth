@@ -201,8 +201,10 @@ impl App {
     pub(super) fn hold_for_menu(&mut self, ui: &mut Ui, open: bool) {
         self.fold.set_menu_open(open);
         self.privacy.menu_open = open;
+        self.auto_hide.set_menu_open(open);
         if !open {
             let now = Instant::now();
+            self.auto_hide.touch(now);
             self.arm_fold_timer(ui, now);
             self.arm_privacy_timer(ui, now);
         }

@@ -420,6 +420,9 @@ pub enum Event {
     /// Double-click landed on an empty spot of the desktop outside Plinth's
     /// windows (ROADMAP F-10, D35, D27).
     DesktopDoubleClicked,
+    /// A click landed on Explorer's desktop outside Plinth's windows, used to
+    /// reset the idle auto-hide timer when takeover is off (ROADMAP F-11, D35).
+    DesktopActivity,
     /// Windows reported a system clock change (`WM_TIMECHANGE`).
     TimeChanged,
     /// Plinth stopped keeping spaces above the desktop for `paused_for`,

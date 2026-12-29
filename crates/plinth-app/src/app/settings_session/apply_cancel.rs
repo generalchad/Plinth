@@ -45,6 +45,8 @@ pub(in crate::app) struct PostApply {
     pub icon_consent: Option<IconDownloads>,
     /// Presentation auto-hide toggle changed (ROADMAP F-89).
     pub presentation: bool,
+    /// Idle auto-hide timeout changed (ROADMAP F-11, D35).
+    pub auto_hide_idle: bool,
 }
 
 impl PostApply {
@@ -61,6 +63,7 @@ impl PostApply {
         let icon_consent =
             (saved.icon_downloads != current.icon_downloads).then_some(current.icon_downloads);
         let presentation = saved.step_aside_while_presenting != current.step_aside_while_presenting;
+        let auto_hide_idle = saved.auto_hide_idle_secs != current.auto_hide_idle_secs;
         Self {
             start_with_windows,
             takeover,
@@ -71,6 +74,7 @@ impl PostApply {
             update_channel,
             icon_consent,
             presentation,
+            auto_hide_idle,
         }
     }
 }
@@ -146,6 +150,9 @@ impl App {
         }
         if post.presentation {
             self.sync_presentation_watch(ui);
+        }
+        if post.auto_hide_idle {
+            self.sync_auto_hide_watch(ui);
         }
         if let Some(consent) = post.icon_consent {
             self.space_icons.clear_pending_consent();
@@ -800,6 +807,22 @@ mod tests {
 
             let _ = std::fs::remove_dir_all(&root);
         }
+    }
+
+    #[test]
+    fn auto_hide_idle_preview_stays_pending_until_apply() {
+        let saved = WindowSettings::default();
+        let mut draft = saved.clone();
+        draft.auto_hide_idle_secs = 45;
+        assert!(PostApply::between(&saved, &draft).auto_hide_idle);
+        assert!(!PostApply::between(&saved, &saved).auto_hide_idle);
+
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        app.settings_ui
+            .set_windowless(Some(Session::new(&app.config)));
+        app.config.window.auto_hide_idle_secs = 45;
+        assert_eq!(app.committed_window().auto_hide_idle_secs, 0);
     }
 
     #[test]

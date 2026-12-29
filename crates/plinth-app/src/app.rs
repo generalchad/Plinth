@@ -304,6 +304,8 @@ pub struct App {
     peek: visibility::PeekState,
     /// Session-only: hidden automatically while presenting (ROADMAP F-89).
     presenting_hidden: bool,
+    /// Session-only idle auto-hide timer state (`app/visibility.rs`, F-11).
+    auto_hide: visibility::AutoHideState,
     /// The registered global hotkeys, indexed by `hotkey_id`'s index.
     hotkeys: Hotkeys,
     settings_ui: SettingsUi,
@@ -387,6 +389,7 @@ impl App {
             },
             peek: visibility::PeekState::default(),
             presenting_hidden: false,
+            auto_hide: visibility::AutoHideState::default(),
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
             verbs_on_start: Vec::new(),
@@ -542,6 +545,7 @@ impl App {
             Timer::StartupIcons => self.reveal_startup(ui, true),
             Timer::LockFlash => self.clear_lock_flash(ui),
             Timer::PresentationCheck => self.on_presentation_timer(ui),
+            Timer::AutoHideIdle => self.on_auto_hide_timer(ui, std::time::Instant::now()),
             Timer::OrganizeOffer => self.offer_organizing(ui),
             Timer::AppSuggestions => self.suggest_apps(ui),
             Timer::AppList => Self::list_apps_again(ui),
@@ -576,6 +580,9 @@ impl App {
 impl EventHandler for App {
     fn on_event(&mut self, event: Event, ui: &mut Ui) {
         self.trace_event(&event);
+        if is_desktop_activity(&event) {
+            self.note_desktop_activity(std::time::Instant::now());
+        }
         match event {
             Event::Started => self.on_started(ui),
             Event::Space { id, event } => self.on_space_event(ui, SpaceId(id), event),
@@ -721,6 +728,7 @@ impl EventHandler for App {
             Event::WallpaperChanged => self.on_wallpaper_changed(ui),
             Event::DisplayTopologyChanged => self.on_display_topology_changed(ui),
             Event::DesktopDoubleClicked => self.toggle_quick_hide(ui),
+            Event::DesktopActivity => {}
             Event::TimeChanged => self.sync_seasonal_icon(ui),
             Event::RestackPaused {
                 foreground_app,
@@ -755,6 +763,31 @@ impl EventHandler for App {
         );
         ui.watch_peek_escape(self.peek.is_active());
         self.sync_outside_watch(ui);
+    }
+}
+
+fn is_desktop_activity(event: &Event) -> bool {
+    match event {
+        Event::Space { event, .. } => !matches!(
+            event,
+            plinth_platform::SpaceEvent::MouseLeave
+                | plinth_platform::SpaceEvent::CaptureLost
+                | plinth_platform::SpaceEvent::DpiChanged { .. }
+        ),
+        Event::DesktopActivity
+        | Event::DesktopDoubleClicked
+        | Event::PointerDownOutside { on_desktop: true }
+        | Event::EditKey(_)
+        | Event::DeleteSelection
+        | Event::Clipboard(_)
+        | Event::RenameSelection
+        | Event::ShowProperties
+        | Event::SelectionKey(_)
+        | Event::SelectAll
+        | Event::Typed(_)
+        | Event::Navigate(_)
+        | Event::Zoom(_) => true,
+        _ => false,
     }
 }
 
@@ -912,6 +945,36 @@ mod tests {
         let all_stored = delete_consequence(&space_with(1), 1);
         assert!(all_stored.contains("1 file stored"));
         assert!(!all_stored.contains("shown in place"));
+    }
+
+    #[test]
+    fn desktop_activity_matches_user_input_and_ignores_background_events() {
+        use plinth_platform::SpaceEvent;
+        assert!(is_desktop_activity(&Event::DesktopActivity));
+        assert!(is_desktop_activity(&Event::DesktopDoubleClicked));
+        assert!(is_desktop_activity(&Event::PointerDownOutside {
+            on_desktop: true
+        }));
+        assert!(is_desktop_activity(&Event::Space {
+            id: 1,
+            event: SpaceEvent::MouseMove { x: 10, y: 20 }
+        }));
+        assert!(is_desktop_activity(&Event::Typed('a')));
+        assert!(is_desktop_activity(&Event::SelectAll));
+
+        assert!(!is_desktop_activity(&Event::PointerDownOutside {
+            on_desktop: false
+        }));
+        assert!(!is_desktop_activity(&Event::Timer { id: 1 }));
+        assert!(!is_desktop_activity(&Event::Wake { id: 0 }));
+        assert!(!is_desktop_activity(&Event::Space {
+            id: 1,
+            event: SpaceEvent::MouseLeave
+        }));
+        assert!(!is_desktop_activity(&Event::Space {
+            id: 1,
+            event: SpaceEvent::DpiChanged { dpi: 144 }
+        }));
     }
 
     #[test]

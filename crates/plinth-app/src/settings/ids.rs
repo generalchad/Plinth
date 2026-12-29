@@ -366,4 +366,8 @@ pub mod field {
     pub const RULE_RUN: u32 = 367;
     pub const RULE_RUN_NOTE: u32 = 368;
     pub const RULE_PREVIEW: u32 = 369;
+
+    // Auto-hide after idle on the General page (F-11, D35).
+    pub const AUTO_HIDE_IDLE_SECS: u32 = 370;
+    pub const AUTO_HIDE_IDLE_NOTE: u32 = 371;
 }

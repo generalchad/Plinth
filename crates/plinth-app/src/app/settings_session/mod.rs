@@ -460,6 +460,7 @@ impl App {
                         self.icons.forget_user(IconUser::SettingsPreview(scope.0));
                     }
                     self.settings_ui.session = None;
+                    self.note_desktop_activity(std::time::Instant::now());
                     self.clear_highlight(ui);
                     ui.close_settings();
                 } else {
@@ -469,6 +470,7 @@ impl App {
             SettingsEvent::Cancel => {
                 let scope = session.scope.space();
                 self.cancel_settings(ui);
+                self.note_desktop_activity(std::time::Instant::now());
                 if let Some(scope) = scope {
                     self.icons.forget_user(IconUser::SettingsPreview(scope.0));
                 }

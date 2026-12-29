@@ -1,6 +1,8 @@
 //! `App` visibility: showing and hiding spaces, the desktop entry, and
 //! start-with-Windows.
 
+use std::time::{Duration, Instant};
+
 use plinth_core::animation::Kind;
 use plinth_core::geometry::Point;
 use plinth_core::{Command, Desktop, Space, SpaceId};
@@ -40,6 +42,85 @@ pub(super) struct VisibilityPlan {
 
 /// How often Plinth checks `user_is_presenting` while step-aside is enabled.
 const PRESENTATION_POLL_MS: u32 = 2_000;
+const AUTO_HIDE_TIMER_MIN_MS: u32 = 16;
+
+fn duration_to_timer_ms(duration: Duration) -> u32 {
+    duration
+        .as_millis()
+        .clamp(u128::from(AUTO_HIDE_TIMER_MIN_MS), u128::from(u32::MAX)) as u32
+}
+
+/// What the idle auto-hide scheduler should do next (ROADMAP F-11, D35).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum AutoHideAction {
+    /// Disabled or already hidden; clear any armed timer.
+    Idle,
+    /// Wait this many milliseconds before checking again.
+    WaitMs(u32),
+    /// Idle timeout elapsed; enter Quick-hide.
+    Hide,
+}
+
+/// Pure session state for auto-hiding spaces and desktop icons after idle.
+#[derive(Debug, Default)]
+pub(super) struct AutoHideState {
+    last_activity: Option<Instant>,
+    auto_hidden: bool,
+    menu_open: bool,
+}
+
+impl AutoHideState {
+    pub(super) fn is_auto_hidden(&self) -> bool {
+        self.auto_hidden
+    }
+
+    pub(super) fn mark_auto_hidden(&mut self) {
+        self.auto_hidden = true;
+    }
+
+    pub(super) fn clear_auto_hidden(&mut self) {
+        self.auto_hidden = false;
+    }
+
+    pub(super) fn set_menu_open(&mut self, open: bool) {
+        self.menu_open = open;
+    }
+
+    pub(super) fn is_menu_open(&self) -> bool {
+        self.menu_open
+    }
+
+    pub(super) fn touch(&mut self, now: Instant) {
+        self.last_activity = Some(now);
+    }
+
+    pub(super) fn evaluate(
+        &mut self,
+        idle_secs: u16,
+        hide_mode: HideMode,
+        presenting_hidden: bool,
+        paused: bool,
+        now: Instant,
+    ) -> AutoHideAction {
+        if idle_secs == 0 || hide_mode != HideMode::None || presenting_hidden {
+            return AutoHideAction::Idle;
+        }
+        let timeout = Duration::from_secs(u64::from(idle_secs));
+        if paused {
+            self.last_activity = Some(now);
+            return AutoHideAction::WaitMs(duration_to_timer_ms(timeout));
+        }
+        let last = *self.last_activity.get_or_insert(now);
+        let deadline = last + timeout;
+        if now >= deadline {
+            AutoHideAction::Hide
+        } else {
+            AutoHideAction::WaitMs(duration_to_timer_ms(
+                deadline.saturating_duration_since(now),
+            ))
+        }
+    }
+}
 
 /// Pure visibility plan from `hide_mode`, active `peeking`,
 /// `presenting_hidden` (ROADMAP F-89), and the user's
@@ -191,6 +272,7 @@ impl App {
             presenting,
             self.presenting_hidden,
         );
+        let changed = self.presenting_hidden != next;
         let before = self.visibility_plan();
         self.presenting_hidden = next;
         let after = self.visibility_plan();
@@ -208,6 +290,67 @@ impl App {
                 "stepped spaces aside for presentation state"
             );
         }
+        if changed {
+            let now = Instant::now();
+            if !next {
+                self.auto_hide.touch(now);
+            }
+            self.arm_auto_hide_timer(ui, now);
+        }
+    }
+
+    fn auto_hide_paused(&self) -> bool {
+        self.auto_hide.is_menu_open()
+            || self.edit.is_active()
+            || self.filter.is_focused()
+            || !matches!(self.pointer.drag, super::drag::Drag::None)
+            || self.pointer.right_press.is_some()
+            || self.settings_ui.is_open()
+            || self.peek.is_active()
+    }
+
+    pub(super) fn note_desktop_activity(&mut self, now: Instant) {
+        self.auto_hide.touch(now);
+    }
+
+    /// Starts, restarts, or clears the idle auto-hide timer to match the
+    /// committed `auto_hide_idle_secs` setting (ROADMAP F-11, D35).
+    pub(super) fn sync_auto_hide_watch(&mut self, ui: &mut Ui) {
+        let secs = self.committed_window().auto_hide_idle_secs;
+        if secs == 0 && self.auto_hide.is_auto_hidden() && self.is_quick_hidden() {
+            self.set_hide_mode(ui, HideMode::None);
+            return;
+        }
+        let now = Instant::now();
+        self.auto_hide.touch(now);
+        self.arm_auto_hide_timer(ui, now);
+    }
+
+    pub(super) fn arm_auto_hide_timer(&mut self, ui: &mut Ui, now: Instant) {
+        match self.auto_hide.evaluate(
+            self.committed_window().auto_hide_idle_secs,
+            self.hide_mode,
+            self.presenting_hidden,
+            self.auto_hide_paused(),
+            now,
+        ) {
+            AutoHideAction::Idle => Self::clear_timer(ui, super::Timer::AutoHideIdle),
+            AutoHideAction::WaitMs(ms) => Self::set_timer(ui, super::Timer::AutoHideIdle, ms),
+            AutoHideAction::Hide => self.enter_auto_hide(ui),
+        }
+    }
+
+    pub(super) fn on_auto_hide_timer(&mut self, ui: &mut Ui, now: Instant) {
+        self.arm_auto_hide_timer(ui, now);
+    }
+
+    fn enter_auto_hide(&mut self, ui: &mut Ui) {
+        self.set_hide_mode(ui, HideMode::QuickHide);
+        self.auto_hide.mark_auto_hidden();
+        tracing::info!(
+            idle_secs = self.committed_window().auto_hide_idle_secs,
+            "auto-hid spaces after idle"
+        );
     }
 
     /// Whether `space` should be on screen now (visible, not a hidden tab,
@@ -333,6 +476,7 @@ impl App {
     }
 
     pub(super) fn set_hide_mode(&mut self, ui: &mut Ui, mode: HideMode) {
+        self.auto_hide.clear_auto_hidden();
         self.dismiss_peek(ui, PeekDismiss::VisibilityChange);
         self.dismiss_info_tip(ui);
         self.hide_mode = mode;
@@ -345,6 +489,13 @@ impl App {
         self.apply_space_visibility(ui, way);
         self.sync_desktop_icons_visibility(ui);
         self.sync_desktop_verbs();
+        if mode == HideMode::None {
+            let now = Instant::now();
+            self.auto_hide.touch(now);
+            self.arm_auto_hide_timer(ui, now);
+        } else {
+            Self::clear_timer(ui, super::Timer::AutoHideIdle);
+        }
         tracing::info!(?mode, "updated space visibility");
     }
 
@@ -689,6 +840,100 @@ mod tests {
             presentation_transition(false, true, true),
             (false, Some(Way::In))
         );
+    }
+
+    #[test]
+    fn auto_hide_state_waits_resets_pauses_and_tracks_origin() {
+        let t0 = Instant::now();
+        let mut state = AutoHideState::default();
+
+        // Disabled returns Idle.
+        assert_eq!(
+            state.evaluate(0, HideMode::None, false, false, t0),
+            AutoHideAction::Idle
+        );
+
+        // First evaluation anchors last_activity and waits the full timeout.
+        assert_eq!(
+            state.evaluate(10, HideMode::None, false, false, t0),
+            AutoHideAction::WaitMs(10_000)
+        );
+
+        // Activity 6 s later re-arms for the remaining 6 s when evaluated at t0 + 10 s.
+        state.touch(t0 + Duration::from_secs(6));
+        assert_eq!(
+            state.evaluate(
+                10,
+                HideMode::None,
+                false,
+                false,
+                t0 + Duration::from_secs(10)
+            ),
+            AutoHideAction::WaitMs(6_000)
+        );
+
+        // Paused refreshes the anchor and waits a full timeout.
+        assert_eq!(
+            state.evaluate(
+                10,
+                HideMode::None,
+                false,
+                true,
+                t0 + Duration::from_secs(16)
+            ),
+            AutoHideAction::WaitMs(10_000)
+        );
+        assert_eq!(
+            state.evaluate(
+                10,
+                HideMode::None,
+                false,
+                false,
+                t0 + Duration::from_secs(20)
+            ),
+            AutoHideAction::WaitMs(6_000)
+        );
+
+        // Hidden or presenting returns Idle without hiding again.
+        assert_eq!(
+            state.evaluate(
+                10,
+                HideMode::QuickHide,
+                false,
+                false,
+                t0 + Duration::from_secs(40)
+            ),
+            AutoHideAction::Idle
+        );
+        assert_eq!(
+            state.evaluate(
+                10,
+                HideMode::None,
+                true,
+                false,
+                t0 + Duration::from_secs(40)
+            ),
+            AutoHideAction::Idle
+        );
+
+        // Full idle elapsed triggers Hide.
+        assert_eq!(
+            state.evaluate(
+                10,
+                HideMode::None,
+                false,
+                false,
+                t0 + Duration::from_secs(26)
+            ),
+            AutoHideAction::Hide
+        );
+
+        // Origin flag distinguishes auto-hide from manual Quick-hide.
+        assert!(!state.is_auto_hidden());
+        state.mark_auto_hidden();
+        assert!(state.is_auto_hidden());
+        state.clear_auto_hidden();
+        assert!(!state.is_auto_hidden());
     }
 
     #[test]

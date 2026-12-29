@@ -13,6 +13,8 @@ pub const CURRENT_VERSION: u32 = 2;
 
 /// The inclusive range of a new space's default width and height, in pixels.
 pub const NEW_SPACE_SIZE_RANGE: (i32, i32) = (120, 1200);
+/// Bounds for `WindowSettings::auto_hide_idle_secs` (`0` = disabled).
+pub const AUTO_HIDE_IDLE_SECS_RANGE: (u16, u16) = (0, 3600);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Config {
@@ -134,6 +136,9 @@ pub struct WindowSettings {
     /// Hide spaces automatically during full-screen apps or presentations and
     /// restore them when done (ROADMAP F-89). Off by default.
     pub step_aside_while_presenting: bool,
+    /// Seconds without desktop or space activity before Quick-hiding spaces
+    /// and loose desktop icons (`0` = disabled; ROADMAP F-11, D35).
+    pub auto_hide_idle_secs: u16,
     /// Apply saved rules to new desktop files. A saved list alone never opts in.
     pub rules_enabled: bool,
     /// The rules for files that arrive on the desktop (ROADMAP D41), first
@@ -284,6 +289,7 @@ impl Default for WindowSettings {
             privacy: PrivacyChoices::default(),
             type_to_filter: false,
             step_aside_while_presenting: false,
+            auto_hide_idle_secs: 0,
             rules_enabled: false,
             consolidate_rules: Vec::new(),
         }
@@ -301,6 +307,9 @@ impl WindowSettings {
         Self {
             new_space_width: size(self.new_space_width),
             new_space_height: size(self.new_space_height),
+            auto_hide_idle_secs: self
+                .auto_hide_idle_secs
+                .clamp(AUTO_HIDE_IDLE_SECS_RANGE.0, AUTO_HIDE_IDLE_SECS_RANGE.1),
             new_space_fold: self.new_space_fold.clamped(),
             new_space_view: self.new_space_view.clamped(),
             new_lens,
@@ -699,6 +708,26 @@ mod tests {
         let saved = toml::to_string(&parsed).unwrap();
         let reloaded: Config = toml::from_str(&saved).unwrap();
         assert_eq!(reloaded.recent_colors, parsed.recent_colors);
+    }
+
+    #[test]
+    fn auto_hide_idle_secs_defaults_round_trips_and_clamps() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert_eq!(parsed.window.auto_hide_idle_secs, 0);
+
+        let mut config = Config::new();
+        config.window.auto_hide_idle_secs = 120;
+        let text = toml::to_string_pretty(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back.window.auto_hide_idle_secs, 120);
+
+        let mut clamped: Config =
+            toml::from_str("version = 2\n[window]\nauto_hide_idle_secs = 9999\n").unwrap();
+        clamped.migrate();
+        assert_eq!(
+            clamped.window.auto_hide_idle_secs,
+            AUTO_HIDE_IDLE_SECS_RANGE.1
+        );
     }
 
     #[test]

@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Auto-hide after idle** in **Settings → Plinth → General → Visibility** (off by default). When set above 0 seconds, Plinth automatically Quick-hides spaces (except those marked **Keep visible in Quick-hide**) and loose desktop icons after that long without desktop or space activity.
+
 - Lenses now highlight newly arrived files with a small dot that fades away once you see them. When a lens is folded, hidden, or masked, its folded title shows how many new items arrived (for example `Downloads · 3 new`).
 
 - **Settings → Plinth → Rules** can now sort incoming desktop files automatically, even with desktop takeover off. Send files to lens folders or add shortcuts to spaces. **Run rules now** lets you review existing files and choose what to organize. Plinth saves a layout snapshot first and groups the changes into one Undo.

@@ -628,6 +628,21 @@ mod tests {
     }
 
     #[test]
+    fn auto_hide_idle_secs_is_pending() {
+        let (mut config, mut session) = setup();
+        assert_eq!(config.window.auto_hide_idle_secs, 0);
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::AUTO_HIDE_IDLE_SECS,
+            FieldValue::Slider(120),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Pending);
+        assert_eq!(config.window.auto_hide_idle_secs, 120);
+    }
+
+    #[test]
     fn each_privacy_choice_shows_at_once_and_cancel_puts_it_back() {
         let (mut config, mut session) = setup();
         for (id, on) in [

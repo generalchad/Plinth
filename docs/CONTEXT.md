@@ -120,7 +120,7 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
   | `settings_session` | the settings window's open, preview, Apply, and Cancel |
   | `snapshots` | `capture_snapshot`, `take_automatic_snapshot`, `export_snapshot`, `restore_snapshot`, and `apply_snapshot_layout`: layout snapshots, full backups, non-destructive single-undo restore, and automatic pre-bulk-op snapshots (D39) |
-  | `visibility` | show/hide, Quick-hide (`HideMode`, `VisibilityPlan`, `toggle_quick_hide`, empty-desktop double-click via `watch_desktop_double_click` and `Event::DesktopDoubleClicked`, D35), step aside while presenting (`step_aside_while_presenting`, `Timer::PresentationCheck`, F-89), Peek, the desktop "Show spaces" verb, start with Windows |
+  | `visibility` | show/hide, Quick-hide (`HideMode`, `VisibilityPlan`, `toggle_quick_hide`, empty-desktop double-click via `watch_desktop_double_click` and `Event::DesktopDoubleClicked`, D35), auto-hide after idle (`AutoHideState`, `Timer::AutoHideIdle`, `auto_hide_idle_secs`, F-11), step aside while presenting (`step_aside_while_presenting`, `Timer::PresentationCheck`, F-89), Peek, the desktop "Show spaces" verb, start with Windows |
   | `hotkeys` | `Hotkeys`: registering the global hotkeys at start, changing them as one set on Apply, and releasing them; `Registrar` is the seam tests replace |
   | `info_tip` | the hover info tip |
   | `debug` | the debug window's panel and actions, and the log console's feed (ROADMAP D14) |
@@ -1738,7 +1738,11 @@ exact steps, ranges, edge cases, and the code behind them.
   `Space::never_hide` (`SetSpaceNeverHide`, D35), and Desktop's "Keep loose
   icons visible" keeps Quick-hide from hiding desktop icons. The tray's
   "Quick-hide" entry (beside "Hide spaces") and its hotkey toggle Quick-hide
-  (`App::toggle_quick_hide`). The tray's
+  (`App::toggle_quick_hide`). **Settings > Plinth > General > Visibility**
+  holds `auto_hide_idle_secs` (F-11, D35), which automatically enters Quick-hide
+  after the configured seconds without desktop or space activity; setting it
+  back to `0` reveals spaces that were auto-hidden without disturbing a manual
+  Quick-hide. The tray's
   Privacy mode, its hotkey, and the Privacy page’s "Privacy mode for all spaces" flip
   the session-only switch for every space (`App::set_global_privacy`), which
   Settings' Cancel leaves as it is (D34). Below it on Privacy, four saved

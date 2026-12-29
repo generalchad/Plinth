@@ -246,8 +246,14 @@ unsafe extern "system" fn wndproc(
                     x: wparam.0 as isize as i32,
                     y: lparam.0 as i32,
                 };
-                if outside_click::on_desktop_lbutton_down(point) {
-                    runtime::dispatch(Event::DesktopDoubleClicked);
+                match outside_click::on_desktop_lbutton_down(point) {
+                    outside_click::DesktopClick::DoubleClick => {
+                        runtime::dispatch(Event::DesktopDoubleClicked);
+                    }
+                    outside_click::DesktopClick::Activity => {
+                        runtime::dispatch(Event::DesktopActivity);
+                    }
+                    outside_click::DesktopClick::None => {}
                 }
                 LRESULT(0)
             }

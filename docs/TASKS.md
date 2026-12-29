@@ -36,9 +36,10 @@ explain the order. Skip a blocked task and take the next independent one.
 2. **Prepare cleanup.** M2's stored-file watch is built (`C60c` check in
    section V), and so are `C27c` (layout snapshot export, restore, and
    automatic safety snapshots) and the desktop cleanup (`C61e`, `C61f`).
-3. **Continue M5.** Take `C36d` (auto-hide after idle) when the higher
-   priorities are complete or blocked. Keep using shared settings rows (D47)
-   and the pack loader (D46).
+3. **Continue M5.** `C36d` (auto-hide after idle) is built (check in
+   section V). Take `C40` (single-click to open), `C33` (select and move
+   several spaces), or `C34c` (clickable lens breadcrumbs) next. Keep using
+   shared settings rows (D47) and the pack loader (D46).
 
 Section P's "Seniors only" list is for experienced contributors.
 
@@ -799,15 +800,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
     browse 2–3 levels deep in a lens, hover and click breadcrumb segments
     and leading `…` at 100 % and 150 %, and drag a file onto an ancestor
     segment.
-
-- [ ] **C36. Quick-hide and auto-hide (ROADMAP F-10, F-11, F-77, D35; core,
-  config, app, platform).** Design in `ROADMAP.md` D35 and D27. Quick-hide
-  from the tray and a hotkey (`C36c`) and by double-clicking empty desktop
-  (`C36e`) is built (on-screen checks in section V).
-  - [ ] **C36d (senior, app, platform).** Add optional
-    auto-hide after idle (`F-11`) in `WindowSettings` and Settings, reusing
-    Quick-hide's hide/reveal path with idle timer reset on desktop/space
-    activity.
 
 - [ ] **C40. Single-click to open (ROADMAP F-81, D44; config, platform, app).**
   Design in `ROADMAP.md` D44.
@@ -2213,6 +2205,7 @@ that has it.
 | C29c (D41, F-21) | **[needs human]** In Settings → Plinth → Rules, add an extension rule and a name exception. Move the exception up, edit its pattern, Apply, and reopen. Check the order and destinations, including a lens and a space with the same name. Delete a rule, toggle automatic sorting and Cancel. Both changes should revert. Remove the destination and check that the rule shows it as missing. |
 | C29d (D41, F-21) | **[needs human]** On a disposable desktop, test Rules with takeover off and on. Enable rules and restart. Existing files stay put. Save files matching an extension, a name pattern and a creation age. Check the notice, real moves into a lens, stored .lnk files, and working links that keep originals. A new space is reused after restart. Check partial downloads, files in use, Undo, dragging out and deleting a space. Run rules now with automatic sorting off. Cancel changes nothing. Apply a subset, check the layout snapshot, then Undo and Redo the batch. |
 | C47 (F-88) | **[needs human]** With a scratch lens over a throwaway folder at 100 % and 150 %, light and dark: (1) drop or create a file while unfolded in Grid and Details/List views — confirm a contrasting accent dot appears on the icon's upper-right corner, holds briefly, then fades out smoothly; (2) fold the lens and add two files — confirm the folded title reads `Title · 2 new` (and a compact pill widens to fit); (3) delete one unseen file in Explorer and confirm the count drops to `1 new`; (4) unfold the lens and confirm the title count clears while the remaining item shows its fading dot, and refolding does not bring the count back; (5) add a file to a hidden lens tab in a tab group and verify its tab label shows `· 1 new`; (6) turn Windows' "Animation effects" off and verify dots clear in one step after the hold. |
+| C36d (F-11, D35) | **[needs human]** In **Settings > Plinth > General > Visibility**, set **Auto-hide after idle** to a short timeout (for example `10` s) and click Apply. (1) Leave spaces and desktop idle for 10 s: spaces (except **Keep visible in Quick-hide**) and loose desktop icons auto-hide with Startup Out. (2) Restore via empty-desktop double-click, Quick-hide hotkey, or tray menu (Startup In) and confirm the countdown restarts. (3) Move, click, or type on a space, or click Explorer's desktop (with takeover both on and off), before the timeout and verify the timer resets. (4) Keep Settings open, hold a menu open, rename, focus the filter bar, or Peek past 10 s and verify auto-hide pauses. (5) Let auto-hide fire, then set the timeout back to `0` and Apply: spaces return; repeat after a manual Quick-hide and verify manual Quick-hide stays hidden. |
 
 ## Found while working
 

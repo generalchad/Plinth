@@ -134,12 +134,37 @@ pub(crate) unsafe extern "system" fn hook_proc(
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
-/// Handles a left-button press observed on the mouse hook and returns `true`
-/// when it completes a double-click on an empty spot of the desktop.
-pub(crate) fn on_desktop_lbutton_down(point: POINT) -> bool {
-    if !is_outside(point) || !is_desktop(point) || !is_empty_desktop_spot(point) {
+/// What a left-button press observed on the mouse hook means for the desktop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DesktopClick {
+    /// Not on Explorer's desktop.
+    None,
+    /// Single click on a desktop icon or empty spot (counts as activity).
+    Activity,
+    /// Second click of a double-click on an empty spot of the desktop.
+    DoubleClick,
+}
+
+fn classify_desktop_click(on_desktop: bool, empty_spot: bool, doubled: bool) -> DesktopClick {
+    if !on_desktop {
+        DesktopClick::None
+    } else if empty_spot && doubled {
+        DesktopClick::DoubleClick
+    } else {
+        DesktopClick::Activity
+    }
+}
+
+/// Handles a left-button press observed on the mouse hook and classifies it
+/// for empty-desktop double-click detection and desktop activity tracking.
+pub(crate) fn on_desktop_lbutton_down(point: POINT) -> DesktopClick {
+    if !is_outside(point) || !is_desktop(point) {
         DETECTOR.with_borrow_mut(DoubleClickDetector::reset);
-        return false;
+        return classify_desktop_click(false, false, false);
+    }
+    if !is_empty_desktop_spot(point) {
+        DETECTOR.with_borrow_mut(DoubleClickDetector::reset);
+        return classify_desktop_click(true, false, false);
     }
     // SAFETY: plain system-metric queries.
     let (ms, max_dx, max_dy) = unsafe {
@@ -149,7 +174,7 @@ pub(crate) fn on_desktop_lbutton_down(point: POINT) -> bool {
             (GetSystemMetrics(SM_CYDOUBLECLK) / 2).max(1),
         )
     };
-    DETECTOR.with_borrow_mut(|detector| {
+    let doubled = DETECTOR.with_borrow_mut(|detector| {
         detector.record(
             point,
             Instant::now(),
@@ -157,7 +182,8 @@ pub(crate) fn on_desktop_lbutton_down(point: POINT) -> bool {
             max_dx,
             max_dy,
         )
-    })
+    });
+    classify_desktop_click(true, true, doubled)
 }
 
 /// Pure double-click detector that fires once per pair of clicks within the
@@ -322,6 +348,34 @@ mod tests {
             4,
             4
         ));
+    }
+
+    #[test]
+    fn classify_desktop_click_distinguishes_none_activity_and_double_click() {
+        assert_eq!(
+            classify_desktop_click(false, false, false),
+            DesktopClick::None
+        );
+        assert_eq!(
+            classify_desktop_click(false, true, true),
+            DesktopClick::None
+        );
+        assert_eq!(
+            classify_desktop_click(true, false, false),
+            DesktopClick::Activity
+        );
+        assert_eq!(
+            classify_desktop_click(true, false, true),
+            DesktopClick::Activity
+        );
+        assert_eq!(
+            classify_desktop_click(true, true, false),
+            DesktopClick::Activity
+        );
+        assert_eq!(
+            classify_desktop_click(true, true, true),
+            DesktopClick::DoubleClick
+        );
     }
 
     #[test]

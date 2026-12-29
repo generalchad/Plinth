@@ -907,6 +907,11 @@ mod tests {
             field::PRIVACY_NOTE
         );
         for (page, row, note) in [
+            (
+                "General",
+                field::AUTO_HIDE_IDLE_SECS,
+                field::AUTO_HIDE_IDLE_NOTE,
+            ),
             ("Background", field::BACKDROP, field::COMPATIBILITY_NOTE),
             ("Icons & labels", field::PRESET, field::PRESET_NOTE),
             (
