@@ -1,5 +1,6 @@
 mod chrome;
 mod color;
+mod color_scheme;
 mod icon_tint;
 mod palette;
 mod presets;
@@ -18,6 +19,7 @@ pub use color::{
     CHECK_ACCENT, Color, Hsv, MARQUEE_COLOR_DEFAULT, RECENT_COLORS_LIMIT, percent_to_alpha,
     remember_color,
 };
+pub use color_scheme::ColorScheme;
 pub use icon_tint::{ICON_TINT_STRENGTH_DEFAULT, ICON_TINT_STRENGTH_RANGE, IconShade, IconTint};
 pub use palette::{EditColors, Palette};
 pub use presets::{BUILTIN_THEMES, BuiltinTheme, builtin_theme};

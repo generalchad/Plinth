@@ -916,9 +916,6 @@ Rules for every N task:
   `marquee_color`, `border_color`, `border_source`, and `use_accent`), with
   `Theme::colors()` and `Theme::with_colors(&ColorScheme)` turning
   `custom_colors` on when applied.
-  - [ ] **N4a (junior, core).** `ColorScheme` with `#[serde(default)]`,
-    `Theme::colors` and `with_colors`. Tests: a round trip through `Theme`, and
-    applying a scheme leaves every other field unchanged.
   - [ ] **N4b (junior, config).** After N3. A `.plinth-colors.toml` kind
     through N3's loader, and reference files in N1's folder.
   - [ ] **N4c (app).** After C10c. "Save colours…" and "Load colours…" on the

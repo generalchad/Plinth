@@ -87,11 +87,11 @@ pub use tabs::{
     page_count, page_grouping, page_items, page_labels, page_projection, page_range,
 };
 pub use theme::{
-    BUILTIN_THEMES, Backdrop, BorderSource, BuiltinTheme, Color, ContentWellInsets, ControlStyle,
-    CornerRounding, FoldButtonVisibility, FrameStyle, IconShade, IconTint, LabelShadow, Palette,
-    Preset, SCROLL_THUMB_MARGIN, ScrollBarColor, ScrollBarShape, ScrollBarStyle, ScrollBarWidth,
-    Theme, ThemeDefaults, ThemeMode, TitleAlignment, TitleBarStyle, TitleColorSource,
-    TitleTextEffect, TitleTextSource, builtin_theme, content_well_insets,
+    BUILTIN_THEMES, Backdrop, BorderSource, BuiltinTheme, Color, ColorScheme, ContentWellInsets,
+    ControlStyle, CornerRounding, FoldButtonVisibility, FrameStyle, IconShade, IconTint,
+    LabelShadow, Palette, Preset, SCROLL_THUMB_MARGIN, ScrollBarColor, ScrollBarShape,
+    ScrollBarStyle, ScrollBarWidth, Theme, ThemeDefaults, ThemeMode, TitleAlignment, TitleBarStyle,
+    TitleColorSource, TitleTextEffect, TitleTextSource, builtin_theme, content_well_insets,
 };
 pub mod grouping;
 pub use view::{
