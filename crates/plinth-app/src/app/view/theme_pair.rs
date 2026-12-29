@@ -39,6 +39,10 @@ impl App {
         if self.settings_ui.is_open() {
             return;
         }
+        self.sync_theme_pairs_now(ui);
+    }
+
+    pub(in crate::app) fn sync_theme_pairs_now(&mut self, ui: &mut Ui) {
         let dark = self.system.dark();
         let themes_dir = self.store.pack_dir(PackKind::Theme);
         let mut changed_global = false;
@@ -54,7 +58,7 @@ impl App {
             .spaces()
             .iter()
             .filter_map(|space| {
-                let look = space.look()?;
+                let look = space.active_look()?;
                 let name = look.theme_pair.for_mode(dark)?;
                 Some((space.id, name.to_owned()))
             })
@@ -63,7 +67,13 @@ impl App {
             let Ok(theme) = ThemeFile::resolve_in(Path::new(&name), &themes_dir) else {
                 continue;
             };
-            let Some(current) = self.config.desktop.space(id).and_then(Space::look).cloned() else {
+            let Some(current) = self
+                .config
+                .desktop
+                .space(id)
+                .and_then(Space::active_look)
+                .cloned()
+            else {
                 continue;
             };
             let mut next = theme.look.clamped();
@@ -115,5 +125,63 @@ mod tests {
         assert_eq!(config.theme.backdrop, Backdrop::Solid);
         assert_eq!(config.theme.ui_mode, ThemeMode::Dark);
         assert!(!apply_global_pair_look(&mut config, look));
+    }
+
+    #[test]
+    fn dormant_space_look_is_not_active_for_theme_pairs() {
+        let mut config = Config::new();
+        let id = crate::fixtures::create_space(
+            &mut config.desktop,
+            "Work",
+            plinth_core::Rect::new(0, 0, 200, 160),
+        );
+        let mut look = SpaceLook::from_global(&config.theme, &config.desktop.layout);
+        look.theme_pair.light = "light.plinth-theme.toml".to_owned();
+        crate::fixtures::apply(
+            &mut config.desktop,
+            Command::SetSpaceLook {
+                id,
+                custom: false,
+                look: Some(look),
+            },
+        );
+        assert!(config.desktop.space(id).unwrap().look().is_some());
+        assert!(config.desktop.space(id).unwrap().active_look().is_none());
+    }
+
+    #[test]
+    fn look_to_save_strips_theme_pair_and_space_theme_preserves_it() {
+        let mut config = Config::new();
+        let id = crate::fixtures::create_space(
+            &mut config.desktop,
+            "Work",
+            plinth_core::Rect::new(0, 0, 200, 160),
+        );
+        let mut look = SpaceLook::from_global(&config.theme, &config.desktop.layout);
+        look.theme_pair.light = "l.plinth-theme.toml".to_owned();
+        look.theme_pair.dark = "d.plinth-theme.toml".to_owned();
+        crate::fixtures::apply(
+            &mut config.desktop,
+            Command::SetSpaceLook {
+                id,
+                custom: true,
+                look: Some(look.clone()),
+            },
+        );
+        let saved = crate::settings::look_to_save(&config, Some(id)).unwrap();
+        assert!(saved.theme_pair.is_empty());
+
+        let mut session = crate::settings::Session::new(&config);
+        session.scope = crate::settings::Scope::Space(id);
+        let next_look = SpaceLook::default();
+        let cmd = crate::settings::apply_space_theme(&config, &mut session, next_look).unwrap();
+        crate::fixtures::apply(&mut config.desktop, cmd);
+        let after = config.desktop.space(id).unwrap().active_look().unwrap();
+        assert_eq!(after.theme_pair, look.theme_pair);
+
+        let cmd = crate::settings::copy_shared_look(&config, &mut session).unwrap();
+        crate::fixtures::apply(&mut config.desktop, cmd);
+        let after = config.desktop.space(id).unwrap().active_look().unwrap();
+        assert_eq!(after.theme_pair, look.theme_pair);
     }
 }

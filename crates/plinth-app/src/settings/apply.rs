@@ -62,7 +62,7 @@ pub fn apply_field(
         if dark_slot == system_dark
             && let Some(theme) = session.theme_file(*index).cloned()
         {
-            apply_theme_file(config, session, &theme);
+            apply_global_theme(config, session, &theme.look);
             return FieldEffect::Look;
         }
         return FieldEffect::Pending;
@@ -358,10 +358,11 @@ pub fn space_edit(
     if let (field::LIGHT_THEME | field::DARK_THEME, FieldValue::Choice(index)) = (id, &value) {
         let dark_slot = id == field::DARK_THEME;
         let space = scope_space(config, session)?;
-        let mut look = space
-            .active_look()
-            .cloned()
-            .unwrap_or_else(|| SpaceLook::from_global(&config.theme, &config.desktop.layout));
+        let mut look = space.active_look().cloned().unwrap_or_else(|| {
+            let mut seeded = SpaceLook::from_global(&config.theme, &config.desktop.layout);
+            seeded.theme_pair = config.window.theme_pair.clone();
+            seeded
+        });
         let selected = session
             .theme_file(*index)
             .map(|theme| theme.header.name.clone())
@@ -373,8 +374,16 @@ pub fn space_edit(
             next.theme_pair = look.theme_pair;
             look = next;
         }
-        return apply_space_theme(config, session, look)
-            .map(|command| (space.id, command, FieldEffect::Look));
+        session.dirty = true;
+        return Some((
+            space.id,
+            Command::SetSpaceLook {
+                id: space.id,
+                custom: true,
+                look: Some(look),
+            },
+            FieldEffect::Look,
+        ));
     }
     let space = scope_space(config, session).filter(|space| space.custom())?;
     let mut look = space
@@ -435,14 +444,15 @@ pub fn customize_space(config: &Config, session: &mut Session, on: bool) -> Opti
 /// copied from the shared settings.
 pub fn copy_shared_look(config: &Config, session: &mut Session) -> Option<Command> {
     let space = scope_space(config, session).filter(|space| space.custom())?;
+    let mut look = SpaceLook::from_global(&config.theme, &config.desktop.layout);
+    if let Some(current) = space.active_look() {
+        look.theme_pair = current.theme_pair.clone();
+    }
     session.dirty = true;
     Some(Command::SetSpaceLook {
         id: space.id,
         custom: true,
-        look: Some(SpaceLook::from_global(
-            &config.theme,
-            &config.desktop.layout,
-        )),
+        look: Some(look),
     })
 }
 
@@ -456,18 +466,18 @@ pub fn reset_appearance(config: &mut Config, session: &mut Session) {
 /// The look "Save theme…" writes for `scope`: a customized space's own look,
 /// or the look the space or All spaces shows now.
 pub fn look_to_save(config: &Config, scope: Option<SpaceId>) -> Option<SpaceLook> {
-    match scope {
+    let mut look = match scope {
         Some(id) => {
             let space = config.desktop.space(id)?;
-            Some(
-                space
-                    .active_look()
-                    .cloned()
-                    .unwrap_or_else(|| global_look_for_save(config)),
-            )
+            space
+                .active_look()
+                .cloned()
+                .unwrap_or_else(|| global_look_for_save(config))
         }
-        None => Some(global_look_for_save(config)),
-    }
+        None => global_look_for_save(config),
+    };
+    look.theme_pair = plinth_core::ThemePair::default();
+    Some(look)
 }
 
 fn global_look_for_save(config: &Config) -> SpaceLook {
@@ -532,9 +542,13 @@ pub fn apply_global_theme(config: &mut Config, session: &mut Session, look: &Spa
 pub fn apply_space_theme(
     config: &Config,
     session: &mut Session,
-    look: SpaceLook,
+    mut look: SpaceLook,
 ) -> Option<Command> {
     let space = scope_space(config, session)?;
+    look.theme_pair = space
+        .active_look()
+        .map(|current| current.theme_pair.clone())
+        .unwrap_or_default();
     session.dirty = true;
     Some(Command::SetSpaceLook {
         id: space.id,

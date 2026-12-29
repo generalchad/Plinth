@@ -447,7 +447,9 @@ impl App {
                 }
             }
             SettingsEvent::Apply => {
-                self.apply_settings(ui);
+                if self.apply_settings(ui) {
+                    self.sync_theme_pairs_now(ui);
+                }
                 self.refresh_settings(ui);
             }
             SettingsEvent::Ok => {
@@ -460,6 +462,7 @@ impl App {
                     self.note_desktop_activity(std::time::Instant::now());
                     self.clear_highlight(ui);
                     ui.close_settings();
+                    self.sync_theme_pairs(ui);
                 } else {
                     self.refresh_settings(ui);
                 }
@@ -472,6 +475,7 @@ impl App {
                     self.icons.forget_user(IconUser::SettingsPreview(scope.0));
                 }
                 ui.close_settings();
+                self.sync_theme_pairs(ui);
             }
         }
     }

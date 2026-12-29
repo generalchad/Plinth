@@ -72,7 +72,8 @@ impl App {
             return;
         };
         match ThemeFile::load(&path) {
-            Ok(theme) => {
+            Ok(mut theme) => {
+                theme.look.theme_pair = plinth_core::ThemePair::default();
                 self.reload_session_themes();
                 self.use_theme_file(ui, theme);
             }
