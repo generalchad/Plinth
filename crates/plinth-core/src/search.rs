@@ -33,8 +33,20 @@ impl GlobalSearchIndex {
     /// Builds an index from every space in `desktop`, including inactive tabs,
     /// folded spaces, and loaded lens items.
     pub fn from_desktop(desktop: &Desktop) -> Self {
+        Self::from_desktop_filtered(desktop, |_| true)
+    }
+
+    /// Builds an index over spaces accepted by `include_space`, allowing
+    /// Privacy-masked spaces to be excluded from global search results.
+    pub fn from_desktop_filtered(
+        desktop: &Desktop,
+        include_space: impl Fn(SpaceId) -> bool,
+    ) -> Self {
         let mut entries = Vec::new();
         for space in desktop.spaces() {
+            if !include_space(space.id) {
+                continue;
+            }
             let space_title = space.title().to_owned();
             for item in space.items() {
                 entries.push(SearchEntry {
@@ -160,5 +172,18 @@ mod tests {
         let labels: Vec<&str> = results.iter().map(|m| m.entry.label.as_str()).collect();
         assert_eq!(labels, vec!["Alpha", "Middle"]);
         assert!(index.search("Alpha", 0).is_empty());
+    }
+
+    #[test]
+    fn filtered_index_excludes_masked_spaces() {
+        let mut desktop = Desktop::new();
+        let visible = desktop.add_space("Public", Rect::new(0, 0, 200, 200));
+        let masked = desktop.add_space("Secret", Rect::new(220, 0, 200, 200));
+        add_item(&mut desktop, visible, 1, "readme");
+        add_item(&mut desktop, masked, 2, "passwords");
+
+        let index = GlobalSearchIndex::from_desktop_filtered(&desktop, |id| id != masked);
+        assert!(index.search("password", 10).is_empty());
+        assert_eq!(index.search("read", 10).len(), 1);
     }
 }

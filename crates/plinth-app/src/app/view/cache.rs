@@ -95,6 +95,10 @@ impl ViewCache {
     }
 
     /// Folds group `name` of space `id` if it is open, or opens it.
+    pub(in crate::app) fn unfold_all_groups(&mut self, id: SpaceId) {
+        self.folded_groups.remove(&id);
+    }
+
     pub(in crate::app) fn toggle_group(&mut self, id: SpaceId, name: &str) {
         let folded = self.folded_groups.entry(id).or_default();
         if !folded.remove(name) {

@@ -527,7 +527,7 @@ impl App {
                 self.filter.focused = None;
                 Some(FilterKeyAction::Unfocus(id))
             }
-            EditKey::Commit => {
+            EditKey::Commit | EditKey::CommitShift => {
                 let selected = (self.selection.surface == Some(Surface::Space(id)))
                     .then(|| self.selection.items.last().copied())
                     .flatten();

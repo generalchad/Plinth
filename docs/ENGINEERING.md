@@ -257,8 +257,9 @@ says why; the diff already shows what. Run the gates (section 1) first.
   handling goes there, not in a window procedure. This table is the one list
   of which key needs which flag (`fn watched_key` is the source of truth, and
   its `keys_for_*` tests check every row). The
-  hook's flags: `EDITING` (inline rename or focused filter bar; consumes every
-  editing key, and an Alt or Win combination cancels rename or blurs the
+  hook's flags: `EDITING` (inline rename, focused filter bar, or open Find
+  anything pop-up; consumes every editing key including `Up`, `Down`, and
+  `Shift+Enter`, and an Alt or Win combination cancels rename or blurs the
   filter bar and passes through), `FILTERING` (combined with `EDITING` while
   an inline filter bar has focus so Down/Up navigate matches, Ctrl+F selects
   all, and Alt/Win emit `EditKey::Blur`), `WATCH_SELECTION` (an item is

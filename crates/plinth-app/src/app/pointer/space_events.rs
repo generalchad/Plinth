@@ -146,6 +146,9 @@ impl App {
             dismissed_rename = matches!(event, SpaceEvent::MouseDown { .. });
         }
         if matches!(event, SpaceEvent::MouseDown { .. }) {
+            if self.find.is_open() {
+                self.close_find_popup(ui);
+            }
             if surface == Surface::Desktop {
                 self.dismiss_peek(ui, crate::app::visibility::PeekDismiss::OutsideClick);
             }

@@ -628,7 +628,7 @@ impl EventHandler for App {
                 self.on_navigate(ui, key);
             }
             Event::PointerDownOutside { on_desktop } => {
-                if self.find.is_open() && !ui.is_find_popup_hovered() {
+                if self.find.is_open() {
                     self.close_find_popup(ui);
                 }
                 self.dismiss_info_tip(ui);

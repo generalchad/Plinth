@@ -324,10 +324,11 @@ impl App {
         }
     }
 
-    fn auto_hide_paused(&self) -> bool {
+    pub(super) fn auto_hide_paused(&self) -> bool {
         self.auto_hide.is_menu_open()
             || self.edit.is_active()
             || self.filter.is_focused()
+            || self.find.is_open()
             || !matches!(self.pointer.drag, super::drag::Drag::None)
             || self.pointer.right_press.is_some()
             || self.settings_ui.is_open()
@@ -401,7 +402,7 @@ impl App {
             .collect()
     }
 
-    fn apply_space_visibility(&mut self, ui: &mut Ui, way: Way) {
+    pub(super) fn apply_space_visibility(&mut self, ui: &mut Ui, way: Way) {
         if self.startup.take().is_some() {
             Self::clear_timer(ui, super::Timer::StartupIcons);
         }

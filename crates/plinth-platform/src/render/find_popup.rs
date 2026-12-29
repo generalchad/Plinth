@@ -4,7 +4,6 @@
 
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::theme::Color;
-use plinth_core::typography::Typography;
 
 use super::SpaceStyle;
 
@@ -33,7 +32,6 @@ pub struct FindPopup {
     pub hover: Color,
     pub selected_fill: Color,
     pub border: Color,
-    pub typography: Option<Typography>,
 }
 
 // Layout constants in 96-DPI pixels; scaled per monitor by `win32/find_popup.rs`.

@@ -130,6 +130,14 @@ impl SpacePageInfo {
     pub(super) fn items(&self) -> &PageItems {
         self.items.get_or_init(|| self.key.build(self.current_page))
     }
+
+    pub(super) fn page_containing(&self, item_index: usize) -> Option<usize> {
+        let count = self.labels().len();
+        (0..count).find(|&page| {
+            let built = self.key.build(page);
+            built.projection.contains(item_index)
+        })
+    }
 }
 
 /// One page per space. Counting pages, building labels, and mapping items

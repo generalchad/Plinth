@@ -1,16 +1,17 @@
 //! The Find anything global search pop-up window (ROADMAP F-87): never
 //! activated, topmost, and driven by the keyboard hook while open.
 
-use plinth_core::geometry::Point;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use plinth_core::geometry::{Point, Rect};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{InvalidateRect, ValidateRect};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_SHIFT,
+    GetCapture, GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
+    TrackMouseEvent, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, GetWindowRect, HWND_TOPMOST, IsWindowVisible, MA_NOACTIVATE,
-    SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow, WM_DPICHANGED,
+    CreateWindowExW, DefWindowProcW, HWND_TOPMOST, IsWindowVisible, MA_NOACTIVATE, SW_HIDE,
+    SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow, WM_CAPTURECHANGED, WM_DPICHANGED,
     WM_ERASEBKGND, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCCREATE,
     WM_NCDESTROY, WM_PAINT, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
@@ -29,6 +30,9 @@ const CLASS_NAME: PCWSTR = w!("PlinthFindPopup");
 
 struct FindPopupState {
     popup: Option<FindPopup>,
+    /// Monitor work area anchored when the pop-up transitions from hidden to
+    /// visible, so caret blinks never teleport it across monitors.
+    work_area: Option<Rect>,
     scale: f32,
     hovered: Option<usize>,
     pressed: Option<usize>,
@@ -42,6 +46,7 @@ pub(crate) fn create() -> Result<HWND, PlatformError> {
     window_class::register(WindowClass::new(CLASS_NAME, Some(wndproc)).arrow_cursor())?;
     let state = Box::into_raw(Box::new(FindPopupState {
         popup: None,
+        work_area: None,
         scale: 1.0,
         hovered: None,
         pressed: None,
@@ -71,24 +76,37 @@ pub(crate) fn create() -> Result<HWND, PlatformError> {
 }
 
 pub(crate) fn show(hwnd: HWND, popup: FindPopup) {
-    let anchor = cursor_pos();
-    let scale = dpi::scale_for(dpi::monitor_dpi_at(anchor));
+    // SAFETY: plain query of a live window.
+    let was_visible = unsafe { IsWindowVisible(hwnd).as_bool() };
     let show_empty = popup.rows.is_empty() && !popup.query.trim().is_empty();
     let layout = FindPopupLayout::for_popup(popup.rows.len(), show_empty);
-    let width = (layout.width as f32 * scale).round() as i32;
-    let height = (layout.height as f32 * scale).round() as i32;
-    let origin = find_popup_origin_for(work_area_at(anchor), width, height);
     let style = popup.style;
     // SAFETY: `hwnd` is live and the borrow does not re-enter.
-    let restyle = unsafe {
+    let info = unsafe {
         with_state(hwnd, |state| {
+            let (work_area, scale) = if was_visible && let Some(area) = state.work_area {
+                (area, state.scale)
+            } else {
+                let anchor = cursor_pos();
+                let area = work_area_at(anchor);
+                let scale = dpi::scale_for(dpi::monitor_dpi_at(anchor));
+                state.work_area = Some(area);
+                (area, scale)
+            };
             state.scale = scale;
             state.hovered = state.hovered.filter(|&i| i < popup.rows.len());
             state.popup = Some(popup);
-            state.applied_style.replace(style) != Some(style)
+            let restyle = state.applied_style.replace(style) != Some(style);
+            (work_area, scale, restyle)
         })
     };
-    if restyle == Some(true) {
+    let Some((work_area, scale, restyle)) = info else {
+        return;
+    };
+    let width = (layout.width as f32 * scale).round() as i32;
+    let height = (layout.height as f32 * scale).round() as i32;
+    let origin = find_popup_origin_for(work_area, width, height);
+    if restyle {
         dwm::apply_style(hwnd, style, dwm::Material::Accent, dwm::BorderOwner::Dwm);
     }
     // SAFETY: `hwnd` is live; SWP_NOACTIVATE keeps focus on the foreground app.
@@ -109,25 +127,16 @@ pub(crate) fn show(hwnd: HWND, popup: FindPopup) {
 pub(crate) fn hide(hwnd: HWND) {
     // SAFETY: `hwnd` is live; borrow does not re-enter.
     unsafe {
+        if GetCapture() == hwnd {
+            let _ = ReleaseCapture();
+        }
         with_state(hwnd, |state| {
+            state.work_area = None;
             state.hovered = None;
             state.pressed = None;
         });
         let _ = ShowWindow(hwnd, SW_HIDE);
     }
-}
-
-pub(crate) fn is_hovered(hwnd: HWND) -> bool {
-    let mut rect = RECT::default();
-    // SAFETY: plain queries of a live window.
-    let visible =
-        unsafe { IsWindowVisible(hwnd).as_bool() && GetWindowRect(hwnd, &mut rect).is_ok() };
-    let cursor = cursor_pos();
-    visible
-        && cursor.x >= rect.left
-        && cursor.x < rect.right
-        && cursor.y >= rect.top
-        && cursor.y < rect.bottom
 }
 
 unsafe fn with_state<R>(window: HWND, f: impl FnOnce(&mut FindPopupState) -> R) -> Option<R> {
@@ -247,6 +256,10 @@ unsafe extern "system" fn wndproc(
                     let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
                     runtime::dispatch(Event::FindPopup(FindPopupEvent::Click { index, shift }));
                 }
+                LRESULT(0)
+            }
+            WM_CAPTURECHANGED => {
+                with_state(window, |state| state.pressed = None);
                 LRESULT(0)
             }
             WM_NCDESTROY => {

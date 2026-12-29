@@ -2,7 +2,6 @@
 //! an input box with caret/selection and a ranked list of matching items.
 
 use plinth_core::theme::ControlStyle;
-use windows::Win32::Graphics::DirectWrite::{DWRITE_TEXT_METRICS, DWRITE_TEXT_RANGE};
 
 use super::frame::{draw_bevel_3d, draw_window_frame, fill_body_shape};
 use super::*;
@@ -141,9 +140,17 @@ impl FindPopupPainter {
                 if let Ok(dwrite_layout) = text_formats.dwrite.CreateTextLayout(
                     &query_u16,
                     input_format,
-                    (inner_input.right - inner_input.left).max(1.0),
+                    f32::MAX,
                     (inner_input.bottom - inner_input.top).max(1.0),
                 ) {
+                    let (mut cx, mut cy, mut hm) =
+                        (0.0f32, 0.0f32, DWRITE_HIT_TEST_METRICS::default());
+                    let _ = dwrite_layout
+                        .HitTestTextPosition(caret_u16, false, &mut cx, &mut cy, &mut hm);
+                    let avail = (inner_input.right - inner_input.left).max(1.0);
+                    let scroll_x = (cx - (avail - 2.0)).max(0.0);
+                    let text_left = inner_input.left - scroll_x;
+                    target.PushAxisAlignedClip(&inner_input, D2D1_ANTIALIAS_MODE_ALIASED);
                     if sel_start < sel_end {
                         let (mut sx, mut sy, mut hm) =
                             (0.0f32, 0.0f32, DWRITE_HIT_TEST_METRICS::default());
@@ -157,9 +164,9 @@ impl FindPopupPainter {
                                 .is_ok()
                         {
                             let sel_rect = rect_f(
-                                inner_input.left + sx,
+                                text_left + sx,
                                 inner_input.top + 6.0,
-                                inner_input.left + ex,
+                                text_left + ex,
                                 inner_input.bottom - 6.0,
                             );
                             brush.SetColor(&color_f(popup.selected_fill));
@@ -168,19 +175,13 @@ impl FindPopupPainter {
                     }
                     brush.SetColor(&color_f(popup.text));
                     target.DrawTextLayout(
-                        Vector2::new(inner_input.left, inner_input.top),
+                        Vector2::new(text_left, inner_input.top),
                         &dwrite_layout,
                         &brush,
                         D2D1_DRAW_TEXT_OPTIONS_CLIP,
                     );
                     if popup.caret_visible {
-                        let (mut cx, mut cy, mut hm) =
-                            (0.0f32, 0.0f32, DWRITE_HIT_TEST_METRICS::default());
-                        let _ = dwrite_layout
-                            .HitTestTextPosition(caret_u16, false, &mut cx, &mut cy, &mut hm);
-                        let _ = DWRITE_TEXT_RANGE::default();
-                        let _ = DWRITE_TEXT_METRICS::default();
-                        let x = (inner_input.left + cx).min(inner_input.right - 1.0);
+                        let x = (text_left + cx).clamp(inner_input.left, inner_input.right - 1.0);
                         brush.SetColor(&color_f(popup.text));
                         target.DrawLine(
                             Vector2::new(x, inner_input.top + 8.0),
@@ -190,6 +191,7 @@ impl FindPopupPainter {
                             None,
                         );
                     }
+                    target.PopAxisAlignedClip();
                 }
             }
 

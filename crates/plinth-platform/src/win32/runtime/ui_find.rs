@@ -30,11 +30,4 @@ impl Ui {
             find_popup::hide(hwnd);
         }
     }
-
-    /// Whether the Find anything pop-up is visible with the pointer over it.
-    pub fn is_find_popup_hovered(&self) -> bool {
-        with_runtime(|runtime| runtime.find_popup)
-            .flatten()
-            .is_some_and(find_popup::is_hovered)
-    }
 }

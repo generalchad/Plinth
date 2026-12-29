@@ -124,7 +124,10 @@ Where each kind of code lives. Paths are under `crates/`.
 | Privacy mode's drawing; hiding from screen capture | `plinth-platform/src/render/d2d/privacy.rs` (blurred icons, `draw_name`'s bars), `plinth-platform/src/render/privacy.rs` (the bars' word layout, the pixelate fallback), `plinth-platform/src/win32/screen_capture.rs` (`WDA_EXCLUDEFROMCAPTURE` on a space, its shadow, and its overlays) |
 | The mouse wheel: zoom, Details sideways, the view's axis | `plinth-app/src/app/wheel.rs` |
 | Ctrl+wheel, zoom, the zoom pop-up's behavior | `plinth-app/src/app/zoom.rs` |
-| Drag, drag image, drag out | `plinth-app/src/app/drag.rs`, `plinth-app/src/app/snap.rs` |
+| Drag, drag image, drag out | `plinth-app/src/app/drag.rs`, `plinth-app/src/app/drag_spaces.rs`, `plinth-app/src/app/snap.rs` |
+| Clickable lens breadcrumbs | `plinth-platform/src/render/d2d/breadcrumbs.rs`, `plinth-app/src/app/lens_breadcrumbs.rs` |
+| Light and dark theme pairs | `plinth-app/src/app/view/theme_pair.rs` |
+| Find anything global search pop-up | `plinth-core/src/search.rs`, `plinth-app/src/app/find.rs`, `plinth-platform/src/render/find_popup.rs`, `plinth-platform/src/render/d2d/find_popup.rs`, `plinth-platform/src/win32/find_popup.rs`, `plinth-platform/src/win32/runtime/ui_find.rs` |
 | Dragging a Details header or its dividers | `plinth-app/src/app/columns.rs` |
 | Selection, arrow keys, type-to-select | `plinth-app/src/app/selection.rs` |
 | Group names and which group an item is in (pure) | `plinth-app/src/grouping.rs` |

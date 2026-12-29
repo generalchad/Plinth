@@ -301,6 +301,10 @@ pub(crate) fn is_surface_window(window: HWND) -> bool {
     .unwrap_or(false)
 }
 
+pub(crate) fn is_find_popup_window(window: HWND) -> bool {
+    with_runtime(|runtime| runtime.find_popup == Some(window)).unwrap_or(false)
+}
+
 /// The desktop layer's window, while it exists.
 pub(crate) fn desktop_layer_window() -> Option<HWND> {
     with_runtime(|runtime| runtime.layer).flatten()

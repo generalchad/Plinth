@@ -279,7 +279,11 @@ pub(crate) fn is_outside(point: POINT) -> bool {
         // clear the selection before a Ctrl+click on the layer could add to
         // it, since the posted probe is handled before the click.
         let root = GetAncestor(window, GA_ROOT);
-        if runtime::is_surface_window(window) || runtime::is_surface_window(root) {
+        if runtime::is_surface_window(window)
+            || runtime::is_surface_window(root)
+            || runtime::is_find_popup_window(window)
+            || runtime::is_find_popup_window(root)
+        {
             return false;
         }
         let mut class = [0u16; 16];

@@ -170,7 +170,10 @@ impl App {
         if self.edit.is_active() {
             self.finish_rename(ui, true);
         }
-        let index = GlobalSearchIndex::from_desktop(&self.config.desktop);
+        let index = GlobalSearchIndex::from_desktop_filtered(&self.config.desktop, |id| {
+            let masked = self.masking(Surface::Space(id));
+            !masked.names && !masked.titles
+        });
         self.find.open_with(index);
         ui.capture_text_input(true);
         Self::set_timer(ui, Timer::Caret, CARET_BLINK_MS);
@@ -200,7 +203,7 @@ impl App {
         if theme.backdrop == Backdrop::Clear {
             theme.backdrop = Backdrop::Acrylic;
         }
-        let system_dark = self.ui_dark();
+        let system_dark = self.system.dark();
         let pal = theme.palette(system_dark);
         let rows = self
             .find
@@ -226,7 +229,6 @@ impl App {
             hover: pal.hover_fill,
             selected_fill: pal.selected_fill,
             border: pal.border,
-            typography: None,
         });
     }
 
@@ -287,8 +289,15 @@ impl App {
     /// inactive, unfolding if folded, clearing any hiding filter), scrolls
     /// `item` into view, selects it, and refreshes the space.
     pub(super) fn reveal_find_match(&mut self, ui: &mut Ui, space: SpaceId, item: ItemId) {
-        if self.config.desktop.space(space).is_none() {
+        let Some(entry) = self.config.desktop.space(space) else {
             return;
+        };
+        if entry.item(item).is_none() {
+            return;
+        }
+        if self.presenting_hidden {
+            self.presenting_hidden = false;
+            self.apply_space_visibility(ui, plinth_platform::Way::In);
         }
         if self.is_quick_hidden() {
             self.toggle_quick_hide(ui);
@@ -317,10 +326,32 @@ impl App {
         if self.filter.has_active_filter(space) {
             self.filter.remove(space);
         }
+        self.view_cache.unfold_all_groups(space);
+        let target_page = self.space_page_for_item(space, item);
+        if let Some(page) = target_page {
+            self.set_space_page(ui, space, page);
+        }
+        let previous = self.selection.enter(Surface::Space(space));
         self.selection.select_only(Surface::Space(space), item);
         self.scroll_item_into_view(space, item);
         self.sync_outside_watch(ui);
+        if let Some(prev) = previous {
+            self.refresh_surface(ui, prev);
+        }
         self.refresh_space(ui, space);
+    }
+
+    fn space_page_for_item(&self, space_id: SpaceId, item: ItemId) -> Option<usize> {
+        let info = self.space_page_info(space_id)?;
+        let pos = self
+            .config
+            .desktop
+            .space(space_id)?
+            .items()
+            .iter()
+            .position(|entry| entry.id == item)?;
+        let page = info.page_containing(pos)?;
+        (page != info.current_page).then_some(page)
     }
 }
 
@@ -378,5 +409,28 @@ mod tests {
         assert_eq!(state3.apply_key(EditKey::Cancel), FindKeyAction::Close);
         assert!(!state3.is_open());
         let _ = alpha;
+    }
+
+    #[test]
+    fn find_state_open_pauses_auto_hide_and_missing_item_is_ignored() {
+        let store = plinth_config::ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(plinth_config::Config::new(), store, false);
+        let space = crate::fixtures::create_space(
+            &mut app.config.desktop,
+            "Work",
+            plinth_core::Rect::new(0, 0, 240, 200),
+        );
+        assert!(
+            app.config
+                .desktop
+                .space(space)
+                .unwrap()
+                .item(ItemId(999))
+                .is_none()
+        );
+        app.find
+            .open_with(GlobalSearchIndex::from_desktop(&app.config.desktop));
+        assert!(app.find.is_open());
+        assert!(app.auto_hide_paused());
     }
 }
