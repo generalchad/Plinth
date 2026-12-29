@@ -13,6 +13,7 @@ const QUALIFIER: &str = "";
 const ORGANIZATION: &str = "Plinth";
 const APPLICATION: &str = "Plinth";
 const FILE_NAME: &str = "plinth.toml";
+const PORTABLE_MARKER: &str = "plinth.portable";
 const STORAGE_DIR: &str = "storage";
 const ICONS_DIR: &str = "icons";
 
@@ -35,6 +36,23 @@ impl ConfigStore {
             storage: dirs.data_local_dir().join(STORAGE_DIR),
             icons: dirs.data_local_dir().join(ICONS_DIR),
         })
+    }
+
+    /// Uses a config store beside `exe_path` when a `plinth.portable` marker
+    /// sits next to the executable (portable mode, ROADMAP F-93); otherwise
+    /// falls back to the per-user AppData directories. Returns `(store, portable)`.
+    pub fn discover_for_exe(exe_path: Option<&Path>) -> Result<(Self, bool), ConfigError> {
+        if let Some(store) = exe_path.and_then(Path::parent).and_then(Self::portable_in) {
+            return Ok((store, true));
+        }
+        Self::discover().map(|store| (store, false))
+    }
+
+    fn portable_in(exe_dir: &Path) -> Option<Self> {
+        exe_dir
+            .join(PORTABLE_MARKER)
+            .exists()
+            .then(|| Self::with_path(exe_dir.join(FILE_NAME)))
     }
 
     pub(crate) fn from_parts(path: PathBuf, storage: PathBuf, icons: PathBuf) -> Self {
@@ -497,5 +515,36 @@ mod tests {
         );
         assert_eq!(std::fs::read(&path).unwrap(), NEWER);
         assert!(backups_in(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn portable_marker_missing_returns_none() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(ConfigStore::portable_in(dir.path()).is_none());
+    }
+
+    #[test]
+    fn portable_marker_places_config_storage_icons_and_packs_beside_exe() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(PORTABLE_MARKER), b"").unwrap();
+        let store = ConfigStore::portable_in(dir.path()).expect("portable store");
+        assert_eq!(store.path(), dir.path().join(FILE_NAME));
+        assert_eq!(store.storage_dir(), dir.path().join(STORAGE_DIR));
+        assert_eq!(store.icons_dir(), dir.path().join(ICONS_DIR));
+        for kind in [PackKind::Theme, PackKind::Settings, PackKind::Snapshot] {
+            assert_eq!(store.pack_dir(kind), dir.path().join(kind.folder()));
+        }
+    }
+
+    #[test]
+    fn discover_for_exe_uses_portable_store_when_marker_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(PORTABLE_MARKER), b"").unwrap();
+        let exe = dir.path().join("plinth.exe");
+        let (store, portable) = ConfigStore::discover_for_exe(Some(&exe)).unwrap();
+        assert!(portable);
+        assert_eq!(store.path(), dir.path().join(FILE_NAME));
+        assert_eq!(store.storage_dir(), dir.path().join(STORAGE_DIR));
+        assert_eq!(store.icons_dir(), dir.path().join(ICONS_DIR));
     }
 }

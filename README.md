@@ -266,7 +266,7 @@ On **Windows 10 or 11 (x64)**, open the [latest release](https://github.com/gene
 and choose a package under **Assets**.
 
 - **Installer.** Run the file ending in `x64-setup.exe`, then open Plinth from Start. Installed copies can update themselves.
-- **Portable ZIP.** Extract the file ending in `x86_64-pc-windows-msvc.zip` and run `plinth.exe`. Keep `plinth-watchdog.exe` beside it so it can restore Explorer's icons if Plinth exits unexpectedly.
+- **Portable ZIP.** Extract the file ending in `x86_64-pc-windows-msvc.zip` and run `plinth.exe`. Keep `plinth-watchdog.exe` beside it so it can restore Explorer's icons if Plinth exits unexpectedly. To run in portable mode (keeping the settings file, `storage`, `icons`, and packs beside `plinth.exe` with no registry writes), place an empty `plinth.portable` file beside `plinth.exe`.
 
 Windows may warn about an unsigned build. The [download verification guide](CODE_SIGNING_POLICY.md#verifying-a-download)
 explains how to check a file before you run it.

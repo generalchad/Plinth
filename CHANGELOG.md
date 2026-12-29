@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Portable mode:** placing a `plinth.portable` marker file beside `plinth.exe` keeps configuration, storage, icons, and packs beside the executable, skips DeskSpace AppData migration, and writes no Run-key or desktop-menu registry entries.
+
 - **Use Win+Space for Peek** in **Settings → Plinth → Hotkeys** (off by default). Turning it on lets `Win+Space` toggle Peek from anywhere, overriding Windows' input language switcher while Plinth is running.
 
 - **Shake to tidy:** shake an unlocked, unfolded space left and right by its title bar while dragging to arrange its items onto the grid as one **Undo** step.

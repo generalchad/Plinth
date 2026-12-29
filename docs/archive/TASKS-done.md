@@ -641,3 +641,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C6.** More item presets (F-48).
 - **C54.** Shake to tidy (ROADMAP F-96; app).
 - **C56.** Opt-in Win+Space for Peek (ROADMAP F-13, D32; config, platform, app).
+- **C52.** Portable mode (ROADMAP F-93; config, app).

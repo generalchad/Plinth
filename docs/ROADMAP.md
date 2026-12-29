@@ -2740,7 +2740,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Open; approved from idea Y6 (`TASKS.md` C49) |
 | F-91 | Tint from the wallpaper: average softened wallpaper color under the space as a tint source | M5 | Built (D37); check pending (`TASKS.md` V: C50) |
 | F-92 | Undo history in the tray and space menus | M5 | Built (D11), check pending (`TASKS.md` V, C51) |
-| F-93 | Portable mode: `plinth.portable` marker keeps config and store local with zero registry writes | M8 | Open; approved from idea Y10 (`TASKS.md` C52) |
+| F-93 | Portable mode: `plinth.portable` marker keeps config and store local with zero registry writes | M8 | Built (`C52`): `plinth.portable` beside `plinth.exe` keeps config, storage, icons, and packs local, skips legacy DeskSpace migration, and disables Run-key and desktop-verb registry writes; check pending (`TASKS.md` V: C52) |
 | F-94 | Spaces per Windows Virtual Desktop: show a space on all virtual desktops or one | M6 | Open; decided in D40, approved from idea Y11 (`TASKS.md` C53; spike first) |
 | F-95 | Items glide on sort, Arrange, or lens change | M5 | Open; approved from idea Y12 (`TASKS.md` T49; after section T groundwork) |
 | F-96 | Shake to tidy: shake a space by its title while dragging to Arrange it | M5 | Built (`C54`): rapid horizontal title-bar shake calls `Command::Reflow` in one undo entry; check pending (`TASKS.md` V: C54) |

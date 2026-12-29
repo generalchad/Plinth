@@ -784,12 +784,15 @@ default in `Default`.
   drops any items a hand-edited file listed under a lens, and the next
   `SyncLens` fills them again.
 - `ConfigStore` resolves its paths through `directories::ProjectDirs`
-  (`%APPDATA%\Plinth\Plinth\config\plinth.toml`) or takes an explicit
+  (`%APPDATA%\Plinth\Plinth\config\plinth.toml`), uses a local
+  settings file beside the executable when a `plinth.portable` marker sits
+  next to it (`ConfigStore::discover_for_exe`, F-93), or takes an explicit
   path. `storage_dir()`, where a normal space's shortcuts live, is
   `%LOCALAPPDATA%\Plinth\Plinth\data\storage`, or a `storage` folder
-  beside an explicit config file, so scratch configs never touch real
-  storage. A scratch config writes no per-user registry entries either: the
-  desktop verbs and the Run value are left as the installed build set them.
+  beside an explicit or portable config file, so scratch and portable
+  configs never touch real storage. Neither writes per-user registry entries
+  (the desktop verbs and the Run value are skipped via
+  `App::shell_entries`) or runs `migrate_from_legacy`.
   `save` writes a sibling `*.toml.tmp`, flushes it to disk, and
   renames it, so a crash or a power cut never truncates the config.
 - `icons_dir()`, the cache of downloaded icon sets (`icons.rs`,

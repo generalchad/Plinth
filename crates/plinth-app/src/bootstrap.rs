@@ -25,6 +25,18 @@ fn should_welcome(cli: &Cli, verbs: &[Verb]) -> bool {
         && verbs.is_empty()
 }
 
+/// Shell registry entries (Run key and desktop verbs) are written only for
+/// the regular per-user install, never with `--config` or in portable mode.
+fn shell_entries_enabled(explicit_config: bool, portable: bool) -> bool {
+    !explicit_config && !portable
+}
+
+/// Legacy DeskSpace AppData migration runs only for the regular per-user
+/// install, never with `--config` or in portable mode.
+fn should_migrate_legacy(explicit_config: bool, portable: bool) -> bool {
+    !explicit_config && !portable
+}
+
 #[derive(Default)]
 struct Welcome {
     starter: bool,
@@ -225,9 +237,9 @@ fn hand_off(key: &str, verbs: &[Verb]) -> anyhow::Result<()> {
 pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     plinth_platform::enable_per_monitor_awareness();
 
-    let store = match &cli.config {
-        Some(path) => ConfigStore::with_path(PathBuf::from(path)),
-        None => ConfigStore::discover()
+    let (store, portable) = match &cli.config {
+        Some(path) => (ConfigStore::with_path(PathBuf::from(path)), false),
+        None => ConfigStore::discover_for_exe(std::env::current_exe().ok().as_deref())
             .context("could not find the per-user configuration directory")?,
     };
     // One instance per settings file: the key names its mutex and titles its
@@ -274,9 +286,11 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         }
         Config::new()
     } else {
-        let migration_ok = cli.config.is_some() || store.migrate_from_legacy()
-            .inspect_err(|error| tracing::warn!(%error, "could not migrate configuration from DeskSpace"))
-            .is_ok();
+        let migration_ok = !should_migrate_legacy(cli.config.is_some(), portable)
+            || store
+                .migrate_from_legacy()
+                .inspect_err(|error| tracing::warn!(%error, "could not migrate configuration from DeskSpace"))
+                .is_ok();
         match store.load_profile() {
             Ok(Some(config)) => config,
             Ok(None) => {
@@ -338,13 +352,14 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     let mut app = App::new(config, store, hidden);
     app.app_icon = app_icon;
     app.layer = LayerState::new(cli.takeover_layer, cli.takeover);
-    app.shell_entries = cli.config.is_none();
+    app.shell_entries = shell_entries_enabled(cli.config.is_some(), portable);
     app.verbs_on_start = verbs;
     app.welcomed = welcomed;
     app.debug = debug_log.map(|log| DebugTools::new(log, cli.config.is_none()));
     tracing::info!(
         path = %app.store.path().display(),
         storage = %app.storage.root().display(),
+        portable,
         "starting Plinth"
     );
     let install_on_exit = app.install_on_exit();
@@ -578,5 +593,18 @@ mod tests {
         let user = Verb::parse(&["apply-theme".to_owned(), "My Sunset".to_owned()]).unwrap();
         check_verb(&user, &store).unwrap();
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn portable_and_explicit_config_disable_shell_entries_and_legacy_migration() {
+        for (explicit_config, portable, expected) in [
+            (false, false, true),
+            (true, false, false),
+            (false, true, false),
+            (true, true, false),
+        ] {
+            assert_eq!(shell_entries_enabled(explicit_config, portable), expected);
+            assert_eq!(should_migrate_legacy(explicit_config, portable), expected);
+        }
     }
 }

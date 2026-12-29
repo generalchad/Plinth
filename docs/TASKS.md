@@ -827,11 +827,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
   After: C10c, N3. From idea Y6. Allow a scope to name light and dark theme
   files and switch automatically on `Event::SystemThemeChanged`.
 
-- [ ] **C52. Portable mode (ROADMAP F-93; config, app).** From idea Y10. When
-  a `plinth.portable` marker sits beside the executable, store config,
-  data/storage, and themes locally beside it and skip Run-key, desktop-verb,
-  and registry writes.
-
 - [ ] **C53. Spaces per Windows Virtual Desktop (ROADMAP F-94, D40; platform,
   app).** From idea Y11. First run a spike verifying `IVirtualDesktopManager`
   (`IsWindowOnCurrentVirtualDesktop`, `MoveWindowToDesktop`) works on
@@ -2185,6 +2180,7 @@ that has it.
 | C6 (F-48, D47) | **[needs human]** On **Settings > All spaces > Icons & labels** (and on a customized space), pick **Compact** and **Spacious** from **Item preset**: verify icon size, spacing, and edge padding update and grey out (`75 % / 4 / 6` and `125 % / 16 / 16`); switch to **Custom** and verify those values are seeded and editable; press **Cancel** to restore the previous look. |
 | C54 (F-96) | **[needs human]** Scatter items in an unlocked normal space, shake it left and right by its title bar while dragging, and verify its items arrange cleanly onto the grid; press `Ctrl+Z` and verify the move and tidy undo together. Confirm locked/folded spaces and lenses are unaffected. |
 | C56 (F-13, D32) | **[needs human]** In **Settings > Plinth > Hotkeys**, verify **Use Win+Space for Peek** starts off and warns it overrides Windows' input switcher. Turn it on, press **Apply**, press `Win+Space` over another app to toggle Peek on and off, confirm `Win+Space` during an inline rename still behaves normally, then turn it off and verify Windows' input switcher works again. |
+| C52 (F-93) | **[needs human]** Place an empty `plinth.portable` file beside `plinth.exe` and launch it. Verify `plinth.toml`, `storage/`, `icons/`, and pack folders (`themes/`, `backups/`, `snapshots/`) are created beside `plinth.exe` (not in AppData), DeskSpace migration is skipped, and no Run-key or desktop background context-menu registry entries are written (even if **Start with Windows** is toggled). |
 
 ## Found while working
 
