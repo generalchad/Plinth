@@ -468,6 +468,7 @@ pub enum HotkeyAction {
     TogglePrivacy,
     QuickHide,
     ToggleLock,
+    FindAnything,
 }
 
 /// A global hotkey the Hotkeys page can bind: what it does, the field that
@@ -498,7 +499,7 @@ impl HotkeyBinding {
 /// its `WindowSettings` field, its two `field::` ids, and (for a new action)
 /// a `HotkeyAction` variant; the app registers, applies, and dispatches every
 /// binding from this table.
-pub const HOTKEY_BINDINGS: [HotkeyBinding; 7] = [
+pub const HOTKEY_BINDINGS: [HotkeyBinding; 8] = [
     HotkeyBinding {
         action: HotkeyAction::ToggleSpaces,
         field: field::HOTKEY,
@@ -554,6 +555,14 @@ pub const HOTKEY_BINDINGS: [HotkeyBinding; 7] = [
         label: "Lock or unlock the desktop",
         stored: |window| &window.lock_hotkey,
         stored_mut: |window| &mut window.lock_hotkey,
+    },
+    HotkeyBinding {
+        action: HotkeyAction::FindAnything,
+        field: field::HOTKEY_FIND,
+        note: field::HOTKEY_FIND_NOTE,
+        label: "Find anything",
+        stored: |window| &window.find_hotkey,
+        stored_mut: |window| &mut window.find_hotkey,
     },
 ];
 

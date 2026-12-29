@@ -30,6 +30,7 @@ mod facts;
 mod files;
 mod filter;
 mod filter_tabs;
+mod find;
 mod fold;
 mod fonts;
 mod hit;
@@ -262,6 +263,7 @@ pub struct App {
     edit: EditState,
     /// Session-only per-space inline filter bars (`app/filter.rs`, D33).
     filter: filter::FilterBarState,
+    find: find::FindState,
     /// Session-only fold runtime state (`app/fold.rs`, D36).
     fold: fold::FoldRuntime,
     /// Session-only Privacy mode state (`app/privacy.rs`, D34).
@@ -345,7 +347,7 @@ pub struct App {
 impl App {
     /// Inline rename and a focused filter share the keyboard and caret timer.
     fn captures_text_input(&self) -> bool {
-        self.edit.is_active() || self.filter.is_focused()
+        self.edit.is_active() || self.filter.is_focused() || self.find.is_open()
     }
 
     pub fn new(config: Config, store: ConfigStore, hidden: bool) -> Self {
@@ -367,6 +369,7 @@ impl App {
             pointer: PointerState::default(),
             edit: EditState::default(),
             filter: filter::FilterBarState::default(),
+            find: find::FindState::default(),
             fold: fold::FoldRuntime::default(),
             privacy: privacy::PrivacyRuntime::default(),
             desktop_lock: desktop_lock::DesktopLockRuntime::default(),
@@ -577,6 +580,7 @@ impl App {
                 self.toggle_desktop_lock(ui);
                 ui.pause_keys(LOCK_KEY_PAUSE_MS);
             }
+            HotkeyAction::FindAnything => self.toggle_find_popup(ui),
         }
     }
 }
@@ -591,6 +595,9 @@ impl EventHandler for App {
             Event::Started => self.on_started(ui),
             Event::Space { id, event } => self.on_space_event(ui, SpaceId(id), event),
             Event::EditKey(key) => {
+                if self.on_find_edit_key(ui, key) {
+                    return;
+                }
                 self.on_space_keys(ui);
                 if !self.apply_filter_key(ui, key) {
                     self.apply_edit_key(ui, key);
@@ -621,6 +628,9 @@ impl EventHandler for App {
                 self.on_navigate(ui, key);
             }
             Event::PointerDownOutside { on_desktop } => {
+                if self.find.is_open() && !ui.is_find_popup_hovered() {
+                    self.close_find_popup(ui);
+                }
                 self.dismiss_info_tip(ui);
                 self.end_keyboard_reveal(ui);
                 self.unfocus_filter_bar(ui);
@@ -713,6 +723,9 @@ impl EventHandler for App {
             }
             Event::ItemFactsRead => self.collect_item_facts(),
             Event::Zoom(action) => self.zoom(ui, action),
+            Event::FindPopup(plinth_platform::FindPopupEvent::Click { index, shift }) => {
+                self.on_find_click(ui, index, shift);
+            }
             Event::RecentColors(colors) => {
                 self.config.recent_colors = colors;
                 self.schedule_save(ui);

@@ -286,6 +286,7 @@ impl App {
             || !self.selection.spaces.is_empty()
             || self.edit.is_active()
             || self.filter.is_focused()
+            || self.find.is_open()
             || self.selection.surface.is_some()
             || self.peek.is_active();
         if wanted != self.selection.watching_outside {

@@ -25,6 +25,7 @@ pub mod monitor;
 pub mod placement;
 pub mod restack;
 pub mod review;
+pub mod search;
 pub mod snap;
 pub mod snapshot;
 pub mod source;
@@ -64,6 +65,7 @@ pub use placement::{
     ReconciledSpace, find_monitor_for_rect, logical_home_to_physical, physical_to_logical_home,
     reconcile_space_monitor,
 };
+pub use search::{GlobalSearchIndex, SearchEntry, SearchMatch};
 pub use snap::{
     AlignmentGuide, GapGuide, GuideAxis, ResizeSnap, SnapGuides, SnapOptions, SnapResult,
     auto_gap_axes, measure_guides, snap_move, snap_resize,

@@ -541,6 +541,11 @@ impl App {
 
     /// Toggles the edit caret so it blinks, as Windows does.
     pub(super) fn blink_caret(&mut self, ui: &mut Ui) {
+        if self.find.is_open() {
+            self.find.toggle_caret();
+            self.push_find_popup(ui);
+            return;
+        }
         if let Some(id) = self.filter.focused_space() {
             self.filter.toggle_caret();
             self.refresh_space(ui, id);

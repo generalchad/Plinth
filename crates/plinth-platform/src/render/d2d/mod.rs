@@ -19,7 +19,9 @@ mod desktop_preview;
 mod drag_image;
 mod edit;
 mod effects;
+mod find_popup;
 mod frame;
+mod frame_spec;
 mod geometry;
 mod glyph;
 mod graphics;
@@ -47,6 +49,8 @@ pub(crate) use color_picker::ColorPickerPainter;
 pub(crate) use desktop_preview::{PreviewLook, render_desktop_preview, render_space_preview};
 pub(crate) use drag_image::render_items;
 pub(crate) use edit::hit_test_title_edit;
+pub(crate) use find_popup::FindPopupPainter;
+pub(crate) use frame_spec::{BorderStroke, PaintFrame};
 pub(crate) use glyph::rasterize;
 pub(crate) use guides::render_guides;
 pub(crate) use label_widths::{measure_label_widths, measure_title_width};
@@ -59,8 +63,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use plinth_core::geometry::{Point, Rect};
-use plinth_core::theme::{Backdrop, Color, EditColors, LABEL_SIZE_RANGE};
+use plinth_core::geometry::Rect;
+use plinth_core::theme::{Color, EditColors, LABEL_SIZE_RANGE};
 use windows::UI::Composition::{CompositionDrawingSurface, CompositionGraphicsDevice};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Direct2D::Common::{
@@ -763,43 +767,10 @@ impl Painter {
     }
 }
 
-/// How a space window's edge is drawn; decided by the window from its style
-/// and placement.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct PaintFrame {
-    /// Desktop-hosted windows get no per-pixel alpha; paint them opaque.
-    pub opaque: bool,
-    /// Space backdrop material, used by the painter for Acrylic grain and Mica
-    /// wallpaper rendering.
-    pub backdrop: Backdrop,
-    /// Resolved dark/light mode for luminosity stabilization on Acrylic/Mica.
-    pub dark: bool,
-    /// Whether the window renders through Windows.UI.Composition.
-    pub composed: bool,
-    /// Window top-left origin in desktop coordinates, for sampling Mica wallpapers.
-    pub screen_origin: Point,
-    /// Corner radius the painter rounds the body to; 0 when DWM rounds the
-    /// window or the corners are square.
-    pub radius: i32,
-    /// The radius of the window's visible corners, in window pixels, which
-    /// the border and the highlight follow. It can differ from `radius`:
-    /// where DWM rounds the window, the body is not rounded but the outlines
-    /// follow DWM's corners.
-    pub outline_radius: f32,
-    pub border: Option<BorderStroke>,
-    /// The settings window's highlight outline's level, 0 (off) to 1 (full).
-    /// The space window fills it from its own fade.
-    pub highlight: f32,
-}
-
-/// The border a painter draws, in window pixels.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct BorderStroke {
-    pub width: f32,
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
+    use plinth_core::geometry::Point;
+    use plinth_core::theme::Backdrop;
     use windows::Foundation::Size;
     use windows::Graphics::DirectX::{DirectXAlphaMode, DirectXPixelFormat};
     use windows::UI::Composition::Compositor;

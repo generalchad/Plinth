@@ -60,6 +60,9 @@ pub struct WindowSettings {
     /// Locks or unlocks the whole desktop's arrangement (ROADMAP D57). Empty
     /// means unbound.
     pub lock_hotkey: String,
+    /// Opens the Find anything global search pop-up (ROADMAP F-87). Empty
+    /// means unbound.
+    pub find_hotkey: String,
     /// Start with the spaces hidden (`--show` overrides it).
     pub start_hidden: bool,
     /// Run Plinth at sign-in through the per-user `Run` key.
@@ -300,6 +303,7 @@ impl Default for WindowSettings {
             privacy_hotkey: String::new(),
             quick_hide_hotkey: String::new(),
             lock_hotkey: "Win+Alt+L".to_string(),
+            find_hotkey: String::new(),
             start_hidden: false,
             start_with_windows: false,
             take_over_desktop: true,
@@ -1235,6 +1239,17 @@ mod tests {
         let text = toml::to_string(&config).unwrap();
         let back: Config = toml::from_str(&text).unwrap();
         assert!(back.window.lock_hotkey.is_empty(), "unbound stays unbound");
+    }
+
+    #[test]
+    fn find_hotkey_defaults_empty_and_round_trips() {
+        let parsed: Config = toml::from_str("version = 2\n[window]\n").unwrap();
+        assert!(parsed.window.find_hotkey.is_empty());
+        let mut config = Config::new();
+        config.window.find_hotkey = "Ctrl+Alt+F".to_string();
+        let text = toml::to_string(&config).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back.window.find_hotkey, "Ctrl+Alt+F");
     }
 
     #[test]

@@ -576,6 +576,9 @@ fn classify(vk: u32, shift: bool) -> Option<usize> {
         v if v == VK_RIGHT.0 as u32 => moves(KIND_RIGHT, KIND_SELECT_RIGHT),
         v if v == VK_HOME.0 as u32 => moves(KIND_HOME, KIND_SELECT_HOME),
         v if v == VK_END.0 as u32 => moves(KIND_END, KIND_SELECT_END),
+        v if v == VK_UP.0 as u32 => KIND_UP,
+        v if v == VK_DOWN.0 as u32 => KIND_DOWN,
+        v if v == VK_RETURN.0 as u32 && shift => KIND_COMMIT_SHIFT,
         v if v == VK_RETURN.0 as u32 => KIND_COMMIT,
         v if v == VK_ESCAPE.0 as u32 => KIND_CANCEL,
         _ => return None,
@@ -1051,6 +1054,9 @@ mod tests {
         assert_eq!(classify(VK_BACK.0 as u32, false), Some(KIND_BACKSPACE));
         assert_eq!(classify(VK_LEFT.0 as u32, true), Some(KIND_SELECT_LEFT));
         assert_eq!(classify(VK_RETURN.0 as u32, false), Some(KIND_COMMIT));
+        assert_eq!(classify(VK_RETURN.0 as u32, true), Some(KIND_COMMIT_SHIFT));
+        assert_eq!(classify(VK_UP.0 as u32, false), Some(KIND_UP));
+        assert_eq!(classify(VK_DOWN.0 as u32, false), Some(KIND_DOWN));
         assert_eq!(classify(VK_ESCAPE.0 as u32, false), Some(KIND_CANCEL));
         assert_eq!(classify(VK_A.0 as u32, false), None);
     }

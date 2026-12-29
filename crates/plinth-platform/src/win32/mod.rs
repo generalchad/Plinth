@@ -29,6 +29,7 @@ mod drop_target;
 mod dwm;
 pub(crate) mod file_move;
 pub(crate) mod file_op;
+mod find_popup;
 mod flame_overlay;
 mod folder_list;
 pub(crate) mod folder_peek;

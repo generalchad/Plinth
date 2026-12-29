@@ -324,6 +324,12 @@ pub enum DebugEvent {
     Closed,
 }
 
+/// What a click inside the Find anything pop-up reports (ROADMAP F-87).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindPopupEvent {
+    Click { index: usize, shift: bool },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// The runtime is ready; create space windows now.
@@ -437,6 +443,8 @@ pub enum Event {
     },
     /// A zoom pop-up button was clicked (see `Ui::show_zoom_bar`).
     Zoom(ZoomAction),
+    /// A click on a match row in the Find anything pop-up (ROADMAP F-87).
+    FindPopup(FindPopupEvent),
     /// The color picker's recent colors changed after a pick, most recent
     /// first (see `Ui::set_recent_colors`). Save them.
     RecentColors(Vec<plinth_core::theme::Color>),

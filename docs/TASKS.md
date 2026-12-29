@@ -770,13 +770,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 ### Graduated Section 8 ideas (ROADMAP F-87..F-97, D6, D32, D37, D40)
 
-- [ ] **C46. Find anything global search pop-up (ROADMAP F-87; app, platform).**
-  From idea Y1. Add a `HOTKEY_BINDINGS` row and a never-activated pop-up (like
-  `zoom_bar.rs`) using `SearchIndex` across all spaces and lenses (`Enter`
-  opens the chosen item; `Shift+Enter` scrolls its space to it and selects it).
-  **[needs human]** check: invoke via hotkey over apps, filter across spaces
-  and lenses, test `Enter` and `Shift+Enter`.
-
 - [ ] **C53. Spaces per Windows Virtual Desktop (ROADMAP F-94, D40; platform,
   app).** From idea Y11. First run a spike verifying `IVirtualDesktopManager`
   (`IsWindowOnCurrentVirtualDesktop`, `MoveWindowToDesktop`) works on
@@ -2058,6 +2051,7 @@ that has it.
 | C33 (F-74, D42) | **[needs human]** Ctrl+click multiple space title bars (and marquee select on the taken-over desktop), confirm the steady accent outline, drag them together (verifying `F-35` snapping, `F-66` measuring guides, work-area clamping, and refusal when any selected space is locked), test batch **Lock N spaces**, **Fold N spaces**, and **Delete N spaces…** from the space menu, and verify each reverses in one **Undo** (`Ctrl+Z`). |
 | C34a (F-75) | In a lens, browse three levels down into nested subfolders, right-click the lens, and confirm **Go to lens folder** appears above **Open folder**; choose it and verify the lens returns directly to its own folder with its own title, clears the Back button, and no longer lists **Go to lens folder** in its space menu. |
 | C34 (F-75, D43) | **[needs human]** Browse 2–3 levels deep in a lens at 100 % and 150 %, hover ancestor breadcrumb segments (and leading `…` when truncated) to confirm underline and hand cursor, click them to jump straight to that ancestor (including root via `…`), confirm rapid clicks do not fold, and drag files onto an ancestor breadcrumb segment to move or copy them into that folder. |
+| C46 (F-87) | **[needs human]** Bind **Find anything** in **Settings → Plinth → Hotkeys**, invoke it over another app, type to filter across spaces, inactive tabs, folded spaces, and loaded lenses, navigate with `Up`/`Down`, press `Esc` or click outside to dismiss, press `Enter` (or click a row) to open an item, and press `Shift+Enter` (or Shift+click) to reveal, unfold/switch tab, scroll to, and select it. |
 | Settings pane refresh | In Settings (light and dark, 100 % and 150 %), click between Plinth, All spaces, normal spaces, and lenses in the left scopes pane: verify the second categories pane, header title/icon/banner, and page content all update immediately with no leftover rows below shorter lists, no click needed in the second pane, and smooth page switches; also switch categories with the mouse and keyboard (including opening a collapsed group with arrow keys). |
 | C35 (F-76) | On a OneDrive lens in Large icons, List, and Tiles (and Details), open Settings > Folder: toggle "Show sync status" off and on; in Large icons, List, and Tiles the glyphs go and come back live and labels shift/unshift with them, Cancel puts it back, OK keeps it across a restart, Details' Status column stays unchanged, and on a local lens the check box is greyed out. |
 | C39 (F-80, D37) | **[needs human]** In Settings → All spaces → Icons & labels set **Icon tint** to **Shades of one color**. Every icon in the spaces and lenses turns to light and dark shades of the color, still recognizable, shortcut arrows included; picture and video thumbnails, the title bars' icons, and loose icons on the desktop keep their colors. Drag the strength from 100 % to 10 %: the icons' own colors come back smoothly, with no lag on a space of about 100 icons. The Items page's preview shows the same icons. Drag a tinted item: the drag image is tinted. Then choose **Shades of the wallpaper's color**: with a different wallpaper on each monitor each takes its own, a space dropped on the other monitor changes to that one's, a new wallpaper or a plain background color changes them within a moment, and it still works with Windows' Transparency effects off. Look at a nearly black and a nearly white wallpaper: icons stay readable. Give one space its own look without a tint: only that space is plain. |

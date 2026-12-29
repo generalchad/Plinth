@@ -2734,7 +2734,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-84 | Layout templates: deploy one layout from a file or a share, in Locked, Flexible, or Unlocked mode | M10 | Open; decided in D48 (`TASKS.md` C43) |
 | F-85 | Shared-device cleanup: rules that file a desktop's clutter at logon or on a verb, with a report and an undo | M10 | Open; decided in D48 (`TASKS.md` C44) |
 | F-86 | Managed install: a machine-wide silent installer and a deployment guide (Intune, Group Policy) | M10, M8 | Open; decided in D6 (`TASKS.md` C45) |
-| F-87 | Find anything: global hotkey search pop-up across all spaces and lenses | M7 | Open; approved from idea Y1 (`TASKS.md` C46) |
+| F-87 | Find anything: global hotkey search pop-up across all spaces and lenses | M7 | Built (`TASKS.md` C46; **[needs human]**) |
 | F-88 | What's new in a lens: fading dot on newly arrived items and count on folded title | M5 | Built; check pending (`TASKS.md` V: C47) |
 | F-89 | Step aside while presenting: auto-hide spaces during full-screen apps or presentation mode | M5 | Built: `step_aside_while_presenting` polls `user_is_presenting()` via `Timer::PresentationCheck` and hides/restores spaces with Startup Out/In; check pending (`TASKS.md` V: C48) |
 | F-90 | Light and dark theme-file pairs: auto-switch when Windows switches light/dark | M5 | Built (`C49`): `ThemePair` on **Settings → Theme & colors** (All spaces and per space) switches automatically on `Event::SystemThemeChanged` and startup; check pending (`TASKS.md` V: C49) |

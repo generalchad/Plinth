@@ -11,6 +11,7 @@
 //! (`with_runtime`), never across a Win32 call that can send messages.
 
 mod ui_chrome;
+mod ui_find;
 mod ui_input;
 mod ui_shell;
 mod ui_spaces;
@@ -128,6 +129,7 @@ struct Runtime {
     info_tip: Option<InfoTip>,
     /// The zoom pop-up (ROADMAP F-57), created when it is first shown.
     zoom_bar: Option<HWND>,
+    find_popup: Option<HWND>,
     /// Live measuring guides overlay, created when first shown.
     guide_overlay: Option<HWND>,
     /// Last rendered guides visual so steady pointer moves skip redundant redraws.
@@ -417,6 +419,7 @@ pub(crate) fn destroy_ui_windows() {
         windows.extend(runtime.debug.take());
         windows.extend(runtime.layer.take());
         windows.extend(runtime.zoom_bar.take());
+        windows.extend(runtime.find_popup.take());
         windows.extend(runtime.guide_overlay.take());
         runtime.last_snap_guides = None;
         (windows, runtime.drag_ghost.take(), runtime.info_tip.take())
@@ -548,6 +551,7 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
             drag_ghost: None,
             info_tip: None,
             zoom_bar: None,
+            find_popup: None,
             guide_overlay: None,
             last_snap_guides: None,
             recent_colors: Vec::new(),

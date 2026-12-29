@@ -388,4 +388,6 @@ pub mod field {
     pub const LIGHT_THEME: u32 = 379;
     pub const DARK_THEME: u32 = 380;
     pub const THEME_PAIR_NOTE: u32 = 381;
+    pub const HOTKEY_FIND: u32 = 382;
+    pub const HOTKEY_FIND_NOTE: u32 = 383;
 }

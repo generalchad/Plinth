@@ -33,6 +33,11 @@ pub enum EditKey {
     Copy,
     Cut,
     Paste,
+    /// Arrow up/down inside list-backed pop-ups (such as Find anything).
+    MoveUp,
+    MoveDown,
+    /// Shift+Enter (reveal/select item in Find anything; commits in renames).
+    CommitShift,
     Commit,
     Cancel,
     /// Clear focus from an editable control without committing or discarding
@@ -188,9 +193,14 @@ impl TextEdit {
                 self.caret = self.text.len();
                 EditOutcome::Changed
             }
-            EditKey::Commit => EditOutcome::Commit,
+            EditKey::Commit | EditKey::CommitShift => EditOutcome::Commit,
             EditKey::Cancel => EditOutcome::Cancel,
-            EditKey::Copy | EditKey::Cut | EditKey::Paste | EditKey::Blur => EditOutcome::Ignored,
+            EditKey::Copy
+            | EditKey::Cut
+            | EditKey::Paste
+            | EditKey::Blur
+            | EditKey::MoveUp
+            | EditKey::MoveDown => EditOutcome::Ignored,
         }
     }
 

@@ -7,6 +7,7 @@ pub mod d2d;
 pub mod dissolve;
 #[cfg(test)]
 mod effect_sheet;
+pub mod find_popup;
 pub mod flames;
 pub(crate) mod glyph;
 pub mod guides;
@@ -30,6 +31,7 @@ pub(crate) use d2d::{BorderStroke, PaintFrame};
 pub use d2d::{
     BreadcrumbSegment, Painter, PreparedScene, measure_breadcrumb_segments, title_text_rect,
 };
+pub use find_popup::{FindPopup, FindPopupRow};
 pub use guides::GuidesVisual;
 pub use scene::{
     ColumnAlign, DetailsColumnKind, DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual,

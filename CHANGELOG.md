@@ -9,6 +9,8 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Find anything:** bind a global hotkey in **Settings → Plinth → Hotkeys** to open a search pop-up over any app and filter items across all spaces, inactive tabs, folded spaces, and loaded lenses. Press `Enter` (or click) to open the selected item, or `Shift+Enter` (or `Shift`+click) to reveal, scroll to, and select it.
+
 - **Clickable lens breadcrumbs:** while browsing subfolders inside a lens (`Title › Sub › Sub2`), hover any ancestor segment (or the leading `…` when truncated) for an underline and hand cursor, click to jump straight to that folder, or drop files onto a segment to move or copy them there.
 
 - **Select and move several spaces:** `Ctrl`+click space title bars (or drag a marquee around whole spaces on the taken-over desktop) to select several spaces with an accent outline. Drag them together with snapping, measuring guides, and work-area clamping as one **Undo** step, or right-click to batch **Lock**, **Fold**, or **Delete** them together.
