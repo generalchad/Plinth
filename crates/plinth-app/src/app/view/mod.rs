@@ -125,6 +125,7 @@ impl App {
             self.privacy.forget(stale_id);
             self.desktop_lock.forget(stale_id);
             self.lens_new.forget(stale_id);
+            self.selection.forget_space(stale_id);
             ui.destroy_space(*stale, delete);
         }
         self.refresh_tray(ui);
@@ -191,6 +192,7 @@ impl App {
                 .highlighted()
                 .is_some_and(|id| surface == Surface::Space(id)),
             highlight_fades: self.animations_play(),
+            selected_space: matches!(surface, Surface::Space(id) if self.selection.is_space_selected(id)),
             masked: self.masking(surface),
             lock_flash: matches!(surface, Surface::Space(id) if self.is_lock_flashing(id)),
             desktop_locked: self.config.desktop.is_locked(),

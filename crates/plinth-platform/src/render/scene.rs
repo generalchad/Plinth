@@ -229,6 +229,9 @@ pub struct SpaceScene {
     /// Whether the highlight fades in and out rather than switching: off
     /// while Windows' "Animation effects" is off.
     pub highlight_fades: bool,
+    /// Draws a steady full-strength accent outline when this space is part of
+    /// a multi-space selection (ROADMAP F-74, D42).
+    pub selected: bool,
     /// What Privacy mode hides while it masks the space (ROADMAP D34).
     pub masked: Masking,
     /// Keep this space's windows out of screenshots and screen shares

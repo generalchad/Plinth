@@ -120,6 +120,7 @@ pub fn desktop_layer_scene(
         folded: false,
         highlight: false,
         highlight_fades: false,
+        selected: false,
         masked: Masking::default(),
         exclude_capture: false,
         drop_into: if view.desktop_locked {

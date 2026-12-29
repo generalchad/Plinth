@@ -759,7 +759,7 @@ impl EventHandler for App {
             Some(Surface::Space(id)) if self.is_browsed(id)
         );
         ui.watch_selection_keys(
-            !editing && !self.selection.items.is_empty(),
+            !editing && (!self.selection.items.is_empty() || !self.selection.spaces.is_empty()),
             !editing && self.selection.surface.is_some(),
             !editing && browsed,
         );

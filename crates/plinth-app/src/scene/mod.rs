@@ -121,6 +121,8 @@ pub struct ViewState {
     /// Whether that outline fades in and out rather than switching, as
     /// Windows' "Animation effects" says.
     pub highlight_fades: bool,
+    /// Steady accent outline for multi-space selection (ROADMAP F-74, D42).
+    pub selected_space: bool,
     /// What Privacy mode hides (ROADMAP D34): the parts the user chose, while
     /// the space's own or the session's Privacy mode is on and nothing
     /// reveals it; nothing otherwise.
@@ -492,6 +494,7 @@ pub fn space_scene_with_details(
         folded,
         highlight: view.highlight,
         highlight_fades: view.highlight_fades,
+        selected: view.selected_space,
         masked: Masking::default(),
         exclude_capture: space.exclude_capture(),
         drop_into: drop_into(space, view.desktop_locked),

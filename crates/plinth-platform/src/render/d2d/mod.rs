@@ -639,9 +639,20 @@ impl Painter {
                 scene.border,
             );
 
-            // Drawn last, so the settings window's highlight sits over the
-            // border. Its level comes from the window, which fades it (D26).
-            if frame.highlight > 0.0 {
+            // Drawn last, so the selection or settings highlight sits over the
+            // border. Multi-space selection is a steady accent outline (D42);
+            // the settings highlight level comes from the window, which fades it (D26).
+            if scene.selected {
+                frame::stroke_frame_shape(
+                    target,
+                    brush,
+                    inset(whole, HIGHLIGHT_GAP),
+                    (frame.outline_radius - HIGHLIGHT_GAP).max(0.0),
+                    scene.style.corner_rounding,
+                    HIGHLIGHT_WIDTH,
+                    scene.check_fill.with_alpha(255),
+                );
+            } else if frame.highlight > 0.0 {
                 let alpha = (255.0 * frame.highlight.clamp(0.0, 1.0)).round() as u8;
                 frame::stroke_frame_shape(
                     target,
@@ -850,6 +861,7 @@ pub(crate) mod tests {
             folded: false,
             highlight: false,
             highlight_fades: false,
+            selected: false,
             masked: Masking::default(),
             exclude_capture: false,
             drop_into: DropInto::Space,

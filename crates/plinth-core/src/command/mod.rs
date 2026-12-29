@@ -138,6 +138,12 @@ pub enum Command {
         id: SpaceId,
         delta: Point,
     },
+    /// Moves several unlocked spaces together by `delta`, clamping the group's
+    /// union rect inside the bounds (ROADMAP F-74, D42).
+    MoveSpaces {
+        ids: Vec<SpaceId>,
+        delta: Point,
+    },
     /// Sets an unlocked space's rect, snapped to the grid and kept inside the
     /// bounds.
     SetSpaceRect {
@@ -395,6 +401,7 @@ impl Command {
             Self::CreateSpace { .. }
             | Self::CreateLens { .. }
             | Self::MoveSpace { .. }
+            | Self::MoveSpaces { .. }
             | Self::SetSpaceRect { .. }
             | Self::PlaceSpace { .. }
             | Self::ResizeSpace { .. }
@@ -477,6 +484,7 @@ impl Command {
             | Self::SetSpaceExcludeCapture { .. }
             | Self::SetSpaceNeverHide { .. }
             | Self::MoveSpace { .. }
+            | Self::MoveSpaces { .. }
             | Self::SetSpaceRect { .. }
             | Self::PlaceSpace { .. }
             | Self::ResizeSpace { .. }
@@ -602,6 +610,7 @@ impl Desktop {
             Command::SetLensView { id, view } => self.apply_set_lens_view(id, view),
             Command::SyncLens { id, items } => self.apply_sync_lens(id, items, layout, bounds),
             Command::MoveSpace { id, delta } => self.apply_move_space(id, delta, layout, bounds),
+            Command::MoveSpaces { ids, delta } => self.apply_move_spaces(&ids, delta, bounds),
             Command::SetSpaceRect { id, rect } => {
                 self.apply_set_space_rect(id, rect, layout, bounds)
             }
@@ -3493,6 +3502,10 @@ mod tests {
                 id: a,
                 delta: Point::new(10, 10),
             },
+            Command::MoveSpaces {
+                ids: vec![a],
+                delta: Point::new(10, 10),
+            },
             Command::SetSpaceRect {
                 id: a,
                 rect: Rect::new(20, 20, 300, 300),
@@ -4273,5 +4286,64 @@ mod tests {
         let loaded: Space = toml::from_str(&raw).unwrap();
         assert_eq!(loaded.monitor(), space.monitor());
         assert_eq!(loaded.home_rect(), space.home_rect());
+    }
+
+    #[test]
+    fn move_spaces_clamps_union_preserves_spacing_and_rejects_locked() {
+        let mut desktop = Desktop::new();
+        let a = desktop.add_space("A", Rect::new(20, 20, 100, 80));
+        let b = desktop.add_space("B", Rect::new(160, 40, 100, 80));
+        let work = Rect::new(0, 0, 300, 200);
+
+        let cmd = Command::MoveSpaces {
+            ids: vec![a, b, a],
+            delta: Point::new(100, 50),
+        };
+        assert!(cmd.arranges());
+        assert!(!cmd.mutates_items());
+        assert_eq!(desktop.touched_by(&cmd).spaces, vec![a, b]);
+        assert_eq!(desktop.apply(cmd, work), CommandOutcome::Applied);
+        // Union was x=20..260 (w=240); clamping shifted dx=40 instead of 100.
+        assert_eq!(desktop.space(a).unwrap().rect(), Rect::new(60, 70, 100, 80));
+        assert_eq!(
+            desktop.space(b).unwrap().rect(),
+            Rect::new(200, 90, 100, 80)
+        );
+
+        // Locking one space rejects the entire group without moving either.
+        desktop.apply(Command::ToggleLock { id: b }, work);
+        assert_eq!(
+            desktop.apply(
+                Command::MoveSpaces {
+                    ids: vec![a, b],
+                    delta: Point::new(-20, -20),
+                },
+                work
+            ),
+            CommandOutcome::Rejected
+        );
+        assert_eq!(desktop.space(a).unwrap().rect(), Rect::new(60, 70, 100, 80));
+
+        // Empty or missing space outcomes.
+        assert_eq!(
+            desktop.apply(
+                Command::MoveSpaces {
+                    ids: vec![],
+                    delta: Point::new(10, 10),
+                },
+                work
+            ),
+            CommandOutcome::Rejected
+        );
+        assert_eq!(
+            desktop.apply(
+                Command::MoveSpaces {
+                    ids: vec![a, SpaceId(999)],
+                    delta: Point::new(10, 10),
+                },
+                work
+            ),
+            CommandOutcome::NotFound
+        );
     }
 }

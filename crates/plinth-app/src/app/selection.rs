@@ -31,6 +31,8 @@ pub(super) struct Selection {
     /// The item with keyboard focus, drawn with a focus rectangle. Follows the
     /// selection, but Ctrl+arrow moves it on its own.
     pub(super) focused: Option<ItemId>,
+    /// Spaces selected for group actions/drag (ROADMAP F-74, D42).
+    pub(super) spaces: Vec<SpaceId>,
     /// Items on the clipboard as a cut, shown ghosted until pasted.
     pub(super) cut: HashSet<ItemId>,
     /// Ticked items in independent item-check-box mode. Session-only.
@@ -195,6 +197,64 @@ impl Selection {
         self.focused = self.focused.filter(|&item| keep(item));
         self.anchor = self.anchor.filter(|&item| keep(item));
     }
+
+    pub(super) fn is_space_selected(&self, id: SpaceId) -> bool {
+        self.spaces.contains(&id)
+    }
+
+    pub(super) fn toggle_space(&mut self, id: SpaceId) {
+        if let Some(pos) = self.spaces.iter().position(|&s| s == id) {
+            self.spaces.remove(pos);
+        } else {
+            self.spaces.push(id);
+        }
+    }
+
+    pub(super) fn set_selected_spaces(&mut self, next: Vec<SpaceId>) -> Vec<SpaceId> {
+        let old = std::mem::replace(&mut self.spaces, next);
+        let mut changed = Vec::new();
+        for id in old.iter().chain(&self.spaces) {
+            if old.contains(id) != self.spaces.contains(id) && !changed.contains(id) {
+                changed.push(*id);
+            }
+        }
+        changed
+    }
+
+    pub(super) fn clear_spaces(&mut self) -> Vec<SpaceId> {
+        std::mem::take(&mut self.spaces)
+    }
+
+    pub(super) fn forget_space(&mut self, id: SpaceId) {
+        self.spaces.retain(|&s| s != id);
+    }
+}
+
+/// Spaces whose visible rect is fully enclosed by `marquee` (D42).
+pub(super) fn marquee_enclosed_spaces(
+    spaces: &[(SpaceId, Rect)],
+    marquee: Rect,
+    additive: bool,
+    existing: &[SpaceId],
+) -> Vec<SpaceId> {
+    let mut selected = if additive {
+        existing.to_vec()
+    } else {
+        Vec::new()
+    };
+    if marquee.width == 0 || marquee.height == 0 {
+        return selected;
+    }
+    for &(id, rect) in spaces {
+        let enclosed = rect.x >= marquee.x
+            && rect.y >= marquee.y
+            && rect.right() <= marquee.right()
+            && rect.bottom() <= marquee.bottom();
+        if enclosed && !selected.contains(&id) {
+            selected.push(id);
+        }
+    }
+    selected
 }
 
 impl App {
@@ -210,12 +270,20 @@ impl App {
         {
             self.refresh_surface(ui, Surface::Space(id));
         }
+        self.clear_selected_spaces(ui);
+    }
+
+    pub(super) fn clear_selected_spaces(&mut self, ui: &mut Ui) {
+        for id in self.selection.clear_spaces() {
+            self.refresh_space(ui, id);
+        }
     }
 
     /// Asks for outside clicks only while there is something for them to
     /// clear, because watching them hooks every mouse event in the session.
     pub(super) fn sync_outside_watch(&mut self, ui: &mut Ui) {
         let wanted = !self.selection.items.is_empty()
+            || !self.selection.spaces.is_empty()
             || self.edit.is_active()
             || self.filter.is_focused()
             || self.selection.surface.is_some()
@@ -858,5 +926,38 @@ mod tests {
         assert!(!wants_desktop_double_click_watch(true, false, false));
         assert!(!wants_desktop_double_click_watch(true, true, true));
         assert!(wants_desktop_double_click_watch(true, true, false));
+    }
+
+    #[test]
+    fn marquee_selects_only_fully_enclosed_spaces() {
+        let spaces = [
+            (SpaceId(1), Rect::new(10, 10, 50, 50)),
+            (SpaceId(2), Rect::new(40, 40, 80, 80)),
+        ];
+        assert_eq!(
+            marquee_enclosed_spaces(&spaces, Rect::new(0, 0, 70, 70), false, &[]),
+            vec![SpaceId(1)]
+        );
+        assert_eq!(
+            marquee_enclosed_spaces(&spaces, Rect::new(0, 0, 70, 70), true, &[SpaceId(2)]),
+            vec![SpaceId(2), SpaceId(1)]
+        );
+        assert_eq!(
+            marquee_enclosed_spaces(&spaces, Rect::new(0, 0, 0, 0), false, &[]),
+            Vec::<SpaceId>::new()
+        );
+    }
+
+    #[test]
+    fn selection_tracks_toggled_and_forgotten_spaces() {
+        let mut selection = Selection::default();
+        selection.toggle_space(SpaceId(1));
+        selection.toggle_space(SpaceId(2));
+        assert!(selection.is_space_selected(SpaceId(1)));
+        assert!(selection.is_space_selected(SpaceId(2)));
+        selection.toggle_space(SpaceId(1));
+        assert!(!selection.is_space_selected(SpaceId(1)));
+        selection.forget_space(SpaceId(2));
+        assert!(selection.spaces.is_empty());
     }
 }

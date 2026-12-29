@@ -1,12 +1,18 @@
 //! `App` pointer gestures: selection, drag, resize, and the marquee.
 
 mod hover;
+mod math;
 mod shake;
 mod space_events;
 
+use math::{DoubleClickTarget, double_click_target};
+pub(super) use math::{
+    alignment_dead_zone, resize_dead_zone, resize_edges_now, right_drag_started,
+};
+
 use plinth_core::fold::FoldOpenMode;
-use plinth_core::geometry::{Point, Rect, Size};
-use plinth_core::{FoldButtonVisibility, ItemId, ResizeEdges, Space, SpaceId, ViewLayout};
+use plinth_core::geometry::{Point, Rect};
+use plinth_core::{FoldButtonVisibility, ItemId, ResizeEdges, SpaceId};
 
 use plinth_platform::{CheckBoxMode, DragImage, Ui, drag_threshold};
 
@@ -14,7 +20,7 @@ use crate::settings::STATUS_BUTTONS;
 
 use super::desktop_lock::LockedAt;
 use super::drag::Drag;
-use super::hit::space_item_at;
+
 use super::selection::marquee_selection;
 use super::view::CHANGE_VIEW;
 
@@ -429,13 +435,23 @@ impl App {
                         origin: point,
                         active: false,
                     };
+                } else if ctrl && !edges.any() && on_title {
+                    self.selection.toggle_space(id);
+                    self.refresh_space(ui, id);
+                    return;
                 } else if (!space.locked() || self.config.desktop.is_locked()) && on_title {
                     // A space locked in place refuses a title drag too, when
                     // the desktop lock is on, so both show the same lock.
                     let grab = Point::new(point.x - space.rect().x, point.y - space.rect().y);
+                    if !ctrl && !self.selection.is_space_selected(id) {
+                        self.clear_selected_spaces(ui);
+                    }
                     self.pointer.shake.reset();
                     self.pointer.drag = self.arranging_press(at, point, Drag::Space { id, grab });
                 } else if !eff_folded && self.space_content_rect(space).contains(point) {
+                    if !ctrl {
+                        self.clear_selected_spaces(ui);
+                    }
                     // Empty content: start a rubber-band selection.
                     self.pointer.drag = Drag::Marquee {
                         surface,
@@ -445,6 +461,9 @@ impl App {
                 }
             }
             Surface::Desktop => {
+                if !ctrl && !shift {
+                    self.clear_selected_spaces(ui);
+                }
                 self.pointer.drag = match item {
                     Some(item) => Drag::Item {
                         surface,
@@ -686,97 +705,35 @@ impl App {
 
         let items = marquee_selection(&cells, rect, additive, &self.selection.items);
         self.selection.rubber_band(surface, items);
+        if surface == Surface::Desktop {
+            let rects: Vec<(SpaceId, Rect)> = self
+                .config
+                .desktop
+                .spaces()
+                .iter()
+                .filter(|space| !space.is_hidden_tab())
+                .map(|space| (space.id, self.effective_visible_rect(space)))
+                .collect();
+            let spaces = super::selection::marquee_enclosed_spaces(
+                &rects,
+                rect,
+                additive,
+                &self.selection.spaces,
+            );
+            for id in self.selection.set_selected_spaces(spaces) {
+                self.refresh_space(ui, id);
+            }
+        }
         self.refresh_surface(ui, surface);
-    }
-}
-
-/// Whether a right press at `press` has moved far enough to `now` to start a
-/// drag, using the same threshold as the left-button drag.
-pub(super) fn right_drag_started(press: Point, now: Point, threshold: Size) -> bool {
-    (now.x - press.x).abs() >= threshold.width || (now.y - press.y).abs() >= threshold.height
-}
-
-/// The movement that starts a resize on each axis: half an item's shorter
-/// side, so a wide inline cell does not make the grab sluggish, and never
-/// less than half the fine `snap` step. A row view has no cell width to
-/// measure, so its row height sets the zone.
-pub(super) fn resize_dead_zone(cell: Size, snap: i32) -> Size {
-    let side = if cell.width > 1 {
-        cell.width.min(cell.height)
-    } else {
-        cell.height
-    }
-    .max(1);
-    let fine = alignment_dead_zone(snap);
-    Size::new(fine.width.max(side / 2), fine.height.max(side / 2))
-}
-
-/// The movement after which a resize may line up with another space while it
-/// still waits out `resize_dead_zone`: half the fine `snap` step. A space a
-/// few pixels off its neighbor would otherwise not answer the short drag that
-/// corrects it.
-pub(super) fn alignment_dead_zone(snap: i32) -> Size {
-    let zone = (snap / 2).max(1);
-    Size::new(zone, zone)
-}
-
-/// The edges a resize moves right now. An axis joins only once the pointer has
-/// left the dead zone around the grab point, so a click or a tiny drag on a
-/// border never resizes the space; once joined, the axis stays active so its
-/// edge tracks the pointer back. Returns the effective edges and the updated
-/// `(active_x, active_y)` flags.
-pub(super) fn resize_edges_now(
-    edges: ResizeEdges,
-    origin: Point,
-    point: Point,
-    dead_zone: Size,
-    active: (bool, bool),
-) -> (ResizeEdges, (bool, bool)) {
-    let active_x =
-        active.0 || ((edges.left || edges.right) && (point.x - origin.x).abs() > dead_zone.width);
-    let active_y =
-        active.1 || ((edges.top || edges.bottom) && (point.y - origin.y).abs() > dead_zone.height);
-    let edges = ResizeEdges {
-        left: edges.left && active_x,
-        right: edges.right && active_x,
-        top: edges.top && active_y,
-        bottom: edges.bottom && active_y,
-    };
-    (edges, (active_x, active_y))
-}
-
-/// What a double-click at `point` (desktop coordinates) acts on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DoubleClickTarget {
-    /// Folds or unfolds the space.
-    TitleBar,
-    /// Opens the item.
-    Item(ItemId),
-    Nothing,
-}
-
-fn double_click_target(
-    space: &Space,
-    title_bar: Rect,
-    content: Rect,
-    layout: &ViewLayout,
-    scroll: i32,
-    point: Point,
-) -> DoubleClickTarget {
-    if title_bar.contains(point) {
-        DoubleClickTarget::TitleBar
-    } else {
-        space_item_at(space, content, layout, scroll, point)
-            .map_or(DoubleClickTarget::Nothing, DoubleClickTarget::Item)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plinth_core::ItemFacts;
+    use plinth_core::geometry::Size;
+    use plinth_core::{GridSpec, ItemFacts, Space, ViewLayout};
 
-    use plinth_core::GridSpec;
     use plinth_core::view_layout::ViewMetrics;
 
     #[test]

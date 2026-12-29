@@ -214,6 +214,49 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_move_spaces(
+        &mut self,
+        raw_ids: &[SpaceId],
+        delta: Point,
+        bounds: Rect,
+    ) -> CommandOutcome {
+        let mut ids = Vec::with_capacity(raw_ids.len());
+        for &id in raw_ids {
+            if !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+        if ids.is_empty() {
+            return CommandOutcome::Rejected;
+        }
+        let mut union: Option<Rect> = None;
+        for &id in &ids {
+            let Some(space) = self.space(id) else {
+                return CommandOutcome::NotFound;
+            };
+            if space.locked {
+                return CommandOutcome::Rejected;
+            }
+            union = Some(match union {
+                Some(acc) => acc.union(space.rect),
+                None => space.rect,
+            });
+        }
+        let Some(union) = union else {
+            return CommandOutcome::Rejected;
+        };
+        let clamped = clamp_to_bounds(union.offset(delta.x, delta.y), bounds);
+        let dx = clamped.x - union.x;
+        let dy = clamped.y - union.y;
+        for id in ids {
+            if let Some(space) = self.space_mut(id) {
+                space.rect = space.rect.offset(dx, dy);
+                space.invalidate_home();
+            }
+        }
+        CommandOutcome::Applied
+    }
+
     pub(super) fn apply_set_space_rect(
         &mut self,
         id: SpaceId,

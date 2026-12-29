@@ -758,12 +758,6 @@ into one tabbed container (ROADMAP M6 item 6) is J9-J14.
 
 - [ ] **C33. Select and move several spaces (ROADMAP F-74, D42; core, app).**
   Design in `ROADMAP.md` D42.
-  - [ ] **C33b (junior, core, app).** Add `Command::MoveSpaces { ids, delta }`
-    (refusing locked spaces, clamping the group's union rect to the work area,
-    one undo entry) with `touched_by` and outcome tests; track multi-space
-    selection (`Ctrl+click` on title bars everywhere, plus marquee enclosing
-    whole spaces on the taken-over desktop only) and render a steady accent
-    outline in `SpaceScene`.
   - [ ] **C33c (senior, app, platform).** After: C33b. Wire multi-space drag
     movement (sharing `F-35` snapping and `F-66` measuring guides) and apply
     space-menu Lock, Fold, and Delete across the whole selection. Update

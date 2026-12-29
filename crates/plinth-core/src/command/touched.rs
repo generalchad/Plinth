@@ -93,6 +93,7 @@ impl Desktop {
             | Command::AutoArrange { id }
             | Command::SetSpaceMonitor { id, .. } => Touched::spaces([*id]),
             Command::MergeSpaces { source, target, .. } => Touched::spaces([*target, *source]),
+            Command::MoveSpaces { ids, .. } => Touched::spaces(ids.iter().copied()),
             Command::RestoreSpaces { spaces } => Touched::spaces(spaces.iter().map(|(id, _)| *id)),
             Command::AddItem { space, .. } => Touched::spaces([*space]),
             Command::RefreshItemFacts { space, .. } => Touched::spaces([*space]),
