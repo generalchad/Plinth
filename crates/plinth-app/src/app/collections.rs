@@ -494,8 +494,6 @@ mod tests {
         }
     }
 
-    const WORK: Rect = Rect::new(0, 0, 1536, 816);
-
     /// The review of `GAMES` with their own collection chosen, for an empty
     /// desktop.
     fn games(app: &mut App) -> CollectionReview {
@@ -506,16 +504,17 @@ mod tests {
     }
 
     fn review(app: &mut App, folders: Vec<FolderFacts>) -> CollectionReview {
+        let work = work_area_at(Point::ZERO);
         let stage = ReviewStage {
             scene: DesktopScene {
-                monitors: vec![WORK],
-                work: WORK,
-                scale: 1.0,
+                monitors: vec![work],
+                work,
+                scale: scale_for(monitor_dpi_at(work.center())),
                 ..DesktopScene::default()
             },
             ..ReviewStage::default()
         };
-        let views = app.collection_views(WORK.center()).unwrap();
+        let views = app.collection_views(work.center()).unwrap();
         assert!(
             app.config.desktop.spaces().is_empty(),
             "the trials are over"

@@ -7,6 +7,13 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-27
+
+### Known issues
+
+- The builds are not code-signed yet, so Windows SmartScreen warns before the
+  first run.
+
 ### Added
 
 - **Find anything:** bind a global hotkey in **Settings → Plinth → Hotkeys** to open a search pop-up over any app and filter items across all spaces, inactive tabs, folded spaces, and loaded lenses. Press `Enter` (or click) to open the selected item, or `Shift+Enter` (or `Shift`+click) to reveal, scroll to, and select it.
@@ -863,7 +870,8 @@ The first public release (preceded by `0.2.0-alpha.1` the same day).
   settings window with live preview.
 - A portable zip and an NSIS installer.
 
-[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/generalchad/Plinth/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/generalchad/Plinth/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/generalchad/Plinth/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/generalchad/DeskSpace/compare/v0.4.0...v0.4.1
