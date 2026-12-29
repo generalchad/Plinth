@@ -1,0 +1,8 @@
+format = 1
+name = "This name is deliberately far longer than one hundred characters so the pack loader clamps it cleanly down to its limit"
+author = "Hostile fixture"
+unknown_top_level = true
+
+[colors]
+border_source = "not_a_real_source"
+unknown_key = 42

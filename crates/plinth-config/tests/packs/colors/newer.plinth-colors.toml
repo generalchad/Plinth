@@ -1,0 +1,6 @@
+format = 99
+name = "Future format"
+future_field = "ignored"
+
+[colors]
+use_accent = true

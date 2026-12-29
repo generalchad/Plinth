@@ -531,7 +531,12 @@ mod tests {
         assert_eq!(store.path(), dir.path().join(FILE_NAME));
         assert_eq!(store.storage_dir(), dir.path().join(STORAGE_DIR));
         assert_eq!(store.icons_dir(), dir.path().join(ICONS_DIR));
-        for kind in [PackKind::Theme, PackKind::Settings, PackKind::Snapshot] {
+        for kind in [
+            PackKind::Theme,
+            PackKind::Settings,
+            PackKind::Snapshot,
+            PackKind::Colors,
+        ] {
             assert_eq!(store.pack_dir(kind), dir.path().join(kind.folder()));
         }
     }

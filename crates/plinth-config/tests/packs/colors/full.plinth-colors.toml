@@ -1,0 +1,31 @@
+format = 1
+name = "Reference full"
+author = "Plinth contributors"
+
+[colors]
+border_source = "custom"
+use_accent = true
+
+[colors.tint]
+r = 32
+g = 64
+b = 96
+a = 255
+
+[colors.text]
+r = 240
+g = 224
+b = 208
+a = 255
+
+[colors.marquee_color]
+r = 51
+g = 102
+b = 153
+a = 255
+
+[colors.border_color]
+r = 17
+g = 34
+b = 51
+a = 255
