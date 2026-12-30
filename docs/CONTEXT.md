@@ -1,2170 +1,648 @@
 # CONTEXT
 
-Plinth's architecture and current behavior; read it before making changes.
-`ENGINEERING.md` has the workflow and engineering rules, `ROADMAP.md` the
-plan, the `D`-numbered decisions, and feature status.
+Plinth's architecture and current behavior. `ENGINEERING.md` owns rules,
+`ROADMAP.md` owns decisions (`Dx`) and feature status (`F-xx`), `TASKS.md`
+owns open work and recipes, and `README.md` owns user-facing controls.
 
 ## 1. What Plinth is
 
-A free and open-source desktop space organizer for Windows. It groups desktop
-items into movable containers ("spaces") and mirrors folders as live "lenses"
-(comparable tools call these Folder Portals), with folding,
-auto-hide, and per-space appearance control. The long-term goal is
-feature-for-feature parity with comparable tools while staying native,
-lightweight, and offline. The tree is an early but usable framework, not a
-finished product. The direction is decided in `ROADMAP.md` section 2.
+A free, open-source, offline Windows desktop organizer built in Rust with
+native Win32 and Direct2D/DirectWrite. It groups desktop items into movable
+containers ("spaces") and mirrors folders as live "lenses" (Folder Portals).
 
-- **Goals:** native Win32 rendering and window behavior (no webview, no
-  runtime); spaces live on the desktop, not above other apps; fast startup,
-  low idle CPU, no telemetry; data-driven rendering and UI so app and platform
-  stay decoupled; simple, forward-compatible configuration.
-- **Non-goals (for now):** cross-platform support (the workspace is
-  Windows-only), cloud sync or accounts, replacing Explorer.
+- **Goals:** native Win32/D2D (no webview/runtime), spaces sit on the desktop
+  below other apps, fast startup, low idle CPU, no telemetry, data-driven UI,
+  forward-compatible TOML config.
+- **Non-goals (for now):** cross-platform support (Windows-only), cloud sync
+  or accounts, replacing Explorer.
 
 ## 2. Current status
 
-- Build health is what CI reports; releases, progress, and feature status
-  are `ROADMAP.md` sections 4 and 7.
-- Verification: many behaviors are unit-tested but not confirmed on screen;
-  `TASKS.md` section V lists them. They collect there without blocking
-  development, while a release waits for the rows it covers. Passing checks
-  are recorded in the commit that deletes the row.
-- History: commits `07dba93`..`18ffac2` replace the old overlay together and
-  only build as a series; bisect across them as one step.
-- Code health: a non-test file past the ~800-line guideline is split using
-  `TASKS.md` ("Recipe: split a large file");
-  `crates/plinth-app/tests/guards/file_size.rs` enforces the limit and lists
-  the exceptions. Section 3 lists the `app/` modules.
+- Releases and feature status live in `ROADMAP.md` sections 4 and 7.
+- Pending on-screen checks collect in `TASKS.md` section V without blocking
+  development; passing checks are recorded in the commit that deletes the row.
+- History note: commits `07dba93`..`18ffac2` replace the old overlay together
+  and only build as a series; bisect across them as one step.
+- Non-test files stay under ~800 lines (`TASKS.md`, "Recipe: split a large
+  file"); `crates/plinth-app/tests/guards/file_size.rs` enforces the limit.
 
 ## 3. Architecture
 
 ```
                  +------------------+
-                 |  plinth-app   |  binary: CLI, event handler, scene and
-                 +---------+--------+  settings-form builders
+                 |  plinth-app      |  CLI, event loop, scene & settings builders
+                 +---------+--------+
                            |  depends on
              +-------------+-------------+---------------------+
              v                           v                     v
    +------------------+        +----------------------+  +------------------+
-   | plinth-config |        | plinth-platform   |  | plinth-update |
-   +---------+--------+        |  Win32, DWM, D2D,    |  |  update check    |
-             |                 |  shell, native UI    |  |  and install     |
-             |                 +----------+-----------+  +------------------+
-             +------------+---------------+
-                          v
+   | plinth-config    |        | plinth-platform      |  | plinth-update    |
+   +---------+--------+        | Win32, DWM, D2D,     |  | update check     |
+             |                 | shell, native UI     |  | and install      |
+             +------------+----+----------+-----------+  +------------------+
+                          v               v
                  +------------------+
-                 |  plinth-core  |
+                 |  plinth-core     |
                  +------------------+
 ```
 
-The rules that keep this shape (dependency direction, `unsafe` only in the
-platform, data-driven UI) are `ENGINEERING.md` section 3.
-
 ### Crate responsibilities
 
-`core`, `config`, `update`, and `app` are `#![forbid(unsafe_code)]`.
+`core`, `config`, `update`, and `app` use `#![forbid(unsafe_code)]`; all
+`unsafe` and Win32 code lives in `plinth-platform`. Rules: `ENGINEERING.md`
+section 3.
 
-- `plinth-core`: the pure domain: geometry, ids, items, spaces, desktop,
-  layout engine, command layer, theme and palette. No OS dependencies, no IO.
-- `plinth-config`: the persisted schema (`Config`, `WindowSettings`),
-  versioning and migration, an atomic `ConfigStore` over TOML, and
-  non-destructive first-run migration from an existing DeskSpace installation
+- `plinth-core`: pure domain model (geometry, ids, items, spaces, desktop,
+  layout, commands, theme, palette, collections, rules). No OS or IO.
+- `plinth-config`: persisted TOML schema (`Config`, `WindowSettings`),
+  migration, atomic `ConfigStore`, packs, and legacy DeskSpace migration
   (`ConfigStore::migrate_from_legacy`).
-- `plinth-update`: update checking and installation (ROADMAP F-45) on
-  `cargo-packager-updater`; it depends on no workspace crate.
-- `plinth-platform`: the UI runtime and message loop, space windows, DWM
-  styling, the Direct2D painter, tray, popup menus, the data-driven settings
-  window, desktop-shell discovery, shell items and the icon cache, DPI, and
-  global hotkeys.
-- `plinth-app`: two binaries. `plinth` (`main.rs`) holds the `clap` CLI
-  (`cli.rs`), startup and welcome (`bootstrap.rs`), the `EventHandler`
-  (`App`, `app.rs`), model-to-scene conversion (`scene/`), the settings
-  form and its mapping onto `Config` (`settings/`, pure), and the managed
-  store that holds a normal space's shortcuts (`storage.rs`).
-  `plinth-watchdog` (`watchdog_main.rs`) is the takeover crash helper.
-  `app.rs` keeps the `App` struct and `on_event`;
-  the rest of `App` is split across `app/`, one `impl App` block each:
+- `plinth-update`: update checking/install on `cargo-packager-updater`; no
+  workspace dependencies.
+- `plinth-platform`: message loop, space windows, DWM/composition, D2D
+  painter, tray, menus, settings/debug/review windows, shell/icons/watches,
+  hooks, DPI, hotkeys.
+- `plinth-app`: `plinth` binary (`cli.rs`, `bootstrap.rs`, `app.rs`,
+  `scene/`, `settings/`, `storage.rs`) and `plinth-watchdog`
+  (`watchdog_main.rs`). `app.rs` holds `App` and `on_event`; behavior splits
+  across `app/`:
 
   | Module | Owns |
   |--------|------|
-  | `ids` | `Timer`, `MenuId`, `NewShortcut`, and the menu preset tables |
-  | `persist` | `dispatch`, `commit`, `save` / `schedule_save` / `flush_save` |
-  | `committed` | `Change` and `Committed`: keeping the settings window's previews apart from what a command commits (D47) |
-  | `effect` | `Effect` and `App::run`: a decision changes `App` and returns effects as data, and `run` carries them out against `Ui`, so tests assert what an event means (R17) |
-  | `view` | resolving a space's look (`theme_for`, `grid_for`, `palette_for`, `layout_for`), `refresh_space`, `reflow_space`, what Windows reports (`SystemLook`), per-space scroll and icon factor (`ViewCache`), the desktop layer and takeover (`LayerState`) |
-  | `hit` | surface lookups (`surface_item_at`, `surface_palette`, `item_index`) |
-  | `selection` | `Selection`, keyboard selection (`on_navigate`, `on_typed`), `active_items` |
-  | `pointer` | `PointerState`, mouse events, resize, hover, marquee |
-  | `wheel` | `on_wheel`, `scroll_by`, `scroll_by_x`, and the plain-data `wheel_action` that picks zoom, sideways, vertical, or nothing |
-  | `zoom` | icon-size zoom (`ZoomLevel`), Ctrl+wheel, Reset, and the zoom pop-up |
-  | `drag` | `Drag`, drag-to-rearrange, the drag image, and drag out |
-  | `columns` | a Details header: a click sorts on release, a drag reorders, a divider drag resizes |
-  | `filter` | `FilterBarState`, per-space session-only inline search/filter bar, live matching, and viewport inset (D33) |
-  | `fold` | `FoldRuntime`, hover/click/drag-over temporary unfolding, 400 ms leave grace, idle auto-fold, and compact pill sizing (D36) |
-  | `desktop_lock` | switching the desktop lock, the lock shown on a title, `lock_refuses`, blocked presses, and which menu entries grey (D57) |
-  | `privacy` | `PrivacyRuntime`: the session-only Privacy mode for every space, the spaces the pointer reveals and their 400 ms re-mask grace, the space the keyboard keeps revealed, `is_masked`, `masking` (what a space hides now), and `hold_for_menu`, which holds fold's re-fold and the re-mask while a menu is open (D34) |
-  | `rename` | `EditState`, inline rename of titles and items |
-  | `files` | drops, delete, prune, `resync_desktop_layer` |
-  | `facts` | reading a normal space's item facts again at startup, and applying what the icon worker hands back |
+  | `ids` | `Timer`, `MenuId`, `NewShortcut`, menu preset tables |
+  | `persist` | `dispatch`, `commit`, debounced/immediate save |
+  | `committed` | `Change`/`Committed`: isolating Settings previews (D47) |
+  | `effect` | `Effect` and `App::run` for pure decision testing |
+  | `view` | `theme_for`/`grid_for`/`palette_for`/`layout_for`, `SystemLook`, `ViewCache`, `LayerState`, theme pairs |
+  | `hit` | `Surface` lookups (`surface_item_at`, `surface_palette`, `item_index`) |
+  | `selection` | `Selection`, arrows, type-to-select, `active_items` |
+  | `pointer` | `PointerState`, mouse/resize/hover/marquee, single-click (D44), `ShakeDetector` (F-96) |
+  | `wheel` | `on_wheel`, scroll axes, `wheel_action` |
+  | `zoom` | `ZoomLevel`, per-space/desktop zoom, zoom pop-up (D52) |
+  | `drag` / `drag_spaces` / `snap` | drag-reorder, drag image, drag-out, multi-space drag, snap guides |
+  | `columns` | Details header sort/reorder/divider resize & batch fit (`columns/fit.rs`) |
+  | `filter` | `FilterBarState`, inline session-only filter bar (D33) |
+  | `fold` | `FoldRuntime`, hover/click/drag unfold, 400 ms grace, idle auto-fold, compact pills (D36) |
+  | `desktop_lock` | desktop lock toggle, flash, refusal gate, blocked presses, menu greying (D57) |
+  | `privacy` | `PrivacyRuntime`, hover/keyboard/rename reveal, 400 ms re-mask grace (D34) |
+  | `rename` | `EditState`, inline title/item rename |
+  | `files` | drops, delete, prune, `resync_desktop_layer`, `create_shortcuts` |
+  | `facts` | startup & store-watch item fact refreshes |
   | `clipboard` | cut / copy / paste |
-  | `collections` | "New collection": finding the installed apps of every kind and opening a space with shortcuts to those of one collection (D58), or a lens on one of the user's folders (D62), and the pictures its window shows (`picture.rs`); app suggestions for a new space, by its title (D60) |
-  | `menus` | space, item, and tray menus, `create_space` |
-  | `pages` | per-monitor named desktop pages, switching, creating, renaming, deleting, moving spaces between pages, and pinning spaces across all pages (D40) |
-  | `page_gestures` | floating page switcher bar (`PageBar`), Instant/Fade/Fly page transition plays, and optional empty-desktop swipe/tilt gestures (D40) |
-  | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
-  | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
-  | `space_icons` | `SpaceIcons`: the title icons' sets, loaded off the main thread, the automatic match memo, the glyph cache, and the download consent (D16) |
-  | `title_icon` | the title icon as a button while a space's title is renamed (D16) |
-  | `lens` | keeping folder watches in line with the model, swapping in a lens's list, browsing into subfolders |
-  | `lens_new` | `LensNewItems`: session-only newly arrived paths per lens, fading dots, and folded title counts (F-88) |
-  | `organize` | "Organize desktop…": planning the cleanup, carrying out what the review confirmed, and the report (D54); `review_stage` is the desktop a review window pictures |
-  | `rules` | Track arrivals on the personal desktop and share the routing plan between automatic runs and the manual review (D41) |
-  | `undo` | `UndoStack`, recording an action, and undoing or redoing it (ROADMAP D11) |
-  | `animation` | turning the settings and Windows' switch into each window's `Play` (ROADMAP D12) |
-  | `settings_session` | the settings window's open, preview, Apply, and Cancel |
-  | `snapshots` | `capture_snapshot`, `take_automatic_snapshot`, `export_snapshot`, `restore_snapshot`, and `apply_snapshot_layout`: layout snapshots, full backups, non-destructive single-undo restore, and automatic pre-bulk-op snapshots (D39) |
-  | `visibility` | show/hide, Quick-hide (`HideMode`, `VisibilityPlan`, `toggle_quick_hide`, empty-desktop double-click via `watch_desktop_double_click` and `Event::DesktopDoubleClicked`, D35), auto-hide after idle (`AutoHideState`, `Timer::AutoHideIdle`, `auto_hide_idle_secs`, F-11), step aside while presenting (`step_aside_while_presenting`, `Timer::PresentationCheck`, F-89), Peek, the desktop "Show spaces" verb, start with Windows; `is_desktop_activity` classifies user events for idle auto-hide |
-  | `pointer` | `PointerState`, drag/resize/marquee/hover, single-click open (`OpenClickMode`, `ShellDisplay::single_click`, `Timer::HoverSelect`, `system_hover_time_ms`, `SpaceScene::underline_hovered`, `NameStyle::Underlined`, F-81, D44), shake-to-tidy (`ShakeDetector`, F-96) |
-  | `lasso` | right-drag lasso space/lens creation on the taken-over desktop and Explorer's desktop (`outside_click::watch_desktop_lasso`, `Event::DesktopLasso`, `drawn_space_rect`, D27) |
-  | `hotkeys` | `Hotkeys`: registering the global hotkeys at start, changing them as one set on Apply, and releasing them; `Registrar` is the seam tests replace |
-  | `info_tip` | the hover info tip |
-  | `debug` | the debug window's panel and actions, and the log console's feed (ROADMAP D14) |
-  | `update` | `UpdateState`, update checks, downloads, the quiet-moment install, `InstallOnExit`; `flow` decides what each event leads to |
-  | `verbs` | `on_verb`: answering a `Verb` from a script or another launch, and `apply_without_window` for a verb that changes settings while the window is closed (ROADMAP D46) |
+  | `collections` | **New collection…** app discovery, folders lenses, preview, title suggestions (D58, D60, D62) |
+  | `menus` | space, item, tray, desktop menus, `create_space` |
+  | `pages` / `page_gestures` | per-monitor desktop pages, pin, `PageBar`, transitions, swipe/tilt (D40) |
+  | `monitors` | monitor affinity, logical home rects, debounced topology reconcile (D38) |
+  | `startup` | `on_started` initialization |
+  | `space_icons` / `title_icon` | icon-set loading, auto-match, glyph cache, consent, rename icon button (D16) |
+  | `lens` / `lens_new` | watch sync, `SyncLens`, subfolder browsing, newly arrived dots/counts (F-88) |
+  | `organize` | **Organize desktop…** plan, execution, report, review stage (D54) |
+  | `rules` | incoming desktop rules tracker & review planner (D41) |
+  | `undo` | `UndoStack`, record/apply/rollback (D11) |
+  | `animation` | turning settings + Windows switch into `Play` values (D12) |
+  | `settings_session` | Settings open, preview, Apply, Cancel |
+  | `snapshots` | snapshot/backup export, validation, restore, rolling auto-snapshots (D39) |
+  | `visibility` | show/hide, Quick-hide, idle auto-hide, presenting check, Peek, Run key (D32, D35) |
+  | `lasso` | right-drag lasso creation on takeover & Explorer desktops (D27) |
+  | `hotkeys` | `Hotkeys` atomic registration & test `Registrar` seam |
+  | `info_tip` | hover info tip targeting |
+  | `debug` | debug window panel, actions, log feed (D14) |
+  | `update` | `UpdateState`, checks, downloads, quiet-moment install, `flow` state machine (D6) |
+  | `verbs` | `on_verb` and `apply_without_window` (D46) |
 
 ## 4. Domain model (`plinth-core`)
 
 ### Geometry and ids
 
-- `Point { x, y }`, `Size { width, height }`, and `Rect { x, y, width, height }`
-  (with `contains`, `intersects`, `union`, `offset`, `inset`,
-  `with_position`, `center`) are `Copy`, `serde`, `Default`.
+- `Point`, `Size`, `Rect` are `Copy`, `serde`, `Default`.
 - `SpaceId(u64)` and `ItemId(u64)` are transparent serde newtypes.
-  `Desktop::next_space_id` / `next_item_id` give the next id above both the
-  ids present and every id handed out this session, so an id freed by a
-  delete is never reused while undo may restore it (ROADMAP D11). The
-  session's highest ids are not saved; after a load the ids present stand in
-  for them.
-- `Page` and `PageId(u64)` (`page.rs`) represent named desktop layout pages
-  per monitor (`Work`, `Gaming`, `Media`). Stored items stay in the single
-  shared store so switching pages never moves files on disk. Spaces carry
-  optional `page: Option<PageId>` and `pinned: bool` (**Pin to all pages**).
-  All mutations go through `Command` (`CreatePage`, `RenamePage`, `DeletePage`,
-  `SwitchPage`, `MoveSpaceToPage`, `SetSpacePinned`, and `RestorePages` for
-  undo/snapshot restore). Inactive-page windows stay hidden alongside inactive
-  tabs (`Ui::hide_tab_with` / `Ui::show_tab_with`). Switching animates with
-  `PageTransition` (`Instant`, `Fade`, or `Fly`), shows the non-activating
-  floating `PageBar` (`win32/page_bar.rs`) at the bottom center of the
-  monitor, and supports optional empty-desktop swipe or horizontal tilt
-  gestures (gated by `page_swipe_gesture`, off by default).
+  `Desktop::next_space_id` / `next_item_id` advance past both live ids and
+  every id handed out this session so deleted ids are never reused while undo
+  could restore them (D11).
+- `Page` / `PageId(u64)` (`page.rs`) model per-monitor pages (D40). Spaces
+  carry `page: Option<PageId>` and `pinned: bool`; stored items stay in the
+  single shared store.
 
 ### Item
 
-`Item` and `ItemKind` (`item.rs`; the fields are documented there) are a
-path, a label, a kind, a grid position, and facts read from the file
-system. A normal space's items are shortcuts in the store, apart from files
-stored or listed in place before spaces held shortcuts; a lens's items are
-its folder's files (ROADMAP D3).
-
-`core` does no IO, so whoever creates an `Item` passes in the `ItemFacts` it
-read with `plinth_platform::item_facts` (to `Item::new` or
-`Command::AddItem`): `kind`, `size`, `modified`, `compressed`, `encrypted`, and
-`cloud_status`; tests pass `ItemFacts::default()`. A lens's listing brings
-them again each time. A normal space's files are read again at each startup
-(`app/facts.rs`) and whenever the managed storage watch (`WatchKey::Store`)
-reports a settled change to the store root: the icon worker reads them once
-no icon is waiting, a file at a time, and hands back one `FactBatch` per
-space carrying the original path with each id. The app drops stale entries
-whose item moved, was removed, or now holds another path before touching the
-model, applies each batch outside every undo entry (waiting for an open one
-to finish first), drops the gone items, writes the facts as one
-`RefreshItemFacts`, and invalidates cached icons for items whose facts
-changed in place so edited shortcuts reload their icons. An unavailable
-storage directory never drops listed items.
-
-An item is dropped for its file only when the file is gone for certain
-(`file_is_gone`): the read says "not found" and the path's drive or share
-still answers. An unplugged drive, a share that is down, and a refused
-read all leave the item listed with the facts it has (ROADMAP D3).
-`App::remove_gone` is the one place that decides, for the startup batch
-and for the prune after an item action alike, and it reads the path the
-item has now. `ItemKind::classify(path, is_folder)` is pure: a
-folder, else by extension; a path with no extension is `Other`, and only
-`with_kind` yields `Drive`. `label` defaults to the file stem. `position` is
-the top-left of the item's grid cell **relative to the space's content
-area**, so moving a space never touches its items.
+- `Item` / `ItemKind` (`item.rs`): path, label, kind, grid position
+  (content-relative inside spaces), and `ItemFacts` (`kind`, `size`,
+  `modified`, `created`, `compressed`, `encrypted`, `cloud_status`).
+  `ItemKind::classify(path, is_folder)` is pure (`Drive` comes from
+  `with_kind`).
+- Facts refresh at startup (`app/facts.rs`) and on `WatchKey::Store` changes
+  via the icon worker (`FactBatch` per space). Stale entries (moved/removed
+  items) are dropped; batches apply outside undo via `RefreshItemFacts`, and
+  changed items invalidate cached icons.
+- `App::remove_gone` drops an item only when `file_is_gone` confirms "not
+  found" on a responsive drive/share; unplugged drives, offline shares, and
+  access denials keep the item listed (D3).
 
 ### Space
 
-`Space` and `SpaceLook` are in `space.rs`, where every field is documented;
-`space_chrome.rs` holds the geometry of its title bar, tab strip, and status bar.
-A space stores a reference to its icon (`SpaceIcon`, `icon.rs`), not the
-picture; it is resolved when the space is drawn (S7).
-
-A space follows the global `Theme`, grid spacing, and typography until it is
-customized. `SpaceLook` is its own copy of every look setting: the whole theme
-(`ui_mode` unused, with composable chrome primitives in `theme/chrome.rs` and
-compiled-in presets in `theme/presets.rs`) plus icon spacing, edge padding,
-`title_height`, and optional per-space `Typography`. It is seeded from the
-global settings (`SpaceLook::from_global`) the first time and kept when
-customization is turned off, so turning it back on restores it. `active_look()`,
-`theme(global)`, and `grid(global)` resolve what a space is drawn with.
-
-Files from before `look` stored per-space `opacity`, `tint`, `text`, and
-`icon_size`. They are still read (private, never written), and
-`merge_legacy_overrides` turns them into a customized look at startup:
-opacity becomes the tint opacity it produced, and a tint or text color turns
-on custom colors, taking the other color from the palette shown at the time.
-
-Helpers: `title_bar()`, `visible_rect()` (the full-width title bar when folded,
-else `rect`), `folded_rect_for_width(desired_width)` (anchored pill rect when
-compact-folded, D36), `content_rect()` (empty when folded),
-`resize_edges_at(point, border) -> ResizeEdges` (none when locked or folded;
-corners twice as wide as edges), item lookup/insert/remove, and `set_position`.
-Per-space `FoldSettings` (`fold.rs`: `open_mode`, `hover_delay_ms`,
-`idle_fold_secs`, `compact`, `anchor`) drives hover/click/idle/compact fold
-policy alongside `Theme.fold_button` (`FoldButtonVisibility`). Item geometry (hit rects, the scroll extent, and the visible
-range) comes from `ViewLayout`, not the space.
-
-`Space::privacy` and `Space::exclude_capture` (D34) are switches saved with
-the space, outside `SpaceLook`: Privacy mode masks its items until it is
-revealed, and capture exclusion keeps its windows out of screen captures.
-`Space::never_hide` (D35) keeps a space on screen when Quick-hide hides spaces
-and desktop icons together (`SetSpaceNeverHide`).
-The app decides on every scene whether a space is masked (`App::is_masked`,
-`app/privacy.rs`): by its own switch or the session-only one for every space,
-unless the pointer is over it or left it less than 400 ms ago (while
-`PrivacyChoices::reveal_on_hover` allows), a rename is open in it, or the
-keyboard last acted on its selection. What a masked space hides is one global
-choice, `WindowSettings::privacy` (`PrivacyChoices`, on All spaces → Privacy): its icons,
-its names (labels, Details cells, tile and Content lines, group headers), and
-its titles (the title and the tab names), the last off by default. The scene
-carries it as `SpaceScene::masked` (`Masking`), and `scene/privacy.rs`
-replaces each hidden text by block characters of the same word lengths, so
-the real names never reach the painter. No item info tip shows while names
-are hidden, nor a lens's title tip while titles are, and the zoom pop-up
-shows a hidden title redacted. The painter draws those
-words as bars and the icons blurred (Rendering, section 6). The desktop
-layer's loose icons are never masked.
-
-`Space.source` (`source.rs`) says what fills the space. `SpaceSource::Items`
-is the default and holds the space's own items, as before. `SpaceSource::Folder`
-makes it a lens (ROADMAP D3, M4): the `FolderView` holds the bound path, the
-hidden and filter settings, and says how the title follows the folder
-(`LensTitle`); `Space.title` is the text every reader shows, computed by the
-app when the folder or the title setting changes. A space also holds a `view`
-(`SpaceView`, `view.rs`): its layout mode, its sort rule, and whether it keeps
-that order as items come and go (D17), apart from `look`, so a normal space and
-a lens share them. `Space::keeps_sorted()` is true for a lens always and for a
-normal space whose view asks; such a space re-sorts after an item is added,
-moved in, or renamed, and when the choice is turned on, and it refuses a
-manual rearrangement. `ViewLayout` (`view_layout.rs`) derives every item's
-rect, the content extent, the scroll axis, and the visible range from the
-mode, the content size, the item count, and the cell metrics. The icon views
-hand it the grid; Small icons (W16) and List (W17) use an inline cell (a 16 px
-icon and one label line beside it). Small icons wraps the cells into rows and
-scrolls down; List fills a column top to bottom and scrolls sideways. Details
-(W18) gives every item a full-width row under a fixed header whose columns
-sort by the space's `SortRule`; the app formats its column text when it builds
-the scene, so painting never asks the shell or the clock. `SpaceView.columns`
-(W30) says which columns a space shows and in what order, Name always first;
-`DETAILS_COLUMNS` holds what each one is. The list is sanitized on load and
-after every edit, and a hand-edited one can never fail the config load. OneDrive-only
-columns (`Column::Status`, reading steady-state placeholder attributes — plus
-`FILE_ATTRIBUTE_UNPINNED` and `System.StorageProviderState` for OneDrive folders
-off the UI thread, capped per listing and never hydrating placeholders) are shown
-and offered in menus, sorting, grouping, and Settings only when the
-folder watch detects that a lens's folder lies under a OneDrive root (`App::onedrive_lenses`);
-a newly created OneDrive lens inserts `Column::Status` right after Name on its first
-listing and amends the creation undo step, while normal spaces and non-OneDrive lenses
-keep any stored spec untouched and hidden. In non-Details views, OneDrive lenses also
-draw each item's `CloudStatus` glyph inline before line 1 of its label (`12` px glyph +
-`3` px gap at 96 DPI, narrowing and left-aligning Grid labels to match) unless
-`FolderView::show_sync_status` (default `true`) is off, while normal
-spaces and local lenses stay untouched. Dragging
-a header divider sets a column's width live (`app/columns.rs`): Name is held at
-its width for the drag, so the divider follows the pointer, and takes the rest
-again on release. Dragging a header moves its column on release, with only an
-insertion mark until then (`DetailsView.drop_mark`). None of the
-order-placed views writes `Item.position`, so a hand arrangement returns when
-the space goes back to an icon view. Tiles (W21) wraps 48 px icons with three
-lines beside each (name, type, size), and Content (W22) puts one item on each
-full-width row with its labelled date and size on the right and a separator
-between rows. `SpaceView.compact` (W33) switches these views' cells to
-`COMPACT_CELLS`; the icon views keep the look's spacing. The lists (Details, Tiles, Content) run to the content's
-edges, as Explorer's do, so Details' first row sits right under its header;
-List keeps a small scaled margin (`LIST_EDGE_PADDING`) independent of the look's
-edge padding so its top and bottom rows clear the title bar and border; its cell
-width follows the longest label (clamped between `LIST_MIN_WIDTH` and
-`LIST_MAX_WIDTH` scaled for display DPI, defaulting to 200 px when empty) via
-D25's 64-candidate DirectWrite measurement cached in `ViewCache` behind
-`ListWidthKey` (zero work on scene builds or wheel notches), attached to
-`GridSpec::list_cell_width` inside `App::layout_at`; interactive resizing caps
-its minimum width at the default single-column width while snapping to whole
-columns when at least one column wide; when a
-List overflows horizontally, `ViewLayout::with_horizontal_scroll_reserve`
-reserves `Theme::horizontal_scroll_bar_inset` so the bottom row keeps that
-margin above the horizontal scroll bar; only
-the icon views keep the look's edge padding (`ViewMode::edge_padding`).
-`SpaceView.group` groups the items in any view (D18). The stored order stays
-as it is: `App::sync_grouping` derives a `Grouping` (display order and groups,
-with the names from `crate::grouping`), cached behind `GroupingKey`
-(`Space::items_revision`, grouping rule, local day, folded groups, and active
-filter projection) so unchanged repaints are O(1), and `ViewLayout::with_grouping`
-maps stored indices to display positions, so its readers need not know. When a space's
-inline filter bar is open (D33), it sits inside the title bar (right-aligned
-beside the title or tab strip when wide, spanning the title slot when narrow,
-and suppressed during an inline title rename), `FilterQuery` matches displayed
-item labels case-insensitively, and `FilterProjection` / `ViewLayout::with_filter` /
-`Grouping::new_filtered` project only matching items into `Space::content_rect`
-without shifting the viewport or mutating `Space.items` or `Item.position`.
-`WindowSettings.type_to_filter` (off by default) lets typing a non-whitespace
-character in a space open and type into the filter bar instead of type-to-select.
-The projection follows the item revision, query and extension display setting. Each rebuild drops selections that vanished
-or stopped matching. Folded groups are
-session state in `ViewCache`; their items have no position, so nothing can hit,
-select, or scroll to them, and a rebuild drops them from the selection. `SpaceView.status_bar` adds Explorer's
-status bar along the bottom edge (W19): the item and selection counts and the
-selected files' size on the left, and the Details and Large icons buttons on
-the right. It is chrome, so `Space::content_rect` leaves its height out and
-layout, scrolling, and hit tests shrink with it. It is off for new spaces and
-on for new lenses. A new lens takes its view, its title mode, and its
-hidden-files choice from All spaces' New lenses page (`WindowSettings.new_lens`);
-a new space its view from the New spaces page
-(`WindowSettings.new_space_view`, W40). `SpaceView.extensions` (W28)
-decides whether a space's labels show filename extensions: `Show` and
-`Hide` are its own answer, and `Automatic` follows today's rule,
-Explorer's option on a space that mirrors Explorer's display
-(`App::shows_extensions`, the one reader). The View ▸ menu's "File name
-extensions" check shows what the space shows now and flips to the
-opposite; the View page offers all three. `SpaceView.thumbnails` (D51)
-similarly uses `Thumbnails` (`Automatic`, `Show`, `Hide`), resolved by
-`App::shows_thumbnails` across normal spaces, lenses, and the taken-over
-desktop (`Automatic` follows Windows' *"Always show icons, never
-thumbnails"* option on every surface). The View ▸ menu's "File thumbnails"
-check flips what the space currently shows (undoable), and the View page
-offers all three. `scene/thumbnails.rs` enables extraction only in
-icon views and Tiles at or above `THUMBNAIL_MIN_LOGICAL_PX` (32 px scaled
-by display DPI), downgrading `OnlineOnly` cloud placeholders to
-`ThumbnailMode::CacheOnly` so thumbnails never hydrate files. `SpaceView.icon_size` (D52, `Option<u16>`, clamped to `SPACE_ICON_SIZE_RANGE` `16..=256`) gives each
-space its own logical icon size override when `ViewMode::Icons` is active without
-detaching `SpaceLook`, while fixed icon presets and order-placed views clear it.
-`Space.tabs` (`TabSettings` in `tabs.rs`, off by default) adds a per-space tab
-strip along `TabOrientation` (`Top`, `Bottom`, `Left`, `Right`) sized within
-`TAB_SIZE_RANGE` (`20..=120` logical px scaled with `title_height`), and saves
-`Space.current_page` (`0`-based, clamped when pages shrink). `Space::tab_strip_rect`
-carves the strip out of the space body and shrinks `Space::content_rect`, so
-`app/tabs.rs` and `scene/tabs.rs` drive `TabStripVisual` (`PreparedScene`
-pre-encoding labels with zero paint allocations) while keeping `ViewLayout`
-rule-free: `Paginate::Fit` pages items by capacity without scrolling, and
-`Paginate::ByGroup` gives each group its own tab (falling back to `Fit` when
-ungrouped). Hit tests, the marquee, keyboard
-navigation, the drag drop index, and the scroll indicator all read the same
-layout. `FolderEntry` is what the platform reads from the folder.
-A lens's items are a live cache, built off the UI thread, because filtering and
-sorting a big folder takes far longer than a frame. The watch worker and lens
-previews read file lengths directly from the listing. For subfolders they
-ask Everything 1.5's local index (`win32/everything.rs`) in the same Windows
-session. One time budget covers the whole listing. An unavailable index or a
-timeout leaves unanswered sizes unknown, so no recursive scan delays other
-watches. Sizes refresh when the folder is listed again.
-
-Views and selection totals use `format_bytes` to let Windows choose the
-units and local decimal separators. Sorting uses the original
-byte counts, even when two sizes round to the same text.
-
-The worker gives the entries to the lens's `LensBuilder` (`lens_build.rs`, pure),
-which filters hidden entries, the view's "Show only" and "Hide" patterns
-(`wildcard::matches`), and its "Modified" window, sorts by the space's
-`SortRule`, keeps the first "Show at most" entries (D30), and reconciles by path so
-an `ItemId` survives a refresh. The window's cutoff is part of the
-`LensRules`, rounded down to the hour, so the rules change once an hour while
-a lens has a window; `App::sync_watches` then sends the moved cutoff, and a
-timer runs it just after each hour turns. Ids come from a block the watch reserved
-(`Desktop::reserve_item_ids`), and an item the model re-points tells the worker
-(`App::note_renamed_lens_item`). The worker posts the finished `LensList` (carrying `arrived`, the newly visible paths since the previous listing), and the
-app swaps it in with `Command::SyncLens`, which places the items; the list
-it replaces is freed off the UI thread (`Desktop::take_retired_items`, in
-`App::dispatch`). Newly arrived items are tracked in session state (`app/lens_new.rs`,
-F-88): while a lens is folded, hidden, a hidden tab, or privacy-masked they stay
-unseen and show `· N new` on its folded title (and compact pill width, via
-`scene::folded_lens_title`); once viewed they hold briefly and fade out via
-`Timer::LensNewFade`, clearing in one step when Windows' "Animation effects" is
-off. `ItemVisual::new_dot_alpha` draws the fading dot on the icon corner
-(`render/d2d/new_dot.rs`). A lens keeps its size whatever its folder lists, and scrolls,
-unless its Folder page's "Resize to fit when contents change" is on
-(`FolderView::resize_to_fit`; ROADMAP D29). One that resizes and would need more
-than its monitor's work area stops at that edge until the folder shrinks, so a
-huge folder never makes a window millions of pixels tall. A list
-names the `LensRules` it was built under, and one that
-no longer matches the lens, like one for a folder it no longer shows, is dropped.
-A change of rules goes to the worker through `App::sync_watches`, and it builds
-again from its last listing without reading the folder. A grouped lens's display
-order stays on the UI thread: on 50,000 items it takes about 3.5 ms, and
-7.4 ms by Type, the figure accepted when B37 landed. Explorer's first type
-name for each extension is loaded by the watch worker when it lists the
-folder, into a cache shared with the UI thread, so the UI thread no longer
-pays that 14 ms spike. They are never written to the config,
-and `Config::migrate` drops any a hand-edited file lists. `AddItem` and
-`MoveItem` into a lens are `Rejected`; file changes there are shell
-operations: a drop on a lens moves
-(or copies) the files into its folder with `Ui::transfer_files` and
-`OnCollision::Ask` (`App::drop_into_lens`). A lens on the storage
-folder, or inside it, is kept but never watched, and counts as unavailable:
-the folder watch refuses it by its final path, so a junction into the store
-is caught too, and the UI thread resolves no lens path to decide it. A
-folder the user has just picked or is writing into is also checked on the
-spot (`ItemStore::allows_lens`; see its callers), against the store's final
-path resolved once at startup.
-An unavailable lens (`App::unavailable_lenses`) stores an
-`UnavailableReason` and draws its reason message — `"Folder not found"`
-(`UnavailableReason::Missing`), `"Network location not available"`
-(`UnavailableReason::Network`), or `"Folder not available"`
-(`UnavailableReason::Other`) — alongside its path in place of items
-(`SpaceScene::placeholder`).
-A lens whose folder was renamed or moved where it may follow (D19) is
-re-pointed with `SetLensFolder`, one "Change folder" undo entry, and shows
-"Folder moved:" and the new path along the bottom of its content area
-(`SpaceScene::notice`, from `App::notices`) until `Timer::Notice` clears it
-about 3 s later.
-A browsed lens's watch holds its handle on the lens's own folder and lists the
-subfolder it shows, so renaming that folder is not blocked by an open handle
-below it; the lens follows the move and drops the browse. A subfolder that
-is renamed or deleted instead leaves its path unavailable, and the lens
-returns to its own folder.
-Opening a folder in a lens (double-click or Enter) shows it in place
-(D18): `App::browsed` keeps, per lens and for the session only, the
-subfolder shown and the lens folder it was browsed under, and
-`App::lens_folder` joins them. Every file operation and the watch read
-`lens_folder`, and so does the title icon, so it and "Folder not
-available" describe the same folder; the lens's settings and title source
-keep its own folder. A shortcut opens as before, since it can point anywhere, and
-`browse_into` never leaves the lens's folder. When the lens's folder
-changes or the lens goes, `sync_watches` drops the browse, and Change
-folder… drops it even for the same folder, so it, its undo, and a restart
-all return to the lens's folder. The
-title reads `Title › Sub › Sub2` (`scene::browse_title`) and, when too
-long, is cut from its start so the folder shown stays in view
-(`SpaceScene::title_keeps_end`). The painter measures the title's
-DirectWrite clusters once per title, so a cut never splits a character,
-and recuts by arithmetic as the width changes. While browsed, those same
-clusters power clickable breadcrumb segments (leading `…` maps to the lens
-root) that underline on hover, jump to the ancestor folder on click, and
-accept dropped files into that ancestor via `Ui::transfer_files`
-(ROADMAP F-75, D43).
-A lens's title bar shows its folder's own shell icon once the icon worker has
-loaded it, and the generic folder icon until then; while unavailable,
-`IconCache::folder_icon` provides the shell's missing-folder overlay
-(`SIID_FOLDER` + `SIID_WARNING`) for `UnavailableReason::Missing`, the
-disconnected network drive icon (`SIID_DRIVENETDISABLED`) for
-`UnavailableReason::Network`, and the generic folder icon otherwise, so a
-slow or unreachable folder never stalls a scene; a normal space's title bar
-shows none. A lens with "Show only" patterns and no icon of its own shows a
-magnifier instead of its folder's icon, alone or as a tab (D45): a symbol of
-the glyph font (`TitlePicture::Symbol`), which `scene::title_picture`
-chooses, while a missing or offline folder still shows the shell's picture.
-Hovering a lens's title bar tips the folder it displays (`scene::title_tip`),
-prefixed with `UnavailableReason::message` while its folder is unavailable;
-a normal space's title bar tips nothing (W27).
-Deleting a lens always asks and only unlists it: its folder and files stay,
-it is no longer watched, and `stored_paths` and `release_item` never touch its
-files.
+- `Space` (`space.rs`, chrome geometry in `space_chrome.rs`) stores
+  `SpaceIcon` by reference (D16), `SpaceSource` (`Items` or `Folder`),
+  `SpaceView` (`view.rs`: view mode, `SortRule`, `Keep sorted`, `columns`,
+  `compact`, `group`, `status_bar`, `extensions`, `thumbnails`, `icon_size`),
+  `FoldSettings` (`fold.rs`), `TabSettings` / `TabMembership` (`tabs.rs`),
+  `privacy`, `exclude_capture`, and `never_hide`.
+- `SpaceLook` copies the full `Theme` (`ui_mode` unused), spacing/padding,
+  `title_height`, and optional per-space `Typography`. Seeded from global
+  settings on first customize (`SpaceLook::from_global`) and preserved when
+  turned off. Legacy per-space overrides migrate via `merge_legacy_overrides`.
+- **Privacy (D34):** `App::is_masked` (`app/privacy.rs`) combines per-space
+  and session-global switches with hover (400 ms grace), rename, and keyboard
+  focus. `scene/privacy.rs` replaces hidden text with block characters before
+  the painter sees it; info tips suppress while names/titles are masked.
+- **Views & layout:** `ViewLayout` (`view_layout.rs`) computes rects, scroll
+  extent, axis, and visible range purely from mode, content size, count, and
+  metrics. Order-placed views (`SmallIcons`, `List`, `Details`, `Tiles`,
+  `Content`) never overwrite `Item.position`. `Details`, `Tiles`, and `Content`
+  run flush to edges; `List` keeps `LIST_EDGE_PADDING`, measures width via
+  `ListWidthKey` (D25 64-candidate cap), and reserves horizontal scrollbar
+  height. `DETAILS_COLUMNS` sanitizes on load.
+- **OneDrive & thumbnails:** `Column::Status` and non-Details `CloudStatus`
+  glyphs appear only when the watch marks a lens under OneDrive
+  (`App::onedrive_lenses`, off-UI reads with zero hydration). `scene/thumbnails.rs`
+  enables thumbnails only in icon views >= `THUMBNAIL_MIN_LOGICAL_PX` and
+  `Tiles`, downgrading `OnlineOnly` items to `ThumbnailMode::CacheOnly` (D51).
+- **Grouping & filtering:** `App::sync_grouping` caches `Grouping` behind
+  `GroupingKey` (`Space::items_revision`, rule, day, folded groups, filter).
+  Folded groups and filtered-out items have no position and cannot be hit,
+  selected, or deleted. `FilterQuery` / `FilterProjection` (`app/filter.rs`,
+  D33) compose without mutating `Space.items`.
+- **Lenses:** `LensBuilder` (`lens_build.rs`) runs off the UI thread on the
+  watch worker: applies hidden flag, `wildcard::matches` filters, modified
+  window (hourly cutoff), `SortRule`, and `limit` (D30), reconciling `ItemId`s
+  from reserved blocks (`Desktop::reserve_item_ids`). Retired item lists are
+  freed off-thread (`Desktop::take_retired_items`). Subfolder sizes query
+  Everything 1.5 (`win32/everything.rs`) within one listing time budget.
+  Stale listings (wrong `LensRules` or folder) are dropped.
+- **Lens store safety & state:** Lenses on or inside the store (checked by
+  final path against the resolved store path) are never watched and show
+  `UnavailableReason` (`Missing` / `Network` / `Other`) with stock shell
+  icons. Browsed subfolders live in `App::browsed` (session-only; watch stays
+  on root so renaming root follows per D19). `SpaceScene::notice` shows
+  `"Folder moved:"` for ~3 s. New arrivals track in `app/lens_new.rs` (F-88).
+  Breadcrumbs reuse the title's DirectWrite clusters (D43). Filtered lenses
+  without custom icons show a magnifier (`TitlePicture::Symbol`).
 
 ### Desktop and desktop layer
 
-`Desktop { spaces: Vec<Space>, layer: DesktopLayer, layout: GridSpec, lock }` has
-crate-private add/remove space and add/remove/move item, behind `Command`,
-and public `space_item_count` and `space_at(point)` (topmost hit on
-`visible_rect`). The `layout` field is the global grid, a setting edited in
-place like the global theme (its doc says why). `move_item` validates the
-target before removing the item, so a failed move never loses it, and resets
-the item's position to the origin for the next re-flow to place. It only
-takes items from spaces, so `Command::MoveItem` on a layer item is `Rejected`;
-a loose item enters a space through the file-move path. `next_item_id` spans
-the spaces and the layer, and `item` finds an item in either. `is_locked()` is
-the desktop lock (D57), saved with the layout; it is not `Space::locked()`,
-one space's Lock position. Multiple spaces can be selected for group movement
-(`Command::MoveSpaces`) and batch Lock, Fold, and Delete actions (ROADMAP F-74,
-D42); `Drag::Spaces` snaps the group's union rect against unselected spaces
-and refuses the drag when any selected space is locked.
-
-`DesktopLayer { items: Vec<Item> }` is the desktop's loose items: the
-Desktop-folder files no space holds (ROADMAP D7). The shell is the source of
-truth, so it is a refreshed cache (`Command::SyncDesktop` reconciles by path,
-keeping `ItemId`s) with no chrome. A layer item's `position` is absolute, in
-virtual-desktop coordinates. `Desktop::layer()` reads it.
+- `Desktop` keeps `spaces`, `layer: DesktopLayer`, `layout: GridSpec`, and
+  `lock` crate-private behind `Command`. `move_item` validates destination
+  before removal and rejects layer items (`MoveItem` is space-only; loose
+  items enter spaces via file-move). `Desktop::space_at` hits topmost
+  `visible_rect` and skips hidden tabs.
+- `DesktopLayer` is a chrome-less cache of loose Desktop-folder files in
+  absolute virtual-desktop coords, reconciled by path via `SyncDesktop`.
+- Multi-space selection uses `Command::MoveSpaces` (D42) and batch
+  Lock/Fold/Delete, refusing locked spaces.
 
 ### Layout engine (`layout.rs`)
 
-`GridSpec` (fields documented there; defaults in its `Default`) is the grid
-every space lays out on.
-
-- `arrange_space` gives a space that sizes itself (`Space::sizes_itself`) the
-  size its items need and lays them on the grid in content-relative cells, as
-  many columns as its width holds. `position_items` does only the second part;
-  a view that places items by order leaves `Item.position` alone (D17). It
-  stamps `grid.title_height` onto the space, so a scale change reaches the
-  title even for user-sized spaces. It does nothing for a locked space;
-  `Command::Reflow` handles those (title height and positions only, size kept).
-- The size a space takes by itself is one rule for every view (D61),
-  `fit_size`, which Fit to contents and a new collection share. An icon grid
-  is up to `columns` wide. Small icons, List, and Tiles fill a column about a
-  dozen lines tall before they take another, up to as many. In Details and
-  Content the rows take the space's width, which a switch from a view with
-  cells sets to a readable one (`rows_width`). `whole_rows_in` stops the space
-  at its monitor's work area, in whole rows, and the rest scrolls; it shrinks
-  again with its items. One that grows over the edge moves back inside
-  (`resize_in_place`). A grouped space keeps its size, and so does an empty
-  one in a view that places by order.
-- `GridSpec` is the logical 96-DPI / 100 % base the config stores;
-  `GridSpec::scaled(scale)` is the effective grid for a display. The app
-  derives a per-space scale (the space's `Theme.icon_size` or Explorer's icon
-  size, times the space's monitor DPI) and shares it through `layout_for(id)`
-  / `metrics_for(id)`. The effective grid also carries that DPI and the look's
-  label size (`GridSpec::on_display`), which `ViewMetrics::for_view` sizes the
-  cells of the order-placed views with. The title bar and window snap step take
-  the DPI alone (`GridSpec::scaled_with_title`), so a zoom or differing icon
-  size never changes them across spaces on the same monitor.
-  Commands take the effective grid of the space under the action
-  (`Desktop::apply_with_layout(command, layout, bounds)`; `apply` delegates
-  with the stored base). Scene geometry, hit tests, and scroll all read the
-  same per-space grid, so painter and pointer always agree. A customized
-  space's base grid and theme are its own (`Space::grid`, `Space::theme`).
-  A space's row is as tall as its items draw
-  (`ItemMetrics::grid_cell_height`), whatever the look (ROADMAP D28); under
-  the `MatchExplorer` preset its column is Explorer's and its cells touch.
-  Only the desktop layer keeps Explorer's whole cell (`App::layer_layout`),
-  since its items sit where Explorer put them. An icon cell's highlight hugs
-  the icon and the lines its own label takes; the painter counts those when
-  it prepares a scene (`render/d2d/label_lines.rs`).
-- `resize_rect` moves the grabbed edges to a point, snapped to the fine
-  `snap` step, keeping opposite edges fixed, at least `min_space_size()` (one
-  icon cell plus padding) and inside the work area of the space's own monitor,
-  wherever the pointer is. With `fit_to_grid` on (the default),
-  `ViewMetrics::fit_rect` rounds the dragged axes to the nearest whole cells
-  that fit there, straight from the pointer (`SnapOptions::before_fit`),
-  keeping the opposite edge: icon cells for
-  the icon views; Small icons, List, and Tiles' own cells; Details and Content
-  rows only, with the width left at `snap` (`ViewMode::rows_fill_width`). The
-  height fit counts the title bar, the status bar, and Details' header as
-  chrome, so no row is cut off by them. An edge that lines up with another
-  space (`ResizeSnap::held_edges`) is not rounded (D22). A pointer back where
-  it grabbed the edge gives the space its first size again. `scroll_step()` is one icon row per
-  wheel notch.
-- `snap_to_grid` / `snap_rect` snap to the grid, `clamp_to_bounds` keeps
-  rects in the work area, and `resolve_collisions` pushes overlapping spaces
-  down.
-- `snap` (`snap_move`, `snap_resize`, `auto_gap_axes`, `measure_guides`, paired
-  with `app/snap.rs`) aligns dragged or resized spaces to sibling edges/centers,
-  workspace margins/centers, and the median gutter inferred from neighbors on
-  the active monitor, falling back per axis to `GridSpec::snap`. Holding `Alt`
-  bypasses snapping, and spaces that are not showing are left out
-  (`App::space_is_shown`); live alignment lines and gap badges draw through
-  `Ui::set_snap_guides` into `win32/guide_overlay.rs`.
-- `placement` turns a space's rect into its logical home rect and back (D38).
-  It scales each edge on its own, so edges that line up still do at another
-  scale, and a space already at its home keeps its exact pixels.
-- `placement::new_space_origin` picks where a new space goes (ROADMAP D10).
-  The app calls it in `App::create_space` and passes the result to
-  `Command::CreateSpace`, which still only clamps, so the starter layout and tests can
-  name an exact spot.
+- `GridSpec` stores the 96-DPI base; `GridSpec::scaled` and `on_display`
+  produce per-space effective grids (`layout_for` / `metrics_for`). Title bar
+  and snap step scale by monitor DPI only (`GridSpec::scaled_with_title`),
+  never by icon zoom.
+- `arrange_space` stamps `title_height`, runs `fit_size` on self-sizing
+  spaces, and places grid items (skipped for order-placed views and locked
+  spaces; `Reflow` handles locked spaces).
+- `fit_size` caps to the monitor's work area in whole rows (`whole_rows_in`)
+  and shifts back inside (`resize_in_place`). `rows_width` picks a readable
+  width when switching into Details/Content (D61).
+- `resize_rect` snaps to `snap` (or `ViewMetrics::fit_rect` when
+  `fit_to_grid` is on, keeping aligned edges in `ResizeSnap::held_edges`
+  unrounded per D22), bounded by the space's monitor work area.
+- `snap` (`snap_move`, `snap_resize`, `auto_gap_axes`, `measure_guides`)
+  drives magnetic alignment and guide badges (D21). `placement` converts
+  rects to/from logical home rects (D38) and picks new-space slots (D10).
 
 ### Command layer (`command/`)
 
-All mutations flow through `Desktop::apply_with_layout(command, layout,
-bounds) -> CommandOutcome` (`Applied | NotFound | Rejected`;
-`is_applied()` is the usual check), where `layout` is the effective grid and
-`bounds` the work area of the monitor nearest the action (`work_area_at`).
-`command/mod.rs` holds the types and a dispatch `match` whose every arm calls
-a private `Desktop::apply_<variant>`; `space_ops.rs`, `item_ops.rs`,
-`lens_ops.rs`, `layer_ops.rs`, and `tab_ops.rs` hold those by what they
-change, and `mod.rs`
-the shared helpers `with_space` (run a
-change on a space or report `NotFound`), `rearrange`, and `close_gap`. The
-variants and their fields are documented on `Command`; the rules below are the
-ones a variant's doc cannot show.
+All mutations go through `Desktop::apply_with_layout(command, layout, bounds)
+-> CommandOutcome` (`Applied | NotFound | Rejected`). Dispatch lives in
+`command/mod.rs`; handlers in `space_ops.rs`, `item_ops.rs`, `lens_ops.rs`,
+`layer_ops.rs`, `tab_ops.rs`.
 
-- While the desktop is locked (D57), a command `Command::arranges` names is
-  `Rejected` before its arm runs. A command that pairs with a file operation
-  is not among them: the app refuses those before it touches a file, so a
-  move already made always reaches the model. `SetDesktopLocked` itself is no
-  undo step.
-- `CreateSpace { title, at, size, locked, view }` clamps to the work area
-  (no snap). `MoveSpace`, `SetSpaceRect`, `ResizeSpace`, and `FitToContents`
-  reject locked spaces and snap to the grid; `PlaceSpace` places a magnet- or
-  `Alt`-placed rect inside bounds without re-snapping to the uniform grid;
-  `SnapAll` skips locked spaces.
-- `ResizeSpace` also rejects folded spaces and an empty edge set, marks
-  the space user-sized, and (with `fit_to_grid`) fits to whole cells of the
-  `ViewMetrics` it carries. `FitToContents` uses `fit_size` for both the
-  confirmation and the resize. It wraps within the current monitor's work
-  area, counting group headers and skipping folded items, and the space sizes
-  itself from then on (D23).
-- A Details lens fits horizontally (D29). `app/columns/fit.rs` measures
-  batches of the current listing with the same formatting as the scene.
-  A change of listing, view, size or font invalidates unfinished work.
-  `FitLensColumns` applies the widths and rect in one undo step. The fitted
-  Name width survives restart, even when the columns scroll sideways.
-  Dragging a divider releases it.
-- `KeepSize` pins the size without moving the rect. The app sends
-  `KeepSize` before re-flowing a self-sizing space whose icon factor changed
-  (`App::keep_size_on_zoom`: the icon-size setting, a preset, another icon
-  view, or Explorer's own size, never a DPI move), so an icon-size change
-  keeps every space's size and re-flows its columns, as an Explorer window
-  does. A zoom of one space pins it too, whichever views it crosses
-  (`App::space_zoom_effects`). Any other view change sizes the space anew, in
-  the change's own undo step (`App::record_resizing`). Settings Cancel puts
-  the spaces its previews resized or pinned back where they were
-  (`Session::resized`). `AddItem`, `MoveItem`, and `AutoArrange` stop a space
-  that keeps its size at its work area too (C12, D23).
-- Tab groups (D45) change together. After every applied command,
-  `keep_groups_whole` (`tab_group.rs`) gives each group the frame (rect,
-  fold, lock, user size, title height) of the member the command changed,
-  the shown one first, and dissolves a group of one; `touched_by` names
-  every member, so the repaint and the undo entry cover the group. A hidden
-  tab takes no part in `SnapAll`'s collisions, and a deleted shown tab hands
-  its place to the tab after it.
-- `SortSpace { id, rule: SortRule }` sorts by the rule's key (name, type,
-  size, or modified), direction, and folders-first, and keeps the rule as the
-  space's own; a lens uses the same rule in `SyncLens`.
-- `RefreshItemFacts { space, facts }` writes only an item's `size`,
-  `modified`, `created`, `compressed`, and `encrypted`, skips an id the space
-  no longer holds, and is `Rejected` when no fact differed. A kept-sorted
-  space sorts and re-places its items; any other keeps its order and
-  positions. A lens is `Rejected`, because its listing owns its facts.
-- `CreateLens { title, at, size, folder, locked, view }` clamps like
-  `CreateSpace` and starts the lens with `folder`, its `FolderView`, which the
-  app fills from the New lenses page. `SetLensFolder { id, path, title }` rebinds it, sets
-  its title text, and clears its items until the next sync when the path
-  changes; pointing it at the folder it already shows keeps them.
-  `SetLensTitle { id, title, text }` sets how the title follows the folder
-  (D17); `SetLensView { id, view }` replaces its folder view; `SyncLens { id,
-  items }` swaps in a list a `LensBuilder` finished. The builder keeps ids by
-  path, drops hidden entries unless the view shows them, and sorts by the
-  space's `SortRule` (natural names, so `file2` comes before `file10`; folders
-  first when asked). "Show only"
-  (`include`) keeps only files whose name matches, and "Hide" (`exclude`)
-  drops any match, file or folder (D18). The lists are capped by
-  `FolderView::clamped` when the config loads and in `SetLensView`.
-- `CustomizeSpace { id, on, seed }` turns a space's own look on or off,
-  seeding it from `seed` (the global settings) only when it has none.
-  `SetSpaceLook { id, custom, look }` sets both exactly (clamped): settings
-  edits pass `custom: true`.
-- `SetSpaceSettings { id, settings }` puts back every option the settings
-  window edits on a space (`SpaceSettings`) exactly as recorded, without
-  sorting items or laying out.
-- `SetSpaceView { id, view: SpaceView }` sets a space's view (D17): its icon
-  mode, sort rule, and keep-sorted choice, apart from the look. The app
-  reflows that space and saves, and lists a lens's folder again when its rule
-  changes. Every space has a `Space.view`, so a lens needs no separate command.
-- `RestoreSpaces { spaces }` is undo's and redo's way back (ROADMAP D11): it
-  puts recorded spaces back exactly, each at its recorded index, without
-  applying the layout, and changes nothing if any item id would clash. Undo
-  stores no lens items (`Space::undo_snapshot`), so a lens brought back keeps
-  the items it holds while it shows the same folder, and its worker lists or
-  rebuilds as `App::sync_watches` tells it to.
+Non-obvious rules (variants carry `///` docs):
+- **Desktop lock (D57):** `Command::arranges` rejects pure arrangement before
+  the arm runs; file-paired commands refuse in `App::lock_refuses` before
+  touching disk. `SetDesktopLocked` records no undo.
+- **Clamping/snapping:** `CreateSpace` / `CreateLens` clamp without snapping;
+  `PlaceSpace` clamps magnet/`Alt`-placed rects without grid re-snapping;
+  `ResizeSpace` rejects folded/empty edges, marks user-sized, and fits cells.
+- **Fit & KeepSize:** `FitToContents` re-enables self-sizing; `FitLensColumns`
+  applies fitted widths + rect in one undo (`app/columns/fit.rs`). `KeepSize`
+  pins size before zoom reflows (`keep_size_on_zoom`, `space_zoom_effects`).
+- **Tab groups (D45):** `keep_groups_whole` (`tab_group.rs`) syncs frame,
+  fold, lock, user-size, and `title_height` across every member after each
+  applied command and dissolves groups of one; `touched_by` includes all
+  members. Hidden tabs ignore `SnapAll` collisions.
+- **`RefreshItemFacts`:** returns `Rejected` when no fact changed (and on
+  lenses); re-sorts only kept-sorted spaces.
+- **`SyncLens`:** swaps pre-built `LensBuilder` output; `SetLensFolder` keeps
+  items when path is unchanged.
 
 ### Theme (`theme.rs`)
 
-`Theme` holds every look setting. Each field is documented in `theme.rs`,
-its default is in `Theme::default`, and its range is the `*_RANGE` constant
-beside it.
-
-- `Preset` bundles the item-display choices: `MatchExplorer` mirrors
-  Explorer's icon size, spacing, check boxes, and extensions; `Custom` uses
-  Plinth's own item settings (`Theme::match_explorer()` reports which). It
-  is the Icons & labels page's "Item preset" dropdown (`MatchExplorer`,
-  `Custom`, `Compact`, `Spacious`). Under any preset other than `Custom`, the
-  icon-size, icon-spacing, and edge-padding fields are greyed and show that
-  preset's values; switching to `Custom` from `Compact` or `Spacious` seeds
-  those fields (ROADMAP F-48, D47).
-- Ranges live beside their field (`theme.rs`); `GAP_RANGE` and `SNAP_RANGE`
-  are in `layout.rs`, `NEW_SPACE_SIZE_RANGE` in `plinth-config`'s
-  `schema.rs`. Use the constant, never a literal range.
-- `Theme::palette(system_dark) -> Palette` resolves concrete colors from the
-  Windows 11 dark (`#202020` / white) or light (`#F3F3F3` / `#1A1A1A`) base,
-  or the custom colors: `dark`, tint with alpha, title fill, title and item
-  text, hover/selected fills, `marquee` (the opaque selection box color),
-  border, `check_fill`, and `edit: EditColors` for the rename field (which
-  follows the system mode, not the space's). `ThemeMode::resolve(system_dark)`
-  decides dark or light; `mode` (through `Theme::is_dark`) colors the spaces,
-  and `ui_mode` drives `App::ui_dark` and `Ui::set_ui_dark` for Plinth's
-  own chrome.
-- `Palette::with_accent(accent)` replaces only `selected_fill` and `marquee`
-  (made the opaque accent) with the accent at their current alphas.
-  `Theme::palette_with_accent`, which `App::surface_palette` (`app/hit.rs`,
-  via `palette_for`) calls with `plinth_platform::system_accent_color()`
-  (the DWM `AccentColor` registry value, `0xAABBGGRR`), applies it when
-  `use_accent` is on. The border takes the accent only with
-  `BorderSource::Accent`; by default it is white in dark mode and black in
-  light mode, as Explorer's are, whatever the text color. Whenever an
-  accent is known it also sets `check_fill` to it, opaque, whatever
-  `use_accent` says, because Explorer's check boxes always use the accent.
-- `Backdrop::Solid` forces an opaque tint; `Backdrop::Clear` has no blur and
-  lets the tint reach 0 %. On Windows 11 Composition, `Backdrop::Acrylic`
-  layers subtle frosted noise grain and a luminosity veil over the live host
-  backdrop (`render/d2d/backdrop.rs`), while `Backdrop::Blur` remains clean,
-  smooth, grain-free blur. `Backdrop::Wallpaper` (displayed as **Mica**)
-  paints a 1/4-scale Gaussian-blurred slice of the monitor wallpaper
-  (`win32/wallpaper.rs`, `render/wallpaper.rs`) with luminosity stabilization
-  and the space's tint, falling back to solid tint when Windows' Transparency
-  effects are off. The painter prepares Mica before opening the composition
-  surface. A wallpaper query can dispatch another space's paint, and the
-  shared composition device allows only one active draw at a time.
-- `Theme::tint_from_wallpaper` (D37) puts the softened color of the wallpaper
-  under a space in place of its tint: `App::surface_palette` passes the look
-  through `Theme::tinted` before asking for its palette, so everything derived
-  from the tint follows. `wallpaper_color_under` averages that part of the same
-  bake, and a dragged space is drawn again at each step.
-- `IconTint` draws item icons in shades of one color (D37), chosen or taken
-  from the wallpaper. `Theme::icon_shade` resolves it to an `IconShade`, the
-  scene builder hands it to `IconCache::shaded`, and `render/icon_tint.rs`
-  does the pixels. The app asks for a space's through `App::icon_shade_for`;
-  the desktop layer passes none, and a thumbnail comes back as it was.
-  `wallpaper_color_at` gives the average color of a monitor's wallpaper from
-  Mica's bake, whatever Transparency effects say, so the first scene after a
-  wallpaper change reads the pictures on the UI thread.
-  `Theme::follows_wallpaper` says which spaces to draw again when the
-  wallpaper changes and when a space is dropped after a move.
-- Enums serialize snake_case. Old spellings still load: `Backdrop::Blur`
-  accepts `"mica"`, `corner_radius` reads `corners = "round" | "small" |
-  "square"` ("round" and unknown strings load as 8 px, `corner::WINDOWS`), and
-  `preset` reads `match_explorer = true|false`.
+- `Preset` (`MatchExplorer`, `Custom`, `Compact`, `Spacious`) lives in `Theme`
+  and greys manual icon/spacing/padding fields unless `Custom` (D47).
+- `Theme::palette(system_dark)` resolves colors; `with_accent` applies DWM
+  `AccentColor` to selection/marquee (when `use_accent`), always to
+  `check_fill`, and to border only for `BorderSource::Accent`.
+- `Backdrop::Wallpaper` (**Mica**) prepares its 1/4-res wallpaper slice
+  *before* opening the composition surface, because a wallpaper query can
+  dispatch another space's paint and the shared device allows only one active
+  draw at a time.
+- `Theme::tint_from_wallpaper` feeds `Theme::tinted` before palette lookup;
+  `IconTint` / `IconShade` shades non-thumbnail item icons in
+  `render/icon_tint.rs` (desktop layer untinted, D37).
+- Legacy serde aliases still load: `Backdrop::Blur` accepts `"mica"`,
+  `corner_radius` reads `corners`, `preset` reads `match_explorer`.
 
 ### Animations (`animation.rs`)
 
-What each kind of moment plays (ROADMAP D12), as data. `EFFECTS` and `KINDS`
-are the two tables: an effect's row names the options it uses, where
-"Automatic" sends it, and its pace (`Pace`: duration stretch and progress
-`Curve`), and a kind's row the effects (`Offers`) and options
-it offers, the kind it may follow ("Same as startup"), and whether it has
-the startup controls. The platform turns an edge into a `Side`, with
-Automatic decided, through `Play::side`. `Animations` holds one
-`AnimationSettings` per kind in `WindowSettings`; `resolve(kind)` follows
-"same as" to an effect, and `clamped` replaces an effect a kind does not
-offer, or one from a newer version, with the kind's default.
+`EFFECTS` and `KINDS` drive everything (D12): each effect row declares its
+options, automatic edge, and `Pace` (duration stretch + `Curve`); each kind
+row declares `Offers`, "same as" fallback, and startup controls. `clamped`
+replaces unknown/disallowed effects with the kind's default.
 
 ### Typography and language (`typography.rs`, `text.rs`)
 
-`Typography` is the type scale: one `Font` (family, size at 96 DPI, weight)
-per `Role` (Body, Heading 1-3, Caption, and the spaces' own roles), with
-defaults in `Font::default_for` and clamping in `Font::clamped`. A family of
-`""` means Windows' message font. The platform turns a role into an `HFONT`
-for GDI and an `IDWriteTextFormat` for Direct2D, so one table drives the
-settings window, the debug window, dialogs, and space text. The current table
-lives in `win32/typography.rs`; `Ui::set_typography` replaces it, rebuilds
-the cached DirectWrite formats while keeping the Direct2D factory
-(`d2d::rebuild_text_formats` says why), repaints the spaces, and restyles an
-open debug window in place. A settings window open at the time keeps the fonts it was
-built with until it is reopened.
-
-The saved scale is `Config::typography`, which holds only the spaces' roles
-(`Role::SPACES`): Plinth's own windows and dialogs keep their defaults, so
-nothing loads or saves theirs (D26). The Debug window's typography box
-can override it for the session (`DebugTools::typography`): its picks are a
-draft until "Apply fonts", so browsing a list of families rebuilds nothing,
-and "Reset to saved fonts" drops the override. `font_choices.rs` holds the
-option lists a family, size, and weight choice shows, for the Debug box and
-the settings window's Fonts page alike; a size or family that no preset
-lists is offered in its place, so the settings window refreshes a
-drop-down's list when it changes, not only its selection. `App::typography`
-(`app/fonts.rs`) says which scale is in force.
-`App::sync_typography` hands it to the platform at startup and after every
-change, and skips an unchanged scale, because each hand-off rebuilds every
-DirectWrite format.
-
-A space's text is as large on its monitor as Explorer's. `ItemMetrics::text_dpi`
-(the space's monitor, or the desktop layer's) reaches the painter with the
-scene, and `Graphics::text_at` keeps one `TextFormats` set per DPI, so spaces
-on monitors of different scale each keep their own. A label line's height
-follows it (`ItemMetrics::label_line_height`), so the layout, the hit tests,
-and the painter agree; the icon size leaves it alone, as it does Explorer's.
-An item's check box follows the monitor alone the same way
-(`ItemMetrics::on_display`), and `CheckBoxAnchor` says where an icon cell puts
-it (ROADMAP D28).
-
-`text::Key` is a user-visible message and `text::lookup(language, key)` its
-only reader; `Language` is English or a pseudo-localization that accents and
-frames each string, which the Debug window can switch to. This is the seam
-ROADMAP D20's Fluent catalogs fill; call sites name a key, never a sentence.
+- `Typography` maps each `Role` to a `Font` (empty family = Windows message
+  font). Only space roles (`Role::SPACES`) save in `Config::typography` (D26).
+  `Ui::set_typography` rebuilds DirectWrite formats while keeping the D2D
+  factory; Debug overrides stay session-only until Apply.
+- `ItemMetrics::text_dpi` caches one `TextFormats` set per monitor DPI in
+  `Graphics::text_at`, keeping layout, hit tests, and painter aligned.
+- `text::Key` / `text::lookup` is the seam for Fluent catalogs (D20); Debug
+  can toggle pseudo-localization.
 
 ## 5. Configuration (`plinth-config`)
 
-`Config { version, desktop, theme, window }` and `WindowSettings`, the
-non-look settings, are in `schema.rs`, with each field documented and its
-default in `Default`.
+Schema lives in `schema.rs` (`Config { version, desktop, theme, window }`).
 
-- A missing `version` key reads as 0. `Config::migrate`
-  upgrades version 0/1 files: it resets the theme (v1 colors were opaque and
-  tuned for the old color-keyed overlay), clears each space's v1 overrides
-  (`clear_legacy_overrides`: opacity, which was a fill alpha, tint, text, and
-  icon size), and re-runs `position_items`, because v1 stored absolute item
-  positions. Every load also clamps the global theme (`Theme::clamped`), the
-  grid (`GridSpec::clamped`, every length and count), the new-space size
-  (`WindowSettings::clamped`), and every space's look (`SpaceLook::clamped`),
-  so a hand-edited out-of-range value loads within bounds.
-- `WindowSettings`, `GridSpec`, `Theme`, `SpaceLook`, and `DesktopLayer` use
-  struct-level `#[serde(default)]`, and `Item.kind`, `position`, `size`,
-  `modified`, `compressed`, and `encrypted` default, so a partial table fills
-  in defaults instead of failing the file. Unknown keys (for example the
-  removed `background_alpha`) are ignored.
-- `WindowSettings::consolidate_rules` holds the rules for files arriving on
-  the desktop (D41, `plinth-core/src/consolidate.rs`): the first
-  `RuleCondition` that covers a file gives its `RuleAction`. The Rules page
-  edits a draft in the settings session. Add or Update stages the rule in
-  the list. Apply commits the list and the opt-in switch. The editor shows
-  a deleted target as missing by id. Migration reserves ids still named by
-  rules so a later space cannot inherit a deleted space's files. A rule that
-  creates a space records the id on its first successful run, including in
-  the baseline of any open settings session.
-  A condition from a newer build covers no file and an action
-  from one leaves the file loose; `clamp_rules` caps the list. Settings
-  backups leave the list and its switch alone, since rules name this machine's spaces by id.
-- A space saves its `source`; a lens's items are omitted because they are a
-  live view of its folder (`Space`'s `Serialize`). On load `Config::migrate`
-  drops any items a hand-edited file listed under a lens, and the next
-  `SyncLens` fills them again.
-- `ConfigStore` resolves its paths through `directories::ProjectDirs`
-  (`%APPDATA%\Plinth\Plinth\config\plinth.toml`), uses a local
-  settings file beside the executable when a `plinth.portable` marker sits
-  next to it (`ConfigStore::discover_for_exe`, F-93), or takes an explicit
-  path. `storage_dir()`, where a normal space's shortcuts live, is
-  `%LOCALAPPDATA%\Plinth\Plinth\data\storage`, or a `storage` folder
-  beside an explicit or portable config file, so scratch and portable
-  configs never touch real storage. Neither writes per-user registry entries
-  (the desktop verbs and the Run value are skipped via
-  `App::shell_entries`) or runs `migrate_from_legacy`.
-  `save` writes a sibling `*.toml.tmp`, flushes it to disk, and
-  renames it, so a crash or a power cut never truncates the config.
-- `icons_dir()`, the cache of downloaded icon sets (`icons.rs`,
-  `IconStore`, D16), is `%LOCALAPPDATA%\Plinth\Plinth\data\icons`, or
-  an `icons` folder beside an explicit config. One file per set and
-  revision. The cache is trusted once written: only the download is
-  verified, and a cached file that does not parse is deleted so the next
-  need fetches it again.
-- Packs (`pack.rs`, D46) are the files a user shares. Every kind starts
-  with a `PackHeader` (`format`, `name`, optional `author`), flattened into
-  its file type, and is one `PackKind` row: its folder, extension, and size
-  limit. A file over its limit is refused before it is parsed, a long `name`
-  or `author` is cut to 100 characters, a newer `format` loads with a
-  warning, and saves share the config's atomic temp-write-and-rename.
-  `pack::list` reads only headers, sorted by name, and skips a file that does
-  not read. `pack_dir(kind)` is a folder beside the config
-  (`%APPDATA%\Plinth\Plinth\config\themes`, `colors`, `backups`, and
-  `snapshots`, or beside `--config`), and `ConfigStore::ensure_pack_dir`
-  creates it on demand when pack dialogs open.
-- `ColorSchemeFile` (`color_scheme_file.rs`, `PackKind::Colors`, D46) holds
-  only a `ColorScheme` (`Theme::colors` / `Theme::with_colors`). **Save colors…**
-  and **Load colors…** in **Settings → Theme & colors** save or preview only
-  those colour fields (turning `custom_colors` on) without changing layout,
-  backdrop, or chrome; Cancel restores the previous look.
-- `ThemeFile` (`theme_file.rs`, F-58, D55) is the shared-look pack: the header,
-  a `[look]` table holding a `SpaceLook` (including `title_height` and optional
-  per-space `typography`), and optional `animations` and `ThemeDefaults`
-  applied on All spaces. Missing fields default, out-of-range values clamp on
-  load, and unknown keys are ignored. Settings prepends `ThemeFile::builtins()`
-  ahead of user theme files, uses single-select file dialogs starting in
-  `pack_dir(PackKind::Theme)` to save and load packs (refreshing the open
-  Theme list after saving), and `--verb apply-theme` accepts built-in names,
-  user theme names or file stems in `pack_dir(PackKind::Theme)`, or file paths
-  through `ThemeFile::resolve_in` (alongside `ThemeFile::resolve`). Optional
-  light/dark `ThemePair` entries (`WindowSettings::theme_pair`,
-  `SpaceLook::theme_pair`, F-90) switch automatically via `sync_theme_pairs`
-  on startup and `Event::SystemThemeChanged` (skipping while Settings is open). A word this
-  build does not know in an enum field, in a theme file or the config, loads
-  as that field's default through `plinth_core::lenient::known_or_default`, so a
-  file from a newer build still opens; a value of the wrong type still fails
-  the file.
-- `SnapshotFile` (`snapshot.rs`, F-20, D39) is the layout and managed-store
-  snapshot pack (`PackKind::Snapshot`, 1 MiB cap): the header, a
-  `LayoutSnapshot` (grid and spaces without lens items or desktop lock), a
-  metadata-only `StoreManifest` of expected files in the managed store (never
-  binary file copies), and an optional embedded `SettingsBackup` for a
-  combined full backup. `load` clamps counts, ranges, and embedded settings,
-  drops zero/duplicate ids, clears lens items, and rejects unsafe or
-  path-traversal manifest names (`is_safe_store_file_name`).
-  `LayoutSnapshot::diff`, `StoreManifest::diff`, and `validate_manifest`
-  (or `SnapshotFile::validate_store_dir`) compare snapshots and report
-  present, changed, missing, extra, and orphaned entries without mutating
-  user files. `SnapshotFile::save_automatic` and `prune_automatic` keep the
-  newest `AUTO_RETENTION_LIMIT` (10) automatic snapshots while leaving manual
-  snapshots untouched. `LayoutSnapshot::prepare_restore` builds a
-  non-destructive `Command::RestoreSpaces` payload that remaps restored item
-  ids above the loose desktop layer, rewrites present stored items to the
-  current store root, omits missing stored items, and preserves tab groups.
-  In `plinth-app` (`app/snapshots.rs`), the tray **Snapshots** submenu and
-  **Settings → Plinth → Backup & reset** expose export, full backup, and
-  restore (which saves an automatic safety snapshot first, runs inside one
-  `"Restore snapshot"` undo entry, and refuses while the desktop is locked).
-  Bulk debug deletes (`delete_all_spaces`, `delete_stress_spaces`) also save
-  an automatic safety snapshot after confirmation.
-- `SettingsBackup` (`settings_backup.rs`, F-99, D50) is the settings pack:
-  the header and the config's settings tables, with the grid
-  (`desktop.layout`) as `[layout]`, and never a space. It leaves out the
-  state a machine keeps for itself (`last_update_check`,
-  `skipped_version`): `new` clears them, `load` drops any a file holds, and
-  `apply_to` keeps the config's own. `load` clamps by passing the backup
-  through `Config::migrate`, so a backup loads within the same bounds the
-  config does. Backup & reset exports what the
-  window shows (`settings::backup_to_export`, hotkeys as typed). Import and
-  Reset to defaults stage a backup as edits (`settings::stage_backup`): the
-  spaces preview it, a hotkey waits in its typed text for Apply to
-  register it, and Cancel puts back the settings and the recent colors the
-  window opened with. Apply then asks before a staged restore turns Start
-  with Windows or Take over the desktop on or off (No keeps them and
-  applies the rest), and copies the saved config to
-  `plinth.toml.<import|reset>-<millis>.bak` (`ConfigStore::backup`); if
-  that copy fails, or if saving the updated configuration fails, it rolls
-  hotkeys back and applies nothing. Ordinary saves and shutdown flushes swap
-  in the session's committed settings (`Session::swap_committed`) so
-  staged previews never reach disk or taint the `.bak` copy while file drops
-  and committed machine state still persist, and explicit export still writes
-  the displayed draft. The `import-settings` verb runs the
-  same staging and Apply on a session no window shows
-  (`App::apply_without_window`), keeping Start with Windows and Take over
-  the desktop, so nothing asks, and reverting and alerting if backup,
-  registration, or saving fails; with the window open it is staged there
-  instead. `export-settings` replaces its file without asking.
-- `typography` is the type scale (section 4), outside `theme` because a
-  space's look copies the whole `Theme` and fonts are global. It saves only
-  the roles that differ from their defaults, as `[typography.<role>]`
-  tables keyed by `Role::key`; a missing part keeps the role's default, and
-  an unknown role or unreadable font is skipped, so a role left alone
-  follows a later build's default.
-- `window.icon_downloads` (D16) is `Ask` by default: the app reads a set
-  from the cache first, and only `Allowed` downloads a missing one (the
-  signed file). `Ask` queues one question for the next space menu, tray
-  interaction or explicit icon action. Only choosing Download opts in.
-  Applying a new preference drops an outstanding question.
-  `Declined` never downloads. `window.new_space_icon` is `Automatic` (match
-  the title) or `None`, and is what the New space path passes to
-  `CreateSpace`. Starter spaces have no title icons, so welcome never asks
-  for downloads. Space icons’ "Suggest icons" gives every space with no icon the
-  default set's match for its title, as a saved name, in one undo entry; it
-  asks once, and a set that is still missing goes through the same consent
-  and download before the suggestion runs.
-- `ConfigStore::load_profile` returns `None` only for a missing file.
-  `Config::fresh_install` supplies the new look only then. Keeping it separate
-  from `Default` protects old profiles and packs with omitted fields.
-  A file that exists
-  but cannot be read (another program holds it open, or a roaming profile has
-  not synced it) is tried for about a second, then is an error, and the file
-  is never touched. An unparsable file is copied to
-  `plinth.toml.unreadable-<millis>.bak` before falling back to defaults,
-  because saving defaults would replace the layout. A file from a newer
-  version needs a `*.newer-<millis>.bak` copy before loading because saving
-  would drop unknown fields. `--reset` copies the file to `*.reset-<millis>.bak`.
-  If any of these backups fails, startup stops.
-- `window.start_with_windows` is applied through
-  `plinth_platform::set_start_with_windows` (`win32/autostart.rs`), which
-  writes or deletes the value `Plinth` under
-  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (the quoted
-  `current_exe()` path). The app writes it on Apply when the value changed and
-  once at startup when enabled, so the path follows a moved install; a failure
-  is logged at `warn` and never blocks Apply. The uninstaller removes it
-  (`packaging/nsis/installer.nsi`).
-- `window.take_over_desktop` (M2, ROADMAP D7-D9) hides Explorer's
-  desktop icons and draws the loose items on Plinth's own layer. New
-  configs and files without the key enable it. A saved `false` keeps it off
-  unless the hidden `--takeover` flag forces it on. A clean exit
-  and every startup restore the icons, and `TaskbarCreated`, sleep resume
-  (`WM_POWERBROADCAST`), and a 5-second health timer re-hide them after
-  Explorer restarts or wakes. The `plinth-watchdog` helper restores them
-  after a crash (section 6). Apply turns it on or off at once.
+- **Forward/backward compatibility:** missing `version` reads as 0.
+  `Config::migrate` upgrades v0/v1 layouts, strips hand-edited lens items,
+  and reserves ids named by `consolidate_rules`. Structs use
+  `#[serde(default)]`, unknown keys (such as removed `background_alpha`) are
+  ignored, unknown enum words fall back via `known_or_default` (wrong types
+  still fail), and load clamps all ranges (`Theme`, `GridSpec`,
+  `WindowSettings`, `SpaceLook`).
+- **Paths & atomic save (`ConfigStore`):** defaults to
+  `%APPDATA%\Plinth\Plinth\config\plinth.toml` and
+  `%LOCALAPPDATA%\Plinth\Plinth\data\{storage,icons}`. An explicit `--config`
+  or sibling `plinth.portable` marker (F-93) keeps `storage`, `icons`, and
+  pack folders beside the config, skips `migrate_from_legacy`, and suppresses
+  Run/desktop-verb registry writes (`App::shell_entries`). `save` writes a
+  `*.toml.tmp` sibling, flushes, and renames atomically.
+- **First launch & safety backups:** `ConfigStore::load_profile` returns
+  `None` only when missing; `Config::fresh_install` applies fresh defaults
+  then (D56). Unreadable files retry ~1 s and abort untouched; unparsable,
+  newer-version, and `--reset` loads write timestamped `*.bak` copies first
+  (aborting startup if backup fails).
+- **Packs (`pack.rs`, D46):** `PackHeader { format, name, author }` +
+  `PackKind` (`themes`, `colors`, `backups`, `snapshots` via
+  `ensure_pack_dir`). Size-capped before parsing, names truncated to 100
+  chars, atomic saves, newer `format` warns.
+  - `ColorSchemeFile` (`.plinth-colors.toml`): colors only.
+  - `ThemeFile` (`.plinth-theme.toml`, D55): `SpaceLook` + optional
+    `animations`/`ThemeDefaults`. `ThemeFile::builtins()` lists ahead of user
+    files; `resolve_in` matches built-in names, stems, or paths. `ThemePair`
+    (F-90) auto-switches on `SystemThemeChanged` while Settings is closed.
+  - `SnapshotFile` (`.plinth-snapshot.toml`, D39): 1 MiB cap,
+    `LayoutSnapshot` + `StoreManifest` + optional `SettingsBackup`. Rejects
+    unsafe store names, keeps newest `AUTO_RETENTION_LIMIT` (10) automatic
+    snapshots, and restores non-destructively via `Command::RestoreSpaces`.
+  - `SettingsBackup` (`.plinth-settings.toml`, D50): excludes
+    `last_update_check`, `skipped_version`, and `consolidate_rules`. Stages
+    into Settings preview, writes `.bak` on Apply, confirms
+    `start_with_windows`/`take_over_desktop` changes (verbs keep them as-is),
+    and relies on `Session::swap_committed` so ordinary saves never write
+    unapplied previews.
+- **Consolidate rules (D41):** `WindowSettings::consolidate_rules` uses
+  first-match-wins `RuleCondition` → `RuleAction`, clamped by `clamp_rules`.
+  Unknown future conditions match nothing; unknown actions leave files loose.
+- **Icon downloads (D16):** `window.icon_downloads` defaults to `Ask`
+  (queued for next menu/tray/icon action; only Download opts in); `Allowed`
+  fetches signed packs; `Declined` never downloads.
+- **System integration:** `window.start_with_windows` manages
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Plinth` (non-fatal on
+  failure; removed by uninstaller). `window.take_over_desktop` defaults on
+  for fresh/missing configs (D8), re-hides on `TaskbarCreated`, sleep resume,
+  and 5 s timer, and restores on clean exit or watchdog recovery.
 
 ## 6. Platform layer (`plinth-platform`)
 
 ### Module map
 
-Crate root (`src/`): `lib.rs` (re-exports; every module is private, so the
-app imports only from here), `input.rs` (`Event`, `SpaceEvent`,
+Root (`src/`): `lib.rs` (re-exports only), `input.rs` (`Event`, `SpaceEvent`,
 `SettingsEvent`, `TrayEvent`, `NavKey`, `SelectionKey`, `ClipboardAction`,
-`ZoomAction`, and the scripting `Verb` with its `VERBS` table), `ui.rs` (`MenuEntry`, `SettingsForm` and its parts,
-`CursorShape`), `edit.rs` (`TextEdit`), and `error.rs` (`PlatformError`).
-`render/`: `mod.rs` (`Icon`, `ItemMetrics`, check-box geometry), `scene.rs`
-(`SpaceScene`, `SpaceStyle`, `FilterBarVisual`, `FoldButton`), `zoom_bar.rs` (`ZoomBar`, the zoom pop-up's
-pure layout and hit test), `glyph.rs` (an icon-set glyph as an SVG
-document), and `d2d/` (the painters, including the glyph rasterizer).
-Everything with `unsafe` is under `win32/`:
+`ZoomAction`, `Verb`/`VERBS`), `ui.rs` (`MenuEntry`, `SettingsForm`,
+`CursorShape`), `edit.rs` (`TextEdit`), `error.rs` (`PlatformError`).
+`render/`: `mod.rs` (`Icon`, `ItemMetrics`), `scene.rs` (`SpaceScene`,
+`SpaceStyle`), `zoom_bar.rs`, `glyph.rs`, `d2d/`. Everything `unsafe` lives
+under `win32/`:
 
 | Area | Modules |
 |------|---------|
-| Runtime and controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` (a `Verb` between processes) |
-| Windows | `window_class` and `window_state` (class registration and `GWLP_USERDATA` state; every window class uses both), `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `rail` (the lists down the left of Settings and the review window), `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar`, `find_popup` (the never-activated Find anything global search pop-up, ROADMAP F-87) |
-| Input | `keyboard` (the low-level hook), `key_char` (the text a key types, dead keys included), `key_modes` (what the hook is on for), `key_modifiers` (which modifiers are held, AltGr among them), `hook_thread` (the thread both hooks run on), `drop_target`, `drop_plan` (what a drop does), `drop_formats` |
+| Runtime & controller | `runtime`, `controller`, `tray`, `console`, `hotkey`, `outside_click`, `desktop_watch`, `verb_signal` |
+| Windows | `window_class`, `window_state`, `space_window`, `dwm`, `screen_capture`, `composition`, `drag_ghost`, `info_tip`, `menu`, `settings_window`, `icon_picker`, `debug_window`, `color_picker`, `dark_mode`, `dialog`, `dialog_controls`, `rail`, `message_dialog`, `review_dialog`, `app_picker`, `app_catalog`, `shortcut_dialog`, `zoom_bar`, `find_popup` |
+| Input | `keyboard`, `key_char`, `key_modes`, `key_modifiers`, `hook_thread`, `drop_target`, `drop_plan`, `drop_formats` |
 | Shell | `desktop_items`, `icons`, `glyphs`, `shell_items`, `shell_view`, `shell_selection`, `display_settings`, `clipboard`, `file_op`, `drag_image`, `folder_watch`, `folder_peek`, `shortcuts` |
-| Desktop takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
-| System | `system`, `dpi`, `autostart`, `file_move` (a move that never replaces a file) |
+| Takeover | `desktop_shell`, `desktop_icons`, `watchdog`, `desktop_entry` |
+| System | `system`, `dpi`, `autostart`, `file_move` |
 
 ### Message, timer, and id tables
 
-Ids that other code, docs, or another process cite are never renumbered. A
-new one takes the highest value in use plus one; no doc keeps a "next free"
-value, because the code shows it. Each list has a uniqueness test or an
-exhaustive match:
+Never renumber ids; new entries take max + 1.
 
-| Ids | Where | Guard |
-|-----|-------|-------|
-| `WM_APP + n` messages to the controller (and `FRAME` to space windows) | `win32/messages.rs` (each says who posts it; `SHOW_SPACES`, `NEW_SPACE`, and `OPEN_SETTINGS` cross processes; `TaskbarCreated` is a registered message outside the range) | the `ALL` list in its tests |
-| App timers | `enum Timer` in `plinth-app/src/app.rs`, delivered as `Event::Timer` and set through `App::set_timer` / `clear_timer`; each delay is a constant in the module that starts it | `Timer::ALL` and the exhaustive `App::on_timer` |
-| Menu ids | `enum MenuId` in `plinth-app/src/app.rs`, below `0x8000` (`shell_items::SHELL_FIRST_ID`, where the shell's item-menu ids start); a chosen id becomes a `MenuId` through `MenuId::from_id` | `menu_ids_round_trip` and `menu_ids_stay_below_the_shell_range` |
-| Settings field ids | `settings/ids.rs`'s `mod field` | `field_ids_are_unique` |
+| Ids | Location | Guard |
+|-----|----------|-------|
+| `WM_APP + n` (`FRAME` to spaces; `SHOW_SPACES`/`NEW_SPACE`/`OPEN_SETTINGS` cross-process) | `win32/messages.rs` | `ALL` list test |
+| `Timer` | `plinth-app/src/app.rs` | `Timer::ALL`, exhaustive `App::on_timer` |
+| `MenuId` (below `0x8000` / `SHELL_FIRST_ID`) | `plinth-app/src/app.rs` | `menu_ids_round_trip`, `menu_ids_stay_below_the_shell_range` |
+| `field::` settings ids | `settings/ids.rs` | `field_ids_are_unique` |
 
-Page indices (`mod page`) are build positions, so a new page goes at the
-end; `settings::listed_pages` says which pages a scope lists.
+Page indices (`mod page`) append at the end; `settings::listed_pages` selects
+visible pages per scope.
 
-### Events
+### Events and runtime (`win32/runtime/`, `win32/controller.rs`)
 
-`Event` (`input.rs`) is everything the app hears, with `SpaceEvent` (a space
-or the desktop layer) and `SettingsEvent` (the settings window) nested in
-it; each variant is documented there. A new input source adds a variant and
-one arm in `App::on_event`, whose match is exhaustive.
+- `EventHandler::on_event(Event, &mut Ui)` is the single app entry point;
+  `App::on_event` matches exhaustively.
+- `run` initializes OLE (STA) and common controls, finds the desktop host,
+  creates the hidden top-level controller window (needed for `TaskbarCreated`
+  broadcasts), adds the tray icon, delivers `Event::Started`, and pumps
+  messages (`IsDialogMessageW` for Settings). Release builds use GUI
+  subsystem; debug keeps a console.
+- **Re-entrancy:** handler is moved out of thread-local runtime while running;
+  nested events queue for the outermost `dispatch`. Keep `with_runtime`
+  borrows short and free of Win32 calls. All stateful statics/thread-locals
+  carry `// Process state:`.
+- **Exit & verbs:** `App::exit` → `Ui::quit_after` converges Exit, second
+  Exit, console close, and `WM_ENDSESSION` on `CloseRequested` (bounded wait
+  in `console.rs`). `desktop_entry.rs` and `verb_signal.rs` pass `Verb`s over
+  `WM_COPYDATA`; controller replies before dispatch so senders never block.
+- **Icons:** `SEASONAL_ICONS` (`plinth-core/src/app_icon.rs`) updates tray,
+  Settings, and Debug icons live via `Ui::set_app_icon` at midnight and
+  `WM_TIMECHANGE`.
 
-### Runtime (`win32/runtime/`)
+### Space windows & z-order (`win32/space_window/`, `win32/dwm.rs`)
 
-- `run(RunOptions, Box<dyn EventHandler>)` initializes OLE (single-threaded
-  apartment) and common controls, finds the desktop host for the placement,
-  creates the controller window, adds the tray icon, installs the console
-  handler, delivers `Event::Started`, and pumps messages until quit, routing
-  `IsDialogMessageW` to the settings window for Tab/Enter/Escape. Release
-  builds are GUI-subsystem (`#![windows_subsystem = "windows"]` on both
-  binaries), so the installed app never shows a console; debug builds keep it
-  so `-v` logging and Ctrl+C work.
-- `EventHandler::on_event(Event, &mut Ui)` is the app's single entry point for
-  every window. `Ui` creates and destroys space windows, pushes rects, scenes,
-  and styles, shows and hides spaces, shows popup menus and confirmation
-  boxes, opens, updates, and closes the settings window, registers hotkeys,
-  arms and cancels timers, sets the tray tooltip, and quits.
-- Re-entrancy: the handler is moved out of the thread-local runtime while it
-  runs. Win32 calls it makes (SetWindowPos, DestroyWindow, TrackPopupMenu,
-  the color picker, MessageBox) re-enter window procedures; events raised
-  then are queued and delivered by the outermost `dispatch`. Runtime state is
-  borrowed only in short sections (`with_runtime`) that never call into Win32.
-- Process-wide state: every `static` or `thread_local!` that holds state is
-  marked `// Process state:` with what it holds, why it cannot be passed, and
-  who clears it; `rg -n "Process state:"` lists them.
+- **Desktop layer:** reuses space windows with `chrome: false` spanning
+  `virtual_desktop_rect` (`WS_CHILD` of desktop host when hosted, else
+  top-level above `desktop_shell::icon_host`). Event id is 0
+  (`DESKTOP_LAYER_ID`); spaces start at 1. Interaction shares `Surface`
+  (`app/hit.rs`). Layer stays visible on `Hide spaces` (D9); Quick-hide hides
+  spaces + loose icons (D35); Peek temporarily shows spaces without restoring
+  Quick-hidden icons (D32).
+- **Show Desktop / Peek shield:** `desktop_watch` hooks foreground, minimize,
+  desktop-switch, Explorer desktop reorder/show, and `WM_POWERBROADCAST`
+  resume (`desktop_watch::on_power_resume`) to keep top-level spaces, shadows,
+  and layer above `icon_host` and below taskbars (120 ms focus grace).
+  `restack_guard` (`RestackLimiter`) halts runaway reactions and sends one
+  `Event::RestackPaused` balloon per session. `dwm::exclude_from_peek` and
+  `dwm::disable_transitions` apply DWM flags; `screen_capture::set_excluded`
+  / `follow` apply `WDA_EXCLUDEFROMCAPTURE` (D34; unavailable on child windows
+  and pre-2004 Win10).
+- **Tab groups (D45):** each member keeps its window; `Ui::hide_tab` /
+  `show_tab` exclude hidden tabs from show-all/Peek/hit-tests.
+  `App::sync_groups` (`app/tab_groups.rs`) places the new tab in the old
+  z-order slot (`zorder::place_above`) before hiding the old.
+- Supporting modules: `dwm.rs` (material/corners/border), `composition.rs`,
+  `win32/wallpaper.rs` (shared 1/4-res blur cache), `space_animation.rs`,
+  `frame_clock.rs`, `space_window/highlight.rs`, `shadow_window.rs` /
+  `render/shadow.rs`.
 
-### Controller (`win32/controller.rs`, `win32/tray.rs`, `win32/console.rs`)
+### Drops, drag out, keys, clipboard & shell ops
 
-- The controller is a hidden top-level window because a message-only window
-  would miss broadcasts such as `TaskbarCreated` (its module doc). Every
-  process-wide input source lands here; `outside_click.rs` explains why
-  outside presses need a hook at all, and `tray.rs` owns the icon.
-- Exit and the update install leave through one path (`App::exit` →
-  `Ui::quit_after`), so the teardown and the takeover restore wait for the
-  spaces' Startup Out. A second Exit, a console close, and `WM_ENDSESSION`
-  converge on one `CloseRequested`. `console.rs` bounds its wait because
-  Windows ends the process soon after a console close handler returns.
-- The desktop entries and their flags are one re-launch path
-  (`desktop_entry.rs`): New space, Plinth Settings, and Show spaces (only
-  while hidden) each find the running instance by class and hand it the
-  request, else the new process starts and does it.
-- `--show`, `--new-space`, `--settings`, and `--verb` hand the running
-  instance a verb (`Verb`, ROADMAP D46) as `WM_COPYDATA` (`verb_signal.rs`).
-  The controller answers the sender before the app acts on the verb, so a
-  sender never waits on a window or a question the verb opens. An older
-  launch's `SHOW_SPACES`, `NEW_SPACE`, and `OPEN_SETTINGS` become the same
-  `Event::Verb`.
-- The tray, settings, and debug windows take their icons from the embedded
-  resource (`app_icon`); each window owns its big and small sizes, and the
-  debug window's copy carries its badge. `SEASONAL_ICONS`
-  (`plinth-core/src/app_icon.rs`) selects the active `AppIcon` from the local
-  calendar date at startup and swaps live via `Ui::set_app_icon` across
-  midnight and on `WM_TIMECHANGE`.
-
-### Space windows (`win32/space_window/`, `win32/dwm.rs`)
-
-- **The desktop layer** (`Ui::create_desktop_layer`,
-  `set_desktop_layer_rect` / `set_desktop_layer_scene`, `destroy_desktop_layer`) reuses this
-  window with a `chrome: false` style. It spans the
-  virtual desktop (`system::virtual_desktop_rect`) and is a `WS_CHILD` of the
-  host when one is in use, else top-level and anchored directly above the
-  desktop shell window (`desktop_shell::icon_host`), behind the spaces. Top-level
-  spaces and their shadows sit directly above the layer (or directly above
-  `desktop_shell::icon_host` when takeover is off).
-  When both pinned to `HWND_BOTTOM`, an outside z-order change could leave a
-  space under the full-screen layer, or leave both buried under the desktop
-  window raised by `Win+D`. `desktop_watch` watches foreground, minimize,
-  desktop-switch, and Explorer desktop-thread reorder/show events with
-  `SetWinEventHook` to re-anchor the pinned stack directly above the desktop
-  shell window, listens for `WM_POWERBROADCAST` resume broadcasts
-  (`desktop_watch::on_power_resume`) to re-anchor spaces, shadows, and the
-  layer and re-hide Explorer's icons on wake, and pre-empts `Win+D` via raw
-  keyboard input. The shield keeps the pinned spaces, shadows and desktop
-  layer below taskbars and above Explorer. The taskbar button can raise
-  the desktop before the foreground event, so both routes allow 120 ms
-  for focus to catch up. Losing the shell releases the shield.
-  `restack_guard` is a circuit breaker on those reactions. Each one runs
-  through `restack_guard::react`, which counts the z-order batches it applies
-  (`RestackLimiter` in `plinth-core/src/restack.rs` holds the limits). A
-  program that keeps reordering windows, seen with a borderless fullscreen
-  game around Show Desktop, would otherwise make every reaction move the
-  spaces again and they would flicker. Past the limit, reactions stop for the
-  pause, the shield is released, and the app gets `Event::RestackPaused`. It
-  shows one tray notification per session (`Ui::notify`, a balloon that
-  never takes focus and respects quiet time). Plinth's own restacks, such as
-  showing a space, are neither counted nor paused.
-  `dwm::exclude_from_peek` sets
-  `DWMWA_EXCLUDED_FROM_PEEK` on spaces, shadows, and animation overlays,
-  `dwm::disable_transitions` sets `DWMWA_TRANSITIONS_FORCEDISABLED` on spaces
-  and shadows, and `shell_selection::on_desktop_click` preserves a raised
-  desktop foreground. `screen_capture::set_excluded` gives a space and its
-  shadow its scene's `exclude_capture` (`WDA_EXCLUDEFROMCAPTURE`, D34) on
-  every scene, even one an animation holds back, and a new shadow or
-  animation overlay copies its space's setting (`screen_capture::follow`). A
-  desktop-hosted space is a child window, which Windows will not exclude, and
-  Windows 10 before version 2004 has no exclusion. The
-  app draws the loose items on it (`scene::desktop_layer_scene`, from
-  `DesktopLayer`) while `App::layer_active` holds: takeover is on
-  (`take_over_desktop` or `--takeover`), or `--takeover-layer` is set. For the
-  development view with Explorer's icons underneath, disable takeover and
-  use `--takeover-layer`. The layer is created visible
-  (`layer_visible` in `Runtime`) and, by design (ROADMAP D9), stays visible
-  when `set_visible(false)` hides spaces alone. During Quick-hide (D35),
-  `HideMode::QuickHide` calls `Ui::set_spaces_visible` with the `never_hide`
-  space ids in `keep_visible` and, unless
-  `WindowSettings::keep_loose_icons_visible` is on, hides loose desktop icons
-  too (`Ui::set_desktop_layer_visible(false)` when takeover is on, or
-  `hide_desktop_icons` with `arm_watchdog` armed when takeover is off). Peek
-  (`App::toggle_peek`) temporarily shows hidden spaces without restoring
-  Quick-hidden desktop icons.
-  - Item interaction is shared, not duplicated (ROADMAP D7): hit-testing,
-    selection, hover, rubber-band, drag, drop, info tips, and the scene build
-    take a `Surface` (`Space(id)` or `Desktop`), and the `surface_*`
-    accessors in `app/hit.rs` resolve a surface's items, rect, layout,
-    palette, and cells. New item behavior takes a `Surface` and uses them. The
-    layer window's event id is 0 (`DESKTOP_LAYER_ID` in `app.rs`); real
-    spaces start at 1.
-  - On the layer, a click selects and opens loose items, the wheel is ignored,
-    and dragging a loose item repositions it
-    (`Command::SetDesktopItemPosition`); dragging it over a space starts the
-    normal shell drag, so dropping it there adds it as any drop does (a
-    shortcut file moves in, anything else gets a shortcut and stays) and the
-    layer reconciles from the shell. Space-only gestures (resize,
-    move, fold, scroll, inline rename, delete, clipboard paste) stay keyed
-    on a space; a loose item's menu is Explorer's alone, an empty spot gets
-    the desktop menu (section 8), and Delete does
-    nothing on the layer. A drop on the layer opens a new space at the drop
-    point and drops into it (`App::drop_onto`; ROADMAP D7, amended
-    2026-10-17); a drop that adds nothing closes that space again.
-- **Tab groups** (D45) keep one window per member, and only the shown
-  tab's is on screen. The runtime holds the hidden tabs (`Ui::hide_tab`,
-  `Ui::show_tab`); `set_spaces_visible`, `show_space`, and Peek pass them
-  over, so they stay hidden whatever shows the spaces. `App::sync_groups`
-  (`app/tab_groups.rs`) brings the windows in line after each repaint of a
-  command, an undo, and a window sync. A switch shows the new tab in the
-  old one's z-order slot (`zorder::place_above`) before hiding the old, both
-  at once; a tab that hides ends any rename, focused filter bar, or
-  selection in it. `Desktop::space_at` never finds a hidden tab.
-- Everything else about a space window lives where it happens: `dwm.rs` owns
-  the material, corners, and border; `composition.rs` the visual tree and
-  the startup choice; `win32/wallpaper.rs` the shared 1/4-scale blurred
-  monitor wallpaper cache; `space_animation.rs` and `frame_clock.rs` the frames;
-  `space_window/highlight.rs` the settings highlight's fade;
-  `space_window/mod.rs` the backing and resizing, `space_window/paint.rs`
-  the paint, and `space_window/mouse.rs` the mouse modifiers and capture
-  guard; and
-  `shadow_window.rs` / `render/shadow.rs` the shadow. ROADMAP D12 and D15
-  give the decisions.
-
-### Drops (`win32/drop_target.rs`, `win32/drop_plan.rs`)
-
-- Every space and the desktop layer is an OLE `IDropTarget` (`register` /
-  `revoke` around the window's life), so a drop chooses its effect and the
-  shell draws the move, copy, or link cursor. `drag_kind` reads what a drag
-  carries; the pure `drop_plan`, `plan_effect`, and `right_drop_*` functions
-  in `drop_plan.rs` decide what a drop does and what the source is told; the
-  window only raises `FilesDropped` or `ShellItemsDropped`.
-- A normal space holds shortcuts (ROADMAP D3). A plain drop moves shortcut
-  files (`.lnk`, `.url`) into the store and makes a shortcut to anything
-  else, which stays where it was; Shift keeps every original; a right drop
-  offers Move here and Create shortcuts here. A lens's folder takes the files
-  themselves, refuses Shift, and keeps the whole right-drop menu. The source
-  is told `MOVE` only when every file it offered is taken, because a source
-  that deletes after a move would otherwise lose a file that stayed.
-- A drop's destination comes from the app through the scene
-  (`SpaceScene::drop_into`), so a lens receives a folder and a space its own
-  list. The app owns what a drop becomes: `App::add_to_space` moves an item
-  Plinth already lists whatever the keys, moves a shortcut file into the
-  store (copying one in a lens's folder or one that cannot move), and hands
-  everything else, like a dropped shell item, to `App::create_shortcuts`.
-  Every file Plinth moves is announced with `notify_moved`
-  (`win32/desktop_items.rs`), so open shell views follow.
-- While the desktop is locked, `drop_into` is `DropInto::Refused`. The target
-  itself answers "none" and raises `SpaceEvent::DragRefused`, because a source
-  told `MOVE` may delete its files. The app's drop handlers never refuse: by
-  then the source has its answer. The target keeps its own copy of the answer
-  so that a scene held back by an animation cannot accept a drop, and reads it
-  again after the right-drop menu, which runs outside an event handler.
-
-### Drag out and the drag image
-
-- A drag that leaves a space is the shell's (`shell_items::drag_out`), and
-  the drop target performs the whole transfer; the app only prunes an item
-  whose file is gone. The picture is built once by the app
-  (`scene::drag_scene`, `DragImage::of_selection`) and shown two ways: the
-  in-space ghost window while rearranging, and the shell's drag-image manager
-  once the pointer leaves. A right drag goes straight to the shell, so the
-  app builds the same image for it first (`App::drag_image_of`).
-
-### Selection, display matching, keys, and clipboard
-
-- **Clicking a space acts like clicking the desktop**
-  (`win32/shell_selection.rs`, `Ui::on_desktop_click`): the shell's desktop
-  window is focused and its icon selection cleared; a selection in an Explorer
-  window is left alone. The shell view is cached and released before
-  `OleUninitialize` (`win32/shell_view.rs`).
-- **Explorer display settings** (`win32/display_settings.rs`) are read into
-  `ShellDisplay` from the desktop's `IShellView` and `SHGetSetSettings`
-  (including `icons_only` via `SSF_ICONSONLY`), then
-  re-read at startup, on `Event::SystemThemeChanged`, and on every space
-  click; a change repaints every space. Under `Theme::match_explorer()`, the
-  app overlays them: icon size and spacing drive the grid, the jumbo icon
-  fetch, and the per-monitor scale, while `CheckBoxMode` drives the check
-  boxes and the shell's options drive labels, colors, overlays, and display
-  names.
-- **Inline rename** (`edit.rs`, `win32/keyboard.rs`): the app owns a pure
-  `TextEdit` and the painter draws the field. In an icon cell the box spans
-  the label, as Explorer's does, with the name centered in it; a row's box
-  hugs its text, and the title bar's keeps a small even margin around it. A
-  `WH_KEYBOARD_LL` hook turns
-  keys into `Event::EditKey` because spaces never receive `WM_CHAR`, and reads
-  modifiers live because `GetKeyboardState` is frozen. F2 renames the focused
-  item, or the title with no item selected; a slow second click starts an item
-  rename. An item rename goes through `IFileOperation::RenameItem` and
-  `Command::RenameItem`; the desktop layer re-syncs and keeps it selected.
-  Undoing a lens item's rename also tells the watch the path it now has, so
-  the next listing keeps its id and selection.
-- **Other keys**: `Ui::watch_selection_keys` watches outside a rename, and
-  `ENGINEERING.md`'s Keys table owns which key needs which flag. The watch
-  runs only while the desktop has the foreground, so another app keeps
-  Ctrl+C/V. New keys join the `SELECTION_KEY` message or get their own when
-  they carry data.
-- **The hook thread** (`win32/hook_thread.rs`): the keyboard hook and the
-  outside-press hook run on a thread that only waits for messages, so a
-  stall on the UI thread cannot make Windows drop them. The UI thread says
-  which hooks it wants and never waits for that thread; a hook procedure
-  reads atomics and posts to the controller. The module doc has the why.
-- **Clipboard** (`win32/clipboard.rs`, `win32/file_op.rs`): Ctrl+C/X write a
-  `CF_HDROP` and "Preferred DropEffect" (`MOVE` for cut); cut items are drawn
-  ghosted. Ctrl+V on a normal space goes through the drop path
-  (`App::add_to_space`) and moves no file (ROADMAP D3): a cut moves listed
-  items between spaces, every other file gets a shortcut (a shortcut file is
-  copied), and a copy links to a listed item's file too; what was pasted is
-  selected. On a lens the files move or copy into its folder through
-  `IFileOperation`. Clipboard changes clear stale ghosting and prune files a
-  paste elsewhere moved away; a failed read keeps the ghost.
-- **Delete** sends the selection to the Recycle Bin through
-  `IFileOperation::DeleteItem` without a prompt; Shift+Delete passes
-  `permanent`. Items whose files are gone are dropped, and `restore_recycled`
-  finds the newest matching Recycle Bin entry and restores it with the shell's
-  `"undelete"` verb.
-- **The shell's own window** (`win32/file_op.rs`): while a transfer, delete,
-  rename, or restore runs, `RaiseOperationWindows` makes the shell's progress
-  or conflict window topmost once it shows. Plinth never holds the
-  foreground, so the shell would otherwise open it behind the foreground app,
-  and a prompt nobody sees looks like a frozen Plinth. The shell runs that
-  window on its own thread and keeps it hidden through a quick operation, so
-  the guard looks at this process's top-level windows and leaves a hidden one
-  alone.
+- **Drops (`drop_target.rs`, `drop_plan.rs`):** every surface is an OLE
+  `IDropTarget`. `SpaceScene::drop_into` passes the target; while desktop
+  locked it is `DropInto::Refused` so the target itself answers "none" before
+  a source can delete files (cached locally against delayed animation scenes
+  and re-read after right-drop menus). `App::add_to_space` routes items;
+  `notify_moved` notifies open shell views.
+- **Drag out (`shell_items::drag_out`):** app builds one drag image
+  (`scene::drag_scene`, `DragImage::of_selection`) reused by the in-space
+  ghost and shell drag-image manager (including right drags via
+  `App::drag_image_of`).
+- **Desktop focus & display matching:** clicking a space focuses the desktop
+  and clears its selection (`win32/shell_selection.rs`). `win32/display_settings.rs`
+  reads `ShellDisplay` (`IShellView` + `SHGetSetSettings`, incl. `icons_only`).
+- **Hooks (`hook_thread.rs`, `keyboard.rs`):** `WH_KEYBOARD_LL` and
+  `outside_click` run on a dedicated message-only thread so UI stalls never
+  cause Windows to drop them. UI sends flag updates over atomics without
+  blocking. `ENGINEERING.md` Keys table owns flags/keys.
+- **Clipboard / Delete / shell dialogs:** Ctrl+C/X write `CF_HDROP` +
+  "Preferred DropEffect". Delete uses `IFileOperation::DeleteItem` (no prompt;
+  `restore_recycled` uses `"undelete"`). `RaiseOperationWindows`
+  (`win32/file_op.rs`) promotes *visible* shell progress/conflict windows
+  topmost so they never open behind foreground apps.
 
 ### Rendering (`render/scene.rs`, `render/d2d/`)
 
-- `SpaceScene` and `SpaceStyle` are the contract between app and renderer.
-  `render/scene.rs` documents both field by field: a scene carries everything
-  a space draws, and a style only the window-level attributes. Scenes are
-  pushed only on change, and the window stores its `PreparedScene`, so a
-  repaint allocates nothing.
-- `Icon` is an owned bitmap shared by a never-reused id. `d2d/` holds the
-  painters, their per-target caches, and the shared Direct2D and DirectWrite
-  factories; canvas, text, glyph, and title-bar details belong to the module
-  that owns them (`d2d/item.rs` uses `fit_icon_rect` to preserve non-square
-  thumbnail aspect ratios centered horizontally and bottom-aligned in grid
-  cells or centered in Tiles, drawing a subtle 1 px translucent border on
-  opaque thumbnails without allocating). A lost device is replaced once and every space repaints
+- Scenes push only on change and compile into `PreparedScene` for zero-alloc
+  paints. Lost devices recreate once and repaint all spaces
   (`runtime::invalidate_spaces`).
-- A masked scene (D34) draws through `d2d/privacy.rs`. Before a paint's draw
-  begins, each item icon without a masked picture gets one: blurred with
-  Direct2D's Gaussian blur on a target compatible with the window's, or
-  pixelated on the CPU (`render/privacy.rs`) where that target cannot run an
-  effect. The painter keeps the pictures beside its icon cache and drops them
-  with the device, so a masked paint never draws an icon itself and
-  allocates nothing. Labels, Details cells, tile lines, group headers, the
-  title, and tab names go through `draw_name`, which draws the words of a
-  part the scene's `Masking` hides as one rounded bar each, where the text
-  format would set them and sized from its font rather than measured. The
-  Magic lamp's snapshot blurs the same way.
-- Animations are pure frame math in `render/`; the window applies each frame,
-  and an effect that draws past the window gets an overlay
-  (`win32/overlay.rs`). An effect's row may stretch the chosen duration, which
-  the app applies when it makes the `Play`. A frame rewrites only what its
-  progress changed: Burn fills and uploads the field rows its front crossed
-  and draws only the band of cells it marks. Burn's cells, its flames'
-  margins, and the flames themselves scale with the window's DPI, so the
-  effect looks the same on a 150 % display, only bigger. Magic lamp starts
-  its clock after preparing the snapshot. The space stays visible until the
-  overlay shows its first frame, and the overlay stays until the returning
-  space repaints. As a row narrows, the outer samples spread out gradually
-  to keep fine lines from flashing. `TASKS.md` section T has the recipe.
-- The zoom pop-up is its own topmost, never-activated window using the space
-  material; `win32/zoom_bar.rs` and `render/zoom_bar.rs` own it. When a space is
-  zoomed, it shows an elided title row above the readout (percentage or view
-  name) and centers above the target space's rect (falling back below/inside
-  and clamped to that monitor's work area); desktop zoom shows the compact
-  top-center percentage bar.
+- `d2d/item.rs` (`fit_icon_rect`) preserves thumbnail aspect ratios with a
+  1 px frame on opaque thumbnails. `d2d/privacy.rs` pre-blurs (D2D Gaussian
+  blur or CPU pixelate fallback in `render/privacy.rs`) and draws word bars
+  via `draw_name`.
+- Animations compute pure frame math in `render/`, apply dirty-band updates
+  (Burn cells/margins/flames scale with DPI), and use `win32/overlay.rs` for
+  beyond-window art. Magic lamp starts its clock after snapshot prep and keeps
+  the space/overlay handoff overlap-free.
+- `ZoomBar` (`win32/zoom_bar.rs`, `render/zoom_bar.rs`) is a topmost
+  non-activating pop-up using the active space's theme.
 
-### Native UI (`ui.rs`, `win32/menu.rs`, `win32/settings_window/`)
+### Native UI (`ui.rs`, `win32/settings_window/`, `win32/debug_window/`)
 
-The menus, the settings form, the color picker, the dialogs, and dark mode
-are described in their module docs (`win32/menu.rs`, `win32/settings_window/`,
-`win32/color_picker/`, `win32/dialog.rs`, `win32/dialog_controls.rs`,
-`win32/message_dialog.rs`, `win32/app_picker.rs`, `win32/app_catalog.rs`,
-`win32/shortcut_dialog.rs`, `win32/info_tip.rs`, `win32/dark_mode.rs`) and
-in `ui.rs`. What spans them:
+- **Settings window:** data-driven scopes/categories/page panes with
+  `settings_cards::card_plan` grouping and adaptive `settings_layout`. Page
+  switches happen client-side in one paint (`commands::show_page`, logging
+  `"settings: switched page"`). Tall pages use `ScrollWindowEx(SW_SCROLLCHILDREN)`
+  with `cards::erase_page`; `PageScroll::reveal` scrolls focused Tab targets
+  into view; closed drop-downs step on wheel; sliders pass wheel to page
+  (`win32/wheel_to_page.rs`).
+- **Session vs committed:** `App::dispatch_preview` edits preview state;
+  `App::dispatch` / `App::choice` commit immediately and update only their
+  field in the Cancel baseline (D47). Immediate commits with notes: header
+  icon/name rename, Change folder…, Items X/+, Delete space, Fit to contents.
+  `SettingsNav` groups categories (`settings/nav_groups.rs`) and powers
+  scope-aware search.
+- **Review & modal dialogs:** `win32/review_dialog/` renders `Review`
+  (`plinth-core/src/review/`) with `ReviewPictures` drawn from the modal
+  loop (`dialog::run_modal_with`), never the wndproc. Modal dialogs share
+  `dialog_controls` Fluent chrome and `Ui::set_ui_dark` (incl.
+  `message_dialog` and `InfoTip::set_dark`). Recent colors update via queued
+  `Event::RecentColors` stored outside `window`. Highlight fades 150/250 ms
+  for ~1.2 s (`Timer::Highlight`).
+- **Dark mode:** `dark_mode::theme_children` applies `DarkMode_Explorer` for
+  dark scroll bars and `DarkMode_ItemsView` + header subclass for list views.
+  `UiColors::for_system` reads WinRT `UISettings` accent shades.
+- **Debug window (`--debug`, D14):** modeless `DebugPanel` refreshed via
+  `Timer::DebugRefresh` and fed by `debug_log.rs` on `Timer::DebugLog`
+  (virtual list view over `ConsoleModel`). Session-only except Animation and
+  Shadow settings boxes.
 
-- **Panes.** The platform knows nothing about spaces: the app fills the
-  scopes and categories panes, maps an index back to its meaning, and answers
-  each event with a new form. The page shape never changes: every page is
-  always built, and the app picks which ones the categories pane lists. A
-  page switch is the exception: the window shows the page itself, painting
-  the swap once without intermediate redraws (`commands::show_page`), and the app only
-  records it, rebuilding the form only to make up an Items preview refresh
-  it skipped while that page was hidden (`refresh_owed`). Each switch logs
-  its time at debug level ("settings: switched page").
-- **Cards.** Each page groups its fields on cards, one per heading
-  (`settings_cards::card_plan`, D26). A note right after a field is that
-  field's grey description; the platform draws each card's rounded fill and
-  the hairlines between its rows, so a page's grouping is read from the
-  `Heading` fields it already had.
-- **Size and layout.** The settings window opens centered on the pointer's
-  monitor at a size taken from its work area, and can be resized and
-  maximized (D26). `settings_layout` is the pure plan: the opening and
-  smallest sizes, and a rect for each part. A narrow window stacks the
-  scopes above the categories, and a wide one centers the page in a column
-  of limited width. `settings_window/frame.rs` applies the plan on a resize,
-  a change of DPI, or a banner of another height, without rebuilding a
-  control, so the focus, typed text, and scroll position stay.
-  `settings_window/place.rs` places a page's fields: labels go above their
-  controls in a narrow row, long texts wrap, and an empty note takes no
-  room. It places a page when it is first shown and again only when its
-  room, the DPI, or a text on it changed. The runtime keeps a size the user
-  dragged the window to until Plinth exits.
-- **Scrolling.** A page taller than the window shows a scroll bar, whose
-  room is always left free beside the fields, so pages do not shift against
-  each other. A page scrolls with `ScrollWindowEx(SW_SCROLLCHILDREN)`, so
-  its controls keep their layout coordinates, and `cards::erase_page` draws
-  the cards at the page's offset (`settings_window/scroll.rs`). A page newly
-  shown starts at its top. Tab and Shift+Tab bring the newly focused control
-  into view (`PageScroll::reveal`), and PageUp, PageDown, Home, and End scroll
-  it from the message loop, except while a drop-down, text box, or slider has
-  the focus. In Settings and Debug, each wheel notch over a closed drop-down
-  steps its selection by one. An open list scrolls itself. Sliders pass the
-  wheel to the page (`win32/wheel_to_page.rs`).
-- **Review window (`win32/review_dialog/`, `Ui::review`, D54).** A check
-  list beside a picture of the desktop as it would look, a tab per
-  `ReviewLayout`, and Apply. The content and choices are a `Review`
-  (`plinth-core/src/review/`), which the window draws and passes clicks to;
-  `Review::new_rects` gives both the picture and the caller the same places.
-  A layout takes the largest area clear of the spaces and staying icons, then
-  of the spaces alone, then New space's own spots. Enter in the list never
-  applies. A review that fills a space already there gives its place as
-  `Review::home`, and then there are no layouts and no tabs. One with
-  several things to look through gives them as `Review::choices`: two lists
-  down the left pick one, a drop-down picks its view, and the space it opens
-  (`Review::opened`) is drawn over the check list and the tabs. An entry with
-  nothing to check has a `Review::note` where the list was. The caller draws
-  the icons and that space through
-  `ReviewPictures`, which the modal loop calls between messages
-  (`dialog::run_modal_with`), never the window procedure.
-- **Modal windows.** The color picker, the installed-apps picker, the icon
-  picker, the custom shortcut dialog, and `message_dialog` (`Ui::confirm`,
-  `Ui::alert`, `Ui::choose`, standalone `alert`, and the Debug window's log-save
-  warning) are owned by the settings window (or caller window) when visible,
-  else the controller; each disables its owner and pumps every message while
-  open. Modal dialogs share `dialog_controls` Fluent chrome (Mica caption,
-  bottom command bar with primary actions left of `Cancel`, subtle rounded
-  `Edit` frames, ListView frames, dark-mode disabled push buttons, and D2D
-  Fluent checkboxes rendered by `d2d::render_checkbox`), while `info_tip` follows
-  `Ui::set_ui_dark` (`InfoTip::set_dark`). Picked apps become `ShellItem`s
-  through `shortcuts::shell_item`, the function drops use; the custom dialog's
-  `CustomShortcut` is written by `shortcuts::create_custom_shortcut`.
-- **Recent colors.** Every pick, from the settings window or a menu, goes
-  through `runtime::pick_color`, which updates the runtime's recent colors
-  and queues `Event::RecentColors` (queued, so the settings window's color
-  branch still dispatches last). The app keeps them in
-  `Config::recent_colors`, outside `window`, because a settings Cancel
-  restores `window` wholesale.
-- **Highlight.** Selecting a space in the scopes pane, or opening the window
-  on one, highlights it on the desktop for about 1.2 s
-  (`SpaceScene::highlight`, cleared by `Timer::Highlight`). The outline fades
-  in over 150 ms and out over 250 ms rather than switching, which the
-  platform plays (`render/highlight.rs`, `space_window/highlight.rs`), and
-  switches while Windows' "Animation effects" is off, as `play_for` decides
-  for animations. Selecting another space moves it; Cancel, OK, and closing
-  the window clear it.
-- **The app's form** (`settings/`): the scopes (`settings::Scope`) are
-  Plinth itself, then All spaces, the look and defaults every space that is
-  not customized follows, then every space indented, with an accent dot once
-  it is customized. Each row shows its kind's glyph in the row's text color,
-  or the space's own icon in its place. The header names the scope and the
-  page (`SettingsNav::heading`); a space's shows its icon left of its name, or
-  an outlined + for a space without one (`settings_window/header.rs`), and the
-  other scopes have none. A title too long for the line scrolls
-  (`settings_window/title.rs`) and shows in full in a tooltip. The app hands
-  the icons over as `Session::glyphs`, filled before every form is built, and
-  the window draws them through its own `GlyphCache` in its text color. The
-  line under the header, the banner, says what the page applies to
-  (`SettingsBanner`, one per categories entry, since the window switches pages
-  itself). On appearance, Folding and Animations it says whether the space follows All
-  spaces and holds the button that changes it; the header's "Delete space"
-  gives way to that button (`SettingsNav::header_button`), so the two are
-  never side by side.
-  The pages are `settings::Page`, and the categories pane lists each scope's
-  in groups (`settings/nav_groups.rs`, the one source for the pane and
-  `listed_pages`): Plinth's without titles, All spaces' shared behavior,
-  appearance and creation defaults, and a space's own pages before its look, a lens's
-  starting with its Folder page. A scope that does not list the current page
-  opens on its first one. A look page holds every setting of the thing it
-  names (D26, amended 2026-11-30), so nothing about a border, say, is on two
-  pages. A click on a group's title collapses or expands it, shown by its
-  caret; the platform keeps which titles are collapsed for the window's life,
-  across scope changes, and a page in a collapsed group shows with no rail row
-  selected. The keyboard steps over titles and opens a collapsed group it
-  moves into (`settings_window/nav.rs`).
-  Search uses the same navigation groups to reach each available page once.
-  It prefers the current scope, then shared settings, then the first compatible
-  space or lens. Typing filters the form’s labels, headings and choices.
-  Choosing a result selects the scope and page and reveals the field, even
-  if the field is disabled. Escape in the search box clears a nonempty query.
-  Fonts (`settings/fonts.rs`) has a card per text role of the spaces, edits
-  writing `Config::typography` and previewed through `App::sync_typography`.
-  A space's look pages show its values (from All spaces until customized),
-  greyed until the banner's Customize button is pressed. Its View
-  page (the view mode, the status bar, the extension choice, the thumbnail
-  choice, and the sort
-  rule, which preview through `SetSpaceView`, and Fit to contents) and its
-  Items page are always enabled. The Items page's preview asks the icon
-  worker for its first page of icons and draws generic ones for the rest, so
-  opening it on a big lens never loads every icon on the UI thread.
-  A lens's Folder page has its folder (or `UnavailableReason::message`), Open
-  folder and Change folder…, its Title (what it shows and a custom title,
-  and unavailable lenses also carry their cached stock icon into Settings'
-  scopes pane and header via `ScopeIcon::Image` and `HeaderIcon::Image`),
-  which preview through `SetLensTitle`), Show hidden files, which previews
-  through `SetLensView`, "Show sync status" (enabled on OneDrive lenses to
-  toggle inline `CloudStatus` glyphs outside Details, previewing through
-  `SetLensView`), "Resize to fit when contents change", which waits for
-  the folder's next change so Cancel has no size to put back, and its Filter: "Show only" and "Hide", each a
-  `;`-separated list (`settings::pages::parse_patterns`), then "Modified" and
-  "Show at most", dropdowns whose saved value shows as its own choice when it
-  is not a preset (`settings::tables::values_with`). A filter edit
-  is a `SetLensView` whose new rules the worker applies to its last listing,
-  without reading the folder (`FieldEffect::Lens`); the field shows the text as typed
-  (`Session::filter_texts`), so the form never rewrites it mid-edit. A
-  lens whose filters leave no entry says "No items match the filter".
-  Plinth's and All spaces' edits write `Config` directly; a space's edits
-  become `SetSpaceLook` commands, the banner's button `CustomizeSpace`, and the theme
-  page's reset becomes "Copy from All spaces". Cancel restores each space's
-  `SpaceSnapshot`, its `SpaceSettings`. A command that commits while the
-  window is open (a menu, a rename, a drag, an undo) changes the snapshot for
-  the options it edits and no others, so the remaining previews stay pending
-  (`App::dispatch`, against `App::dispatch_preview` for the window's own
-  edits). A menu choice the window already previews counts as an edit too
-  (`App::choice`). Undo records the committed values, so a preview never
-  enters an entry or makes one stale until it is applied. The theme page also saves the selected look to a theme file
-  and loads one from a file, both dialogs opening `pack_dir(PackKind::Theme)`
-  (via `Ui::pick_save_path` and single-select `Ui::pick_file`), refreshing the
-  open Theme dropdown right after a save; loading is a previewed edit that
-  Cancel undoes, a load on a space customizes it, and a theme never changes
-  `ui_mode`. Similarly, Backup & reset’s Export/Import settings dialogs open
-  `pack_dir(PackKind::Settings)`. The `apply-theme` verb loads one on All
-  spaces: in the window when it is open, else applied and saved at once
-  (`App::apply_without_window`).
-  These also commit at once, so Cancel does not undo them, and a note beside
-  each says so:
-  - a space's name and icon from the top line (D16): a double-click on the
-    name edits it in place (Enter or the focus leaving keeps it, Esc drops
-    it; the edit takes both keys from the dialog manager), and a
-    double-click on the icon or its + opens the icon picker. The rename goes
-    through `App::rename_space_to`, the desktop rename's own commit;
-  - the Folder page's "Change folder…";
-  - the Items page's X deletes an item after a confirmation
-    (`App::delete_space_item`: a stored file goes to the Recycle Bin, an item
-    listed in place is only unlisted; ROADMAP D3), and its + offers the New
-    shortcut choices (`App::offer_new_shortcut`);
-  - a space header's "Delete space" button runs the same delete as the menu
-    (with its confirmation), then falls back to All spaces;
-  - the View page's "Fit to contents" button (grey unless `Space::can_fit`) runs the same action as the menu.
-- **Dark mode.** The app calls `Ui::set_ui_dark` with `Theme.ui_mode`
-  resolved against Windows on start, on `SystemThemeChanged`, and while the
-  choice is edited. The spaces follow their own `mode`. The selection bar,
-  marked dots, and picker ring take Windows' accent in the shade Windows'
-  own settings use (`UiColors::for_system`, WinRT `UISettings`), and the
-  default accent's shades when it cannot be read; an open settings window
-  follows an accent change. The settings window, the debug window, and the
-  dialogs theme their controls through one table,
-  `dark_mode::theme_children`: only `DarkMode_Explorer` draws a dark
-  scroll bar, so every window that scrolls takes it (a page, a list, a
-  multi-line text box), and each drop-down's list, a window of its own, is
-  themed through its combo box. A list view's column header takes
-  `DarkMode_ItemsView`, and a subclass on the list view colors its titles,
-  which the header draws black whatever its style.
-- **The debug window** (`--debug`, ROADMAP D14; `win32/debug_window/`,
-  `app/debug/`). Modeless and data-driven like settings: the app builds a
-  `DebugPanel` from `DEBUG_CONTROLS` and pushes it only when a value
-  changed (every second, `Timer::DebugRefresh`, and after each control).
-  Every section is built at once as a page inside a scrolled pane, so an
-  update never recreates controls. The console is a virtual list view over
-  the platform's `ConsoleModel`; the app feeds it from `debug_log.rs`'s
-  ring on `Timer::DebugLog`, a timer so a line logged while draining cannot
-  feed itself. Its actions call the paths the menus, settings, and drops
-  use, save nothing but the animation and shadow settings (D14, D15;
-  `app/debug/animation_settings.rs` and `shadow_settings.rs`, through
-  `settings::apply_animation_edit` and `apply_shadow_edit`), and
-  ask first (`debug_confirm`) when destructive. A control can sit in a
-  titled box (`DebugControl::group`), which the page draws as it erases,
-  and a choice can be greyed rather than removed, so the panel keeps its
-  shape (a shape change rebuilds the window). The
-  only state it adds outside `DebugTools` is the session-only
-  `AnimationTweak` and the takeover override in `LayerState`.
+### Desktop shell, watches, icons, DPI, hotkeys
 
-### Desktop shell, shell items, DPI, hotkeys
-
-- `folder_watch/` is the one watcher: one worker on an I/O completion
-  port serves every watch, one per `WatchKey`, and lists folders off the UI thread.
-  `WatchScope` says what each kind may open and reports: the store's watch
-  opens exactly the managed store root and lists nothing, and the Start
-  menu's covers its subfolders and posts only changes. Its module doc and the
-  `FolderListing` variants own the debounce, the retries, the store refusal
-  for lenses and junctions, and the D19 follow rule.
-  Windows shows two folders as one desktop, the user's and the one every user
-  shares, where an app installed for all of them puts its shortcut
-  (`WatchKey::PublicDesktop`). `App::desired_watches` says when each is
-  watched. A browsed lens lists the subfolder it shows but keeps its handle on
-  the lens's own folder, so that folder can still be renamed.
-- A listing names the folder it read: a posted change can wait in the event
-  queue while a key's watch moves, so a lens drops a stale one. The desktop
-  layer re-reads the shell instead, and treats another folder as the Desktop
-  having moved (`app/lens.rs`).
-- With automatic rules enabled the personal desktop watch supplies a file
-  list even without takeover. The first successful listing after startup,
-  a rules change or a watch restart establishes a baseline. `DesktopRules`
-  tracks new names, briefly excludes returned items and compares successive
-  exclusive file samples. Only pending arrivals need a timer. Public desktop
-  changes only refresh the layer. **Run rules now** reviews existing matches
-  independently of the switch. Confirmation requires an automatic layout
-  snapshot. Both paths recheck the files and destinations, group successful
-  changes into one undo entry and show a notice in each destination.
-- A change in either Start menu folder lists the installed apps again five
-  seconds after the last one (`Timer::AppList`), so the picker, New
-  collection, and app suggestions offer an app just installed and drop one
-  just removed. Store apps put no file there; the list picks them up at
-  startup and after each use.
-- `desktop_shell.rs` finds the host, `desktop_icons.rs` hides and restores
-  Explorer's listviews, and `watchdog.rs` is the crash-safe half; each
-  module doc owns its rules, and the takeover as a whole is D8's.
-- `desktop_items.rs`, `icons.rs`, and `info_tip.rs` read the shell without
-  blocking the UI thread; their module docs own the enumeration, the icon
-  cache (`IconCache`, byte-bounded by `DEFAULT_MAX_BYTES`) and its
-  two-phase workers (`win32/icons/`: `"plinth-icons"` serves icons and
-  cached shell thumbnails ahead of `"plinth-thumbs"` generating uncached
-  `IShellItemImageFactory` thumbnails without blocking), and `fact_jobs.rs` for the item
-  facts it reads behind the icons), and the tracking tooltip.
-- `shell_items.rs` is Explorer behavior for items: open, Properties, the
-  item menu, and drag out, the last three for one item or a selection. Its
-  module doc and `drag_out` own the foreground hand-off, the data object,
-  and the image. Drag and drop is why the runtime uses `OleInitialize`.
-- `dpi.rs` sets per-monitor v2 awareness and `system.rs` wraps the Windows
-  queries; use them rather than reading the registry or metrics again.
-- `hotkey.rs` parses and registers, and `settings::HOTKEY_BINDINGS` is the
-  one table tying each binding to its action, field ids, label, and setting;
-  its position is the registration index.
+- `folder_watch/` runs one IOCP worker serving every `WatchKey` (including
+  `WatchKey::Store` and `WatchKey::PublicDesktop`). Stale listings drop by
+  folder path. Personal desktop watches feed `DesktopRules` even with
+  takeover off (first listing sets baseline). Start-menu changes refresh
+  `Ui::installed_apps` after 5 s (`Timer::AppList`).
+- `win32/icons/` runs two-phase workers: `"plinth-icons"` (icons + cached
+  thumbnails) ahead of `"plinth-thumbs"` (uncached `IShellItemImageFactory`,
+  never hydrating cloud placeholders), bounded by `DEFAULT_MAX_BYTES`.
+- `desktop_shell.rs`, `desktop_icons.rs`, and `watchdog.rs` implement takeover
+  (D8). Use `dpi.rs` (per-monitor v2), `system.rs`, and `hotkey.rs`
+  (`HOTKEY_BINDINGS` order = registration index).
 
 ## 7. Runtime flow
 
-1. `main` parses the CLI and initializes `tracing` (`-v` debug, `-vv` trace;
-   `RUST_LOG` overrides both), then calls `bootstrap::run`. `--debug` adds a
-   console layer (`debug_log.rs`) with its own level, and every build logs
-   panics at error.
-2. `bootstrap::run`: enables DPI awareness and resolves the settings store.
-   With `--show`, `--new-space`, `--verb`, or `--settings`, it hands off to
-   the running instance for that settings file and exits before loading
-   anything; an instance that refuses a verb or does not answer ends the
-   launch with an error, never with a second copy. A plain launch with the
-   same settings file hands off too, as `--show`: it waits up to about 5
-   seconds for the running instance's controller window, then exits rather
-   than start a second copy. Each settings file is one instance,
-   keyed by its path, so a scratch `--config` runs beside the real one; the
-   key titles the controller window, so signals reach only the instance for
-   that file. Otherwise it loads or creates
-   `Config` (migrating older files; `--reset` backs up the old file and refuses
-   to start if the backup fails; a load refuses to start, with an alert naming
-   the file, rather than replace a file it could not read or back up), merges
-   legacy per-space overrides into looks (saving if anything changed),
-   and calls `plinth_platform::run`. On a plain first launch the native
-   welcome dialog saves the choice before startup side effects. A saved
-   empty desktop stays empty. The optional starter layout uses the shell's
-   Downloads folder and the usual lens storage check. The Apps space keeps
-   its size during startup reflow. The instance claim is
-   released as soon as that returns, before an update's installer relaunches
-   Plinth. Placement is
-   `--placement` when given, else top-level. A `show` or `hide` verb at the
-   head of the list (`--show` too) overrides `--hidden` and start-hidden.
-3. On `Started`, the app sets the menu and settings dark mode, registers every
-   binding in `HOTKEY_BINDINGS`, syncs the desktop "Show spaces" verb and the
-   start-with-Windows Run value, reads Explorer's display options (and lists
-   desktop items only when the desktop layer is active, or lazily when
-   takeover turns on), applies takeover and start-hidden, creates one window
-   per space and reflows it for its window DPI before building its initial
-   scene, asks the icon worker to read the normal spaces' files again (which
-   refreshes their facts and prunes the items whose files are gone, a moment
-   after the spaces appear), and does the verbs that could not hand off (a
-   leading `show` or `hide` by starting shown or hidden).
-4. Pointer events update selection and hover (re-pushing that space's scene),
-   drag spaces through `SetSpaceRect` (moving the window), resize them through
-   `ResizeSpace` from the border band, scroll them on the wheel (per-space
-   offsets live in the app, not the config), toggle folding on a title-bar
-   double-click, and open the space menu on right-click. Item hit tests
-   exclude the title and status bars and the fixed Details header before
-   applying the scroll offset, even when rows extend behind them. Items open on
-   double-click, show the item menu on right-click, and start a shell drag
-   past the system drag threshold. Drops add items (a shortcut file moves
-   into storage through `storage::ItemStore`, and anything else gets a
-   shortcut written there; ROADMAP D3) or move them between spaces. Saves
-   are debounced: drags, resizes, folding, lock, and space creation schedule a
-   save about 700 ms after the last change, while file-moving operations
-   (drops, item removal, delete) and Apply/OK save at once, and closing
-   flushes any pending write.
-5. Settings edits apply at once as a preview: global edits to the live
-   config, a customized space's through `SetSpaceLook`. Repainting is deferred
-   to `Timer::Preview`, which fires only once the message queue is idle, so a
-   slider drag collapses into one restyle or re-flow per pause (all spaces for
-   a global edit, one for a space edit). Pending `WindowSettings` preferences
-   read `App::committed_window` so unconfirmed edits (such as takeover or
-   update settings) wait for Apply, and ordinary saves and shutdown flushes
-   temporarily swap in the session's committed settings, global and per space
-   (`Session::swap_committed`), so previews never reach disk while committed
-   file moves and update bookkeeping still save. Apply/OK change the hotkeys as
-   one set (`Hotkeys::apply`: two can swap keys, and a refusal leaves every
-   binding as it was), write the configuration (`write_config_to`), and only
-   after the write succeeds advance the Cancel baseline and run external
-   actions (`run_post_apply`: start-with-Windows, takeover, update schedule,
-   and icon downloads); if the write fails, Apply rolls the hotkeys back as
-   one set, alerts the user, and leaves the window open with the baseline and
-   draft intact so they can retry or cancel. Cancel or closing the window
-   restores the saved theme and window settings and every space's snapshot
-   (`settings::needs_relayout` / `needs_restyle` decide what to redo).
-6. On `CloseRequested`, the app unregisters every hotkey, cancels a rename,
-   discards unapplied settings edits, flushes the save (`flush_save`), and
-   removes the desktop verb. The platform teardown then restores Explorer's
-   icons, signals the watchdog's clean-exit event, and releases COM.
+1. `main` parses CLI, sets up `tracing` (`-v`/`-vv`, `RUST_LOG`, optional
+   `--debug` ring), logs panics in all builds, and calls `bootstrap::run`.
+2. `bootstrap::run` enables DPI awareness, resolves `ConfigStore`, and hands
+   off `--show`/`--new-space`/`--verb`/`--settings`/plain re-launches to the
+   existing controller for that config path (~5 s wait). Otherwise loads/migrates
+   config (backups before fallback; aborts if unreadable/backup fails), runs
+   first-launch welcome if missing profile, launches `plinth_platform::run`,
+   and releases the instance claim before running any `InstallOnExit` installer.
+3. `on_started` sets dark mode, registers hotkeys, syncs desktop verb and Run
+   key, reads `ShellDisplay`, applies takeover/start-hidden, creates space
+   windows, prepares scenes hidden (150 ms startup deadline before showing),
+   requests startup `FactBatch` refreshes, and runs non-handed-off verbs.
+4. Events update selection/hover, drag/resize/scroll, fold, open menus/items,
+   and route drops (`ItemStore` / `IFileOperation`). Layout edits debounce
+   saves (~700 ms); file ops and Apply/OK save immediately.
+5. Settings edits preview live, coalesced by idle `Timer::Preview`. Ordinary
+   saves swap in `Session::swap_committed`. Apply atomically updates hotkeys
+   (`Hotkeys::apply`), writes config, then advances baseline and runs
+   `run_post_apply` (Run key, takeover, updater, icon downloads); write
+   failure rolls hotkeys back and keeps the draft open. Cancel restores
+   committed state (`needs_relayout` / `needs_restyle`).
+6. `CloseRequested` unregisters hotkeys, cancels rename, discards previews,
+   flushes save, removes desktop verb, restores Explorer icons, signals
+   watchdog clean exit, and releases COM.
 
 ## 8. Controls (current)
 
-- Startup prepares scenes in hidden windows. Icon and folder events release the group when ready, with one 150 ms deadline. Uncached thumbnails can still arrive later.
+User-facing lists live in `README.md` Controls; watched keys live in
+`ENGINEERING.md`'s Keys table. Only exact steps, ranges, and edge cases stay
+here:
 
-- During Show Desktop, the pinned stack stays below taskbars while Explorer's raised desktop has focus. Foreground changes release the stack, including when opening Properties. A blocked shortcut times out.
-
-- The takeover desktop menu repairs opaque black borders on shell icons in temporary copies. File menus use the original bitmaps.
-
-`README.md` "Controls" is the user's list, and `ENGINEERING.md`'s Keys table
-owns when each key is watched. This section keeps only what those leave out:
-exact steps, ranges, edge cases, and the code behind them.
-
-**Spaces**
-
-- Moving snaps to the grid; resizing follows the view's cells (ROADMAP D22).
-- `ViewCache` keeps each scene's visible scroll bars in desktop coordinates.
-  A track takes clicks ahead of the rows and resize edge under it. A click
-  pages by the visible area, excluding the fixed Details header. A thumb
-  drag keeps the point grabbed and stops at either end. List uses the
-  view's offset. Only Details has a second offset for columns.
-  `ThumbMetrics::track_margin` keeps the bars clear of each other and
-  the corners. Widths are fixed pixels. With auto-hide on, the tracks
-  are active only while the space is hovered or focused.
-- Shift+wheel, or tilting the wheel, on a Details space scrolls its columns
-  sideways, within `details_max_scroll`; every other view keeps the plain wheel
-  for its own axis, and a tilt outside Details does nothing. Only Details has a
-  second offset (D24). A row stays as wide as the space; its check box, icon,
-  and name move with Name's column (`DetailsView::row_contents`, which the
-  painter and the check-box hit test share), and rows and header are clipped
-  at the content's edges. Starting a rename scrolls back to the first column.
-- Ctrl+wheel / `Ctrl++` / `Ctrl+-` / `Ctrl+0`: a focused (last-interacted,
-  unfolded) space takes priority over a hovered space or desktop, and clicking the
-  empty desktop returns focus there; empty-desktop zoom keeps D9's global
-  sizing (`Desktop`, 8 px a notch between 16 and 256, or `Custom` 10 % a notch).
-  When targeting a space, zooming scales its `SpaceView.icon_size` across
-  16–256 px (by 8 px wheel notches without per-notch undo entries or
-  detaching `SpaceLook`) and, while `WindowSettings.zoom_switches_views` is
-  on (default), crosses Explorer's views past 16 px (`SmallIcons`, `List`,
-  `Details`, `Tiles`, `Content`) and back cleanly; `Ctrl+0` resets the space's
-  custom size (or clears `icon_size` / fixed view). Space zoom reflows only that
-  space; global desktop zoom re-flows every space following it and lets "Fit to
-  contents" resize spaces to their items again.
-- The zoom pop-up (F-57) displays the zoomed space's title (elided on one line)
-  anchored above that space alongside either the icon percentage (matching
-  Windows 11's 48 px = 100 %) or the non-icon view name, or the compact
-  top-center percentage bar when zooming the desktop. It greys its buttons at
-  the range ends (including at 16 px / Small icons when view crossing is off)
-  and Reset at default, and hides 2 s after the last zoom or when the pointer
-  leaves it.
-- Tabs (D45 Phase 1, off by default): enable **Tabs** from the space menu's
-  **Tabs** submenu (undoable) or **Settings > This space > Tabs**, choose edge
-  (`Top`, `Bottom`, `Left`, `Right`), thickness (`20–120 px`), and pagination rule
-  (**Fit to space** or **By group**). Clicking a tab (or choosing a page in the
-  **Tabs** submenu) switches pages without touching item storage or `ItemId`s;
-  scrolling the mouse wheel over the tab strip switches tabs in any mode, while
-  scrolling over the body switches pages under **Fit to space** and scrolls
-  overflowing groups under **By group**.
-- Tab groups (D45 Phase 2): a grouped space's title bar holds one tab per
-  member (`SpaceScene::title_tabs`), laid out by `scene/title_tabs.rs`: equal
-  shares of the bar between the Back button and the lock, each no wider and
-  no narrower than a maximum and a minimum scaled with the bar, and past
-  that a scroll that keeps the shown tab as near the middle as the ends
-  allow. A grip at the bar's end is always left free: dragging it, or the
-  bar beside few tabs, moves the group. The shown tab is the window's own
-  space, so its icon and title are the scene's own, placed in its tab, and
-  a rename edits them there. A press on another tab shows it
-  (`Command::SelectTab`, no undo entry). A drag of the shown tab
-  (`Drag::Tab`, `app/tab_drag.rs`) past the drag threshold takes the place
-  under the pointer along the bar ("Reorder tabs"); a title bar's height
-  off the bar it detaches where it is held and the drag goes on as a move
-  ("Detach tab"). A title drag over another space's title bar outside its
-  group washes that bar and marks where its tab would go
-  (`SpaceScene::title_drop`); releasing there merges, in the move's undo
-  entry ("Merge tabs"). A locked bar is no target. Esc during either drag
-  puts back all it did (`App::revert_open_entry`); a lost capture ends it
-  without merging. The wheel over the bar steps one tab per notch and
-  stops at the ends; it never scrolls the body. A lens's folder tip arms only over its
-  own tab. The Tabs submenu's "Add to group" lists every space outside the
-  space's group (one `ADD_TO_GROUP_MENU` id each) and merges the whole
-  group the menu belongs to after the chosen space's last tab, in that
-  space's frame ("Merge tabs"); "Detach tab", on a tab only, moves it one
-  title bar down and right of the group ("Detach tab"). Neither is offered
-  on a locked space, nor joins a locked one.
-- A lens's "New filter tab" (F-102) makes a lens on its folder with its
-  view and folder settings, the preset's title, and its "Show only"
-  patterns (`FILTER_PRESETS`), joined right after the lens as the shown
-  tab, as one undo entry; a new tab of a group shows at once rather than
-  animating in. "Custom…" makes one titled "Filter" with no patterns and
-  opens its Folder page with "Show only" focused
+- **Scroll bars:** `ViewCache` stores track rects in desktop coords; track
+  clicks beat rows/resize edges and page by visible area (excluding Details
+  header). `ThumbMetrics::track_margin` keeps vertical/horizontal bars apart.
+  Details sideways scroll uses Shift+wheel / tilt wheel (`details_max_scroll`,
+  `DetailsView::row_contents`); `F2` scrolls back to column 0.
+- **Zoom (D52):** desktop zoom steps 8 px (16–256 px, `MatchExplorer`) or 10%
+  (`Custom`). Space zoom steps `SpaceView.icon_size` 8 px across 16–256 px,
+  crossing into `SmallIcons`..`Content` while `zoom_switches_views` is on.
+  `ZoomBar` shows `48 px = 100%` or view name, greys buttons at ends, hides
+  after 2 s (paused while hovered).
+- **Tabs & filter tabs (D45):** per-space strip thickness is `20–120 px`.
+  Group title bars keep a free end drag grip; `Drag::Tab` reorders along bar
+  or detaches one title-bar height off; title drag over another unlocked bar
+  merges; Esc reverts (`App::revert_open_entry`). `FILTER_PRESETS` creates
+  same-folder filter tabs; `Custom…` focuses `Show only`
   (`Ui::focus_settings_field`).
-- Renaming a space (menu or F2) uses a Fluent rounded input box matching the
-  inline filter bar, with equal spacing from the left border to the title icon
-  and from the icon to the text box, click-to-caret (`IBeam`), and horizontal
-  scrolling; it commits on Enter or a click away and cancels on Escape. While it
-  is open, the title icon is a button: a click opens the icon picker (D16) —
-  asking `App::ask_icon_consent` before opening the picker if a downloadable
-  icon set still needs consent — the picked icon applies at once, and the
-  rename stays open behind the picker (`dialog::is_modal_dialog`). A typed
-  title on a lens is a nickname that stops the title following the folder. An
-  empty one follows again, as the New lenses page's "Show as" says (Folder
-  name when that is Custom), as one undo entry; on a normal space, or on a lens
-  that already follows its folder, it is ignored.
-
-**Menus**
-
-- The space and tray menus are listed in README and built in `app/menus/`.
-  The space menu's top level is about that space, in D59's order; what
-  concerns the whole app is in its Plinth submenu (`plinth_menu`).
-  Undo and Redo are greyed when empty. The Undo submenu uses the position
-  of each action in `UndoStack`, since consecutive actions can have the same
-  label. Each success finishes the usual restore before the next step checks
-  the space and its files. A stale entry or a failed rollback ends the run.
-  `Space::can_fit` governs Fit to contents on both menus.
-  Delete space asks first unless
-  the space is empty, and when it holds stored files its prompt chooses
-  where they go (`STORED_FILES_CHOICES`, `app/files/delete.rs`; ROADMAP D3); a lens's Change folder… refuses a folder
-  `ItemStore::allows_lens` rejects with a message, a browsed lens adds "Go to lens folder" above "Open folder" to jump straight back to its own folder, and its Sort by… and Show
-  hidden files rebuild the list on the worker. The item menu and Alt+Enter
-  act on the set a drag from the item would move, that item first
-  (`App::operand_paths`, D53); when the shell cannot make one menu for the
-  set, `shell_items::track_item_menu` shows that item's alone, while
-  Properties stays merged. With `--debug`, the tray adds
-  Debug… (D14). The tray's "Peek spaces" / "Dismiss peek" entry toggles Peek
-  (`App::toggle_peek`), temporarily showing hidden spaces if needed and
-  dismissing on the hotkey, `Esc`, a click outside spaces (including the
-  takeover desktop layer), opening a non-folder item, or finishing a drag out
-  (D32). **Settings > Plinth > Hotkeys** also offers an off-by-default
-  `peek_win_space` toggle (`Ui::watch_win_space_peek`, `WIN_SPACE_PEEK`) to
-  toggle Peek with `Win+Space`.
-- The space menu's Privacy submenu, after Position, and the View
-  page's Privacy card set the space's own switches (`SetSpacePrivacy`,
-  `SetSpaceExcludeCapture`), each one undo step from the menu. Beside them,
-  the Position submenu's "Keep visible in Quick-hide" check and the View page's Quick-hide card set
-  `Space::never_hide` (`SetSpaceNeverHide`, D35), and Desktop's "Keep loose
-  icons visible" keeps Quick-hide from hiding desktop icons. The tray's
-  "Quick-hide" entry (beside "Hide spaces") and its hotkey toggle Quick-hide
-  (`App::toggle_quick_hide`). **Settings > Plinth > General > Visibility**
-  holds `auto_hide_idle_secs` (F-11, D35), which automatically enters Quick-hide
-  after the configured seconds without desktop or space activity; setting it
-  back to `0` reveals spaces that were auto-hidden without disturbing a manual
-  Quick-hide. The tray's
-  Privacy mode, its hotkey, and the Privacy page’s "Privacy mode for all spaces" flip
-  the session-only switch for every space (`App::set_global_privacy`), which
-  Settings' Cancel leaves as it is (D34). Below it on Privacy, four saved
-  switches choose what Privacy mode hides and whether pointing reveals a
-  space; they show at once, Cancel puts them back, and Apply keeps them.
-- The desktop lock (D57, `app/desktop_lock.rs`) has three parts. `gate.rs`
-  refuses: every user action that arranges asks `lock_refuses` (or returns
-  `lock_refusal`) before anything changes. A dialog needs no second check,
-  because the shortcut's event waits until the running handler returns.
-  `gesture.rs` turns a blocked press into a drag that moves nothing and shows
-  the lock once it passes the drag threshold, so a click stays silent.
-  `menu.rs` says which entries to grey. On Explorer's menus the platform greys
-  by verb (`win32/shell_verbs.rs`), so an extension's command with no verb it
-  knows stays enabled. The space's lock shows for a moment through
-  `SpaceScene::lock_flash`; the desktop layer has no title and shows nothing.
-  After its shortcut, keys do nothing for a moment (`Ui::pause_keys`).
-  Locking during a drag ends it, and a rename in progress keeps what was typed.
-- Dragging a space by its title bar snaps edges and centers when enabled;
-  shaking it rapidly left and right (`ShakeDetector` in `app/pointer/shake.rs`)
-  calls `Command::Reflow` on an unlocked, unfolded normal space as one undo
-  step (ROADMAP F-96).
-- New space opens beside the monitor's top row, one typical gutter right
-  (ROADMAP D10); a space from the tray opens on the pointer's monitor, and
-  creating one while hidden shows the spaces. New lens… (`App::create_lens`)
-  asks for a folder (`Ui::pick_folder`), refuses the store, opens where New
-  space would, and starts the watch (`sync_watches`).
-- Organize desktop… (`App::organize_desktop`, D54), in the tray menu and the
-  desktop layer's menu, reviews the user's loose files and then acts on what
-  was confirmed (`carry_out`). It stops before the first change if the
-  layout snapshot fails. Each file is checked again and moved without
-  replacing (`storage::move_exact`), and one that cannot move stays and is
-  listed afterwards. Moves are recorded as `FileChange::Filed`, since neither
-  end is in the store, with the new lenses in one undo entry. Undo leaves a
-  folder the cleanup created. After one move to another drive fails, the
-  other files bound for another drive stay too. Welcome leads to one
-  question (`App::offer_organizing`), asked once the spaces show and only
-  when more than ten files could move.
-- New collection (`App::new_collection`, D58), beside it in both menus,
-  opens the review window on every collection there is an app for
-  (`plinth-core/src/collections.rs`, `CollectionReview`), by theme, and then
-  one space with a shortcut to each app kept, in one undo entry. The
-  apps are the picker's cached list (`Ui::installed_apps`), which carries
-  each app's id and the path or link it starts, and the games Steam has
-  registered for removal (`steam_games`), each a `.url` shortcut with the
-  game's icon file. A kind is a table of names in
-  `plinth-core/src/collections/known/`; `Lookup` arranges them all for one
-  use, and is not kept. `SteamGame::if_present` leaves out a game whose
-  folder is gone. The picture of the space is its own scene
-  (`trial_picture`), painted as its window would paint it. The space's size
-  is its shortcuts'
-  (`ReviewLayout::place_fitted`), measured by a `SpaceFit` from a space that
-  is on the desktop only while it is measured or drawn
-  (`with_trial_space`), at the scale of its monitor, as it has no window
-  yet. There is one `SpaceFit` for each view of the View menu
-  (`OfferedView`); a collection starts in its theme's view
-  (`CollectionGroup::view`), and `collection_command` makes the picture's
-  space and the real one alike. `settle_collection` then lets it size itself,
-  unless `Placed::sizes_itself` says it cannot.
-  The last theme is the user's own folders (`StandardFolder`,
-  `standard_folder`), each of which opens a lens (`Contents::Folder`, D62) at
-  the one size `SpaceFit` gives every lens. Its picture shows the real files: a
-  `FolderPeek` reads the folder once on a thread of its own with the
-  `LensBuilder` the lens would have, their icons load through an `IconCache`
-  of the window's own, and `ReviewPictures::changed` has the picture drawn
-  again as either arrives.
-- App suggestions (`App::suggest_apps`, D60) use the same review and
-  shortcuts for a space New space made, with `WindowSettings.suggest_apps`
-  on. `create_space` and `rename_space_to` call `plan_app_suggestions`, which
-  arms `Timer::AppSuggestions` if the space is still empty and
-  `plinth-core/src/collections/titles.rs` finds kinds of app in its title.
-  The timer waits for a rename or a drag to end, then the review opens
-  (`SuggestionReview`). A space is asked about once a session.
-  The picture's sizes come from adding items to a copy of the `Desktop`
-  (`places_as_it_fills`), so they are the ones Apply gives.
-- Appearance presets: tint opacity 100/80/60/40/20 % and icon size Small 75,
-  Medium 100, Large 150, Extra large 200 %. "Follow All spaces" is greyed
-  unless customized and keeps the look for later. View presets set 256, 96,
-  or 48 px at 96 DPI (out of Ctrl+wheel and Match Explorer), in a cell as
-  wide as Explorer's column (`fixed_view_cell_width`) and as tall as the item
-  draws; the icon never passes the shell's 256 physical pixels, as Explorer's
-  does not. Small icons and List draw 16 px inline cells. In Sort by, a key keeps the direction, a
-  direction keeps the key, Folders first toggles, and Keep sorted is checked
-  and greyed on a lens. The tables are `OPACITY_PRESETS`,
-  `ICON_SIZE_PRESETS`, `VIEW_PRESETS`, `SORT_MENU_IDS`, and
-  `NEW_SHORTCUT_ENTRIES` in `app/ids.rs`, with `VIEW_MODES` and `SORT_KEYS` in
-  `settings/tables.rs`.
-- New shortcut ▸ offers installed apps, a custom target, and Paste shortcut,
-  enabled only when the clipboard holds shell items, which it leaves
-  untouched. A typed target resolves as the Run dialog does (`%VARIABLES%`,
-  a bare program on the search path); a missing one is reported in the
-  dialog. A web address becomes `.url`, anything else `.lnk`. All paths end
-  in `App::create_shortcuts`, which writes into the store or the lens's
-  folder; the menus reach it through `App::add_shortcuts` and drops through
-  `App::add_to_space`.
-  A shortcut is written under a temporary name beside its place and takes
-  its name with a move that never replaces (`storage::write_new`), so a
-  file that appears there meanwhile keeps its contents and the shortcut
-  takes the next numbered name.
-- Add files…, in a lens's menu only, uses `Ui::pick_files` (multi-select,
-  starting on the Desktop) and moves the files into the lens's folder through
-  the drop path (`App::add_dropped`). Cancel adds nothing.
-
-**Settings**
-
-- All spaces' edits apply to every space that is not customized. A space's
-  look pages show those values, greyed, until Customize is pressed; its edits
-  then apply to that space alone, and Follow All spaces goes back, keeping the
-  look for later. A space's own pages also have a "Delete space" button. Selecting a space highlights it on the desktop for
-  about 1.2 s.
-- Edits preview live. Icon size, spacing, and edge padding re-flow every
-  space; icon size scales the icon and its grid cell, defaults to 100 %
-  (Windows' 48 px desktop icon), and can be typed as a percentage. The shell
-  overlay size is the shortcut arrow badge as a percent of the icon (default
-  80 %; 100 % matches Explorer).
-- The look's pages and fields are `settings/look_pages.rs`, the pages built
-  from the configuration itself `settings/config_pages.rs` (with the
-  Animations page and startup rows in `settings/animation_pages.rs`), and a space's
-  own `settings/pages.rs`. View and Sort reuse `settings/view_fields.rs`.
-  The two Folding pages reuse `settings/fold_fields.rs`. Spaces without a
-  saved fold or animation override follow the corresponding window policy
-  (`new_space_fold` and `animations`). Explicit values survive migration.
-  Folding previews live. Effects use the committed values until Apply.
-  A field is a `Setting` row that applies its own
-  edits, or has a handler in `settings/apply.rs`; the uniqueness and
-  coverage tests point at a missing one. Animations are one card per kind from `ANIMATION_CARDS` (D12);
-  everything greys while Windows' "Animation effects" is off, which
-  `Event::SystemAnimationsChanged` follows live.
-
-**Items**
-
-- A right drop greys an entry the source refuses; a dropped shortcut file is
-  copied rather than linked to.
-- Clicking anywhere on a space focuses the desktop and clears its icon
-  selection, leaving an Explorer window's selection alone. Empty-space and
-  desktop clicks clear the space selection; hiding spaces and folding too.
-- A right press selects; past the drag threshold it starts a shell drag, and
-  a right click without moving opens the menu.
-- Delete has no prompt and is undoable; Shift+Delete is permanent and records
-  no undo. A stored file leaves only by dragging it to the desktop (not with
-  takeover on) or deleting its space.
-- The desktop layer's menu has Plinth's entries above Explorer's, led by
-  Undo and Redo when they have something to do; a shell
-  command re-syncs the layer, and `take_explorer_rename` hands New › Folder's
-  rename to Plinth. If the view's menu adds nothing, the Desktop folder's
-  own menu stands in, so the menu never ends after Plinth's entries.
-
-**Keys** (`ENGINEERING.md`'s Keys table says when each is watched)
-
-- F2 keeps a hidden extension when it renames an item and never renames a
-  lens's folder. With no space current, Ctrl+Z and Ctrl+Y pass through to
-  Explorer. Type-to-select clears its buffer after about a second.
-- In Details, right-clicking the header opens Explorer's column menu (Name on
-  and grey; one "Choose columns" undo entry); dragging a divider resizes a
-  column (Esc or losing the mouse restores; one "Resize column" entry on
-  release); dragging a header reorders with a drop mark (Esc cancels; one
-  "Reorder columns" entry on release, Name stays first). A click that never
-  becomes a drag sorts on release.
-- A group header click folds or opens its group (session only). README covers
-  the Back rules; `WATCH_BACK` is the hook state that enables them.
-- `Ctrl+F` on a current non-folded space (or the space menu's `"Filter items…"`)
-  opens the session-only inline filter bar below its title bar (D33). Typing
-  uses `EDITING | FILTERING`, `Down`/`Up` focus matching items, `Enter` opens
-  the selected or first match, `Esc` clears then closes, and `×` closes while
-  restoring items and scroll. Hiding the space releases filter focus and
-  stops the caret without clearing the query. This includes dismissing
-  Peek when the space returns to hidden. A space still visible during
-  Quick-hide keeps focus. Folding or deleting the space closes its bar.
-
-**Hotkeys and the command line**
-
-- `Space` windows, their shadows, and Peek isolation (`win32/space_window/zorder.rs`, D32): `Ui::set_peek` tracks Peeked spaces in a dedicated `PEEK` table separate from `runtime.on_top` and `SHIELD`, promoting visible non-hosted pinned spaces and shadows into the topmost band directly below foreign topmost windows (taskbars stay above them) and demoting them back above `desktop_shell::icon_host()` on dismiss. `on_window_pos_changing`, `shield_for_show_desktop`, and `reanchor_desktop_stack` skip Peeked spaces so focus/desktop transitions never sink them early.
-- The Hotkeys page binds show/hide (`Ctrl+Alt+D`), the desktop lock
-  (`Win+Alt+L`), a new space on the pointer's monitor, Settings, Peek spaces,
-  Privacy mode for every space, and Quick-hide; the last five start unbound.
-  The desktop
-  background menu offers "New space", "Plinth Settings", and, while spaces
-  are hidden, "Show Plinth spaces"; each runs its flag (`--new-space`,
-  `--settings`, `--show`), which signals the running instance instead of
-  starting a second. The takeover menu already offers these actions. When
-  combining it with Explorer's menu, Plinth removes a shell command only
-  when its label uniquely matches one registered by Plinth. Explorer's
-  own menu and item menus stay unchanged.
-- CLI flags are in README; the hidden `--debug` (D14) is not, and `cli.rs` is
-  the source of truth for all of them.
+- **Inline rename & filter (D33):** icon rename spans label; row/title hug
+  text. Icon button asks `App::ask_icon_consent` before opening picker while
+  rename stays open behind `dialog::is_modal_dialog`. Empty lens title
+  resumes following folder. Hiding a space releases filter focus without
+  clearing query (except `never_hide` spaces during Quick-hide).
+- **Menus & Lock (D57, D59):** Undo submenu keys by stack position (stops on
+  stale/rollback failure); `STORED_FILES_CHOICES` picks stored-file target on
+  delete. `App::operand_paths` feeds selection item menu/Properties (D53).
+  `desktop_lock::{gate,gesture,menu}` refuses before file ops, flashes on
+  drag threshold, greys Explorer verbs via `win32/shell_verbs.rs`, and calls
+  `Ui::pause_keys` after toggling. `ShakeDetector` (`app/pointer/shake.rs`)
+  calls `Reflow` on unlocked, unfolded normal spaces.
+- **Cleanup, collections, suggestions (D54, D58, D60, D62):**
+  `App::organize_desktop` stops if snapshot fails, moves via
+  `storage::move_exact`, records `FileChange::Filed`, and stops cross-drive
+  moves after first cross-drive failure. `App::new_collection` uses
+  `Ui::installed_apps` + `steam_games` (`SteamGame::if_present`), `SpaceFit`
+  (`OfferedView`), and `FolderPeek` for `StandardFolder` lenses.
+  `Timer::AppSuggestions` waits for rename/drag end once per empty space.
+- **Presets & Peek (D32):** `OPACITY_PRESETS`, `ICON_SIZE_PRESETS`,
+  `VIEW_PRESETS`, `SORT_MENU_IDS`, `NEW_SHORTCUT_ENTRIES` live in `app/ids.rs`;
+  `VIEW_MODES`/`SORT_KEYS` in `settings/tables.rs`. Peek tracks promoted
+  spaces in `PEEK` inside `win32/space_window/zorder.rs`, isolated from
+  `runtime.on_top` and `SHIELD`. Hidden `--debug` flag lives in `cli.rs`.
+- **Desktop menu integration:** takeover menu removes opaque black borders on
+  temporary copies of shell icons (file menus keep originals) and drops a
+  shell command only when its label uniquely matches a Plinth command.
 
 ## 9. Feature parity
 
-Moved to `ROADMAP.md` section 7, the one feature index; this heading keeps the
-section numbers stable.
+Moved to `ROADMAP.md` section 7 (kept for stable section numbering).
 
 ## 10. Known limitations and technical debt
 
-- **Desktop takeover** (ROADMAP D8, D9). Sections 5 and 6 describe the
-  setting and crash recovery. The release zip ships
-  `plinth-watchdog.exe` beside `plinth.exe` (I6).
-- **A taskbar can fall under the desktop layer.** With takeover on, the
-  primary taskbar was once seen with its topmost style cleared and below
-  the layer, which spans the whole desktop, so its clicks reached the
-  layer (2026-10-18). The likely cause is Explorer's full-screen detection
-  taking the layer for a full-screen app; the trigger is not known.
-  `App::check_taskbars`, on the 5-second health tick, sinks the layer back
-  below such a taskbar and logs each occurrence with the taskbars and the
-  foreground window (Debug → Windows → Taskbars shows them live). If the
-  repair does not hold, the robust fix is one layer per monitor sized to
-  its work area.
-- **Items listed in place are not watched.** Deleting a space moves its stored
-  files to the desktop or recycles them. If a step fails, the space stays.
-  Plinth reverses completed steps newest first, even with Undo off.
-  It reports files it cannot put back, unlists items whose old paths are
-  missing or occupied by replacements, and keeps unreachable items (D11).
-  Only the desktop (while the layer is drawn), the lenses' folders, and the
-  storage are watched, so a file a normal space lists from anywhere else and
-  that is deleted or moved outside Plinth stays listed until an item action
-  or the next startup prunes it. An item whose drive
-  or share cannot be reached is never pruned, so one whose drive is gone
-  for good stays until the user deletes it. A normal space's item
-  facts (its size, dates, and attributes, which sorting, grouping, and
-  Details use) are read when the item is added and again at each startup, so
-  a file that changes while Plinth runs shows its old ones until the next
-  start.
-- **Blur relies on an undocumented API** (`SetWindowCompositionAttribute`).
-  If a Windows build removes it, spaces fall back to a translucent tint
-  without blur. Rounded corners need Windows 11.
-- **Dark mode relies on undocumented uxtheme exports** for menus and on
-  Explorer's dark control styles. The confirmation message box stays light;
-  it has no dark mode.
-- **Per-monitor DPI is scaled, with caveats.** Layout, icons, and hit tests
-  scale to each monitor's DPI, and `WM_DPICHANGED` re-flows a moved space. An
-  item moved between monitors of different DPI is positioned from the destination
-  space's grid (correct, but not verified on screen).
-- **Start-menu and taskbar drags are undocumented.** What they carry was found
-  by observation (`TASKS.md` L1): Start offered `MOVE` and a `CF_HDROP`
-  holding an AppUserModelID rather than a path, and the effects it offers vary
-  by item. `drop_plan` and `is_file_list` handle what has been seen; a future
-  build may differ, and the L1 debug log is the way to find out. If Plinth
-  runs elevated, Windows blocks every drop from Explorer and Start (UIPI).
-- **Placement is fixed for a run.** Only `--placement` chooses it; there is no
-  live switch, because recreating every space window would drop the blur.
-  Top-level, the default, is the only placement with blur.
-- **The icon cache is invalidated on item changes, shell menu commands,
-  renames, a desktop-layer sync, and a lens listing.** Adding or removing an
-  item, creating a shortcut, deleting or restoring a space, releasing a
-  stored file to the desktop, and reversing a file change on undo or redo all
-  invalidate the affected paths. A tinted copy is kept under its icon's id, so
-  a reloaded icon is tinted afresh. Its key includes the pixel and overlay size,
-  so an icon-size or DPI change reloads, and `sync_desktop_layer` forgets a
-  loose item whose modification time changed. A lens listing invalidates
-  every entry whose `modified` changed. Nothing watches the files in spaces,
-  so one whose icon changed in place outside Plinth keeps the old one.
-- Wheel events need Windows' "scroll inactive windows" setting.
-- **Inline rename has no IME support.** The hook handles the
-  active layout's printable characters and navigation keys only; composition
-  (Japanese, Chinese, ...) is deferred. An item rename goes through the shell,
-  so a name clash shows Explorer's conflict prompt.
-- **Explorer display matching is broad but not total.** Explorer's view mode
-  is not mapped: a space keeps its own view (D17), and the desktop offers
-  only its three icon views (F-40), so there is no mode to follow. Only the
-  desktop's own options are read, so a check-box setting enabled in one
-  Explorer window is not reflected. Matching is part of the look, so a
-  customized space can turn it off for itself.
-- **Selection is within one space.** A selection cannot span spaces, and
-  Ctrl/Shift-dragging between spaces is not distinguished from a plain move.
-- **Item drag is close to Explorer, not identical.** Cross-space moves match
-  by file identity. Drags that start in Explorer keep Explorer's own image.
-  Explorer's Shift=move is deliberately inverted on a normal space, where
-  Shift keeps every original and makes shortcuts; a lens's folder refuses
-  Shift. Dropping a group onto the desktop can
-  still shuffle its layout: Windows 11 repacks desktop icons when "Align icons
-  to grid" is on, as an Explorer drag does, so this is native behavior.
-- **Clipboard and delete match Explorer for files only.** Copy and cut
-  advertise `CF_HDROP` and "Preferred DropEffect"; the richer shell formats for
-  virtual items are not provided.
-- **The desktop "Show spaces" verb is a legacy menu item.** As a per-user
-  `DesktopBackground\Shell` entry it appears under "Show more options"
-  (Shift+right-click) on Windows 11, not the new top-level menu, which needs
-  an `IExplorerCommand` handler in a signed MSIX package with the
-  `windows.fileExplorerContextMenus` extension and a stub executable
-  (deferred to M8 packaging). Its icon is the executable's embedded icon
-  resource (`"{exe}",0`), not a file beside the storage folder.
-- **Packaging, signing, and auto-update.** Policy: ROADMAP D6; release steps
-  and what `release.yml` publishes: `RELEASING.md`. In the code:
-  - The installer is per user, installs to `%LocalAppData%\Plinth.App`
-    (apart from the stored files under `%LocalAppData%\Plinth`), and ships
-    unsigned until R10 completes. `.github/workflows/release.yml` includes
-    secret-gated SignPath Foundation signing steps (for `plinth.exe`,
-    `plinth-watchdog.exe`, and the NSIS installer, before minisign and zip
-    packaging) that stay inactive until the SignPath secrets are configured
-    after approval. It is built by the CI-only `cargo-packager` from
-    `[package.metadata.packager]` in `crates/plinth-app/Cargo.toml` and the
-    vendored `packaging/nsis/installer.nsi`. After installing, it silently
-    uninstalls a DeskSpace install (the name through v0.4.1), which keeps
-    DeskSpace's config and stored files for the first-launch copy (ROADMAP
-    D6).
-  - Auto-update (F-45, `plinth-update`, driven by `app/update.rs`) is
-    opt-in and installs the full package from a minisign-signed
-    `latest.json`. "Install updates automatically" is enabled only with the
-    check on and in the installed build (`plinth_update::is_installed`).
-    Without it, a found update is offered in a prompt (Update and restart /
-    Later / Skip this version). With it, the app downloads and verifies in the
-    background and installs silently once the user has been idle 10 minutes
-    with no full-screen app or presentation (`idle_time`,
-    `user_is_presenting`), never while the settings window or a rename is
-    open; until then the tray offers "Restart to update to X". A skipped
-    version is never installed automatically.
-  - "Get pre-release updates" picks the feed every check reads
-    (`plinth_update::Channel`): the stable one from GitHub's latest
-    release, or the `update-prerelease` release's, which `release.yml`
-    refreshes on every tag so it also carries stable releases.
-  - Applying an update setting brings the automatic work in line
-    (`Flow::follow`). A new channel drops an automatic check, download, or
-    waiting package, with its tray offer, and forgets the last check so the
-    new feed is read within about a minute. Turning the check off drops work
-    in flight; turning either switch off keeps a waiting package for the tray
-    but never installs it by itself. A download the user started goes on, and
-    their check starts again on the new channel. Every result carries its
-    request's id, so one from dropped work is ignored.
-  - Every install first quits through the normal teardown (save, restore
-    Explorer's icons, signal the watchdog); `bootstrap::run` runs the
-    installer (`InstallOnExit`) after `plinth_platform::run` returns, and
-    the NSIS installer (`/P` or `/S`, plus `/R`) relaunches Plinth. If the
-    installer cannot start, Plinth restarts with the persistent options
-    from `Cli::relaunch_args`. This preserves the config path without
-    repeating a reset or verb. It explains the failure in a box with no
-    owner window (`plinth_platform::alert`).
-  - A build without `UPDATE_PUBKEY` (or a release built without the
-    `PLINTH_MINISIGN_KEY` secret) ships without a feed, and the app greys
-    out the tray's "Check for updates…" and the Settings update controls
-    (`plinth_update::is_configured`).
-  - The release build is reproducible (`--remap-path-prefix` in
-    `release.yml`, `/Brepro` in `build.rs`) on the toolchain pinned in
-    `rust-toolchain.toml`.
-- **License is Apache-2.0** (copyright Timothy W. Brown; `LICENSE`, `NOTICE`).
-  Release packaging must ship both files.
+- **Desktop takeover:** relies on undocumented Explorer internals; watchdog
+  (`plinth-watchdog.exe`) handles crashes. A primary taskbar can occasionally
+  lose topmost below the full-screen layer; `App::check_taskbars` (5 s tick)
+  sinks the layer back and logs foreground details (fallback fix: one layer
+  per monitor).
+- **In-place legacy items are not watched:** stored files refresh live via
+  `WatchKey::Store` (`F-105`), but items listed outside storage only prune on
+  action or startup. Offline drives/shares never prune.
+- **Undocumented APIs:** blur uses `SetWindowCompositionAttribute` (falls back
+  to tint if removed); dark menus/scroll bars use undocumented `uxtheme`
+  exports (custom `message_dialog` dialogs follow `Ui::set_ui_dark`). Rounded
+  corners require Windows 11.
+- **Per-monitor DPI:** cross-DPI drag positioning is computed from target grid
+  but needs on-screen verification (`TASKS.md` section V).
+- **Start/taskbar drags & UIPI:** drag payloads are undocumented and vary by
+  item (`TASKS.md` L1). Elevated Plinth blocks drops from Explorer/Start.
+- **Fixed placement per run:** `--placement` cannot switch live (recreating
+  windows would drop blur); only top-level placement supports blur.
+- **Icon cache invalidation:** covers mutations, shell verbs, renames, desktop
+  syncs, lens listings, and store refreshes; external edits to in-place files
+  keep stale icons until reload.
+- **Input & shell limits:** wheel needs Windows "scroll inactive windows";
+  inline rename has no IME composition (`TASKS.md` R21); Explorer matching
+  reads desktop options only (not individual Explorer windows); selection is
+  per space; clipboard/delete use `CF_HDROP` for files only; Shift-drop
+  intentionally inverts Explorer on normal spaces (keeps originals).
+- **Legacy Win11 desktop verb:** `DesktopBackground\Shell` entries appear
+  under "Show more options" on Windows 11; top-level placement requires an
+  `IExplorerCommand` handler in a signed MSIX sparse package (`TASKS.md` R11).
+- **Packaging, signing, auto-update:** per-user NSIS into
+  `%LocalAppData%\Plinth.App` (separate from `%LocalAppData%\Plinth`),
+  silently uninstalls legacy DeskSpace v0.4.1, unsigned until `R10` SignPath
+  secrets are enabled. Opt-in minisign-signed `latest.json` updater
+  (`plinth-update`, `Flow::follow`) supports quiet-moment auto-install (10 min
+  idle) and `update-prerelease` channel; failed installs relaunch with
+  `Cli::relaunch_args` without repeating one-shot flags/verbs. Disabled when
+  `UPDATE_PUBKEY` is unset. Reproducible via `--remap-path-prefix` / `/Brepro`.
+  Apache-2.0 (`LICENSE` and `NOTICE` ship in releases).
 
 ## 11. Glossary
 
-- **Space**: a movable container window that groups items on the desktop.
-  A normal space holds shortcuts; a lens shows a folder's files.
-- **Storage**: the folder a normal space's shortcuts live in. A dropped
-  shortcut file moves there and every shortcut a space makes is written
-  there; files stored before spaces held shortcuts stay and keep working
-  (ROADMAP D3).
-- **Lens**: a space whose contents mirror a folder live (comparable tools
-  call it a Folder Portal); in code, a space with a folder source. Deleting a
-  lens removes only the view, never the folder (ROADMAP D3).
-- **Watch**: `ReadDirectoryChangesW` on a lens's folder. It says only that
-  something changed, so the worker lists the folder again.
-- **Debounce**: copying 200 files fires 200 changes, so the worker waits
-  until a folder has been quiet for 150 ms and reacts once (`Coalescer` in
-  `win32/folder_watch/timing.rs`, pure and tested).
-- **I/O completion port**: the queue every watch reports into, each folder
-  under its own completion key; the UI thread posts its own packets to add a
-  folder, remove one, or stop the worker
-  ([overview](https://learn.microsoft.com/en-us/windows/win32/fileio/i-o-completion-ports)).
-- **Shell file operation**: `IFileOperation`, Explorer's copy, move, and
-  delete engine with its progress and conflict dialogs (`win32/file_op.rs`).
-- **User-sized**: a space the user resized; it keeps its size, re-flows items
-  to its width, and scrolls instead of growing. Fit to contents makes it size
-  itself again.
-- **Fold**: collapsing a space to its title bar (called roll-up before D12;
-  the config key is still `rolled_up`).
-- **Auto-hide**: hiding all spaces and desktop icons until the desktop is
-  interacted with.
-- **Placement**: where space windows live: top-level windows or children of
-  the desktop's Progman/WorkerW window.
-- **Scene**: the renderer-agnostic draw list (`SpaceScene`) the app builds for
-  one space.
-- **Material / backdrop**: the blurred or wallpaper-sampled layer behind a space's tint.
+- **Space:** movable desktop container (normal spaces hold shortcuts; lenses
+  mirror folders).
+- **Storage:** shared managed folder holding normal spaces' shortcuts (D3).
+- **Lens:** live folder mirror (`SpaceSource::Folder`); deleting removes only
+  the view (D3).
+- **Watch:** `ReadDirectoryChangesW` notification triggering an off-thread
+  listing.
+- **Debounce:** 150 ms quiet window (`Coalescer` in
+  `win32/folder_watch/timing.rs`) coalescing bursts of file changes.
+- **I/O completion port:** shared queue multiplexing all folder watches and
+  UI control packets.
+- **Shell file operation:** `IFileOperation` (`win32/file_op.rs`) for
+  Explorer-style move/copy/delete with conflict dialogs.
+- **User-sized:** space manually resized (keeps size and scrolls; Fit to
+  contents resets it).
+- **Fold:** collapse a space to its title bar (config key remains `rolled_up`).
+- **Auto-hide / Quick-hide:** hide spaces and loose desktop icons until
+  restored.
+- **Placement:** top-level vs desktop-hosted (`Progman`/`WorkerW` child).
+- **Scene:** renderer-agnostic `SpaceScene` emitted by the app.
+- **Material / backdrop:** blur or wallpaper-sampled layer behind a space tint.
