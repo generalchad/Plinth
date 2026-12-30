@@ -81,6 +81,10 @@ impl App {
                 tracing::error!(%error, space = id.0, "could not create space window");
                 continue;
             }
+            if arrival == Arrival::Startup {
+                self.sync_list_width(ui, *id);
+                self.reflow(*id);
+            }
             self.refresh_space(ui, *id);
             if !hidden_tab {
                 let final_rect = self

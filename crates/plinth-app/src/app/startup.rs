@@ -27,12 +27,14 @@ impl App {
         // OLE is up by now, so the desktop view can be queried.
         let display = desktop_display_since(self.system.shell().check_boxes);
         self.system.set_shell(display);
-        self.refresh_desktop_entries();
-        tracing::debug!(
-            elapsed_ms = plinth_platform::startup_millis(),
-            items = self.layer.entry_count(),
-            "startup: desktop items listed"
-        );
+        if self.layer_active() {
+            self.refresh_desktop_entries();
+            tracing::debug!(
+                elapsed_ms = plinth_platform::startup_millis(),
+                items = self.layer.entry_count(),
+                "startup: desktop items listed"
+            );
+        }
         self.apply_takeover(ui);
         // Building the debug window blocks this thread for a few
         // hundred milliseconds, so it opens before the spaces start
@@ -42,10 +44,10 @@ impl App {
             self.open_debug(ui);
         }
         self.reconcile_monitors_at_startup();
+        // `sync_windows_at_startup` reflows each space once its window DPI is
+        // live, so positions from another icon size or DPI are refreshed in
+        // a single pass.
         self.sync_windows_at_startup(ui);
-        // Positions are derived from the grid; recompute them so a
-        // stored layout from another icon size or DPI is refreshed.
-        self.relayout_all(ui);
         tracing::info!(
             spaces = self.config.desktop.spaces().len(),
             dark = self.system.dark(),

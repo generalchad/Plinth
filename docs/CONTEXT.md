@@ -1596,13 +1596,14 @@ in `ui.rs`. What spans them:
    head of the list (`--show` too) overrides `--hidden` and start-hidden.
 3. On `Started`, the app sets the menu and settings dark mode, registers every
    binding in `HOTKEY_BINDINGS`, syncs the desktop "Show spaces" verb and the
-   start-with-Windows Run value, reads Explorer's display options and the
-   desktop items, applies takeover and start-hidden, creates one window per
-   space with its style and scene, re-flows every space, asks the icon
-   worker to read the normal spaces' files again (which refreshes their
-   facts and prunes the items whose files are gone, a moment after the
-   spaces appear), and does the verbs that could not hand off (a leading
-   `show` or `hide` by starting shown or hidden).
+   start-with-Windows Run value, reads Explorer's display options (and lists
+   desktop items only when the desktop layer is active, or lazily when
+   takeover turns on), applies takeover and start-hidden, creates one window
+   per space and reflows it for its window DPI before building its initial
+   scene, asks the icon worker to read the normal spaces' files again (which
+   refreshes their facts and prunes the items whose files are gone, a moment
+   after the spaces appear), and does the verbs that could not hand off (a
+   leading `show` or `hide` by starting shown or hidden).
 4. Pointer events update selection and hover (re-pushing that space's scene),
    drag spaces through `SetSpaceRect` (moving the window), resize them through
    `ResizeSpace` from the border band, scroll them on the wheel (per-space

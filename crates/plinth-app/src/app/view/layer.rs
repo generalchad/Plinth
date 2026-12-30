@@ -33,6 +33,9 @@ pub(crate) struct LayerState {
     takeover_flag: bool,
     /// The desktop's loose items read from the shell, which the layer draws.
     entries: Vec<DesktopEntry>,
+    /// Whether `entries` has been read from the shell in this session, so
+    /// non-takeover startups skip enumerating Explorer's desktop view.
+    entries_loaded: bool,
     /// Whether a taskbar was last seen under the layer (`check_taskbars`).
     taskbar_blocked: bool,
     /// The debug window's takeover switch for this session (ROADMAP D14),
@@ -46,6 +49,7 @@ impl LayerState {
             layer_flag,
             takeover_flag,
             entries: Vec::new(),
+            entries_loaded: false,
             session_takeover: None,
             taskbar_blocked: false,
         }
@@ -98,6 +102,7 @@ impl App {
     /// Reads the desktop's loose items from the shell, with their positions,
     /// now that OLE is initialized, for the desktop layer to draw.
     pub(in crate::app) fn refresh_desktop_entries(&mut self) {
+        self.layer.entries_loaded = true;
         self.layer.entries = match enumerate_desktop_items() {
             Ok(entries) => entries,
             Err(error) => {
@@ -178,6 +183,9 @@ impl App {
     pub(in crate::app) fn sync_desktop_layer(&mut self, ui: &mut Ui) -> bool {
         if !self.layer_active() {
             return false;
+        }
+        if !self.layer.entries_loaded {
+            self.refresh_desktop_entries();
         }
         let rect = virtual_desktop_rect();
         if let Err(error) = ui.create_desktop_layer(rect, self.layer_style()) {
@@ -366,5 +374,16 @@ mod tests {
         app.config.window.take_over_desktop = false;
         app.layer.session_takeover = Some(true);
         assert!(app.desktop_takeover());
+    }
+
+    #[test]
+    fn desktop_entries_stay_unloaded_while_the_layer_is_inactive() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut config = Config::new();
+        config.window.take_over_desktop = false;
+        let app = App::new(config, store, false);
+        assert!(!app.layer_active());
+        assert!(!app.layer.entries_loaded);
+        assert_eq!(app.layer.entry_count(), 0);
     }
 }

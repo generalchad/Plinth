@@ -2,6 +2,7 @@
 //! clean Blur, and wallpaper-sampled Mica (`Backdrop::Wallpaper`).
 
 use std::mem::ManuallyDrop;
+use std::sync::OnceLock;
 
 use plinth_core::geometry::Rect;
 use plinth_core::theme::{Backdrop, Color, CornerRounding};
@@ -56,7 +57,7 @@ impl BackdropCache {
         if let Some(brush) = &self.noise {
             return Some(brush.clone());
         }
-        let pixels = make_noise_pixels();
+        let pixels = noise_pixels();
         // SAFETY: `pixels` contains `NOISE_SIDE * NOISE_SIDE * 4` opaque
         // premultiplied BGRA bytes; `target` is live and copies the bytes on
         // CreateBitmap.
@@ -353,6 +354,11 @@ fn next_byte(state: &mut u32) -> u8 {
     (*state >> 24) as u8
 }
 
+fn noise_pixels() -> &'static [u8] {
+    static NOISE_PIXELS: OnceLock<Box<[u8]>> = OnceLock::new();
+    NOISE_PIXELS.get_or_init(|| make_noise_pixels().into_boxed_slice())
+}
+
 fn make_noise_pixels() -> Vec<u8> {
     let side = NOISE_SIDE as usize;
     let mask = side - 1;
@@ -459,7 +465,7 @@ mod tests {
 
     #[test]
     fn acrylic_noise_is_centered_continuous_and_subtle() {
-        let pixels = make_noise_pixels();
+        let pixels = noise_pixels();
         let side = NOISE_SIDE as usize;
         let grays: Vec<u8> = pixels.as_chunks::<4>().0.iter().map(|c| c[0]).collect();
 

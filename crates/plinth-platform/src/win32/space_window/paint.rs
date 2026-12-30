@@ -206,4 +206,5 @@ pub(super) fn on_destroy(window: HWND) {
         })
     };
     drop(dropped);
+    crate::win32::layered_overlay::release_owner(window);
 }

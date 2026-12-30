@@ -15,6 +15,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Changed
 
+- Faster startup and animation response: startup now builds and reflows each space in a single pass, skips desktop item enumeration while desktop takeover is off, creates DirectWrite label-size steps on demand, and delays background Start-menu catalog indexing until initial reveal settles; overlay animations pre-warm blurred wallpaper buffers off the UI thread and reuse offscreen snapshot targets and layered overlay windows.
 - List view now sizes its columns to fit the longest item name, shrinking for short names and growing up to Explorer's width cap for long ones.
 - Settings now creates each page's controls on demand instead of building all 25 pages upfront, making the Settings window open much faster.
 - File sizes, folder sizes, and selection totals now use the units and

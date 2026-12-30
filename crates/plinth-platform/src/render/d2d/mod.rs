@@ -169,6 +169,7 @@ fn is_device_lost(code: HRESULT) -> bool {
 /// gone.
 pub(crate) fn release_graphics() {
     crate::win32::wallpaper::invalidate();
+    snapshot::release();
     glyph::release();
     GRAPHICS.with(|cell| cell.borrow_mut().take());
 }

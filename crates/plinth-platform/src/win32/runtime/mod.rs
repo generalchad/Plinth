@@ -438,6 +438,7 @@ pub(crate) fn destroy_ui_windows() {
             let _ = DestroyWindow(hwnd);
         }
     }
+    crate::win32::layered_overlay::release_all();
 }
 
 /// Handle given to `EventHandler::on_event` for driving the UI.
@@ -573,6 +574,7 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
     }
 
     dispatch(Event::Started);
+    crate::win32::wallpaper::prewarm();
     let result = message_loop();
     desktop_watch::stop();
     console::message_loop_finished();

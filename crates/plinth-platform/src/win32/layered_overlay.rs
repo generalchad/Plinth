@@ -4,6 +4,7 @@
 //! placed directly above the space in the space's z-order band when made and
 //! again whenever it shows (`position_above_owner`).
 
+use std::cell::RefCell;
 use std::time::Instant;
 
 use plinth_core::geometry::Rect;
@@ -18,10 +19,10 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GW_HWNDPREV, GWL_EXSTYLE, GWL_STYLE, GetWindow,
-    GetWindowLongW, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IsWindowVisible, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, ULW_ALPHA,
-    UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect, WINDOW_EX_STYLE, WS_CHILD, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    GetWindowLongW, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IsWindow, IsWindowVisible, SW_HIDE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, ShowWindow,
+    ULW_ALPHA, UPDATELAYEREDWINDOWINFO, UpdateLayeredWindowIndirect, WINDOW_EX_STYLE, WS_CHILD,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
 
@@ -29,6 +30,128 @@ use crate::render::flames::Rows;
 use crate::win32::window_class::{self, WindowClass};
 
 const CLASS_NAME: PCWSTR = w!("PlinthOverlay");
+/// Maximum parked overlays kept across spaces on the UI thread.
+const MAX_PARKED_OVERLAYS: usize = 16;
+/// Maximum pixel count eligible for parking (4K UHD).
+const MAX_PARKED_PIXELS: usize = 3840 * 2160;
+
+struct ParkedOverlay {
+    hwnd: HWND,
+    owner: HWND,
+    size: SIZE,
+    memory: HDC,
+    bitmap: HBITMAP,
+    previous: HGDIOBJ,
+    bits: *mut u32,
+}
+
+impl ParkedOverlay {
+    unsafe fn destroy(self) {
+        // SAFETY: the GDI and window objects were created by `LayeredOverlay`
+        // on this thread and are released once here.
+        unsafe {
+            SelectObject(self.memory, self.previous);
+            let _ = DeleteDC(self.memory);
+            let _ = DeleteObject(self.bitmap.into());
+            if IsWindow(Some(self.hwnd)).as_bool() {
+                let _ = DestroyWindow(self.hwnd);
+            }
+        }
+    }
+}
+
+thread_local! {
+    // Process state: hidden per-owner `LayeredOverlay` windows and resident DIB
+    // buffers kept for reuse so repeated fold/unfold/hide/show animations skip
+    // `CreateWindowExW`, DWM attribute setup, and multi-megabyte page faults.
+    static PARKED: RefCell<Vec<ParkedOverlay>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Releases any parked overlay belonging to `owner` when the space window is
+/// destroyed.
+pub(crate) fn release_owner(owner: HWND) {
+    let removed: Vec<ParkedOverlay> = PARKED.with(|cell| {
+        let mut list = cell.borrow_mut();
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < list.len() {
+            // SAFETY: read-only window validity checks on handles made on this thread.
+            let stale = unsafe {
+                list[i].owner == owner
+                    || !IsWindow(Some(list[i].owner)).as_bool()
+                    || !IsWindow(Some(list[i].hwnd)).as_bool()
+            };
+            if stale {
+                out.push(list.swap_remove(i));
+            } else {
+                i += 1;
+            }
+        }
+        out
+    });
+    for entry in removed {
+        // SAFETY: `entry` was removed from `PARKED` and is destroyed once.
+        unsafe { entry.destroy() };
+    }
+}
+
+/// Releases every parked overlay on teardown before the UI thread exits.
+pub(crate) fn release_all() {
+    let all = PARKED.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
+    for entry in all {
+        // SAFETY: `entry` was removed from `PARKED` and is destroyed once.
+        unsafe { entry.destroy() };
+    }
+}
+
+fn take_parked(owner: HWND) -> Option<ParkedOverlay> {
+    let mut stale = Vec::new();
+    let found = PARKED.with(|cell| {
+        let mut list = cell.borrow_mut();
+        let mut picked = None;
+        let mut i = 0;
+        while i < list.len() {
+            // SAFETY: read-only window validity checks on handles made on this thread.
+            let live = unsafe {
+                IsWindow(Some(list[i].owner)).as_bool() && IsWindow(Some(list[i].hwnd)).as_bool()
+            };
+            if !live {
+                stale.push(list.swap_remove(i));
+            } else if picked.is_none() && list[i].owner == owner {
+                picked = Some(list.swap_remove(i));
+            } else {
+                i += 1;
+            }
+        }
+        picked
+    });
+    for entry in stale {
+        // SAFETY: `entry` was removed from `PARKED` and is destroyed once.
+        unsafe { entry.destroy() };
+    }
+    found
+}
+
+unsafe fn create_dib(size: SIZE) -> Option<(HBITMAP, *mut u32)> {
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: size.cx,
+            // Negative: top-down rows, matching pixel buffers.
+            biHeight: -size.cy,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut bits = std::ptr::null_mut();
+    // SAFETY: `info` describes a valid top-down 32-bpp DIB section.
+    let bitmap =
+        unsafe { CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0) }.ok()?;
+    Some((bitmap, bits.cast()))
+}
 
 /// An owned layered window and its top-down 32-bpp DIB section.
 pub(crate) struct LayeredOverlay {
@@ -65,6 +188,38 @@ impl LayeredOverlay {
             cx: rect.width,
             cy: rect.height,
         };
+        if let Some(mut parked) = take_parked(owner) {
+            // SAFETY: `parked` holds live window and GDI handles created on
+            // this thread for `owner`.
+            unsafe {
+                if parked.size == size {
+                    let len = (size.cx as usize) * (size.cy as usize);
+                    std::slice::from_raw_parts_mut(parked.bits, len).fill(0);
+                } else if let Some((bitmap, bits)) = create_dib(size) {
+                    SelectObject(parked.memory, bitmap.into());
+                    let _ = DeleteObject(parked.bitmap.into());
+                    parked.bitmap = bitmap;
+                    parked.bits = bits;
+                    parked.size = size;
+                } else {
+                    parked.destroy();
+                    return None;
+                }
+                crate::win32::screen_capture::follow(parked.hwnd, owner);
+                position_above_owner(parked.hwnd, owner, false);
+                return Some(Self {
+                    hwnd: parked.hwnd,
+                    owner,
+                    origin,
+                    size,
+                    moved: true,
+                    memory: parked.memory,
+                    bitmap: parked.bitmap,
+                    previous: parked.previous,
+                    bits: parked.bits,
+                });
+            }
+        }
         // SAFETY: plain window and GDI object creation; every object made
         // here is released in `Drop`, or right here if a later step fails.
         unsafe {
@@ -93,22 +248,7 @@ impl LayeredOverlay {
             crate::win32::dwm::exclude_from_peek(hwnd);
             crate::win32::screen_capture::follow(hwnd, owner);
             position_above_owner(hwnd, owner, false);
-            let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER {
-                    biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: size.cx,
-                    // Negative: top-down rows, matching pixel buffers.
-                    biHeight: -size.cy,
-                    biPlanes: 1,
-                    biBitCount: 32,
-                    biCompression: BI_RGB.0,
-                    ..Default::default()
-                },
-                ..Default::default()
-            };
-            let mut bits = std::ptr::null_mut();
-            let Ok(bitmap) = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut bits, None, 0)
-            else {
+            let Some((bitmap, bits)) = create_dib(size) else {
                 let _ = DestroyWindow(hwnd);
                 return None;
             };
@@ -123,7 +263,7 @@ impl LayeredOverlay {
                 memory,
                 bitmap,
                 previous,
-                bits: bits.cast(),
+                bits,
             })
         }
     }
@@ -305,6 +445,45 @@ fn slot_above_owner(overlay: HWND, above_owner: Option<HWND>, owner_topmost: boo
 
 impl Drop for LayeredOverlay {
     fn drop(&mut self) {
+        let pixels = (self.size.cx.max(0) as usize) * (self.size.cy.max(0) as usize);
+        // SAFETY: window validity queries and hiding our own overlay window on
+        // its owning thread.
+        let can_park = pixels <= MAX_PARKED_PIXELS
+            && unsafe {
+                IsWindow(Some(self.owner)).as_bool() && IsWindow(Some(self.hwnd)).as_bool()
+            };
+        if can_park {
+            // SAFETY: hides our own popup window before parking it for reuse.
+            unsafe {
+                let _ = ShowWindow(self.hwnd, SW_HIDE);
+            }
+            let entry = ParkedOverlay {
+                hwnd: self.hwnd,
+                owner: self.owner,
+                size: self.size,
+                memory: self.memory,
+                bitmap: self.bitmap,
+                previous: self.previous,
+                bits: self.bits,
+            };
+            let evicted = PARKED.with(|cell| {
+                let mut list = cell.borrow_mut();
+                let mut displaced = Vec::new();
+                if let Some(pos) = list.iter().position(|p| p.owner == self.owner) {
+                    displaced.push(list.swap_remove(pos));
+                }
+                if list.len() >= MAX_PARKED_OVERLAYS {
+                    displaced.push(list.remove(0));
+                }
+                list.push(entry);
+                displaced
+            });
+            for old in evicted {
+                // SAFETY: `old` was removed from `PARKED` and is destroyed once.
+                unsafe { old.destroy() };
+            }
+            return;
+        }
         // SAFETY: the objects were made by `create` on this thread and are
         // released once. The window may already be gone with its owner, in
         // which case DestroyWindow fails harmlessly.
@@ -645,6 +824,66 @@ mod tests {
             assert!(overlay.moved, "moving marks the overlay moved");
             assert!(!overlay.follow(Rect::new(-29950, -30000, 90, 60)));
             drop(overlay);
+            release_owner(owner);
+            let _ = DestroyWindow(owner);
+        }
+    }
+
+    #[test]
+    fn parked_overlay_reuses_window_zeroes_pixels_resizes_and_releases() {
+        // SAFETY: windows made on this thread and destroyed before it ends.
+        unsafe {
+            let owner = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("Static"),
+                w!("overlay pool test owner"),
+                WS_POPUP,
+                -30000,
+                -30000,
+                100,
+                100,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("an owner window");
+            let mut first =
+                LayeredOverlay::create(owner, Rect::new(-30000, -30000, 64, 48)).expect("first");
+            let first_hwnd = first.hwnd;
+            first.pixels().fill(0xff11_2233);
+            assert!(first.present(Rows::ALL));
+            assert!(IsWindowVisible(first_hwnd).as_bool());
+            drop(first);
+            assert!(
+                !IsWindowVisible(first_hwnd).as_bool(),
+                "dropping parks the overlay hidden"
+            );
+
+            let mut second =
+                LayeredOverlay::create(owner, Rect::new(-29900, -30000, 64, 48)).expect("second");
+            assert_eq!(second.hwnd, first_hwnd, "reuses parked overlay window");
+            assert!(
+                second.pixels().iter().all(|&px| px == 0),
+                "reused DIB buffer is cleared to transparent"
+            );
+            drop(second);
+
+            let mut resized =
+                LayeredOverlay::create(owner, Rect::new(-29900, -30000, 96, 72)).expect("resized");
+            assert_eq!(
+                resized.hwnd, first_hwnd,
+                "keeps overlay window across resize"
+            );
+            assert_eq!(resized.pixel_size(), (96, 72));
+            assert!(resized.pixels().iter().all(|&px| px == 0));
+            drop(resized);
+
+            release_owner(owner);
+            assert!(
+                !IsWindow(Some(first_hwnd)).as_bool(),
+                "release_owner destroys the parked overlay window"
+            );
             let _ = DestroyWindow(owner);
         }
     }

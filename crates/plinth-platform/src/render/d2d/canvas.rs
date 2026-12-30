@@ -76,6 +76,10 @@ impl Canvas {
             Canvas::Hwnd(_) => Ok(()),
             Canvas::Surface(canvas) => {
                 let size = canvas.size;
+                if canvas.mask_size != size {
+                    canvas.blur_mask.resize(size)?;
+                    canvas.mask_size = size;
+                }
                 let (target, origin) = canvas.blur_mask.begin(size)?;
                 // SAFETY: between the mask surface's begin and end; the clip
                 // `begin` pushed keeps the clear in this window's part.
@@ -200,6 +204,7 @@ pub(super) struct SurfaceCanvas {
     device: ICompositionGraphicsDeviceInterop,
     resources: Option<SurfaceResources>,
     size: (u32, u32),
+    mask_size: (u32, u32),
 }
 
 struct SurfaceResources {
@@ -221,6 +226,7 @@ impl SurfaceCanvas {
             device: device.cast()?,
             resources: None,
             size: (0, 0),
+            mask_size: (0, 0),
         })
     }
 
@@ -254,7 +260,6 @@ impl SurfaceCanvas {
         let size = client_size(hwnd)?;
         if size != self.size {
             self.content.resize(size)?;
-            self.blur_mask.resize(size)?;
             self.size = size;
         }
         Ok(made)
@@ -288,6 +293,7 @@ impl SurfaceCanvas {
             tracing::warn!(%error, "could not replace the lost Direct2D device");
         }
         self.size = (0, 0);
+        self.mask_size = (0, 0);
         // SAFETY: `hwnd` is the window being painted.
         unsafe {
             let _ = InvalidateRect(Some(hwnd), None, false);

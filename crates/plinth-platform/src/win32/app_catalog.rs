@@ -105,12 +105,31 @@ pub(crate) fn list_now() -> Arc<Vec<InstalledApp>> {
 /// Starts a background listing that replaces the cache when it is done. One
 /// already running lists once more instead, however often it is asked.
 pub(crate) fn refresh_in_background() {
+    refresh_after(std::time::Duration::ZERO);
+}
+
+/// Like `refresh_in_background`, waiting `delay` before the initial cold scan
+/// so startup animations and visible space icons do not contend with hundreds
+/// of Start-menu shell icon extractions.
+pub(crate) fn prefetch_after_startup() {
+    let delay = if cached().is_none() {
+        std::time::Duration::from_millis(1200)
+    } else {
+        std::time::Duration::ZERO
+    };
+    refresh_after(delay);
+}
+
+fn refresh_after(delay: std::time::Duration) {
     if !listing().ask() {
         return;
     }
     let spawned = std::thread::Builder::new()
         .name("plinth-app-catalog".into())
-        .spawn(|| {
+        .spawn(move || {
+            if !delay.is_zero() {
+                std::thread::sleep(delay);
+            }
             // SAFETY: this thread initializes its own single-threaded COM
             // apartment, which the shell's folder and image APIs expect, and
             // uninitializes it once every COM object it made is dropped.

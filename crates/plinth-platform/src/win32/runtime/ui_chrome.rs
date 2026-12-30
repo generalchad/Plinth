@@ -78,6 +78,9 @@ impl Ui {
     /// it was built with until it is reopened, since rebuilding it would drop
     /// the controls a user is editing.
     pub fn set_typography(&mut self, typography: &plinth_core::typography::Typography) {
+        if *typography == crate::win32::typography::current() {
+            return;
+        }
         crate::win32::typography::set(typography.clone());
         crate::render::d2d::rebuild_text_formats();
         super::invalidate_spaces();
@@ -142,7 +145,7 @@ impl Ui {
     /// startup, when the Start menu changed, and after another use of the
     /// list; the picker refreshes it itself.
     pub fn prefetch_apps(&mut self) {
-        app_catalog::refresh_in_background();
+        app_catalog::prefetch_after_startup();
     }
 
     /// Opens the "Custom shortcut" dialog titled `title` and returns the
@@ -613,9 +616,13 @@ impl Ui {
 
     pub fn set_tray_tooltip(&mut self, text: &str) {
         let controller = with_runtime(|runtime| {
+            if runtime.tray_tooltip == text {
+                return None;
+            }
             runtime.tray_tooltip = text.to_string();
-            runtime.controller
-        });
+            Some(runtime.controller)
+        })
+        .flatten();
         if let Some(controller) = controller {
             tray::set_tooltip(controller, text);
         }
@@ -633,14 +640,18 @@ impl Ui {
     /// Updates the tray, Settings, and Debug window icons to `icon`.
     pub fn set_app_icon(&mut self, icon: plinth_core::AppIcon) {
         let Some((controller, tooltip, settings, debug)) = with_runtime(|runtime| {
+            if runtime.app_icon == icon {
+                return None;
+            }
             runtime.app_icon = icon;
-            (
+            Some((
                 runtime.controller,
                 runtime.tray_tooltip.clone(),
                 runtime.settings,
                 runtime.debug,
-            )
-        }) else {
+            ))
+        })
+        .flatten() else {
             return;
         };
         tray::set_icon(controller, &tooltip, icon);

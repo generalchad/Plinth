@@ -278,11 +278,13 @@ unsafe extern "system" fn wndproc(
                 if is_setting_area(lparam, "ImmersiveColorSet") {
                     wallpaper::invalidate();
                     runtime::dispatch(Event::SystemThemeChanged);
+                    wallpaper::prewarm();
                 } else if is_animation_change(wparam) {
                     runtime::dispatch(Event::SystemAnimationsChanged);
                 } else if is_wallpaper_change(wparam, lparam) {
                     wallpaper::invalidate();
                     runtime::dispatch(Event::WallpaperChanged);
+                    wallpaper::prewarm();
                 }
                 DefWindowProcW(window, message, wparam, lparam)
             }
@@ -291,11 +293,13 @@ unsafe extern "system" fn wndproc(
                 wallpaper::invalidate();
                 runtime::resize_desktop_layer_to_virtual_desktop();
                 runtime::dispatch(Event::DisplayTopologyChanged);
+                wallpaper::prewarm();
                 LRESULT(0)
             }
             WM_DISPLAYCHANGE => {
                 wallpaper::invalidate();
                 runtime::dispatch(Event::WallpaperChanged);
+                wallpaper::prewarm();
                 schedule_topology_change(window);
                 DefWindowProcW(window, message, wparam, lparam)
             }

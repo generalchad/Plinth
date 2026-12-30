@@ -96,48 +96,17 @@ impl LampPyramid {
                 ((w + 1) / 2).max(1)
             };
             let nh = if fold_only { h } else { ((h + 1) / 2).max(1) };
-            let mut next = vec![0u32; (nw as usize) * (nh as usize)];
-            const MASK: u32 = 0x00ff_00ff;
-            if fold_only {
-                for y in 0..nh as usize {
-                    let src_row = &prev_pixels[y * w as usize..(y + 1) * w as usize];
-                    let dst_row = &mut next[y * nw as usize..(y + 1) * nw as usize];
-                    for (dx, dst) in dst_row.iter_mut().enumerate() {
-                        let x0 = (dx * 2).min(w as usize - 1);
-                        let x1 = (x0 + 1).min(w as usize - 1);
-                        let (a, b) = (src_row[x0], src_row[x1]);
-                        let rb = (((a & MASK) + (b & MASK) + 0x0001_0001) >> 1) & MASK;
-                        let ag =
-                            ((((a >> 8) & MASK) + ((b >> 8) & MASK) + 0x0001_0001) >> 1) & MASK;
-                        *dst = rb | (ag << 8);
-                    }
-                }
+            let next = if fold_only {
+                downsample_rows_2x(prev_pixels, w as usize, nw as usize, nh as usize)
             } else {
-                for dy in 0..nh as usize {
-                    let y0 = (dy * 2).min(h as usize - 1);
-                    let y1 = (y0 + 1).min(h as usize - 1);
-                    let r0 = &prev_pixels[y0 * w as usize..(y0 + 1) * w as usize];
-                    let r1 = &prev_pixels[y1 * w as usize..(y1 + 1) * w as usize];
-                    let dst_row = &mut next[dy * nw as usize..(dy + 1) * nw as usize];
-                    for (dx, dst) in dst_row.iter_mut().enumerate() {
-                        let x0 = (dx * 2).min(w as usize - 1);
-                        let x1 = (x0 + 1).min(w as usize - 1);
-                        let (a, b, c, d) = (r0[x0], r0[x1], r1[x0], r1[x1]);
-                        let rb =
-                            (((a & MASK) + (b & MASK) + (c & MASK) + (d & MASK) + 0x0002_0002)
-                                >> 2)
-                                & MASK;
-                        let ag = (((((a >> 8) & MASK)
-                            + ((b >> 8) & MASK)
-                            + ((c >> 8) & MASK)
-                            + ((d >> 8) & MASK))
-                            + 0x0002_0002)
-                            >> 2)
-                            & MASK;
-                        *dst = rb | (ag << 8);
-                    }
-                }
-            }
+                downsample_box_2x(
+                    prev_pixels,
+                    w as usize,
+                    h as usize,
+                    nw as usize,
+                    nh as usize,
+                )
+            };
             w = nw;
             h = nh;
             reduced.push(LampLevel {
@@ -164,6 +133,55 @@ impl LampPyramid {
     pub(super) fn max_level(&self) -> usize {
         self.reduced.len()
     }
+}
+
+#[inline]
+fn avg2(a: u32, b: u32) -> u32 {
+    const MASK: u32 = 0x00ff_00ff;
+    let rb = (((a & MASK) + (b & MASK) + 0x0001_0001) >> 1) & MASK;
+    let ag = ((((a >> 8) & MASK) + ((b >> 8) & MASK) + 0x0001_0001) >> 1) & MASK;
+    rb | (ag << 8)
+}
+
+#[inline]
+fn avg4(a: u32, b: u32, c: u32, d: u32) -> u32 {
+    const MASK: u32 = 0x00ff_00ff;
+    let rb = (((a & MASK) + (b & MASK) + (c & MASK) + (d & MASK) + 0x0002_0002) >> 2) & MASK;
+    let ag = (((((a >> 8) & MASK) + ((b >> 8) & MASK) + ((c >> 8) & MASK) + ((d >> 8) & MASK))
+        + 0x0002_0002)
+        >> 2)
+        & MASK;
+    rb | (ag << 8)
+}
+
+fn downsample_rows_2x(src: &[u32], w: usize, nw: usize, nh: usize) -> Vec<u32> {
+    let mut next = Vec::with_capacity(nw * nh);
+    for y in 0..nh {
+        let src_row = &src[y * w..(y + 1) * w];
+        let (pairs, rem) = src_row.as_chunks::<2>();
+        next.extend(pairs.iter().map(|&[a, b]| avg2(a, b)));
+        if let &[tail] = rem {
+            next.push(tail);
+        }
+    }
+    next
+}
+
+fn downsample_box_2x(src: &[u32], w: usize, h: usize, nw: usize, nh: usize) -> Vec<u32> {
+    let mut next = Vec::with_capacity(nw * nh);
+    for dy in 0..nh {
+        let y0 = dy * 2;
+        let y1 = (y0 + 1).min(h - 1);
+        let r0 = &src[y0 * w..(y0 + 1) * w];
+        let r1 = &src[y1 * w..(y1 + 1) * w];
+        let (p0, rem0) = r0.as_chunks::<2>();
+        let (p1, rem1) = r1.as_chunks::<2>();
+        next.extend(p0.iter().zip(p1).map(|(&[a, b], &[c, d])| avg4(a, b, c, d)));
+        if let (&[t], &[b]) = (rem0, rem1) {
+            next.push(avg2(t, b));
+        }
+    }
+    next
 }
 
 /// Zeroes only the clamped `rect` inside a `width * height` pixel buffer.

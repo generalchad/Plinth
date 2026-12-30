@@ -2,48 +2,35 @@
 //!
 //! Reads each monitor's wallpaper and placement via `IDesktopWallpaper`, bakes
 //! a 1/4-resolution Gaussian-blurred premultiplied BGRA pixel buffer once per
-//! wallpaper or display change, and keeps zero persistent COM objects in the
-//! cache so every render target uploads its own GPU bitmap safely. The same
-//! bake gives the wallpaper's color, which look settings can follow (D37).
+//! wallpaper or display change using WIC scaling and a 3-pass separable O(1)
+//! sliding-window blur, and keeps zero persistent COM objects in the cache so
+//! background pre-warming and render targets share it without spinning up a
+//! Direct3D device. The same bake gives the wallpaper's color (D37).
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use plinth_core::geometry::{Point, Rect};
 use plinth_core::theme::Color;
 use windows::Win32::Foundation::{GENERIC_READ, POINT};
-use windows::Win32::Graphics::Direct2D::Common::{
-    D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BORDER_MODE_HARD, D2D1_COLOR_F,
-    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_PIXEL_FORMAT,
-};
-use windows::Win32::Graphics::Direct2D::{
-    CLSID_D2D1GaussianBlur, D2D1_BITMAP_BRUSH_PROPERTIES1, D2D1_BITMAP_OPTIONS,
-    D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET,
-    D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_EXTEND_MODE_WRAP,
-    D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED, D2D1_GAUSSIANBLUR_PROP_BORDER_MODE,
-    D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION, D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION,
-    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_MAP_OPTIONS_READ, D2D1_PROPERTY_TYPE_ENUM,
-    D2D1_PROPERTY_TYPE_FLOAT, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Image,
-};
-use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromPoint};
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory,
-    WICBitmapDitherTypeNone, WICBitmapPaletteTypeMedianCut, WICDecodeMetadataCacheOnDemand,
+    WICBitmapDitherTypeNone, WICBitmapInterpolationModeLinear, WICBitmapPaletteTypeMedianCut,
+    WICDecodeMetadataCacheOnDemand, WICRect,
 };
 use windows::Win32::System::Com::{
-    CLSCTX_ALL, CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree,
+    CLSCTX_ALL, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+    CoTaskMemFree, CoUninitialize,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Shell::{
     DWPOS_CENTER, DWPOS_FILL, DWPOS_FIT, DWPOS_SPAN, DWPOS_STRETCH, DWPOS_TILE, DesktopWallpaper,
     IDesktopWallpaper,
 };
-use windows::core::{Interface, PCWSTR, PWSTR};
-use windows_numerics::Matrix3x2;
+use windows::core::{PCWSTR, PWSTR};
 
 use crate::error::PlatformError;
-use crate::render::d2d;
 use crate::render::wallpaper::{
     WALLPAPER_SCALE, WallpaperDraw, WallpaperPosition, average_color, average_color_under,
     baked_size, colorref_to_color, compute_placement, virtual_screen_rect,
@@ -91,18 +78,55 @@ impl WallpaperCache {
     }
 }
 
-thread_local! {
-    static GENERATION: Cell<u64> = const { Cell::new(1) };
-    static CACHE: RefCell<Option<Rc<WallpaperCache>>> = const { RefCell::new(None) };
+// Process state: thread-safe CPU-only blurred wallpaper buffers and generation
+// counter so a background thread can pre-warm the cache at startup while UI
+// paints and snapshot captures read it lock-lightly.
+static GENERATION: AtomicU64 = AtomicU64::new(1);
+static CACHE: Mutex<Option<Arc<WallpaperCache>>> = Mutex::new(None);
+static PREWARMING: AtomicBool = AtomicBool::new(false);
+
+fn cached() -> Option<Arc<WallpaperCache>> {
+    CACHE.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
 /// Returns the cached wallpaper buffers when Windows' Transparency effects are
 /// enabled, baking them lazily once per wallpaper or display change.
-pub(crate) fn snapshot() -> Option<Rc<WallpaperCache>> {
+pub(crate) fn snapshot() -> Option<Arc<WallpaperCache>> {
     if transparency_enabled() == Some(false) {
         return None;
     }
     current()
+}
+
+/// Warms the blurred wallpaper cache on a background STA thread when not yet
+/// populated, so the first Magic lamp fold or hide never stalls on wallpaper
+/// decoding.
+pub(crate) fn prewarm() {
+    if transparency_enabled() == Some(false) || cached().is_some() {
+        return;
+    }
+    if PREWARMING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("plinth-wallpaper".into())
+        .spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            if cached().is_none() {
+                // SAFETY: enters an STA on this short-lived worker for WIC and
+                // `IDesktopWallpaper`, balanced by `CoUninitialize` before exit.
+                let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+                let _ = current();
+                if com.is_ok() {
+                    // SAFETY: every COM interface created in `current` was dropped.
+                    unsafe { CoUninitialize() };
+                }
+            }
+            PREWARMING.store(false, Ordering::Release);
+        });
+    if spawned.is_err() {
+        PREWARMING.store(false, Ordering::Release);
+    }
 }
 
 /// The average color of the wallpaper on the monitor nearest `point`, the
@@ -121,7 +145,7 @@ pub fn wallpaper_color_under(rect: Rect) -> Option<Color> {
     current()?.color_under(monitor, rect)
 }
 
-fn current() -> Option<Rc<WallpaperCache>> {
+fn current() -> Option<Arc<WallpaperCache>> {
     snapshot_with(read_wallpaper).unwrap_or_else(|error| {
         tracing::debug!(%error, "could not read the wallpaper");
         None
@@ -130,31 +154,45 @@ fn current() -> Option<Rc<WallpaperCache>> {
 
 fn snapshot_with(
     read: impl FnOnce() -> Result<WallpaperSource, PlatformError>,
-) -> Result<Option<Rc<WallpaperCache>>, PlatformError> {
-    let cached = || CACHE.with(|cell| cell.borrow().clone());
+) -> Result<Option<Arc<WallpaperCache>>, PlatformError> {
     if let Some(existing) = cached() {
         return Ok(Some(existing));
     }
-    let generation = GENERATION.with(Cell::get);
+    let generation = GENERATION.load(Ordering::Acquire);
     let source = read();
-    // The shell can pump WM_PAINT during the read. Reuse a nested paint's
-    // bake and never publish a snapshot invalidated during the call.
-    if let Some(existing) = cached() {
+    // The shell can pump WM_PAINT during the read, or a background prewarm can
+    // finish meanwhile. Reuse an existing bake of the current generation and
+    // never publish a snapshot invalidated during the call.
+    if let Some(existing) = cached()
+        && existing.generation == generation
+    {
         return Ok(Some(existing));
     }
-    if generation != GENERATION.with(Cell::get) {
+    if generation != GENERATION.load(Ordering::Acquire) {
         return Ok(None);
     }
-    let baked = Rc::new(bake_all(source?, generation)?);
-    CACHE.with(|cell| *cell.borrow_mut() = Some(baked.clone()));
+    let baked = Arc::new(bake_all(source?, generation)?);
+    let mut slot = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if generation != GENERATION.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    if let Some(existing) = slot.as_ref()
+        && existing.generation == generation
+    {
+        return Ok(Some(existing.clone()));
+    }
+    *slot = Some(baked.clone());
     Ok(Some(baked))
 }
 
 /// Drops the cached wallpaper buffers and advances the generation so the next
 /// Mica paint reloads them from Windows.
 pub(crate) fn invalidate() {
-    CACHE.with(|cell| *cell.borrow_mut() = None);
-    GENERATION.with(|generation| generation.set(generation.get().wrapping_add(1).max(1)));
+    let mut slot = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    *slot = None;
+    let _ = GENERATION.fetch_update(Ordering::AcqRel, Ordering::Acquire, |g| {
+        Some(g.wrapping_add(1).max(1))
+    });
 }
 
 struct WallpaperSource {
@@ -164,8 +202,8 @@ struct WallpaperSource {
 }
 
 fn read_wallpaper() -> Result<WallpaperSource, PlatformError> {
-    // SAFETY: `IDesktopWallpaper` and `GetDpiForMonitor` run on the UI STA
-    // thread; every returned `PWSTR` is freed immediately via `take_pwstr`.
+    // SAFETY: `IDesktopWallpaper` and `GetDpiForMonitor` run on an STA thread;
+    // every returned `PWSTR` is freed immediately via `take_pwstr`.
     unsafe {
         let dw: IDesktopWallpaper = CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL)?;
         let position = match dw.GetPosition().unwrap_or(DWPOS_FILL) {
@@ -242,19 +280,12 @@ fn bake_all(source: WallpaperSource, generation: u64) -> Result<WallpaperCache, 
 
     let rects: Vec<Rect> = raw.iter().map(|(rect, ..)| *rect).collect();
     let vscreen = virtual_screen_rect(&rects);
-    let device = d2d::create_device()?;
-    // SAFETY: `device` is a live Direct2D device on this thread; WIC and the
-    // device context are used and dropped strictly within `bake_all`.
-    let (ctx, wic): (ID2D1DeviceContext, IWICImagingFactory) = unsafe {
-        let ctx = device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
-        ctx.SetDpi(96.0, 96.0);
-        let wic: IWICImagingFactory =
-            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
-        (ctx, wic)
-    };
+    // SAFETY: COM is initialized on this STA thread; `wic` is dropped before
+    // `bake_all` returns.
+    let wic: IWICImagingFactory =
+        unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)? };
 
     let target = BakeTarget {
-        ctx: &ctx,
         wic: &wic,
         position,
         bg: bg_color,
@@ -287,12 +318,12 @@ fn bake_all(source: WallpaperSource, generation: u64) -> Result<WallpaperCache, 
 }
 
 struct BakeTarget<'a> {
-    ctx: &'a ID2D1DeviceContext,
     wic: &'a IWICImagingFactory,
     position: WallpaperPosition,
     bg: Color,
     vscreen: Rect,
 }
+
 fn bake_monitor(
     target: &BakeTarget<'_>,
     path: &str,
@@ -300,24 +331,23 @@ fn bake_monitor(
     dpi: u32,
 ) -> Result<BakedMonitor, PlatformError> {
     let BakeTarget {
-        ctx,
         wic,
         position,
         bg,
         vscreen,
     } = *target;
     let (bw, bh) = baked_size(monitor);
-    let bg_f = D2D1_COLOR_F {
-        r: bg.r as f32 / 255.0,
-        g: bg.g as f32 / 255.0,
-        b: bg.b as f32 / 255.0,
-        a: 1.0,
-    };
+    let (w, h) = (bw as usize, bh as usize);
+    let mut pixels = vec![0u8; w * h * 4];
+    for px in pixels.as_chunks_mut::<4>().0 {
+        *px = [bg.b, bg.g, bg.r, 255];
+    }
+
     let wide_path: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
     let inv_scale = 1.0 / WALLPAPER_SCALE as f32;
 
-    // SAFETY: `ctx`, `wic`, and all created bitmaps live on this thread and
-    // stay valid across each BeginDraw/EndDraw and the final Map/Unmap.
+    // SAFETY: `wic` and all WIC pipeline objects live on this STA thread and
+    // drop before `bake_monitor` returns.
     unsafe {
         let decoder = wic.CreateDecoderFromFilename(
             PCWSTR(wide_path.as_ptr()),
@@ -328,149 +358,256 @@ fn bake_monitor(
         let frame = decoder.GetFrame(0)?;
         let (mut iw, mut ih) = (0u32, 0u32);
         frame.GetSize(&mut iw, &mut ih)?;
-        let converter = wic.CreateFormatConverter()?;
-        converter.Initialize(
-            &frame,
-            &GUID_WICPixelFormat32bppPBGRA,
-            WICBitmapDitherTypeNone,
-            None,
-            0.0,
-            WICBitmapPaletteTypeMedianCut,
-        )?;
-        let raw_bmp = ctx.CreateBitmapFromWicBitmap(&converter, None)?;
 
-        let placed = create_bitmap(ctx, bw, bh, D2D1_BITMAP_OPTIONS_TARGET)?;
-        let blurred = create_bitmap(ctx, bw, bh, D2D1_BITMAP_OPTIONS_TARGET)?;
-        let readback = create_bitmap(
-            ctx,
-            bw,
-            bh,
-            D2D1_BITMAP_OPTIONS_CPU_READ | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-        )?;
-
-        ctx.SetTarget(Some(&placed.cast::<ID2D1Image>()?));
-        ctx.BeginDraw();
-        ctx.SetTransform(&Matrix3x2::scale(inv_scale, inv_scale));
-        ctx.Clear(Some(&bg_f));
         match compute_placement(position, (iw, ih), monitor, vscreen) {
             WallpaperDraw::Single(r) => {
-                ctx.DrawBitmap(
-                    &raw_bmp,
-                    Some(&D2D_RECT_F {
-                        left: r[0],
-                        top: r[1],
-                        right: r[2],
-                        bottom: r[3],
-                    }),
-                    1.0,
-                    D2D1_INTERPOLATION_MODE_LINEAR,
-                    None,
-                    None,
-                );
+                let x0 = (r[0] * inv_scale).round() as i32;
+                let y0 = (r[1] * inv_scale).round() as i32;
+                let x1 = (r[2] * inv_scale).round() as i32;
+                let y1 = (r[3] * inv_scale).round() as i32;
+                let sw = (x1 - x0).max(1) as u32;
+                let sh = (y1 - y0).max(1) as u32;
+                let cx0 = x0.max(0);
+                let cy0 = y0.max(0);
+                let cx1 = x1.min(bw as i32);
+                let cy1 = y1.min(bh as i32);
+                if cx1 > cx0 && cy1 > cy0 {
+                    let crop_w = (cx1 - cx0) as u32;
+                    let crop_h = (cy1 - cy0) as u32;
+                    let scaler = wic.CreateBitmapScaler()?;
+                    scaler.Initialize(&frame, sw, sh, WICBitmapInterpolationModeLinear)?;
+                    let converter = wic.CreateFormatConverter()?;
+                    converter.Initialize(
+                        &scaler,
+                        &GUID_WICPixelFormat32bppPBGRA,
+                        WICBitmapDitherTypeNone,
+                        None,
+                        0.0,
+                        WICBitmapPaletteTypeMedianCut,
+                    )?;
+                    let wic_rect = WICRect {
+                        X: cx0 - x0,
+                        Y: cy0 - y0,
+                        Width: crop_w as i32,
+                        Height: crop_h as i32,
+                    };
+                    let mut patch = vec![0u8; (crop_w as usize) * (crop_h as usize) * 4];
+                    converter.CopyPixels(&wic_rect, crop_w * 4, &mut patch)?;
+                    let cw = crop_w as usize;
+                    for row in 0..crop_h as usize {
+                        let dst_y = cy0 as usize + row;
+                        let dst_off = (dst_y * w + cx0 as usize) * 4;
+                        let src_off = row * cw * 4;
+                        blend_over_opaque(
+                            &mut pixels[dst_off..dst_off + cw * 4],
+                            &patch[src_off..src_off + cw * 4],
+                        );
+                    }
+                }
             }
             WallpaperDraw::Tiled { offset_x, offset_y } => {
-                let props = D2D1_BITMAP_BRUSH_PROPERTIES1 {
-                    extendModeX: D2D1_EXTEND_MODE_WRAP,
-                    extendModeY: D2D1_EXTEND_MODE_WRAP,
-                    interpolationMode: D2D1_INTERPOLATION_MODE_LINEAR,
-                };
-                let brush = ctx.CreateBitmapBrush(&raw_bmp, Some(&props), None)?;
-                brush.SetTransform(&Matrix3x2::translation(offset_x, offset_y));
-                ctx.FillRectangle(
-                    &D2D_RECT_F {
-                        left: 0.0,
-                        top: 0.0,
-                        right: monitor.width as f32,
-                        bottom: monitor.height as f32,
-                    },
-                    &brush,
-                );
+                let tw = ((iw as f32 * inv_scale).round() as i32).max(1) as u32;
+                let th = ((ih as f32 * inv_scale).round() as i32).max(1) as u32;
+                let scaler = wic.CreateBitmapScaler()?;
+                scaler.Initialize(&frame, tw, th, WICBitmapInterpolationModeLinear)?;
+                let converter = wic.CreateFormatConverter()?;
+                converter.Initialize(
+                    &scaler,
+                    &GUID_WICPixelFormat32bppPBGRA,
+                    WICBitmapDitherTypeNone,
+                    None,
+                    0.0,
+                    WICBitmapPaletteTypeMedianCut,
+                )?;
+                let mut tile = vec![0u8; (tw as usize) * (th as usize) * 4];
+                converter.CopyPixels(std::ptr::null(), tw * 4, &mut tile)?;
+                let ox = (offset_x * inv_scale).round() as i32;
+                let oy = (offset_y * inv_scale).round() as i32;
+                for y in 0..h {
+                    let ty = (y as i32 - oy).rem_euclid(th as i32) as usize;
+                    for x in 0..w {
+                        let tx = (x as i32 - ox).rem_euclid(tw as i32) as usize;
+                        let s_off = (ty * tw as usize + tx) * 4;
+                        let d_off = (y * w + x) * 4;
+                        blend_over_opaque(&mut pixels[d_off..d_off + 4], &tile[s_off..s_off + 4]);
+                    }
+                }
             }
         }
-        ctx.SetTransform(&Matrix3x2::identity());
-        let placed_res = ctx.EndDraw(None, None);
-        ctx.SetTarget(None::<&ID2D1Image>);
-        placed_res?;
+    }
 
-        let blur = ctx.CreateEffect(&CLSID_D2D1GaussianBlur)?;
-        blur.SetInput(0, &placed, true);
-        let radius = MICA_BLUR_RADIUS_QUARTER * (dpi as f32 / 96.0);
-        blur.SetValue(
-            D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION.0 as u32,
-            D2D1_PROPERTY_TYPE_FLOAT,
-            &radius.to_le_bytes(),
-        )?;
-        blur.SetValue(
-            D2D1_GAUSSIANBLUR_PROP_BORDER_MODE.0 as u32,
-            D2D1_PROPERTY_TYPE_ENUM,
-            &(D2D1_BORDER_MODE_HARD.0 as u32).to_le_bytes(),
-        )?;
-        blur.SetValue(
-            D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION.0 as u32,
-            D2D1_PROPERTY_TYPE_ENUM,
-            &(D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED.0 as u32).to_le_bytes(),
-        )?;
+    let sigma = MICA_BLUR_RADIUS_QUARTER * (dpi as f32 / 96.0);
+    blur_gaussian_opaque(&mut pixels, w, h, sigma);
 
-        ctx.SetTarget(Some(&blurred.cast::<ID2D1Image>()?));
-        ctx.BeginDraw();
-        ctx.Clear(Some(&bg_f));
-        ctx.DrawImage(
-            &blur.GetOutput()?,
-            None,
-            None,
-            D2D1_INTERPOLATION_MODE_LINEAR,
-            D2D1_COMPOSITE_MODE_SOURCE_OVER,
-        );
-        let blur_res = ctx.EndDraw(None, None);
-        ctx.SetTarget(None::<&ID2D1Image>);
-        blur_res?;
+    Ok(BakedMonitor {
+        rect: monitor,
+        width: bw,
+        height: bh,
+        pixels,
+    })
+}
 
-        readback.CopyFromBitmap(None, &blurred, None)?;
-        let map = readback.Map(D2D1_MAP_OPTIONS_READ)?;
-        let row_bytes = bw as usize * 4;
-        let mut pixels = vec![0u8; row_bytes * bh as usize];
-        for row in 0..bh as usize {
-            let src = map.bits.add(row * map.pitch as usize);
-            std::ptr::copy_nonoverlapping(src, pixels[row * row_bytes..].as_mut_ptr(), row_bytes);
+/// Blends premultiplied BGRA `src` over opaque `dst`, leaving `dst` opaque.
+#[inline]
+fn blend_over_opaque(dst: &mut [u8], src: &[u8]) {
+    for (d, s) in dst
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(src.as_chunks::<4>().0)
+    {
+        let a = s[3];
+        if a == 255 {
+            *d = *s;
+        } else if a > 0 {
+            let inv = 255 - u32::from(a);
+            d[0] = s[0].saturating_add(((u32::from(d[0]) * inv + 127) / 255) as u8);
+            d[1] = s[1].saturating_add(((u32::from(d[1]) * inv + 127) / 255) as u8);
+            d[2] = s[2].saturating_add(((u32::from(d[2]) * inv + 127) / 255) as u8);
+            d[3] = 255;
         }
-        readback.Unmap()?;
-
-        Ok(BakedMonitor {
-            rect: monitor,
-            width: bw,
-            height: bh,
-            pixels,
-        })
     }
 }
 
-fn create_bitmap(
-    ctx: &ID2D1DeviceContext,
-    w: u32,
-    h: u32,
-    options: D2D1_BITMAP_OPTIONS,
-) -> windows::core::Result<ID2D1Bitmap1> {
-    let props = D2D1_BITMAP_PROPERTIES1 {
-        pixelFormat: D2D1_PIXEL_FORMAT {
-            format: DXGI_FORMAT_B8G8R8A8_UNORM,
-            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-        },
-        dpiX: 96.0,
-        dpiY: 96.0,
-        bitmapOptions: options,
-        ..Default::default()
-    };
-    // SAFETY: `props` is a valid bitmap descriptor with `w, h >= 1`.
-    unsafe {
-        ctx.CreateBitmap(
-            D2D_SIZE_U {
-                width: w.max(1),
-                height: h.max(1),
-            },
-            None,
-            0,
-            &props,
-        )
+/// Three symmetric box-blur radii whose cascaded variance matches a Gaussian
+/// of standard deviation `sigma` (Wells 1986 / W3C Filter Effects).
+/// https://www.w3.org/TR/filter-effects-1/#feGaussianBlurElement
+fn box_radii_for_sigma(sigma: f32) -> [usize; 3] {
+    if sigma <= 0.5 {
+        return [0, 0, 0];
+    }
+    let w_ideal = (12.0 * sigma * sigma / 3.0 + 1.0).sqrt();
+    let mut wl = w_ideal.floor() as usize;
+    if wl.is_multiple_of(2) {
+        wl = wl.saturating_sub(1);
+    }
+    wl = wl.max(1);
+    let wu = wl + 2;
+    let wl_f = wl as f32;
+    let m_ideal =
+        (12.0 * sigma * sigma - 3.0 * wl_f * wl_f - 12.0 * wl_f - 9.0) / (-4.0 * wl_f - 4.0);
+    let m = m_ideal.round().clamp(0.0, 3.0) as usize;
+    std::array::from_fn(|i| (if i < m { wl } else { wu }) / 2)
+}
+
+/// Approximates a 2D Gaussian blur of `sigma` on an opaque `w * h * 4` BGRA
+/// buffer using 3 separable O(1)-per-pixel sliding-window box-blur passes
+/// with clamped border replication.
+fn blur_gaussian_opaque(pixels: &mut [u8], w: usize, h: usize, sigma: f32) {
+    if w == 0 || h == 0 {
+        return;
+    }
+    let radii = box_radii_for_sigma(sigma);
+    if radii.iter().all(|&r| r == 0) {
+        return;
+    }
+    let mut scratch = vec![0u8; w * h * 4];
+    let mut col_sums = vec![[0u32; 3]; w];
+    for r in radii {
+        if r == 0 {
+            continue;
+        }
+        blur_h_opaque(pixels, &mut scratch, w, h, r);
+        blur_v_opaque(&scratch, pixels, w, h, r, &mut col_sums);
+    }
+}
+
+fn blur_h_opaque(src: &[u8], dst: &mut [u8], w: usize, h: usize, r: usize) {
+    if w <= 1 || r == 0 {
+        dst.copy_from_slice(src);
+        return;
+    }
+    let win = (2 * r + 1) as u32;
+    let half = win / 2;
+    let recip = (1u64 << 32).div_ceil(u64::from(win));
+    let row_bytes = w * 4;
+    for y in 0..h {
+        let s_row = &src[y * row_bytes..(y + 1) * row_bytes];
+        let d_row = &mut dst[y * row_bytes..(y + 1) * row_bytes];
+        let first = [
+            u32::from(s_row[0]),
+            u32::from(s_row[1]),
+            u32::from(s_row[2]),
+        ];
+        let mut sum = [
+            first[0] * (r as u32 + 1),
+            first[1] * (r as u32 + 1),
+            first[2] * (r as u32 + 1),
+        ];
+        for k in 1..=r {
+            let off = k.min(w - 1) * 4;
+            sum[0] += u32::from(s_row[off]);
+            sum[1] += u32::from(s_row[off + 1]);
+            sum[2] += u32::from(s_row[off + 2]);
+        }
+        for x in 0..w {
+            let d_off = x * 4;
+            d_row[d_off] = ((u64::from(sum[0] + half) * recip) >> 32) as u8;
+            d_row[d_off + 1] = ((u64::from(sum[1] + half) * recip) >> 32) as u8;
+            d_row[d_off + 2] = ((u64::from(sum[2] + half) * recip) >> 32) as u8;
+            d_row[d_off + 3] = 255;
+
+            let leave = x.saturating_sub(r) * 4;
+            let enter = (x + r + 1).min(w - 1) * 4;
+            sum[0] = sum[0] + u32::from(s_row[enter]) - u32::from(s_row[leave]);
+            sum[1] = sum[1] + u32::from(s_row[enter + 1]) - u32::from(s_row[leave + 1]);
+            sum[2] = sum[2] + u32::from(s_row[enter + 2]) - u32::from(s_row[leave + 2]);
+        }
+    }
+}
+
+fn blur_v_opaque(
+    src: &[u8],
+    dst: &mut [u8],
+    w: usize,
+    h: usize,
+    r: usize,
+    col_sums: &mut [[u32; 3]],
+) {
+    if h <= 1 || r == 0 {
+        dst.copy_from_slice(src);
+        return;
+    }
+    let win = (2 * r + 1) as u32;
+    let half = win / 2;
+    let recip = (1u64 << 32).div_ceil(u64::from(win));
+    let row_bytes = w * 4;
+    let first_row = &src[..row_bytes];
+    let mult = r as u32 + 1;
+    for (x, col) in col_sums.iter_mut().enumerate().take(w) {
+        let off = x * 4;
+        *col = [
+            u32::from(first_row[off]) * mult,
+            u32::from(first_row[off + 1]) * mult,
+            u32::from(first_row[off + 2]) * mult,
+        ];
+    }
+    for ky in 1..=r {
+        let row = &src[ky.min(h - 1) * row_bytes..(ky.min(h - 1) + 1) * row_bytes];
+        for (x, col) in col_sums.iter_mut().enumerate().take(w) {
+            let off = x * 4;
+            col[0] += u32::from(row[off]);
+            col[1] += u32::from(row[off + 1]);
+            col[2] += u32::from(row[off + 2]);
+        }
+    }
+    for y in 0..h {
+        let leave_y = y.saturating_sub(r);
+        let enter_y = (y + r + 1).min(h - 1);
+        let leave_row = &src[leave_y * row_bytes..(leave_y + 1) * row_bytes];
+        let enter_row = &src[enter_y * row_bytes..(enter_y + 1) * row_bytes];
+        let d_row = &mut dst[y * row_bytes..(y + 1) * row_bytes];
+        for (x, col) in col_sums.iter_mut().enumerate().take(w) {
+            let off = x * 4;
+            d_row[off] = ((u64::from(col[0] + half) * recip) >> 32) as u8;
+            d_row[off + 1] = ((u64::from(col[1] + half) * recip) >> 32) as u8;
+            d_row[off + 2] = ((u64::from(col[2] + half) * recip) >> 32) as u8;
+            d_row[off + 3] = 255;
+
+            col[0] = col[0] + u32::from(enter_row[off]) - u32::from(leave_row[off]);
+            col[1] = col[1] + u32::from(enter_row[off + 1]) - u32::from(leave_row[off + 1]);
+            col[2] = col[2] + u32::from(enter_row[off + 2]) - u32::from(leave_row[off + 2]);
+        }
     }
 }
 
@@ -525,7 +662,7 @@ mod tests {
         })
         .unwrap()
         .unwrap();
-        assert!(Rc::ptr_eq(&outer, &nested.unwrap()));
+        assert!(Arc::ptr_eq(&outer, &nested.unwrap()));
         invalidate();
     }
 
@@ -538,15 +675,45 @@ mod tests {
         })
         .unwrap();
         assert!(stale.is_none());
-        assert!(CACHE.with(|cell| cell.borrow().is_none()));
+        assert!(cached().is_none());
     }
 
     #[test]
     fn invalidate_clears_cache_and_advances_generation() {
-        let before = GENERATION.with(Cell::get);
+        let before = GENERATION.load(Ordering::Acquire);
         invalidate();
-        let after = GENERATION.with(Cell::get);
+        let after = GENERATION.load(Ordering::Acquire);
         assert_eq!(after, before.wrapping_add(1).max(1));
-        assert!(CACHE.with(|cell| cell.borrow().is_none()));
+        assert!(cached().is_none());
+    }
+
+    #[test]
+    fn separable_gaussian_blur_preserves_solid_color_and_diffuses_edges() {
+        let mut solid = [210u8, 128, 42, 255].repeat(32 * 24);
+        blur_gaussian_opaque(&mut solid, 32, 24, 15.0);
+        for px in solid.as_chunks::<4>().0 {
+            assert_eq!(px, &[210, 128, 42, 255]);
+        }
+
+        let (w, h) = (64usize, 32usize);
+        let mut split = Vec::with_capacity(w * h * 4);
+        for _ in 0..h {
+            for x in 0..w {
+                if x < w / 2 {
+                    split.extend_from_slice(&[0, 0, 240, 255]);
+                } else {
+                    split.extend_from_slice(&[240, 0, 0, 255]);
+                }
+            }
+        }
+        blur_gaussian_opaque(&mut split, w, h, 8.0);
+        let mid_off = ((h / 2) * w + w / 2) * 4;
+        let mid = &split[mid_off..mid_off + 4];
+        assert!(
+            mid[0] > 90 && mid[2] > 90 && mid[3] == 255,
+            "center mixes red and blue smoothly: {mid:?}"
+        );
+        let avg = average_color(&split).unwrap();
+        assert!((i32::from(avg.r) - 120).abs() <= 2 && (i32::from(avg.b) - 120).abs() <= 2);
     }
 }

@@ -119,9 +119,47 @@ fn resolve_end(space_rect: Rect, folded: Option<Rect>) -> (LampEnd, Rect) {
     );
     let space_monitor = system::monitor_rect_at(center);
     let space_work_area = system::work_area_at(center);
-    let tray_icon = runtime::controller_window().and_then(tray::icon_rect);
-    let primary_notify = tray::primary_notification_rect();
-    let target = lamp::lamp_target(tray_icon, space_monitor, space_work_area, primary_notify);
+    let target_tray = cached_tray_rects();
+    let target = lamp::lamp_target(target_tray.0, space_monitor, space_work_area, target_tray.1);
     let end = LampEnd::Fly(target);
     (end, lamp::lamp_overlay_rect(space_rect, end))
+}
+
+#[derive(Clone, Copy)]
+struct CachedTray {
+    at: std::time::Instant,
+    controller: isize,
+    icon: Option<Rect>,
+    notify: Option<Rect>,
+}
+
+fn cached_tray_rects() -> (Option<Rect>, Option<Rect>) {
+    use std::cell::Cell;
+    use std::time::{Duration, Instant};
+
+    const TTL: Duration = Duration::from_millis(250);
+    thread_local! {
+        static CACHE: Cell<Option<CachedTray>> = const { Cell::new(None) };
+    }
+
+    let controller = runtime::controller_window();
+    let raw = controller.map_or(0, |hwnd| hwnd.0 as isize);
+    let now = Instant::now();
+    if let Some(cached) = CACHE.with(Cell::get)
+        && cached.controller == raw
+        && now.saturating_duration_since(cached.at) < TTL
+    {
+        return (cached.icon, cached.notify);
+    }
+    let icon = controller.and_then(tray::icon_rect);
+    let notify = tray::primary_notification_rect();
+    CACHE.with(|cell| {
+        cell.set(Some(CachedTray {
+            at: now,
+            controller: raw,
+            icon,
+            notify,
+        }))
+    });
+    (icon, notify)
 }

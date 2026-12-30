@@ -2,15 +2,20 @@
 //! text is as large on its monitor as Explorer's, and two spaces on monitors
 //! of different scale each keep their own.
 
-use std::collections::HashMap;
+use std::cell::OnceCell;
 
-use windows::Win32::Graphics::DirectWrite::DWRITE_WORD_WRAPPING_EMERGENCY_BREAK;
+use windows::Win32::Graphics::DirectWrite::{
+    DWRITE_TEXT_ALIGNMENT, DWRITE_WORD_WRAPPING, DWRITE_WORD_WRAPPING_EMERGENCY_BREAK,
+};
 
 use super::graphics::{character_trimming, make_format, role_format_for};
 use super::*;
 use crate::render::{BASE_DPI, ItemLayout};
 use crate::win32::typography as win_typography;
 use plinth_core::typography::{Role, Typography};
+
+/// Number of 10-percent steps in `LABEL_SIZE_RANGE` (`80..=180`).
+const LABEL_STEPS: usize = ((LABEL_SIZE_RANGE.1 - LABEL_SIZE_RANGE.0) / 10 + 1) as usize;
 
 /// The text families, found once for every set.
 #[derive(Clone, Copy)]
@@ -26,20 +31,23 @@ pub(super) struct Families {
 /// One display scale's formats, from the type scale in force.
 pub(super) struct TextFormats {
     pub(super) dwrite: IDWriteFactory,
+    display: f32,
+    default_family: &'static str,
+    typography: Typography,
     pub(super) title_format: IDWriteTextFormat,
     /// Centered single-line title format for OS themes with centered titles.
     pub(super) title_center_format: IDWriteTextFormat,
     /// Like `title_format` but without ellipsis trimming, so the caret and
     /// selection positions match the text while renaming.
     pub(super) edit_format: IDWriteTextFormat,
-    /// Label formats keyed by size percent, so a look's label size does not
-    /// create a format on every paint.
-    label_formats: HashMap<u8, IDWriteTextFormat>,
+    /// Label formats by 10-percent step, built lazily on first use so startup
+    /// creates only the configured step rather than all 11 × 3 variants.
+    label_formats: [OnceCell<IDWriteTextFormat>; LABEL_STEPS],
     /// Leading-aligned wrapping label formats for icon cells that draw an
     /// inline cloud status glyph before the label.
-    grid_leading_label_formats: HashMap<u8, IDWriteTextFormat>,
+    grid_leading_label_formats: [OnceCell<IDWriteTextFormat>; LABEL_STEPS],
     /// The same sizes for an inline cell's single left-aligned line.
-    inline_label_formats: HashMap<u8, IDWriteTextFormat>,
+    inline_label_formats: [OnceCell<IDWriteTextFormat>; LABEL_STEPS],
     /// How many lines each icon label takes in these formats, measured once.
     pub(super) label_lines: LabelLines,
     /// The Details row and header text: one left-aligned and one
@@ -91,37 +99,6 @@ impl TextFormats {
             edit_format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
             edit_format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
 
-            // One label format per size step; the painter rounds a configured
-            // percent to the nearest step so it never formats during a paint.
-            let mut label_formats = HashMap::new();
-            let mut grid_leading_label_formats = HashMap::new();
-            let mut inline_label_formats = HashMap::new();
-            for percent in (LABEL_SIZE_RANGE.0..=LABEL_SIZE_RANGE.1).step_by(10) {
-                let size = f32::from(percent) / 100.0;
-                let format = role(Role::ItemLabel, size)?;
-                format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
-                format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
-                format.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
-                trim(dwrite, &format)?;
-                label_formats.insert(percent, format);
-
-                let leading = role(Role::ItemLabel, size)?;
-                leading.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
-                leading.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
-                leading.SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP)?;
-                trim(dwrite, &leading)?;
-                grid_leading_label_formats.insert(percent, leading);
-
-                // An inline cell (Small icons) has one left-aligned line
-                // beside its icon, ellipsized when it runs past the cell.
-                let inline = role(Role::ItemLabel, size)?;
-                inline.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
-                inline.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
-                inline.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
-                trim(dwrite, &inline)?;
-                inline_label_formats.insert(percent, inline);
-            }
-
             // A Details row and header are single, vertically centered lines;
             // values can be left or right aligned.
             let details_format = role(Role::Details, 1.0)?;
@@ -142,12 +119,15 @@ impl TextFormats {
 
             Ok(Self {
                 dwrite: dwrite.clone(),
+                display,
+                default_family: families.default,
+                typography: resolved,
                 title_format,
                 title_center_format,
                 edit_format,
-                label_formats,
-                grid_leading_label_formats,
-                inline_label_formats,
+                label_formats: std::array::from_fn(|_| OnceCell::new()),
+                grid_leading_label_formats: std::array::from_fn(|_| OnceCell::new()),
+                inline_label_formats: std::array::from_fn(|_| OnceCell::new()),
                 label_lines: LabelLines::default(),
                 details_format,
                 details_right_format,
@@ -160,27 +140,74 @@ impl TextFormats {
     /// The label format for a size percent and item layout, rounded to the
     /// nearest cached step.
     pub(super) fn item_label_format_for(&self, size: u8, layout: ItemLayout) -> &IDWriteTextFormat {
-        let rounded = (size.clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1) + 5) / 10 * 10;
-        let formats = match layout {
-            ItemLayout::Grid => &self.label_formats,
-            ItemLayout::Inline => &self.inline_label_formats,
-            ItemLayout::Details | ItemLayout::Tiles | ItemLayout::Content => {
-                return &self.details_format;
-            }
-        };
-        formats
-            .get(&rounded)
-            .expect("every step of the range has a format")
+        let (index, scale) = label_step(size);
+        match layout {
+            ItemLayout::Grid => self.label_formats[index].get_or_init(|| {
+                self.build_label_format(
+                    scale,
+                    DWRITE_TEXT_ALIGNMENT_CENTER,
+                    DWRITE_WORD_WRAPPING_WRAP,
+                )
+            }),
+            ItemLayout::Inline => self.inline_label_formats[index].get_or_init(|| {
+                self.build_label_format(
+                    scale,
+                    DWRITE_TEXT_ALIGNMENT_LEADING,
+                    DWRITE_WORD_WRAPPING_NO_WRAP,
+                )
+            }),
+            ItemLayout::Details | ItemLayout::Tiles | ItemLayout::Content => &self.details_format,
+        }
     }
 
     /// Leading-aligned wrapping label format for icon cells carrying an
     /// inline cloud status glyph before line 1.
     pub(super) fn grid_leading_label_format_for(&self, size: u8) -> &IDWriteTextFormat {
-        let rounded = (size.clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1) + 5) / 10 * 10;
-        self.grid_leading_label_formats
-            .get(&rounded)
-            .expect("every step of the range has a format")
+        let (index, scale) = label_step(size);
+        self.grid_leading_label_formats[index].get_or_init(|| {
+            self.build_label_format(
+                scale,
+                DWRITE_TEXT_ALIGNMENT_LEADING,
+                DWRITE_WORD_WRAPPING_WRAP,
+            )
+        })
     }
+
+    fn build_label_format(
+        &self,
+        scale: f32,
+        alignment: DWRITE_TEXT_ALIGNMENT,
+        wrapping: DWRITE_WORD_WRAPPING,
+    ) -> IDWriteTextFormat {
+        let make = || -> Result<IDWriteTextFormat, PlatformError> {
+            let format = role_format_for(
+                &self.dwrite,
+                &self.typography,
+                Role::ItemLabel,
+                scale * self.display,
+                self.default_family,
+            )?;
+            // SAFETY: plain DirectWrite resource configuration on a live format.
+            unsafe {
+                format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR)?;
+                format.SetTextAlignment(alignment)?;
+                format.SetWordWrapping(wrapping)?;
+                trim(&self.dwrite, &format)?;
+            }
+            Ok(format)
+        };
+        make().unwrap_or_else(|error| {
+            tracing::warn!(%error, "could not create item label text format; using details format");
+            self.details_format.clone()
+        })
+    }
+}
+
+fn label_step(size: u8) -> (usize, f32) {
+    let clamped = size.clamp(LABEL_SIZE_RANGE.0, LABEL_SIZE_RANGE.1);
+    let index = usize::from((clamped - LABEL_SIZE_RANGE.0 + 5) / 10);
+    let percent = LABEL_SIZE_RANGE.0 + (index as u8) * 10;
+    (index, f32::from(percent) / 100.0)
 }
 
 /// A glyph centered both ways, at `display` times its 96-DPI size.
