@@ -89,7 +89,7 @@ impl App {
     }
 
     /// Why a lens cannot show Plinth's storage folder.
-    pub(super) fn storage_refusal(&self) -> String {
+    pub(in crate::app) fn storage_refusal(&self) -> String {
         format!(
             "Plinth keeps its own files in \u{201C}{}\u{201D}, so a lens cannot show that \
              folder or one inside it.",
@@ -195,7 +195,7 @@ impl App {
 
     /// Assigns a newly created space or lens to the active desktop page of its
     /// monitor within the open creation undo entry (ROADMAP F-12, D40).
-    fn assign_new_space_active_page(&mut self, id: SpaceId) {
+    pub(in crate::app) fn assign_new_space_active_page(&mut self, id: SpaceId) {
         if !self.monitors.is_empty() && self.config.desktop.has_missing_space_homes() {
             self.config.desktop.record_missing_homes(&self.monitors);
         }

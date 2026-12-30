@@ -613,32 +613,6 @@ A right-drag lasso on the desktop, then "New space here" or "New lens here…"
 at the drawn rectangle. D27 holds the rules (amended 2026-12-30 with the
 settled Explorer-desktop design); read it first.
 
-- [ ] **C15. The lasso on the taken-over desktop (app).** After: C14.
-  - A right-button drag from an empty spot of the layer starts the same
-    `Drag::Marquee` a left drag does there (`app/pointer/mod.rs`,
-    `Surface::Desktop`) and selects the loose icons it covers. A right
-    press on an item, or a right click that never becomes a drag, behaves
-    as today.
-  - On release, `show_desktop_menu` (`app/menus.rs`) is given the drawn
-    rectangle. Its first entries become "New space here" and "New lens
-    here…", plus "New space with these N items" when the lasso selected
-    loose icons; the rest of the menu, Explorer's part included, is
-    unchanged. Each is a `MenuId` with its row in the menu tables, by the
-    recipe for a menu entry.
-  - "Here" skips `new_space_spot`: the rect comes from C14, on the monitor
-    that holds most of the lasso, and goes to `open_new_space` or, for a
-    lens, the `Command::CreateLens` that `create_lens` builds. "With these
-    N items" then moves the selected loose icons in by the path a loose
-    item dropped on a space takes (ROADMAP D7), inside the same undo entry.
-  - Tests: the menu's entries with and without a lasso and with and without
-    icons in it; undo of each new entry puts the desktop back, icons
-    included.
-  - `CHANGELOG.md` gets its line when C16 lands too (D27: both desktops).
-  - **[needs human]** Add a section V row: with takeover on, right-drag on
-    the desktop, in each direction and across a monitor edge, with the snap
-    setting on and off; each entry; Ctrl+Z after each; a plain right click
-    still shows the old menu and places a new space by D10.
-
 - [ ] **C16. The lasso on Explorer's desktop (platform, app).** After: C14, C15.
   - Wire D27's Explorer-desktop lasso (2026-12-30 amendment): add
     `DESKTOP_RBUTTON_DOWN` and `DESKTOP_RBUTTON_UP` in `win32/messages.rs`,
@@ -2060,6 +2034,7 @@ that has it.
 | C49 (F-90) | **[needs human]** In **Settings > All spaces > Theme & colors** (and on a space), pick a **Light theme** and **Dark theme**, press **Apply**, and toggle Windows between light and dark mode. Verify Plinth switches automatically to the matching theme (preserving `ui_mode` and pair settings). |
 | C28 (F-12, D40) | **[needs human]** On a multi-monitor setup at 100 % and 150 % DPI: (1) open **Settings > Plinth > Pages** and create **Work** and **Gaming** pages (confirm **Default** is seeded for existing spaces); (2) move a space between pages via **Position ▸ Page** and **Settings > This space > View > Desktop page**, and pin one space with **Pin to all pages**; (3) switch pages via the floating bottom-center switcher bar (arrows, pills, and wheel), the tray **Pages** submenu (**Show page switcher**, **Next page**, **Previous page**), global hotkeys, and—after enabling **Switch pages with empty-desktop swipe or tilt**—empty-desktop horizontal tilt and middle-drag / `Alt`+drag swipe (confirm normal scrolling and plain marquee drags are unaffected); (4) test **Instant**, **Fade**, and **Fly** transitions with Windows' "Animation effects" both on and off; (5) delete the active page and press **Undo** to verify the page, its active state, and space assignments return; (6) restart Plinth and verify instant reversible switching with no file duplication on disk. |
 | Explorer display flags (`SHELLSTATEA`) | **[needs human]** Toggle Explorer's Folder Options **Show encrypted or compressed NTFS files in color** and **Hide protected operating system files** with Match Explorer's display enabled: verify compressed/encrypted file label coloring (`show_compressed_color`) and protected OS files on the desktop layer (`show_superhidden`) match Explorer. |
+| C15 (F-69, D27) | **[needs human]** With takeover on, right-drag on empty desktop in each direction and across a monitor edge, with **Snap resized spaces to whole columns and rows** on and off: verify the marquee selects only loose icons, release shows **New space here**, **New lens here…**, and (when icons were selected) **New space with this item** / **New space with these N items**, each creates at the drawn rectangle (and moves selected icons in), Ctrl+Z undoes each in one step, and a plain right-click still shows the old menu and places a new space by D10. |
 
 ## Found while working
 

@@ -94,6 +94,9 @@ pub(super) struct PointerState {
     /// consumed by the shell's drag loop, so Plinth must not also open its
     /// own menu on the next right release.
     pub(super) right_dragged: bool,
+    /// A right press on empty desktop layer space, and whether it has crossed
+    /// the drag threshold to become a lasso selection (ROADMAP D27).
+    pub(super) right_lasso: Option<(Point, bool)>,
     /// The space the pointer is over, which shows its scroll bar while it
     /// auto-hides.
     pub(super) over: Option<SpaceId>,
@@ -208,6 +211,7 @@ impl App {
         Self::clear_timer(ui, Timer::HoverSelect);
         self.pointer.right_press = None;
         self.pointer.right_dragged = false;
+        self.pointer.right_lasso = None;
         self.pointer.pending_fold_click = None;
         // A drag the system ended is no drop: it moved, but merges nothing.
         self.forget_title_drop(ui);
@@ -548,15 +552,18 @@ impl App {
         }
         self.unfocus_filter_bar(ui);
         self.pointer.right_dragged = false;
+        self.pointer.right_lasso = None;
         // A row can be scrolled under the header, and a press on the
         // header is for the header's menu, so it leaves the selection.
         if self.scroll_bar_at(surface, point).is_none()
             && self.details_header_column(surface, point).is_none()
         {
             self.select_at(ui, surface, point);
-            self.pointer.right_press = self
-                .surface_item_at(surface, point)
-                .map(|item| (surface, item, point));
+            let item = self.surface_item_at(surface, point);
+            if surface == Surface::Desktop && item.is_none() {
+                self.pointer.right_lasso = Some((point, false));
+            }
+            self.pointer.right_press = item.map(|item| (surface, item, point));
         }
     }
 
@@ -609,6 +616,9 @@ impl App {
 
     fn end_right_press(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
         self.pointer.right_press = None;
+        if self.finish_right_lasso(ui, surface, point) {
+            return;
+        }
         // A right drag ends in the shell's own Move / Copy / Create shortcut
         // menu, so only a plain right click opens Plinth's.
         if std::mem::take(&mut self.pointer.right_dragged)
@@ -631,7 +641,10 @@ impl App {
         if self.move_desktop_swipe(ui, point) {
             return;
         }
-        if !self.right_drag_to(ui, point) && !self.drag_to(ui, point) {
+        if !self.right_lasso_to(ui, surface, point)
+            && !self.right_drag_to(ui, point)
+            && !self.drag_to(ui, point)
+        {
             self.note_pointer_over(ui, surface);
             match surface {
                 Surface::Space(id) => self.update_cursor(ui, id, point),
@@ -748,7 +761,7 @@ impl App {
 
         let items = marquee_selection(&cells, rect, additive, &self.selection.items);
         self.selection.rubber_band(surface, items);
-        if surface == Surface::Desktop {
+        if surface == Surface::Desktop && self.pointer.right_lasso.is_none() {
             let rects: Vec<(SpaceId, Rect)> = self
                 .config
                 .desktop

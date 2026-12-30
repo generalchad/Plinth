@@ -629,21 +629,48 @@ pub(in crate::app) fn snapshots_menu() -> MenuEntry {
     )
 }
 
+/// Entries shown at the top of a desktop lasso's menu (ROADMAP D27).
+pub(in crate::app) fn lasso_menu_entries(item_count: usize) -> Vec<MenuEntry> {
+    let mut entries = vec![
+        menu_item(MenuId::NewSpaceHere, "New space here"),
+        menu_item(MenuId::NewLensHere, "New lens here\u{2026}"),
+    ];
+    if item_count > 0 {
+        let label = if item_count == 1 {
+            "New space with this item".to_owned()
+        } else {
+            format!("New space with these {item_count} items")
+        };
+        entries.push(menu_item(MenuId::NewSpaceWithItems, label));
+    }
+    entries
+}
+
 /// Plinth's part of the desktop layer's menu, above Explorer's. Undo and Redo
 /// show only with something to do, since Explorer's part may list its own
-/// Undo (D59).
+/// Undo (D59). When `lasso_items` is `Some`, the lasso's entries replace
+/// "New space" and "New lens…" at the top (ROADMAP D27).
 pub(super) fn desktop_menu_entries(
     undo: Option<&str>,
     redo: Option<&str>,
     visibility: MenuEntry,
+    lasso_items: Option<usize>,
 ) -> Vec<MenuEntry> {
     let actions = undo_menu_entries(undo.into_iter(), redo);
     let usable = |entry: &MenuEntry| matches!(entry, MenuEntry::Item { enabled: true, .. });
-    let mut entries: Vec<MenuEntry> = actions.into_iter().filter(usable).collect();
-    if !entries.is_empty() {
+    let mut entries = Vec::new();
+    if let Some(count) = lasso_items {
+        entries.extend(lasso_menu_entries(count));
         entries.push(MenuEntry::Separator);
     }
-    entries.extend(new_entries());
+    let undo_redo: Vec<MenuEntry> = actions.into_iter().filter(usable).collect();
+    if !undo_redo.is_empty() {
+        entries.extend(undo_redo);
+        entries.push(MenuEntry::Separator);
+    }
+    if lasso_items.is_none() {
+        entries.extend(new_entries());
+    }
     entries.extend(desktop_entries());
     entries.extend([
         menu_item(MenuId::Settings, "Plinth settings\u{2026}"),
@@ -1602,7 +1629,12 @@ mod tests {
     #[test]
     fn the_desktop_menu_lists_undo_and_redo_only_with_something_to_do() {
         let entries = |undo, redo| {
-            desktop_menu_entries(undo, redo, menu_item(MenuId::ToggleVisible, "Hide spaces"))
+            desktop_menu_entries(
+                undo,
+                redo,
+                menu_item(MenuId::ToggleVisible, "Hide spaces"),
+                None,
+            )
         };
         let plain = entries(None, None);
         assert_eq!(plain[0], menu_item(MenuId::NewSpace, "New space"));
@@ -1621,6 +1653,39 @@ mod tests {
             entries(Some("Organize desktop"), Some("Rename space")),
             below(&[undo, redo])
         );
+    }
+
+    #[test]
+    fn the_desktop_menu_replaces_new_entries_with_lasso_entries() {
+        let hide = || menu_item(MenuId::ToggleVisible, "Hide spaces");
+        let empty = desktop_menu_entries(None, None, hide(), Some(0));
+        assert_eq!(
+            &empty[..3],
+            &[
+                menu_item(MenuId::NewSpaceHere, "New space here"),
+                menu_item(MenuId::NewLensHere, "New lens here\u{2026}"),
+                MenuEntry::Separator,
+            ]
+        );
+        assert!(!empty.iter().any(|e| matches!(
+            e,
+            MenuEntry::Item { id, .. }
+                if *id == MenuId::NewSpace as u32 || *id == MenuId::NewLens as u32
+        )));
+
+        let one = desktop_menu_entries(None, None, hide(), Some(1));
+        assert_eq!(
+            one[2],
+            menu_item(MenuId::NewSpaceWithItems, "New space with this item")
+        );
+
+        let three = desktop_menu_entries(Some("Move item"), None, hide(), Some(3));
+        assert_eq!(
+            three[2],
+            menu_item(MenuId::NewSpaceWithItems, "New space with these 3 items")
+        );
+        assert_eq!(three[3], MenuEntry::Separator);
+        assert_eq!(three[4], menu_item(MenuId::Undo, "Undo Move item"));
     }
 
     #[test]

@@ -666,3 +666,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C28.** Multi-page desktop layouts (ROADMAP F-12, D40; core, config, app, platform, needs human).
 - **C13.** Spike Explorer's desktop menu and icon read for the lasso (senior, design).
 - **C14.** The rectangle of a drawn space (pure; core).
+- **C15.** The lasso on the taken-over desktop (app).

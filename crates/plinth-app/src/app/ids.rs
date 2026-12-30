@@ -280,10 +280,17 @@ pub(crate) enum MenuId {
     /// Shows the floating desktop page switcher bar on the active monitor
     /// (ROADMAP F-12, D40).
     ShowPageBar = 125,
+    /// Desktop lasso menu: create a space at the drawn rectangle (ROADMAP D27).
+    NewSpaceHere = 126,
+    /// Desktop lasso menu: create a lens at the drawn rectangle (ROADMAP D27).
+    NewLensHere = 127,
+    /// Desktop lasso menu: create a space at the drawn rectangle holding the
+    /// enclosed desktop items (ROADMAP D27).
+    NewSpaceWithItems = 128,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 106] = [
+    pub(crate) const ALL: [Self; 109] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -390,6 +397,9 @@ impl MenuId {
         Self::PrevDesktopPage,
         Self::ManagePages,
         Self::ShowPageBar,
+        Self::NewSpaceHere,
+        Self::NewLensHere,
+        Self::NewSpaceWithItems,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

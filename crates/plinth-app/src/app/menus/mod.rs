@@ -459,13 +459,31 @@ impl App {
     /// entries, then Explorer's desktop background menu, which takeover would
     /// otherwise leave unreachable under the layer.
     fn show_desktop_menu(&mut self, ui: &mut Ui, at: Point) {
+        self.show_desktop_menu_with_lasso(ui, at, None);
+    }
+
+    /// Opens the desktop layer's menu, replacing "New space" and "New lens…"
+    /// with the lasso entries when `lasso` holds `(from, to, selected_items)`.
+    pub(super) fn show_desktop_menu_with_lasso(
+        &mut self,
+        ui: &mut Ui,
+        at: Point,
+        lasso: Option<(Point, Point, Vec<PathBuf>)>,
+    ) {
+        let count = lasso.as_ref().map(|(_, _, items)| items.len());
         let entries = desktop_menu_entries(
             self.undo.undo_label(),
             self.undo.redo_label(),
             self.visibility_entry(),
+            count,
         );
         match self.desktop_menu(ui, entries, at) {
             Some(ItemMenuChoice::App(choice)) => {
+                if let Some((from, to, items)) = lasso
+                    && self.run_lasso_choice(ui, choice, from, to, items)
+                {
+                    return;
+                }
                 self.run_common_menu(ui, choice, at);
             }
             Some(ItemMenuChoice::Shell) => {

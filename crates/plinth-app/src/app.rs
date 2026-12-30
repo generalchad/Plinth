@@ -37,6 +37,7 @@ mod hit;
 mod hotkeys;
 mod ids;
 mod info_tip;
+mod lasso;
 mod lens;
 mod lens_breadcrumbs;
 mod lens_new;

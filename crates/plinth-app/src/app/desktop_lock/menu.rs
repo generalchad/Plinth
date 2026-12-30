@@ -22,6 +22,9 @@ fn arranges(id: MenuId) -> bool {
         // Making, naming, and removing spaces, lenses, and items.
         MenuId::NewSpace
         | MenuId::NewLens
+        | MenuId::NewSpaceHere
+        | MenuId::NewLensHere
+        | MenuId::NewSpaceWithItems
         | MenuId::NewCollection
         | MenuId::Delete
         | MenuId::Rename
@@ -260,6 +263,9 @@ mod tests {
             Lock,
             NewSpace,
             NewLens,
+            NewSpaceHere,
+            NewLensHere,
+            NewSpaceWithItems,
             Delete,
             Fit,
             Rename,
