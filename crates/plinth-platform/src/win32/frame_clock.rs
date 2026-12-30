@@ -20,22 +20,28 @@
 //! on (seen 2026-11-18). Waiting for the whole round leaves the queue empty
 //! until the next composition, every round.
 
+use std::mem::size_of;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::DwmFlush;
+use windows::Win32::Graphics::Gdi::{
+    DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW,
+    HDC, HMONITOR, MONITORINFOEXW,
+};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::core::{BOOL, PCWSTR};
 
 use crate::win32::messages;
 
-/// How long a refresh takes when DWM cannot say: `DwmFlush` returns at once
-/// when it has nothing to compose (no window changed) or fails (a locked
-/// session), and the thread then waits this long instead of spinning.
-const FALLBACK_REFRESH: Duration = Duration::from_millis(16);
-/// A wait shorter than this did not wait for a composition.
-const SHORTEST_WAIT: Duration = Duration::from_millis(4);
+const DEFAULT_REFRESH_HZ: u32 = 60;
+const MIN_REFRESH_HZ: u32 = 30;
+const MAX_REFRESH_HZ: u32 = 500;
+/// An unblocked `DwmFlush` (nothing dirty to compose) returns within a couple
+/// hundred microseconds; even a 500 Hz display has a 2,000 µs refresh period.
+const MIN_VBLANK_WAIT: Duration = Duration::from_micros(500);
 
 // Process state: the animating windows and whether the frame thread runs. The
 // thread reads it after every composition and the UI thread on every change;
@@ -115,9 +121,11 @@ impl WindowKey {
 }
 
 fn run() {
+    let refresh = display_refresh_interval();
+    let mut last_tick = Instant::now();
     let mut due = Vec::new();
     loop {
-        wait_for_composition();
+        wait_for_composition(&mut last_tick, refresh);
         if !clock().after_composition(&mut due) {
             return;
         }
@@ -146,20 +154,104 @@ impl Clock {
     }
 }
 
-fn wait_for_composition() {
+fn wait_for_composition(last_tick: &mut Instant, refresh: Duration) {
     let start = Instant::now();
     // SAFETY: takes no arguments; it only blocks this thread.
     let waited = unsafe { DwmFlush() }.is_ok();
-    if let Some(rest) = rest_after(waited, start.elapsed()) {
-        thread::sleep(rest);
+    let now = Instant::now();
+    let elapsed = now.saturating_duration_since(start);
+    let since_last = now.saturating_duration_since(*last_tick);
+    if let Some(rest) = rest_after(waited, elapsed, since_last, refresh) {
+        if !rest.is_zero() {
+            thread::sleep(rest);
+        }
+        *last_tick = Instant::now();
+    } else {
+        *last_tick = now;
     }
 }
 
-/// How much longer to wait after `DwmFlush` returned (`waited`) after
-/// `elapsed`: nothing when it waited for a composition, else the rest of a
-/// refresh, so the thread never spins.
-fn rest_after(waited: bool, elapsed: Duration) -> Option<Duration> {
-    (!waited || elapsed < SHORTEST_WAIT).then(|| FALLBACK_REFRESH.saturating_sub(elapsed))
+/// Extra wait needed after `DwmFlush` returned (`waited`) in `elapsed`,
+/// `since_last` after the previous tick on a display of period `refresh`:
+/// `None` when `DwmFlush` waited for a composition, else the remainder of
+/// `refresh` so the thread paces at the display's rate without spinning.
+fn rest_after(
+    waited: bool,
+    elapsed: Duration,
+    since_last: Duration,
+    refresh: Duration,
+) -> Option<Duration> {
+    if waited && (elapsed >= MIN_VBLANK_WAIT || since_last >= refresh / 2) {
+        None
+    } else {
+        Some(refresh.saturating_sub(since_last))
+    }
+}
+
+fn refresh_interval_for_hz(hz: u32) -> Duration {
+    let clamped = if hz <= 1 {
+        DEFAULT_REFRESH_HZ
+    } else {
+        hz.clamp(MIN_REFRESH_HZ, MAX_REFRESH_HZ)
+    };
+    Duration::from_nanos(1_000_000_000 / u64::from(clamped))
+}
+
+/// Refresh period of the fastest active display so fallback waits match high
+/// refresh panels (120/144/240 Hz) instead of throttling to 60 Hz.
+fn display_refresh_interval() -> Duration {
+    unsafe extern "system" fn visit(
+        monitor: HMONITOR,
+        _hdc: HDC,
+        _clip: *mut RECT,
+        data: LPARAM,
+    ) -> BOOL {
+        // SAFETY: `data` points to `max_hz` on the caller's stack for the
+        // synchronous `EnumDisplayMonitors` call; `info` and `mode` are plain
+        // initialized structs with `cbSize`/`dmSize` set.
+        unsafe {
+            let max_hz = &mut *(data.0 as *mut u32);
+            let mut info = MONITORINFOEXW::default();
+            info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+            if GetMonitorInfoW(monitor, (&mut info as *mut MONITORINFOEXW).cast()).as_bool() {
+                let mut mode = DEVMODEW {
+                    dmSize: size_of::<DEVMODEW>() as u16,
+                    ..DEVMODEW::default()
+                };
+                if EnumDisplaySettingsW(
+                    PCWSTR(info.szDevice.as_ptr()),
+                    ENUM_CURRENT_SETTINGS,
+                    &mut mode,
+                )
+                .as_bool()
+                {
+                    *max_hz = (*max_hz).max(mode.dmDisplayFrequency);
+                }
+            }
+        }
+        BOOL(1)
+    }
+
+    let mut max_hz = 0u32;
+    // SAFETY: `visit` writes only to `max_hz`, which outlives the call.
+    unsafe {
+        let _ = EnumDisplayMonitors(
+            None,
+            None,
+            Some(visit),
+            LPARAM(&mut max_hz as *mut u32 as isize),
+        );
+        if max_hz <= 1 {
+            let mut mode = DEVMODEW {
+                dmSize: size_of::<DEVMODEW>() as u16,
+                ..DEVMODEW::default()
+            };
+            if EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut mode).as_bool() {
+                max_hz = mode.dmDisplayFrequency;
+            }
+        }
+    }
+    refresh_interval_for_hz(max_hz)
 }
 
 /// The animating windows, each with how many subscriptions it holds and
@@ -333,15 +425,51 @@ mod tests {
     }
 
     #[test]
-    fn the_thread_rests_out_a_refresh_only_when_dwm_did_not_wait() {
-        let waited = Duration::from_millis(7);
-        assert_eq!(rest_after(true, waited), None);
-        let early = Duration::from_millis(1);
-        assert_eq!(rest_after(true, early), Some(FALLBACK_REFRESH - early));
-        assert_eq!(rest_after(false, early), Some(FALLBACK_REFRESH - early));
+    fn refresh_interval_handles_fallback_and_high_refresh_rates() {
+        assert_eq!(refresh_interval_for_hz(0), refresh_interval_for_hz(60));
+        assert_eq!(refresh_interval_for_hz(1), refresh_interval_for_hz(60));
         assert_eq!(
-            rest_after(false, Duration::from_millis(40)),
-            Some(Duration::ZERO)
+            refresh_interval_for_hz(144),
+            Duration::from_nanos(1_000_000_000 / 144)
         );
+        assert_eq!(
+            refresh_interval_for_hz(240),
+            Duration::from_nanos(1_000_000_000 / 240)
+        );
+        assert_eq!(refresh_interval_for_hz(1000), refresh_interval_for_hz(500));
+    }
+
+    #[test]
+    fn the_thread_rests_out_a_refresh_only_when_dwm_did_not_wait() {
+        for hz in [60, 144, 240] {
+            let refresh = refresh_interval_for_hz(hz);
+            // Any real vblank wait (>= 500 µs, including < 4 ms on 144/240 Hz) needs no sleep.
+            let vblank_wait = Duration::from_millis(2);
+            assert_eq!(rest_after(true, vblank_wait, vblank_wait, refresh), None);
+
+            // Even a 200 µs DwmFlush wait after frame work filled the refresh needs no sleep.
+            let tiny_wait = Duration::from_micros(200);
+            assert_eq!(rest_after(true, tiny_wait, refresh, refresh), None);
+
+            // Immediate no-op return right after the previous tick rests for the remainder of `refresh`.
+            let early = Duration::from_micros(100);
+            assert_eq!(
+                rest_after(true, early, early, refresh),
+                Some(refresh - early)
+            );
+            assert_eq!(
+                rest_after(false, early, early, refresh),
+                Some(refresh - early)
+            );
+            assert_eq!(
+                rest_after(
+                    false,
+                    Duration::from_millis(40),
+                    Duration::from_millis(40),
+                    refresh
+                ),
+                Some(Duration::ZERO)
+            );
+        }
     }
 }

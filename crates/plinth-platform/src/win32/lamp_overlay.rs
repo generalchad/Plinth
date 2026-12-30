@@ -4,7 +4,8 @@ use plinth_core::geometry::{Point, Rect};
 use windows::Win32::Foundation::HWND;
 
 use crate::render::d2d::Snapshot;
-use crate::render::lamp::{self, LampCanvas, LampEnd, LampPyramid, LampSource, LampStyle};
+use crate::render::lamp::{self, LampCanvas, LampEnd, LampJob, LampPyramid, LampSource, LampStyle};
+use crate::render::lamp_spans::LampSpans;
 use crate::win32::layered_overlay::LayeredOverlay;
 use crate::win32::{runtime, space_window, system, tray};
 
@@ -17,7 +18,7 @@ pub(crate) struct LampOverlay {
     space_rect: Rect,
     overlay_rect: Rect,
     end: LampEnd,
-    drawn: Option<Rect>,
+    spans: LampSpans,
 }
 
 impl LampOverlay {
@@ -27,6 +28,7 @@ impl LampOverlay {
         let (end, overlay_rect) = resolve_end(space_rect, folded);
         let pyramid = LampPyramid::new(&snapshot.pixels, (snapshot.width, snapshot.height), end);
         let surface = LayeredOverlay::create(owner, overlay_rect)?;
+        let spans = LampSpans::new(overlay_rect.height);
         Some(Self {
             surface,
             snapshot,
@@ -34,7 +36,7 @@ impl LampOverlay {
             space_rect,
             overlay_rect,
             end,
-            drawn: None,
+            spans,
         })
     }
 
@@ -71,12 +73,7 @@ impl LampOverlay {
     /// Renders one frame at `gone` (`0.0` = open, `1.0` = collapsed into end).
     pub(crate) fn draw(&mut self, gone: f32) -> bool {
         let (width, height) = self.surface.pixel_size();
-        lamp::clear_rect(
-            self.surface.pixels(),
-            width as i32,
-            height as i32,
-            self.drawn,
-        );
+        self.spans.begin_frame(height as i32);
         let style = LampStyle {
             title_height: self.snapshot.title_height,
             title_right_keep: self.snapshot.title_right_keep,
@@ -92,19 +89,21 @@ impl LampOverlay {
             pixels: &self.snapshot.pixels,
             size: (self.snapshot.width, self.snapshot.height),
         };
-        let touched = lamp::paint_lamp(
+        lamp::paint_lamp_tracked(
             &mut canvas,
-            src,
-            &self.pyramid,
-            gone,
-            self.space_rect,
-            style,
-            self.end,
+            LampJob {
+                src,
+                pyramid: &self.pyramid,
+                progress: gone,
+                space_rect: self.space_rect,
+                style,
+                end: self.end,
+            },
+            Some(&mut self.spans),
         );
-        let dirty = lamp::rect_union_opt(self.drawn, touched);
+        let dirty = self.spans.reconcile(self.surface.pixels(), width as i32);
         let presented = self.surface.present_rect(dirty);
-        // Retry the whole dirty box if Windows still has the older frame.
-        self.drawn = if presented { touched } else { dirty };
+        self.spans.commit(presented);
         presented
     }
 }

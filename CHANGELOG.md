@@ -22,6 +22,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Space animations now pace at the full refresh rate of high-refresh displays (120/144/240 Hz) instead of falling back to 16 ms sleeps on sub-4 ms composition waits, and Magic lamp clears only vacated row spans and renders scanlines in fixed-point integer math for smoother high-refresh motion.
 - Magic lamp animations no longer flicker at handoff, notch title-bar bottom corners while attached, lose Acrylic/Blur wallpaper blur during travel, or shimmer as narrowed lines shrink, and upload only the changed bounding rectangle each frame.
 - Explorer's compressed/encrypted filename color and protected OS file
   options are now read from the correct `SHELLSTATE` bit positions.

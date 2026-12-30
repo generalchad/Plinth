@@ -14,6 +14,8 @@ pub mod guides;
 pub(crate) mod highlight;
 pub(crate) mod icon_tint;
 pub(crate) mod lamp;
+pub(crate) mod lamp_raster;
+pub(crate) mod lamp_spans;
 pub(crate) mod math;
 pub mod noise;
 pub(crate) mod privacy;
