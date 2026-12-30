@@ -63,6 +63,12 @@ pub struct WindowSettings {
     /// Opens the Find anything global search pop-up (ROADMAP F-87). Empty
     /// means unbound.
     pub find_hotkey: String,
+    /// Switches to the next desktop page on the pointer's monitor (ROADMAP
+    /// F-12, D40). Empty means unbound.
+    pub next_page_hotkey: String,
+    /// Switches to the previous desktop page on the pointer's monitor (ROADMAP
+    /// F-12, D40). Empty means unbound.
+    pub prev_page_hotkey: String,
     /// Start with the spaces hidden (`--show` overrides it).
     pub start_hidden: bool,
     /// Run Plinth at sign-in through the per-user `Run` key.
@@ -304,6 +310,8 @@ impl Default for WindowSettings {
             quick_hide_hotkey: String::new(),
             lock_hotkey: "Win+Alt+L".to_string(),
             find_hotkey: String::new(),
+            next_page_hotkey: String::new(),
+            prev_page_hotkey: String::new(),
             start_hidden: false,
             start_with_windows: false,
             take_over_desktop: true,
@@ -1883,5 +1891,20 @@ show_border = true
         assert_eq!(mon_b_pages.len(), plinth_core::MAX_PAGES_PER_MONITOR);
         assert_eq!(mon_b_pages.iter().filter(|p| p.active).count(), 1);
         assert_eq!(hostile.desktop.spaces()[0].page(), None);
+    }
+
+    #[test]
+    fn desktop_page_hotkeys_default_empty_and_round_trip() {
+        let legacy: Config = toml::from_str("version = 2\n").unwrap();
+        assert_eq!(legacy.window.next_page_hotkey, "");
+        assert_eq!(legacy.window.prev_page_hotkey, "");
+
+        let mut config = Config::new();
+        config.window.next_page_hotkey = "Ctrl+Alt+Right".to_owned();
+        config.window.prev_page_hotkey = "Ctrl+Alt+Left".to_owned();
+        let text = toml::to_string(&config).unwrap();
+        let loaded: Config = toml::from_str(&text).unwrap();
+        assert_eq!(loaded.window.next_page_hotkey, "Ctrl+Alt+Right");
+        assert_eq!(loaded.window.prev_page_hotkey, "Ctrl+Alt+Left");
     }
 }

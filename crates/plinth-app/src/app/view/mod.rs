@@ -76,7 +76,9 @@ impl App {
             let Some(space) = self.config.desktop.space(*id) else {
                 continue;
             };
-            let (rect, hidden_tab) = (self.effective_visible_rect(space), space.is_hidden_tab());
+            let rect = self.effective_visible_rect(space);
+            let hidden_tab =
+                space.is_hidden_tab() || !self.config.desktop.is_space_on_active_page(*id);
             if let Err(error) = ui.create_space(id.0, rect, self.style_for(*id)) {
                 tracing::error!(%error, space = id.0, "could not create space window");
                 continue;

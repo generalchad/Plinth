@@ -7,7 +7,9 @@ use std::path::PathBuf;
 use plinth_core::geometry::Point;
 use plinth_platform::{ItemMenuChoice, MenuEntry, Ui};
 
-use crate::app::{ADD_TO_GROUP_MENU, App, MONITOR_MENU, MenuId, UNDO_HISTORY_MENU};
+use crate::app::{
+    ADD_TO_GROUP_MENU, App, MONITOR_MENU, MOVE_TO_PAGE_MENU, MenuId, UNDO_HISTORY_MENU,
+};
 
 /// Whether choosing `id` rearranges spaces, lenses, or their items, which the
 /// lock refuses. Exhaustive with no wildcard, so a new entry must say which
@@ -60,7 +62,8 @@ fn arranges(id: MenuId) -> bool {
         | MenuId::FilterTabArchives
         | MenuId::FilterTabInstallers
         | MenuId::FilterTabCustom
-        | MenuId::RestoreSnapshot => true,
+        | MenuId::RestoreSnapshot
+        | MenuId::PinToAllPages => true,
         // Opening, showing, and looks: allowed.
         MenuId::Fold
         | MenuId::PinUnfolded
@@ -114,6 +117,7 @@ fn arranges(id: MenuId) -> bool {
         | MenuId::ColumnStatus
         | MenuId::SizeColumnsToFit => false,
         MenuId::TabsToggle | MenuId::TabsPrevPage | MenuId::TabsNextPage => false,
+        MenuId::NextDesktopPage | MenuId::PrevDesktopPage | MenuId::ManagePages => false,
         MenuId::PrivacyMode | MenuId::HideFromCapture | MenuId::GlobalPrivacy => false,
     }
 }
@@ -123,7 +127,12 @@ fn arranges(id: MenuId) -> bool {
 /// tab-page range switches pages, which stays allowed. Undo can move spaces
 /// and files, whichever history entry was chosen.
 fn blocks(id: u32) -> bool {
-    let arranging = [ADD_TO_GROUP_MENU, MONITOR_MENU, UNDO_HISTORY_MENU];
+    let arranging = [
+        ADD_TO_GROUP_MENU,
+        MONITOR_MENU,
+        UNDO_HISTORY_MENU,
+        MOVE_TO_PAGE_MENU,
+    ];
     if arranging.iter().any(|range| range.index(id).is_some()) {
         return true;
     }
@@ -289,6 +298,7 @@ mod tests {
             RestoreSnapshot,
             OrganizeDesktop,
             NewCollection,
+            PinToAllPages,
         ];
         for id in MenuId::ALL {
             assert_eq!(arranges(id), blocked.contains(&id), "{id:?}");
@@ -529,6 +539,25 @@ mod tests {
         assert!(!enabled(&entries[0]));
         assert!(enabled(&entries[1]));
         assert!(enabled(&entries[2]));
+    }
+
+    #[test]
+    fn page_mutation_entries_are_greyed_while_navigation_stays_enabled() {
+        use crate::app::SWITCH_PAGE_MENU;
+        let entries = greyed(vec![
+            item(MenuId::PinToAllPages),
+            MenuEntry::item(MOVE_TO_PAGE_MENU.id(0).unwrap(), "Work"),
+            item(MenuId::NextDesktopPage),
+            item(MenuId::PrevDesktopPage),
+            item(MenuId::ManagePages),
+            MenuEntry::item(SWITCH_PAGE_MENU.id(0).unwrap(), "Work").checked(true),
+        ]);
+        assert!(!enabled(&entries[0]));
+        assert!(!enabled(&entries[1]));
+        assert!(enabled(&entries[2]));
+        assert!(enabled(&entries[3]));
+        assert!(enabled(&entries[4]));
+        assert!(enabled(&entries[5]));
     }
 
     #[test]

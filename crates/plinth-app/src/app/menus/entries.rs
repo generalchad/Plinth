@@ -2,15 +2,16 @@
 
 use plinth_core::source::FolderView;
 use plinth_core::{
-    Column, GroupBy, MonitorInfo, SortKey, SortRule, Space, SpaceView, Theme, ViewMode,
-    find_monitor_for_rect,
+    Column, Desktop, GroupBy, MonitorId, MonitorInfo, PageId, SortKey, SortRule, Space, SpaceView,
+    Theme, ViewMode, find_monitor_for_rect,
 };
 use plinth_platform::MenuEntry;
 
 use super::super::{
     ADD_TO_GROUP_MENU, COLUMN_MENU_IDS, FILTER_PRESETS, GROUP_MENU_IDS, ICON_SIZE_PRESETS,
-    MONITOR_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS, SORT_MENU_IDS,
-    TAB_PAGE_MENU, UNDO_HISTORY_MENU, VIEW_PRESETS, icon_size_preset_px,
+    MONITOR_MENU, MOVE_TO_PAGE_MENU, MenuId, NEW_SHORTCUT_ENTRIES, NewShortcut, OPACITY_PRESETS,
+    SORT_MENU_IDS, SWITCH_PAGE_MENU, TAB_PAGE_MENU, UNDO_HISTORY_MENU, VIEW_PRESETS,
+    icon_size_preset_px,
 };
 use crate::settings::{DETAILS_COLUMNS, GROUP_NONE, SORT_KEYS, VIEW_MODES, sort_keys};
 
@@ -453,11 +454,20 @@ pub(super) struct TrayToggles {
     pub(super) lock: MenuEntry,
 }
 
+/// One entry of a space's "Page" submenu (ROADMAP F-12, D40).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::app) struct PageTarget {
+    pub(in crate::app) name: String,
+    pub(in crate::app) current: bool,
+}
+
 /// A space's "Position" submenu (D59): what keeps it where it is, the monitor
-/// it is on, and whether Quick-hide leaves it showing.
+/// and desktop page it is on, pinning across pages, and whether Quick-hide
+/// leaves it showing.
 pub(super) fn space_position_menu(
     space: &Space,
     monitors: &[MonitorInfo],
+    pages: &[PageTarget],
     batch: Option<usize>,
 ) -> MenuEntry {
     let lock_label = match batch {
@@ -465,14 +475,99 @@ pub(super) fn space_position_menu(
         Some(n) => format!("Lock {n} spaces"),
         None => "Lock position".to_owned(),
     };
+    let pin_label = match batch {
+        Some(n) if space.pinned() => format!("Unpin {n} spaces from all pages"),
+        Some(n) => format!("Pin {n} spaces to all pages"),
+        None => "Pin to all pages".to_owned(),
+    };
     MenuEntry::submenu(
         "Position",
         vec![
             menu_item(MenuId::Lock, lock_label).checked(space.locked()),
             space_monitor_menu(space, monitors),
+            space_page_menu(space, pages),
+            menu_item(MenuId::PinToAllPages, pin_label).checked(space.pinned()),
             menu_item(MenuId::NeverHide, "Keep visible in Quick-hide").checked(space.never_hide()),
         ],
     )
+}
+
+/// The "Page" submenu for assigning a space to a desktop page on its monitor
+/// (ROADMAP F-12, D40).
+fn space_page_menu(space: &Space, pages: &[PageTarget]) -> MenuEntry {
+    let entries = if pages.is_empty() {
+        vec![
+            MenuEntry::item(
+                MOVE_TO_PAGE_MENU.id(0).unwrap(),
+                plinth_core::DEFAULT_PAGE_NAME,
+            )
+            .checked(true)
+            .enabled(false),
+        ]
+    } else {
+        pages
+            .iter()
+            .enumerate()
+            .filter_map(|(index, target)| {
+                let id = MOVE_TO_PAGE_MENU.id(index)?;
+                Some(MenuEntry::item(id, target.name.clone()).checked(target.current))
+            })
+            .collect()
+    };
+    MenuEntry::submenu("Page", entries).enabled(!space.locked() && pages.len() > 1)
+}
+
+/// The tray's "Pages" submenu (ROADMAP F-12, D40) together with the ordered
+/// [`PageId`]s matching [`SWITCH_PAGE_MENU`] indices.
+pub(in crate::app) fn tray_pages_menu(
+    desktop: &Desktop,
+    monitors: &[MonitorInfo],
+    current_monitor: Option<&MonitorId>,
+) -> (MenuEntry, Vec<PageId>) {
+    let mut buckets: Vec<(Option<MonitorId>, String)> = Vec::new();
+    for (index, monitor) in monitors.iter().enumerate() {
+        if !desktop.pages_for_monitor(Some(&monitor.id)).is_empty() {
+            buckets.push((Some(monitor.id.clone()), monitor.display_label(index)));
+        }
+    }
+    for page in desktop.pages() {
+        if !buckets.iter().any(|(mon, _)| mon == &page.monitor) {
+            let label = match page.monitor {
+                Some(_) => "Disconnected monitor".to_owned(),
+                None => "Default".to_owned(),
+            };
+            buckets.push((page.monitor.clone(), label));
+        }
+    }
+
+    let show_monitor_prefix = buckets.len() > 1;
+    let mut entries = Vec::new();
+    let mut page_ids = Vec::new();
+    for (monitor, monitor_label) in &buckets {
+        for page in desktop.pages_for_monitor(monitor.as_ref()) {
+            let Some(id) = SWITCH_PAGE_MENU.id(page_ids.len()) else {
+                break;
+            };
+            let label = if show_monitor_prefix {
+                format!("{monitor_label} \u{2014} {}", page.name)
+            } else {
+                page.name.clone()
+            };
+            entries.push(MenuEntry::item(id, label).checked(page.active));
+            page_ids.push(page.id);
+        }
+    }
+    if !entries.is_empty() {
+        entries.push(MenuEntry::Separator);
+    }
+    let has_multi_page_on_current = desktop.pages_for_monitor(current_monitor).len() > 1;
+    entries.extend([
+        menu_item(MenuId::NextDesktopPage, "Next page").enabled(has_multi_page_on_current),
+        menu_item(MenuId::PrevDesktopPage, "Previous page").enabled(has_multi_page_on_current),
+        MenuEntry::Separator,
+        menu_item(MenuId::ManagePages, "Manage pages\u{2026}"),
+    ]);
+    (MenuEntry::submenu("Pages", entries), page_ids)
 }
 
 /// The space menu's "Plinth" submenu (D59): the entries about the whole app
@@ -561,6 +656,7 @@ pub(super) fn tray_menu_entries(
     undo: [MenuEntry; 2],
     has_debug: bool,
     toggles: TrayToggles,
+    pages: MenuEntry,
     ready_version: Option<&str>,
 ) -> Vec<MenuEntry> {
     let [undo_entry, redo_entry] = undo;
@@ -583,6 +679,7 @@ pub(super) fn tray_menu_entries(
     entries.extend(new_entries());
     entries.extend(desktop_entries());
     entries.push(snapshots_menu());
+    entries.push(pages);
     entries.extend([
         MenuEntry::Separator,
         update_menu_entry(ready_version),
@@ -1532,6 +1629,7 @@ mod tests {
             undo_menu_entries(history.into_iter(), Some("Fold space")),
             false,
             tray_toggles(false),
+            tray_pages_menu(&Desktop::new(), &[], None).0,
             None,
         );
         assert_eq!(
@@ -1554,6 +1652,7 @@ mod tests {
             undo_menu_entries(std::iter::empty(), None),
             false,
             tray_toggles(false),
+            tray_pages_menu(&Desktop::new(), &[], None).0,
             None,
         );
         let checks = item_checks(&entries);
@@ -1571,6 +1670,7 @@ mod tests {
                 undo_menu_entries(std::iter::empty(), None),
                 false,
                 tray_toggles(on),
+                tray_pages_menu(&Desktop::new(), &[], None).0,
                 None,
             );
             let checks = item_checks(&entries);
@@ -1580,5 +1680,136 @@ mod tests {
                 .unwrap();
             assert_eq!(checks[privacy_at + 1], (Some(MenuId::LockDesktop), on));
         }
+    }
+
+    #[test]
+    fn space_position_menu_lists_pages_and_pin_toggle() {
+        use plinth_core::{Command, Desktop, MonitorId};
+
+        let monitors = [MonitorInfo {
+            id: MonitorId::new("m1"),
+            name: "Primary".into(),
+            device_name: r"\\.\DISPLAY1".into(),
+            rect: Rect::new(0, 0, 1920, 1080),
+            work: Rect::new(0, 0, 1920, 1040),
+            dpi: 96,
+            primary: true,
+        }];
+        let mut desktop = Desktop::new();
+        let id = crate::fixtures::create_space(&mut desktop, "Work", Rect::new(100, 100, 240, 160));
+        let _ = desktop.apply(
+            Command::SetSpacePinned { id, pinned: true },
+            Rect::new(0, 0, 1920, 1080),
+        );
+        let targets = [
+            PageTarget {
+                name: "Default".into(),
+                current: false,
+            },
+            PageTarget {
+                name: "Gaming".into(),
+                current: true,
+            },
+        ];
+        let MenuEntry::Submenu { entries, .. } =
+            space_position_menu(desktop.space(id).unwrap(), &monitors, &targets, None)
+        else {
+            panic!("expected Position submenu");
+        };
+        let page_submenu = entries
+            .iter()
+            .find_map(|entry| match entry {
+                MenuEntry::Submenu {
+                    label,
+                    enabled,
+                    entries,
+                } if label == "Page" => Some((*enabled, entries)),
+                _ => None,
+            })
+            .expect("Page submenu");
+        assert!(page_submenu.0);
+        assert_eq!(page_submenu.1.len(), 2);
+        assert!(matches!(
+            &page_submenu.1[1],
+            MenuEntry::Item { id, label, checked: true, .. }
+                if *id == MOVE_TO_PAGE_MENU.id(1).unwrap() && label == "Gaming"
+        ));
+        assert!(entries.iter().any(|entry| matches!(
+            entry,
+            MenuEntry::Item { id, checked: true, .. } if *id == MenuId::PinToAllPages as u32
+        )));
+    }
+
+    #[test]
+    fn tray_pages_menu_orders_ids_and_enables_step_only_with_multiple_pages() {
+        use plinth_core::{Command, Desktop, MonitorId};
+
+        let monitors = [
+            MonitorInfo {
+                id: MonitorId::new("m1"),
+                name: "Primary".into(),
+                device_name: r"\\.\DISPLAY1".into(),
+                rect: Rect::new(0, 0, 1920, 1080),
+                work: Rect::new(0, 0, 1920, 1040),
+                dpi: 96,
+                primary: true,
+            },
+            MonitorInfo {
+                id: MonitorId::new("m2"),
+                name: "Side".into(),
+                device_name: r"\\.\DISPLAY2".into(),
+                rect: Rect::new(1920, 0, 1920, 1080),
+                work: Rect::new(1920, 0, 1920, 1040),
+                dpi: 96,
+                primary: false,
+            },
+        ];
+        let mut desktop = Desktop::new();
+        let (empty_menu, empty_ids) = tray_pages_menu(&desktop, &monitors, Some(&monitors[0].id));
+        assert!(empty_ids.is_empty());
+        let MenuEntry::Submenu { entries, .. } = empty_menu else {
+            panic!("expected Pages submenu");
+        };
+        assert!(entries.iter().any(|entry| matches!(
+            entry,
+            MenuEntry::Item { id, enabled: false, .. } if *id == MenuId::NextDesktopPage as u32
+        )));
+        assert!(entries.iter().any(|entry| matches!(
+            entry,
+            MenuEntry::Item { id, enabled: true, .. } if *id == MenuId::ManagePages as u32
+        )));
+
+        let bounds = Rect::new(0, 0, 3840, 1080);
+        for (mon, name) in [
+            (&monitors[0].id, "Work"),
+            (&monitors[0].id, "Gaming"),
+            (&monitors[1].id, "Media"),
+        ] {
+            let _ = desktop.apply(
+                Command::CreatePage {
+                    monitor: Some(mon.clone()),
+                    name: name.into(),
+                },
+                bounds,
+            );
+        }
+        let (menu, ids) = tray_pages_menu(&desktop, &monitors, Some(&monitors[0].id));
+        assert_eq!(ids, vec![PageId(1), PageId(2), PageId(3)]);
+        let MenuEntry::Submenu { entries, .. } = menu else {
+            panic!("expected Pages submenu");
+        };
+        assert!(entries.iter().any(|entry| matches!(
+            entry,
+            MenuEntry::Item { id, label, checked: true, .. }
+                if *id == SWITCH_PAGE_MENU.id(0).unwrap() && label.contains("Work")
+        )));
+        assert!(entries.iter().any(|entry| matches!(
+            entry,
+            MenuEntry::Item { id, enabled: true, .. } if *id == MenuId::NextDesktopPage as u32
+        )));
+        assert!(entries.iter().any(|entry| matches!(
+            entry,
+            MenuEntry::Item { id, enabled: true, .. } if *id == MenuId::PrevDesktopPage as u32
+        )));
     }
 }

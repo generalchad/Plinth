@@ -323,6 +323,7 @@ impl App {
         if !effects.is_empty() {
             effects.extend([
                 Effect::SyncQuickHide,
+                Effect::SyncGroups,
                 Effect::ArmFoldTimer,
                 Effect::SyncWatches,
             ]);
@@ -885,5 +886,59 @@ mod tests {
         assert_eq!(on_disk.desktop.space(space_id).unwrap().items().len(), 1);
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn desktop_page_hotkeys_conflict_rollback_and_retry() {
+        let next_slot = HOTKEY_BINDINGS
+            .iter()
+            .position(|b| b.action == crate::settings::HotkeyAction::NextPage)
+            .expect("NextPage slot");
+        let prev_slot = HOTKEY_BINDINGS
+            .iter()
+            .position(|b| b.action == crate::settings::HotkeyAction::PrevPage)
+            .expect("PrevPage slot");
+
+        let mut registrar = FakeRegistrar::default();
+        registrar.others.push(parse_hotkey("Ctrl+F12").unwrap());
+        let mut app = proposing(
+            &[(next_slot, "Ctrl+Alt+F9"), (prev_slot, "Ctrl+F12")],
+            &mut registrar,
+        );
+
+        assert!(!app.apply_hotkeys(&mut registrar));
+        let session = app.settings_ui.session.as_ref().unwrap();
+        assert_eq!(session.hotkey_errors[next_slot], None);
+        assert_eq!(
+            session.hotkey_errors[prev_slot].as_deref(),
+            Some("Ctrl+F12 is already in use by another app.")
+        );
+        assert_eq!(app.config.window.next_page_hotkey, "");
+        assert_eq!(app.config.window.prev_page_hotkey, "");
+
+        app.settings_ui.session_mut().unwrap().hotkey_texts[prev_slot] = "Ctrl+Alt+F10".to_owned();
+        let mut host = FakeApplyHost {
+            registrar,
+            ..FakeApplyHost::default()
+        };
+        assert_eq!(
+            app.apply_settings_with(
+                &mut host,
+                App::back_up_store,
+                |_, _| Err("disk full".into())
+            ),
+            None
+        );
+        assert_eq!(app.config.window.next_page_hotkey, "");
+        assert_eq!(app.config.window.prev_page_hotkey, "");
+        assert_eq!(host.registrar.keys(next_slot), None);
+        assert_eq!(host.registrar.keys(prev_slot), None);
+
+        let result = app.apply_settings_with(&mut host, App::back_up_store, |_, _| Ok(()));
+        assert!(result.is_some());
+        assert_eq!(app.config.window.next_page_hotkey, "Ctrl+Alt+F9");
+        assert_eq!(app.config.window.prev_page_hotkey, "Ctrl+Alt+F10");
+        assert_eq!(host.registrar.keys(next_slot), keys("Ctrl+Alt+F9"));
+        assert_eq!(host.registrar.keys(prev_slot), keys("Ctrl+Alt+F10"));
     }
 }

@@ -266,10 +266,18 @@ pub(crate) enum MenuId {
     OrganizeDesktop = 119,
     /// "New collection…" in the tray and desktop menus (F-107, D58).
     NewCollection = 120,
+    /// Pins or unpins a space across all pages of its monitor (ROADMAP F-12, D40).
+    PinToAllPages = 121,
+    /// Switches to the next desktop page on the current monitor (ROADMAP F-12, D40).
+    NextDesktopPage = 122,
+    /// Switches to the previous desktop page on the current monitor (ROADMAP F-12, D40).
+    PrevDesktopPage = 123,
+    /// Opens Settings directly to Plinth's Pages page (ROADMAP F-12, D40).
+    ManagePages = 124,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 101] = [
+    pub(crate) const ALL: [Self; 105] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -371,6 +379,10 @@ impl MenuId {
         Self::RestoreSnapshot,
         Self::OrganizeDesktop,
         Self::NewCollection,
+        Self::PinToAllPages,
+        Self::NextDesktopPage,
+        Self::PrevDesktopPage,
+        Self::ManagePages,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {
@@ -421,6 +433,16 @@ pub(crate) const MONITOR_MENU: MenuRange = MenuRange {
 pub(crate) const UNDO_HISTORY_MENU: MenuRange = MenuRange {
     base: 2300,
     limit: super::undo::UNDO_DEPTH,
+};
+/// The tray's "Pages" submenu entries for switching desktop pages (ROADMAP F-12, D40).
+pub(crate) const SWITCH_PAGE_MENU: MenuRange = MenuRange {
+    base: 2400,
+    limit: 64,
+};
+/// The space menu's "Page" submenu entries for moving a space (ROADMAP F-12, D40).
+pub(crate) const MOVE_TO_PAGE_MENU: MenuRange = MenuRange {
+    base: 2500,
+    limit: 32,
 };
 
 /// A way to make a new shortcut in a space (F-53, F-54).
@@ -592,6 +614,8 @@ mod tests {
             ADD_TO_GROUP_MENU,
             MONITOR_MENU,
             UNDO_HISTORY_MENU,
+            SWITCH_PAGE_MENU,
+            MOVE_TO_PAGE_MENU,
         ];
         for (index, range) in ranges.iter().enumerate() {
             let end = range.base + range.limit as u32;

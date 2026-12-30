@@ -122,7 +122,8 @@ impl Desktop {
             // A switch on the desktop itself; no space or item changes.
             Command::SetDesktopLocked { .. }
             | Command::CreatePage { .. }
-            | Command::RenamePage { .. } => Touched::default(),
+            | Command::RenamePage { .. }
+            | Command::RestorePages { .. } => Touched::default(),
             Command::DeletePage { id } | Command::SwitchPage { id } => {
                 let Some(page) = self.page(*id) else {
                     return Touched::default();

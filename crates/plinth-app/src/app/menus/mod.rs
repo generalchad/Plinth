@@ -15,14 +15,15 @@ use super::committed::Change;
 use super::desktop_lock::LockedAt;
 use super::files::ShortcutSource;
 use super::{
-    App, MenuId, NewShortcut, SpaceColor, Surface, UNDO_HISTORY_MENU, icon_size_preset_px,
+    App, MenuId, NewShortcut, SWITCH_PAGE_MENU, SpaceColor, Surface, UNDO_HISTORY_MENU,
+    icon_size_preset_px,
 };
 use entries::{
     TrayToggles, column_choice, desktop_menu_entries, details_header_menu, new_shortcut_choice,
     new_shortcut_entries, tray_menu_entries, undo_menu_entries,
 };
 
-pub(super) use entries::GroupTarget;
+pub(super) use entries::{GroupTarget, PageTarget, tray_pages_menu};
 pub(super) use new_space::new_space_command;
 
 pub(super) use entries::menu_item;
@@ -581,6 +582,8 @@ impl App {
     }
 
     pub(super) fn show_tray_menu(&mut self, ui: &mut Ui, at: Point) {
+        self.refresh_monitors();
+        let (pages_menu, page_ids) = self.tray_pages_menu_at(at);
         let entries = tray_menu_entries(
             self.undo_entries(),
             self.debug.is_some(),
@@ -591,11 +594,18 @@ impl App {
                 privacy: self.privacy_entry(),
                 lock: self.desktop_lock_entry(),
             },
+            pages_menu,
             self.update.ready_version(),
         );
         let Some(choice) = self.popup_menu(ui, entries, at) else {
             return;
         };
+        if let Some(index) = SWITCH_PAGE_MENU.index(choice) {
+            if let Some(&page_id) = page_ids.get(index) {
+                self.switch_page(ui, page_id);
+            }
+            return;
+        }
         if let Some(choice) = MenuId::from_id(choice) {
             match choice {
                 MenuId::Debug => return self.open_debug(ui),
@@ -606,6 +616,11 @@ impl App {
                 MenuId::ExportSnapshot => return self.export_snapshot(ui, false),
                 MenuId::ExportFullBackup => return self.export_snapshot(ui, true),
                 MenuId::RestoreSnapshot => return self.restore_snapshot(ui),
+                MenuId::NextDesktopPage => return self.step_page_at(ui, at, 1),
+                MenuId::PrevDesktopPage => return self.step_page_at(ui, at, -1),
+                MenuId::ManagePages => {
+                    return self.open_app_settings_page(ui, crate::settings::Page::Pages);
+                }
                 _ => {}
             }
         }

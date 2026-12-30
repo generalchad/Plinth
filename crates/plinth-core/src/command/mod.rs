@@ -421,6 +421,12 @@ pub enum Command {
         id: SpaceId,
         pinned: bool,
     },
+    /// Replaces the desktop's named page list with `pages`, sanitizing via
+    /// `repair_pages` and bumping `page_high_water` (used by undo/redo and
+    /// snapshot restore; ROADMAP F-12, D40).
+    RestorePages {
+        pages: Vec<crate::page::Page>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -598,6 +604,7 @@ impl Desktop {
             Command::SwitchPage { id } => self.apply_switch_page(id),
             Command::MoveSpaceToPage { id, page } => self.apply_move_space_to_page(id, page),
             Command::SetSpacePinned { id, pinned } => self.apply_set_space_pinned(id, pinned),
+            Command::RestorePages { pages } => self.apply_restore_pages(pages),
         };
         if !outcome.is_applied() {
             return outcome;

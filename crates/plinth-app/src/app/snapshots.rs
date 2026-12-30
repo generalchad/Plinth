@@ -338,6 +338,13 @@ impl App {
             self.undo.cancel();
             return Err("The snapshot layout could not be applied to the desktop.");
         }
+        let _ = self.dispatch_as(
+            Command::RestorePages {
+                pages: snapshot.layout.pages.clone(),
+            },
+            plinth_core::geometry::Point::new(0, 0),
+            Change::Restored,
+        );
         self.config.desktop.layout = snapshot.layout.layout;
         if snapshot.settings.is_none()
             && let Some(session) = self.settings_ui.session_mut()
@@ -659,5 +666,85 @@ mod tests {
         let validation = empty.validate_store_dir(app.storage.root());
         assert!(app.apply_snapshot_layout(&empty, &validation).is_err());
         assert!(app.config.desktop.space(id).is_some());
+    }
+
+    #[test]
+    fn snapshot_restore_undo_and_redo_preserve_desktop_pages() {
+        let scratch = Scratch::new("pages-round-trip");
+        let mut app = test_app(&scratch.0);
+        let mon = plinth_core::MonitorId::new("mon-a");
+        let bounds = Rect::new(0, 0, 1920, 1080);
+        for name in ["Work", "Gaming"] {
+            assert!(
+                app.config
+                    .desktop
+                    .apply(
+                        Command::CreatePage {
+                            monitor: Some(mon.clone()),
+                            name: name.into(),
+                        },
+                        bounds
+                    )
+                    .is_applied()
+            );
+        }
+        let gaming = app.config.desktop.pages()[1].id;
+        assert!(
+            app.config
+                .desktop
+                .apply(Command::SwitchPage { id: gaming }, bounds)
+                .is_applied()
+        );
+        let snapshot = app.capture_snapshot("WithPages", false);
+        assert_eq!(snapshot.layout.pages.len(), 2);
+
+        // Mutate pages after capture: rename and add a third.
+        assert!(
+            app.config
+                .desktop
+                .apply(
+                    Command::CreatePage {
+                        monitor: Some(mon.clone()),
+                        name: "Media".into(),
+                    },
+                    bounds
+                )
+                .is_applied()
+        );
+        assert!(
+            app.config
+                .desktop
+                .apply(
+                    Command::RenamePage {
+                        id: gaming,
+                        name: "Play".into(),
+                    },
+                    bounds
+                )
+                .is_applied()
+        );
+        assert_eq!(app.config.desktop.pages().len(), 3);
+
+        // Restore snapshot, then undo and redo.
+        let validation = snapshot.validate_store_dir(app.storage.root());
+        assert!(app.apply_snapshot_layout(&snapshot, &validation).is_ok());
+        assert_eq!(app.config.desktop.pages().len(), 2);
+        assert_eq!(app.config.desktop.page(gaming).unwrap().name, "Gaming");
+        assert_eq!(app.config.desktop.active_page_for(Some(&mon)), Some(gaming));
+
+        assert!(matches!(
+            app.apply_undo(),
+            crate::app::undo::StepOutcome::Applied { .. }
+        ));
+        assert_eq!(app.config.desktop.pages().len(), 3);
+        assert_eq!(app.config.desktop.page(gaming).unwrap().name, "Play");
+
+        assert!(matches!(
+            app.apply_redo(),
+            crate::app::undo::StepOutcome::Applied { .. }
+        ));
+        assert_eq!(app.config.desktop.pages().len(), 2);
+        assert_eq!(app.config.desktop.page(gaming).unwrap().name, "Gaming");
+        assert_eq!(app.config.desktop.active_page_for(Some(&mon)), Some(gaming));
     }
 }

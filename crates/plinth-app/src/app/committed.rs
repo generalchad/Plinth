@@ -47,6 +47,10 @@ impl<'a> Committed<'a> {
         Self { desktop, session }
     }
 
+    pub(super) fn pages(self) -> &'a [plinth_core::Page] {
+        self.desktop.pages()
+    }
+
     pub(super) fn space_state(self, id: SpaceId) -> SpaceState {
         let (index, space) = self
             .desktop

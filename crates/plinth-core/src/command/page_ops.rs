@@ -130,6 +130,15 @@ impl Desktop {
             CommandOutcome::Applied
         })
     }
+
+    pub(super) fn apply_restore_pages(&mut self, pages: Vec<Page>) -> CommandOutcome {
+        for page in &pages {
+            self.page_high_water.0 = self.page_high_water.0.max(page.id.0);
+        }
+        self.pages = pages;
+        self.repair_pages();
+        CommandOutcome::Applied
+    }
 }
 
 #[cfg(test)]
@@ -591,5 +600,66 @@ mod tests {
             CommandOutcome::Applied
         );
         assert_eq!(desktop.space(id).unwrap().page(), Some(PageId(3)));
+    }
+
+    #[test]
+    fn restore_pages_preserves_high_water_and_repairs_invalid_references() {
+        let mut desktop = Desktop::new();
+        let mon = MonitorId::new("mon-a");
+        desktop.apply(
+            Command::CreateSpace {
+                title: "Work".into(),
+                at: Point::new(100, 100),
+                size: Size::new(240, 120),
+                locked: false,
+                icon: SpaceIcon::None,
+                view: SpaceView::default(),
+            },
+            bounds(),
+        );
+        let space = desktop.spaces()[0].id;
+        desktop.space_mut(space).unwrap().monitor = Some(mon.clone());
+        desktop.space_mut(space).unwrap().page = Some(PageId(99));
+
+        assert_eq!(
+            desktop.apply(
+                Command::RestorePages {
+                    pages: vec![
+                        Page {
+                            id: PageId(10),
+                            name: "  Work  ".into(),
+                            monitor: Some(mon.clone()),
+                            active: false,
+                        },
+                        Page {
+                            id: PageId(12),
+                            name: "Gaming".into(),
+                            monitor: Some(mon.clone()),
+                            active: true,
+                        },
+                        Page {
+                            id: PageId(10),
+                            name: "Dup".into(),
+                            monitor: Some(mon.clone()),
+                            active: false,
+                        },
+                        Page {
+                            id: PageId(0),
+                            name: "Zero".into(),
+                            monitor: Some(mon.clone()),
+                            active: false,
+                        },
+                    ],
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.pages().len(), 2);
+        assert_eq!(desktop.pages()[0].name, "Work");
+        assert_eq!(desktop.active_page_for(Some(&mon)), Some(PageId(12)));
+        assert_eq!(desktop.next_page_id(), PageId(13));
+        assert_eq!(desktop.space(space).unwrap().page(), None);
+        assert_eq!(desktop.effective_page_of(space), Some(PageId(10)));
     }
 }

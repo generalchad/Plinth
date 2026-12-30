@@ -390,4 +390,22 @@ pub mod field {
     pub const THEME_PAIR_NOTE: u32 = 381;
     pub const HOTKEY_FIND: u32 = 382;
     pub const HOTKEY_FIND_NOTE: u32 = 383;
+
+    // Desktop page hotkeys and Settings → Pages / View page controls (ROADMAP F-12, D40).
+    pub const HOTKEY_NEXT_PAGE: u32 = 384;
+    pub const HOTKEY_NEXT_PAGE_NOTE: u32 = 385;
+    pub const HOTKEY_PREV_PAGE: u32 = 386;
+    pub const HOTKEY_PREV_PAGE_NOTE: u32 = 387;
+    pub const PAGES_HEADING: u32 = 388;
+    pub const PAGES_MONITOR: u32 = 389;
+    pub const PAGES_LIST: u32 = 390;
+    pub const PAGES_NAME: u32 = 391;
+    pub const PAGES_SAVE: u32 = 392;
+    pub const PAGES_SWITCH: u32 = 393;
+    pub const PAGES_DELETE: u32 = 394;
+    pub const PAGES_NOTE: u32 = 395;
+    pub const SPACE_DESKTOP_PAGE_HEADING: u32 = 396;
+    pub const SPACE_DESKTOP_PAGE: u32 = 397;
+    pub const SPACE_PINNED: u32 = 398;
+    pub const SPACE_DESKTOP_PAGE_NOTE: u32 = 399;
 }

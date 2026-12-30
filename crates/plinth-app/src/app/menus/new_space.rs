@@ -156,6 +156,9 @@ impl App {
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
         let applied = self.dispatch(command, origin).is_applied();
+        if applied {
+            self.assign_new_space_active_page(id);
+        }
         self.finish_undo();
         applied.then_some(id)
     }
@@ -175,6 +178,9 @@ impl App {
         // Not `commit`: a new space needs a window (`sync_windows`), not a
         // repaint.
         let applied = self.dispatch(command, origin).is_applied();
+        if applied {
+            self.assign_new_space_active_page(id);
+        }
         self.finish_undo();
         if !applied {
             return None;
@@ -185,6 +191,34 @@ impl App {
         self.sync_windows(ui);
         self.schedule_save(ui);
         Some(id)
+    }
+
+    /// Assigns a newly created space or lens to the active desktop page of its
+    /// monitor within the open creation undo entry (ROADMAP F-12, D40).
+    fn assign_new_space_active_page(&mut self, id: SpaceId) {
+        if !self.monitors.is_empty() && self.config.desktop.has_missing_space_homes() {
+            self.config.desktop.record_missing_homes(&self.monitors);
+        }
+        let Some(space) = self.config.desktop.space(id) else {
+            return;
+        };
+        let monitor = space.monitor().cloned();
+        let current_page = space.page();
+        let was_locked = space.locked();
+        let center = space.rect().center();
+        let Some(active) = self.config.desktop.active_page_for(monitor.as_ref()) else {
+            return;
+        };
+        if current_page == Some(active) {
+            return;
+        }
+        if was_locked {
+            let _ = self.dispatch(Command::ToggleLock { id }, center);
+        }
+        let _ = self.dispatch(Command::MoveSpaceToPage { id, page: active }, center);
+        if was_locked {
+            let _ = self.dispatch(Command::ToggleLock { id }, center);
+        }
     }
 
     /// The configured size of a new space, clamped to its range.
@@ -205,7 +239,9 @@ impl App {
             .desktop
             .spaces()
             .iter()
-            .filter(|space| !space.is_hidden_tab())
+            .filter(|space| {
+                !space.is_hidden_tab() && self.config.desktop.is_space_on_active_page(space.id)
+            })
             .map(Space::rect)
             .collect()
     }

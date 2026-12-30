@@ -469,6 +469,8 @@ pub enum HotkeyAction {
     QuickHide,
     ToggleLock,
     FindAnything,
+    NextPage,
+    PrevPage,
 }
 
 /// A global hotkey the Hotkeys page can bind: what it does, the field that
@@ -499,7 +501,7 @@ impl HotkeyBinding {
 /// its `WindowSettings` field, its two `field::` ids, and (for a new action)
 /// a `HotkeyAction` variant; the app registers, applies, and dispatches every
 /// binding from this table.
-pub const HOTKEY_BINDINGS: [HotkeyBinding; 8] = [
+pub const HOTKEY_BINDINGS: [HotkeyBinding; 10] = [
     HotkeyBinding {
         action: HotkeyAction::ToggleSpaces,
         field: field::HOTKEY,
@@ -563,6 +565,22 @@ pub const HOTKEY_BINDINGS: [HotkeyBinding; 8] = [
         label: "Find anything",
         stored: |window| &window.find_hotkey,
         stored_mut: |window| &mut window.find_hotkey,
+    },
+    HotkeyBinding {
+        action: HotkeyAction::NextPage,
+        field: field::HOTKEY_NEXT_PAGE,
+        note: field::HOTKEY_NEXT_PAGE_NOTE,
+        label: "Next desktop page",
+        stored: |window| &window.next_page_hotkey,
+        stored_mut: |window| &mut window.next_page_hotkey,
+    },
+    HotkeyBinding {
+        action: HotkeyAction::PrevPage,
+        field: field::HOTKEY_PREV_PAGE,
+        note: field::HOTKEY_PREV_PAGE_NOTE,
+        label: "Previous desktop page",
+        stored: |window| &window.prev_page_hotkey,
+        stored_mut: |window| &mut window.prev_page_hotkey,
     },
 ];
 
@@ -811,6 +829,9 @@ mod tests {
         assert_eq!(window.privacy_hotkey, "Ctrl+F5");
         assert_eq!(window.quick_hide_hotkey, "Ctrl+F6");
         assert_eq!(window.lock_hotkey, "Ctrl+F7");
+        assert_eq!(window.find_hotkey, "Ctrl+F8");
+        assert_eq!(window.next_page_hotkey, "Ctrl+F9");
+        assert_eq!(window.prev_page_hotkey, "Ctrl+F10");
         for (slot, binding) in HOTKEY_BINDINGS.iter().enumerate() {
             assert_eq!(binding.text(&window), format!("Ctrl+F{}", slot + 1));
         }
@@ -886,6 +907,9 @@ mod tests {
             HotkeyAction::TogglePrivacy,
             HotkeyAction::QuickHide,
             HotkeyAction::ToggleLock,
+            HotkeyAction::FindAnything,
+            HotkeyAction::NextPage,
+            HotkeyAction::PrevPage,
         ] {
             let count = HOTKEY_BINDINGS
                 .iter()

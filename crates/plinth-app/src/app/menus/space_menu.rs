@@ -9,8 +9,8 @@ use plinth_platform::{MenuEntry, Ui};
 use super::super::committed::Change;
 use super::super::view::CHANGE_VIEW;
 use super::super::{
-    ADD_TO_GROUP_MENU, App, ICON_SIZE_PRESETS, MONITOR_MENU, MenuId, OPACITY_PRESETS, SpaceColor,
-    Surface, TAB_PAGE_MENU, delete_needs_confirmation,
+    ADD_TO_GROUP_MENU, App, ICON_SIZE_PRESETS, MONITOR_MENU, MOVE_TO_PAGE_MENU, MenuId,
+    OPACITY_PRESETS, SpaceColor, Surface, TAB_PAGE_MENU, delete_needs_confirmation,
 };
 use super::entries::{
     filter_tab_menu, group_after, keep_sorted_after, lens_folder_entries, lens_view_after,
@@ -71,6 +71,11 @@ impl App {
         let (labels, current) = pages
             .as_ref()
             .map_or((&[][..], 0), |info| (info.labels(), info.current_page));
+        let page_targets: Vec<_> = self
+            .space_page_targets(id)
+            .into_iter()
+            .map(|(_, target)| target)
+            .collect();
         entries.extend([
             MenuEntry::Separator,
             space_view_menu(
@@ -82,7 +87,7 @@ impl App {
             space_group_menu(space.view(), is_onedrive),
             space_appearance_menu(space, space.theme(&self.config.theme)),
             space_tabs_menu(space, labels, current, &self.group_targets(id)),
-            space_position_menu(space, &self.monitors, batch),
+            space_position_menu(space, &self.monitors, &page_targets, batch),
             privacy_menu(space),
             MenuEntry::Separator,
             menu_item(MenuId::SpaceSettings, "Space settings\u{2026}"),
@@ -169,6 +174,10 @@ impl App {
             self.set_space_monitor_choice(ui, id, index);
             return;
         }
+        if let Some(index) = MOVE_TO_PAGE_MENU.index(raw) {
+            self.set_space_page_choice(ui, id, index);
+            return;
+        }
         if self.run_common_menu(ui, raw, at) {
             return;
         }
@@ -195,6 +204,11 @@ impl App {
             Some(MenuId::Lock) => {
                 let targets = self.selected_space_targets(id);
                 let effects = self.toggle_spaces_lock(id, &targets, at);
+                self.run(ui, effects);
+            }
+            Some(MenuId::PinToAllPages) => {
+                let targets = self.selected_space_targets(id);
+                let effects = self.toggle_spaces_pinned(id, &targets, at);
                 self.run(ui, effects);
             }
             Some(MenuId::NeverHide) => {

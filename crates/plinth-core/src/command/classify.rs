@@ -73,7 +73,8 @@ impl Command {
             | Self::MoveToDesktop { .. }
             | Self::SetDesktopLocked { .. }
             | Self::ApplyMonitorTopology { .. }
-            | Self::SwitchPage { .. } => false,
+            | Self::SwitchPage { .. }
+            | Self::RestorePages { .. } => false,
         }
     }
 
@@ -141,7 +142,8 @@ impl Command {
             | Self::DeletePage { .. }
             | Self::SwitchPage { .. }
             | Self::MoveSpaceToPage { .. }
-            | Self::SetSpacePinned { .. } => false,
+            | Self::SetSpacePinned { .. }
+            | Self::RestorePages { .. } => false,
         }
     }
 }

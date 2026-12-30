@@ -82,6 +82,10 @@ impl SpaceSnapshot {
                 id,
                 on: saved.never_hide,
             },
+            Command::SetSpacePinned {
+                id,
+                pinned: saved.pinned,
+            },
         ]);
         commands
     }
@@ -110,6 +114,7 @@ pub struct Session {
     /// form shows it back unchanged; the lens holds the parsed list.
     pub filter_texts: HashMap<(SpaceId, u32), String>,
     pub(super) rule_editor: rules::Editor,
+    pub(super) page_editor: desktop_pages::PageEditor,
     /// The theme files found in the themes folder when the window opened,
     /// for the theme page's list.
     pub themes: Vec<ThemeFile>,
@@ -185,6 +190,7 @@ impl Session {
             hotkey_errors: Default::default(),
             filter_texts: HashMap::new(),
             rule_editor: Default::default(),
+            page_editor: Default::default(),
             themes: Vec::new(),
             fonts: Vec::new(),
             glyphs: BTreeMap::new(),
@@ -201,6 +207,26 @@ impl Session {
             saved_recent_colors: None,
             restore: None,
         }
+    }
+
+    pub fn page_editor_target(
+        &self,
+        config: &Config,
+        monitors: &[plinth_core::MonitorInfo],
+    ) -> (
+        Option<plinth_core::MonitorId>,
+        Option<plinth_core::PageId>,
+        String,
+    ) {
+        self.page_editor.target(config, monitors)
+    }
+
+    pub fn select_page_editor(&mut self, config: &Config, id: plinth_core::PageId) {
+        self.page_editor.select_page(config, id);
+    }
+
+    pub fn clear_page_editor(&mut self) {
+        self.page_editor.clear_selection();
     }
 
     /// Marks the current config as the new baseline after a successful save.

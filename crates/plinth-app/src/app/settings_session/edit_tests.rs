@@ -172,6 +172,7 @@ fn cancel_drops_the_edit_and_undo_then_takes_back_the_menu_change() {
             Effect::RestyleSpace(id),
             Effect::ReflowSpace(id),
             Effect::SyncQuickHide,
+            Effect::SyncGroups,
             Effect::ArmFoldTimer,
             Effect::SyncWatches,
             Effect::SyncUiLook,

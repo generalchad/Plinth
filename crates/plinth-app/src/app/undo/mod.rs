@@ -209,7 +209,8 @@ impl App {
             .iter()
             .map(|change| (change.id, change.before.clone()))
             .collect();
-        let Some(outcome) = self.apply_restore_step(&entry, restore) else {
+        let pages = entry.pages.as_ref().map(|(before, _)| before.clone());
+        let Some(outcome) = self.apply_restore_step(&entry, restore, pages) else {
             return StepOutcome::Stale(entry.label);
         };
         self.undo.redo.push(entry);
@@ -239,7 +240,8 @@ impl App {
             .iter()
             .map(|change| (change.id, change.after.clone()))
             .collect();
-        let Some(outcome) = self.apply_restore_step(&entry, restore) else {
+        let pages = entry.pages.as_ref().map(|(_, after)| after.clone());
+        let Some(outcome) = self.apply_restore_step(&entry, restore, pages) else {
             return StepOutcome::Stale(entry.label);
         };
         self.undo.undo.push(entry);
@@ -250,6 +252,7 @@ impl App {
         &mut self,
         entry: &UndoEntry,
         spaces: Vec<(SpaceId, SpaceState)>,
+        pages: Option<Vec<plinth_core::Page>>,
     ) -> Option<StepOutcome> {
         let windows_changed = entry
             .spaces
@@ -266,6 +269,17 @@ impl App {
             .collect();
         let touched: Vec<SpaceId> = entry.spaces.iter().map(|change| change.id).collect();
         if !self.restore_committed(spaces) {
+            return None;
+        }
+        if let Some(pages) = pages
+            && !self
+                .dispatch_as(
+                    plinth_core::Command::RestorePages { pages },
+                    plinth_core::geometry::Point::default(),
+                    super::committed::Change::Restored,
+                )
+                .is_applied()
+        {
             return None;
         }
         for &id in &touched {
@@ -291,6 +305,21 @@ impl App {
                     }
                 }
             }
+        }
+        let hidden_selected: Vec<SpaceId> = self
+            .selection
+            .spaces
+            .iter()
+            .copied()
+            .filter(|id| !self.config.desktop.is_space_on_active_page(*id))
+            .collect();
+        for id in hidden_selected {
+            self.selection.forget_space(id);
+        }
+        if let Some(Surface::Space(id)) = self.selection.surface
+            && !self.config.desktop.is_space_on_active_page(id)
+        {
+            self.selection.clear();
         }
         Some(StepOutcome::Applied {
             touched,

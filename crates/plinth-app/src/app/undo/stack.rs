@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use plinth_core::SpaceId;
+use plinth_core::{Page, SpaceId};
 
 use super::UNDO_DEPTH;
 use crate::app::committed::{Committed, SpaceState};
@@ -73,11 +73,13 @@ pub(super) struct UndoEntry {
     pub label: String,
     pub spaces: Vec<SpaceChange>,
     pub files: Vec<FileChange>,
+    pub pages: Option<(Vec<Page>, Vec<Page>)>,
 }
 
 impl UndoEntry {
-    /// True while every listed space still equals its `after` state and every
-    /// file change can be reversed.
+    /// True while every listed space still equals its `after` state, pages
+    /// match (ignoring active-page navigation), and every file change can be
+    /// reversed.
     pub(super) fn can_undo<'a>(
         &self,
         now: impl Into<Committed<'a>>,
@@ -87,11 +89,16 @@ impl UndoEntry {
         self.spaces
             .iter()
             .all(|change| same_space_state(now, change.id, &change.after))
+            && self
+                .pages
+                .as_ref()
+                .is_none_or(|(_, after)| same_pages_ignoring_active(now.pages(), after))
             && self.files.iter().all(|file| file.can_undo(&exists))
     }
 
-    /// True while every listed space still equals its `before` state and every
-    /// file change can be re-applied.
+    /// True while every listed space still equals its `before` state, pages
+    /// match (ignoring active-page navigation), and every file change can be
+    /// re-applied.
     pub(super) fn can_redo<'a>(
         &self,
         now: impl Into<Committed<'a>>,
@@ -101,6 +108,10 @@ impl UndoEntry {
         self.spaces
             .iter()
             .all(|change| same_space_state(now, change.id, &change.before))
+            && self
+                .pages
+                .as_ref()
+                .is_none_or(|(before, _)| same_pages_ignoring_active(now.pages(), before))
             && self.files.iter().all(|file| file.can_redo(&exists))
     }
 }
@@ -110,6 +121,7 @@ struct OpenEntry {
     label: String,
     spaces: Vec<(SpaceId, SpaceState)>,
     files: Vec<FileChange>,
+    pages: Option<Vec<Page>>,
     depth: usize,
     cancelled: bool,
 }
@@ -138,6 +150,7 @@ impl UndoStack {
                     label: label.into(),
                     spaces: Vec::new(),
                     files: Vec::new(),
+                    pages: None,
                     depth: 1,
                     cancelled: false,
                 });
@@ -218,6 +231,15 @@ impl UndoStack {
         open.spaces.push((id, now.into().space_state(id)));
     }
 
+    /// Captures the committed page list the first time the open entry edits it.
+    pub(in crate::app) fn note_pages<'a>(&mut self, now: impl Into<Committed<'a>>) {
+        let Some(open) = &mut self.open else {
+            return;
+        };
+        open.pages
+            .get_or_insert_with(|| now.into().pages().to_vec());
+    }
+
     /// Records a filesystem change in the open entry.
     pub(in crate::app) fn note_file(&mut self, change: FileChange) {
         if let Some(open) = &mut self.open {
@@ -250,7 +272,11 @@ impl UndoStack {
                 (before != after).then_some(SpaceChange { id, before, after })
             })
             .collect();
-        if spaces.is_empty() && open.files.is_empty() {
+        let pages = open.pages.and_then(|before| {
+            let after = now.pages().to_vec();
+            (before != after).then_some((before, after))
+        });
+        if spaces.is_empty() && open.files.is_empty() && pages.is_none() {
             return;
         }
         self.redo.clear();
@@ -261,6 +287,7 @@ impl UndoStack {
             label: open.label,
             spaces,
             files: open.files,
+            pages,
         });
     }
 
@@ -291,6 +318,16 @@ fn same_space_state(now: Committed<'_>, id: SpaceId, expected: &SpaceState) -> b
         }
         (None, Some(_)) | (Some(_), None) => false,
     }
+}
+
+/// Compares page lists ignoring `active`, so non-undoable page switching does
+/// not make create/rename/delete undo entries stale.
+fn same_pages_ignoring_active(actual: &[Page], expected: &[Page]) -> bool {
+    actual.len() == expected.len()
+        && actual
+            .iter()
+            .zip(expected)
+            .all(|(a, b)| (a.id, &a.name, &a.monitor) == (b.id, &b.name, &b.monitor))
 }
 
 #[cfg(test)]

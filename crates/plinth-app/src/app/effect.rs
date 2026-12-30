@@ -47,6 +47,9 @@ pub(super) enum Effect {
     RestoreSizes(Vec<Resized>),
     /// Show and hide the spaces a "Keep visible in Quick-hide" change concerns.
     SyncQuickHide,
+    /// Bring space window visibility in line with active tab groups and desktop
+    /// pages (ROADMAP F-12, D40).
+    SyncGroups,
     /// Show or hide the loose desktop icons as the settings ask.
     SyncDesktopIcons,
     /// Set the fold timer for the next space that folds by itself.
@@ -120,6 +123,7 @@ impl App {
                 Effect::SyncWatches => self.sync_watches(ui),
                 Effect::RestoreSizes(resized) => self.restore_sizes(ui, &resized),
                 Effect::SyncQuickHide => self.sync_quick_hide_visibility(ui),
+                Effect::SyncGroups => self.sync_groups(ui),
                 Effect::SyncDesktopIcons => self.sync_desktop_icons_visibility(ui),
                 Effect::ArmFoldTimer => self.arm_fold_timer(ui, std::time::Instant::now()),
                 Effect::FoldActivity(id) => self.record_fold_activity(ui, id),

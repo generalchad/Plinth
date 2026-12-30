@@ -382,7 +382,7 @@ impl App {
     /// Whether `space` should be on screen now (visible, not a hidden tab,
     /// and kept when Quick-hidden if `never_hide`).
     pub(super) fn space_is_shown(&self, space: &Space) -> bool {
-        if space.is_hidden_tab() {
+        if space.is_hidden_tab() || !self.config.desktop.is_space_on_active_page(space.id) {
             return false;
         }
         let plan = self.visibility_plan();

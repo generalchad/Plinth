@@ -305,6 +305,11 @@ impl App {
         if !self.spaces_visible() {
             self.set_visible(ui, true);
         }
+        if !self.config.desktop.is_space_on_active_page(space)
+            && let Some(page) = self.config.desktop.effective_page_of(space)
+        {
+            self.switch_page(ui, page);
+        }
         let is_inactive_tab = self
             .config
             .desktop

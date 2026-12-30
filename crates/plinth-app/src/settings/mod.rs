@@ -12,6 +12,7 @@ mod animation_pages;
 mod apply;
 mod backup;
 mod config_pages;
+mod desktop_pages;
 mod fold_fields;
 mod fonts;
 mod ids;
@@ -35,6 +36,7 @@ pub use backup::{
     Restore, backup_to_export, keep_system_settings, restored_system_changes, stage_backup,
     stage_script_import,
 };
+pub use desktop_pages::PageButton;
 pub use fonts::reset_fonts;
 pub use ids::field;
 pub use nav_groups::{Page, listed_pages};
@@ -348,6 +350,7 @@ pub fn build_form(
             }
             Page::Desktop => desktop_page(config, &env),
             Page::Rules => rules::page(config, session, &env),
+            Page::Pages => desktop_pages::page(config, session, &env),
             Page::Animations => {
                 let own = space.and_then(Space::animations);
                 let mut shown = own.unwrap_or(config.window.animations);
@@ -372,7 +375,7 @@ pub fn build_form(
             Page::Hotkeys => hotkeys_page(config, session, &env),
             Page::About => about_page(config, config_path, &env),
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session, &env),
-            Page::View => view_page(space, is_onedrive, &session.monitors, &env),
+            Page::View => view_page(space, is_onedrive, &config.desktop, &session.monitors, &env),
             Page::Tabs => tabs_page(space, &env),
             Page::Items => items_page(preview.clone()),
         })
@@ -487,6 +490,7 @@ pub fn build_form(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonAction {
     Rule(RuleButton),
+    Page(PageButton),
     RunRules,
     /// The theme page's reset: restore the default look (All spaces) or copy
     /// the shared look (a customized space).
@@ -538,6 +542,9 @@ pub fn button_action(id: u32) -> Option<ButtonAction> {
         field::RULE_DELETE => Some(ButtonAction::Rule(RuleButton::Delete)),
         field::RULE_SAVE => Some(ButtonAction::Rule(RuleButton::Save)),
         field::RULE_RUN => Some(ButtonAction::RunRules),
+        field::PAGES_SAVE => Some(ButtonAction::Page(PageButton::Save)),
+        field::PAGES_SWITCH => Some(ButtonAction::Page(PageButton::Switch)),
+        field::PAGES_DELETE => Some(ButtonAction::Page(PageButton::Delete)),
         field::RESET => Some(ButtonAction::ResetAppearance),
         field::SAVE_THEME => Some(ButtonAction::SaveTheme),
         field::LOAD_THEME => Some(ButtonAction::LoadTheme),
@@ -688,12 +695,16 @@ mod tests {
                 field::VIEW_GROUP,
                 field::VIEW_KEEP_SORTED,
                 field::SPACE_MONITOR,
+                field::SPACE_DESKTOP_PAGE,
                 field::GLOBAL_PRIVACY,
                 field::RULE_LIST,
                 field::RULE_CONDITION,
                 field::RULE_VALUE,
                 field::RULE_TARGET,
                 field::RULE_TITLE,
+                field::PAGES_MONITOR,
+                field::PAGES_LIST,
+                field::PAGES_NAME,
             ]
             .contains(&id)
     }
@@ -712,6 +723,7 @@ mod tests {
             .chain(row_ids(fold_fields::NEW_SPACE_FOLD_SETTINGS))
             .chain(row_ids(pages::SPACE_PRIVACY_SETTINGS))
             .chain(row_ids(pages::SPACE_QUICK_HIDE_SETTINGS))
+            .chain(row_ids(pages::SPACE_PINNED_SETTINGS))
             .collect();
         let (config, session) = setup();
         let form = form(&config, &session);
@@ -883,8 +895,16 @@ mod tests {
             ),
             (
                 "View",
-                vec!["View", "Sort", "Quick-hide", "Monitor", "Size"],
+                vec![
+                    "View",
+                    "Sort",
+                    "Quick-hide",
+                    "Monitor",
+                    "Desktop page",
+                    "Size",
+                ],
             ),
+            ("Pages", vec!["Desktop pages"]),
         ] {
             assert_eq!(headings(page_named(&built, page)), groups, "{page}");
         }
@@ -1257,6 +1277,7 @@ mod tests {
                 vec![
                     "General",
                     "Desktop integration",
+                    "Pages",
                     "Rules",
                     "Hotkeys",
                     "Backup & reset",

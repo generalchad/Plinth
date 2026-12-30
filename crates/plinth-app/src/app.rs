@@ -43,6 +43,7 @@ mod lens_new;
 mod menus;
 mod monitors;
 mod organize;
+mod pages;
 mod persist;
 mod pointer;
 mod privacy;
@@ -581,6 +582,8 @@ impl App {
                 ui.pause_keys(LOCK_KEY_PAUSE_MS);
             }
             HotkeyAction::FindAnything => self.toggle_find_popup(ui),
+            HotkeyAction::NextPage => self.step_page_at(ui, cursor_pos(), 1),
+            HotkeyAction::PrevPage => self.step_page_at(ui, cursor_pos(), -1),
         }
     }
 }

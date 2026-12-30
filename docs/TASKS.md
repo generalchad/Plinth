@@ -695,10 +695,6 @@ bulk-operation safety (`C29`).
 
 - [ ] **C28. Multi-page desktop layouts (core, config, app, platform).** Design
   in `ROADMAP.md` D40.
-  - [ ] **C28c (junior, app).** After: C28b. Wire tray and space menu page
-    entries (menu recipe), `HOTKEY_BINDINGS` rows for next/previous page
-    (global-hotkey recipe), and Settings page management; unit tests for
-    switching, pinned spaces, undo, and deleting the active page.
   - [ ] **C28d (senior, platform, app).** After: C28c. Build the
     data-driven page switcher UI (following `win32/zoom_bar.rs` /
     `render/zoom_bar.rs` patterns), wire optional empty-desktop swipe/tilt

@@ -275,6 +275,27 @@ impl App {
         }
     }
 
+    /// Opens the settings window directly on one of Plinth's app-level pages
+    /// (such as Pages), switching scope to `Scope::App` if another scope was
+    /// open.
+    pub(in crate::app) fn open_app_settings_page(&mut self, ui: &mut Ui, page: Page) {
+        self.load_installed_fonts(ui);
+        let config = &self.config;
+        let fonts = self.fonts.installed();
+        let session = self.settings_ui.session.get_or_insert_with(|| {
+            let mut session = Session::new(config);
+            session.themes = Self::theme_list(&self.store);
+            session.fonts = fonts.to_vec();
+            session
+        });
+        session.select_scope(Scope::App, settings::ScopeKind::App);
+        session.select_page(page);
+        self.clear_highlight(ui);
+        if let Some(form) = self.settings_form() {
+            ui.open_settings(&form);
+        }
+    }
+
     /// Highlights a space so it can be found on the desktop, and arms the
     /// timer that clears it. Selecting another space moves the highlight.
     pub(super) fn watch_highlight(&mut self, ui: &mut Ui, id: SpaceId) {
@@ -344,6 +365,14 @@ impl App {
             } if editing_space => {
                 if let Some(id) = session.scope.space() {
                     self.set_space_monitor_choice(ui, id, index);
+                }
+            }
+            SettingsEvent::Changed {
+                field: settings::field::SPACE_DESKTOP_PAGE,
+                value: FieldValue::Choice(index),
+            } if editing_space => {
+                if let Some(id) = session.scope.space() {
+                    self.set_space_page_choice(ui, id, index);
                 }
             }
             SettingsEvent::Changed { field, value } if editing_space => {
@@ -489,6 +518,9 @@ impl App {
                 session.edit_rules(&mut self.config, button);
                 self.refresh_settings(ui);
             }
+            (ButtonAction::Page(button), _) => {
+                self.on_page_settings_button(ui, button);
+            }
             (ButtonAction::RunRules, _) => {
                 if !session.dirty {
                     self.review_desktop_rules(ui);
@@ -608,6 +640,7 @@ impl App {
         let view_changed = matches!(&command, Command::SetSpaceView { .. });
         let fold_changed = matches!(&command, Command::SetSpaceFold { .. });
         let never_hide_changed = matches!(&command, Command::SetSpaceNeverHide { .. });
+        let pinned_changed = matches!(&command, Command::SetSpacePinned { .. });
         let mut effects = Vec::new();
         if !self
             .dispatch_preview(command, self.space_center(id))
@@ -624,6 +657,9 @@ impl App {
         }
         if never_hide_changed {
             effects.push(Effect::SyncQuickHide);
+        }
+        if pinned_changed {
+            effects.push(Effect::SyncGroups);
         }
         match effect {
             FieldEffect::Layout => effects.push(Effect::PreviewSettings(Preview::relayout(id))),

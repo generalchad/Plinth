@@ -32,6 +32,7 @@ const LENS_LIMIT_NOTE: &str = "A limit keeps the first items in the lens's order
 pub(super) fn view_page(
     space: Option<&Space>,
     include_status: bool,
+    desktop: &plinth_core::Desktop,
     monitors: &[plinth_core::MonitorInfo],
     env: &Env,
 ) -> SettingsPage {
@@ -74,6 +75,25 @@ pub(super) fn view_page(
             "Moves the space to the chosen monitor right away.",
         ),
     ]);
+    let (page_options, page_selected) = desktop_page_choice(space, desktop, monitors);
+    let page_refs: Vec<&str> = page_options.iter().map(String::as_str).collect();
+    let page_enabled =
+        !env.desktop_locked && space.is_some_and(|space| !space.locked()) && page_options.len() > 1;
+    let pinned = space.is_some_and(Space::pinned);
+    fields.extend([
+        Field::heading(field::SPACE_DESKTOP_PAGE_HEADING, "Desktop page"),
+        Field::choice(field::SPACE_DESKTOP_PAGE, "Page", &page_refs, page_selected)
+            .enabled(page_enabled),
+    ]);
+    fields.extend(
+        SPACE_PINNED_SETTINGS
+            .iter()
+            .map(|row| row.field(&pinned, env)),
+    );
+    fields.push(Field::note(
+        field::SPACE_DESKTOP_PAGE_NOTE,
+        "Moves the space to the chosen page right away. Pinned spaces stay visible on every page of their monitor.",
+    ));
     let fit_note = if space.is_some_and(Space::is_lens) {
         "In Details, fits the columns and lens width right away. The height stays the same."
     } else {
@@ -117,6 +137,31 @@ fn monitor_choice(
     }
     let selected = plinth_core::find_monitor_for_rect(space.rect(), monitors)
         .and_then(|matched| monitors.iter().position(|monitor| monitor.id == matched.id))
+        .unwrap_or(0);
+    (options, selected)
+}
+
+/// Builds the options and selected index for a space's desktop Page dropdown.
+fn desktop_page_choice(
+    space: Option<&Space>,
+    desktop: &plinth_core::Desktop,
+    monitors: &[plinth_core::MonitorInfo],
+) -> (Vec<String>, usize) {
+    let Some(space) = space else {
+        return (vec![plinth_core::DEFAULT_PAGE_NAME.into()], 0);
+    };
+    let monitor = space.monitor().cloned().or_else(|| {
+        plinth_core::find_monitor_for_rect(space.rect(), monitors).map(|matched| matched.id.clone())
+    });
+    let pages = desktop.pages_for_monitor(monitor.as_ref());
+    if pages.is_empty() {
+        return (vec![plinth_core::DEFAULT_PAGE_NAME.into()], 0);
+    }
+    let options: Vec<String> = pages.iter().map(|page| page.name.clone()).collect();
+    let effective = desktop.effective_page_of(space.id);
+    let selected = pages
+        .iter()
+        .position(|page| Some(page.id) == effective)
         .unwrap_or(0);
     (options, selected)
 }
@@ -241,6 +286,40 @@ pub(super) fn never_hide_edit(
     Some((
         space.id,
         Command::SetSpaceNeverHide { id: space.id, on },
+        effect,
+    ))
+}
+
+/// The Pin to all pages switch on a space's View page (ROADMAP F-12, D40).
+pub(super) const SPACE_PINNED_SETTINGS: &[Setting<bool>] = &[Setting {
+    id: field::SPACE_PINNED,
+    label: "Pin to all pages",
+    effect: FieldEffect::Appearance,
+    enabled: |_, env| !env.desktop_locked,
+    control: Control::Toggle {
+        get: |on, _| *on,
+        set: |slot, on, _| *slot = on,
+    },
+}];
+
+/// The command for toggling Pin to all pages on the selected space.
+pub(super) fn pinned_edit(
+    config: &Config,
+    session: &mut Session,
+    id: u32,
+    value: &FieldValue,
+) -> Option<(SpaceId, Command, FieldEffect)> {
+    let row = setting::find(SPACE_PINNED_SETTINGS, id)?;
+    let space = scope_space(config, session)?;
+    let mut pinned = space.pinned();
+    let effect = row.apply(&mut pinned, value, &Env::default())?;
+    session.dirty = true;
+    Some((
+        space.id,
+        Command::SetSpacePinned {
+            id: space.id,
+            pinned,
+        },
         effect,
     ))
 }

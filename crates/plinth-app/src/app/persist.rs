@@ -33,6 +33,15 @@ impl App {
         for id in &touched.spaces {
             self.undo.note_space(committed, *id);
         }
+        if matches!(
+            command,
+            Command::CreatePage { .. }
+                | Command::RenamePage { .. }
+                | Command::DeletePage { .. }
+                | Command::RestorePages { .. }
+        ) {
+            self.undo.note_pages(committed);
+        }
         let shown = self.shown_settings(&touched.spaces);
         let sizes = match &change {
             Change::Preview => self.sizes_shown(&touched.spaces),

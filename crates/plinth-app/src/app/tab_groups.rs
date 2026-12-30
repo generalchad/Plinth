@@ -37,7 +37,7 @@ pub(super) struct TitleTabLayout {
 
 /// One change to bring the windows in line with which tabs the model shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TabChange {
+pub(super) enum TabChange {
     /// Show `id` again, in the z-order slot of `over`, the tab of its group
     /// that is still on screen and about to hide.
     Show { id: SpaceId, over: Option<SpaceId> },
@@ -354,6 +354,7 @@ impl App {
                 .space(id)
                 .and_then(Space::tab)
                 .and_then(|tab| self.config.desktop.active_tab(tab.group))
+            && active != id
         {
             self.fold.temp_unfolded.insert(active);
         }
@@ -367,22 +368,29 @@ impl App {
         if self.selection.surface == Some(surface) {
             self.clear_selection(ui);
         }
+        self.selection.forget_space(id);
     }
+}
+
+/// Whether `space` should be hidden by tab grouping or because it belongs to
+/// an inactive desktop page on its monitor (ROADMAP F-12, D40).
+fn space_hidden_by_layout(desktop: &Desktop, space: &Space) -> bool {
+    space.is_hidden_tab() || !desktop.is_space_on_active_page(space.id)
 }
 
 /// What brings windows whose hidden tabs are `hidden` in line with
 /// `desktop`: every show first, each over the tab of its group about to
 /// hide, so a switch never leaves the group's frame empty, then the hides.
-fn tab_changes(desktop: &Desktop, hidden: &HashSet<SpaceId>) -> Vec<TabChange> {
+pub(super) fn tab_changes(desktop: &Desktop, hidden: &HashSet<SpaceId>) -> Vec<TabChange> {
     let to_hide: Vec<&Space> = desktop
         .spaces()
         .iter()
-        .filter(|space| space.is_hidden_tab() && !hidden.contains(&space.id))
+        .filter(|space| space_hidden_by_layout(desktop, space) && !hidden.contains(&space.id))
         .collect();
     let shows = desktop
         .spaces()
         .iter()
-        .filter(|space| hidden.contains(&space.id) && !space.is_hidden_tab())
+        .filter(|space| hidden.contains(&space.id) && !space_hidden_by_layout(desktop, space))
         .map(|space| {
             let group = space.tab().map(|tab| tab.group);
             let over = to_hide

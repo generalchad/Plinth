@@ -6,7 +6,9 @@ use super::config_pages::CONFIG_SETTINGS;
 use super::fold_fields::{NEW_SPACE_FOLD_SETTINGS, fold_edit};
 use super::ids::field;
 use super::look_pages::{LOOK_SETTINGS, SHADOW_SETTINGS};
-use super::pages::{FOLDER_SETTINGS, TAB_SETTINGS, never_hide_edit, parse_patterns, privacy_edit};
+use super::pages::{
+    FOLDER_SETTINGS, TAB_SETTINGS, never_hide_edit, parse_patterns, pinned_edit, privacy_edit,
+};
 use super::session::Session;
 use super::setting;
 use super::tables::{
@@ -42,6 +44,12 @@ pub fn apply_field(
     system_dark: bool,
 ) -> FieldEffect {
     if session.rule_editor.edit(config, id, &value) {
+        return FieldEffect::None;
+    }
+    if session
+        .page_editor
+        .edit(config, &session.monitors, id, &value)
+    {
         return FieldEffect::None;
     }
     if let (field::THEMES, FieldValue::Choice(index)) = (id, &value) {
@@ -341,6 +349,9 @@ pub fn space_edit(
         return Some(edit);
     }
     if let Some(edit) = never_hide_edit(config, session, id, &value) {
+        return Some(edit);
+    }
+    if let Some(edit) = pinned_edit(config, session, id, &value) {
         return Some(edit);
     }
     if let Some(edit) = tabs_edit(config, session, id, &value) {
