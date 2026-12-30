@@ -58,8 +58,8 @@ fn every_source_file_stays_within_the_size_guideline() {
         unlisted.is_empty(),
         "these files are past the {LIMIT}-line guideline \
          (docs/ENGINEERING.md section 2):\n{}\n\
-         Split each along its seams (docs/TASKS.md section K), or add it to \
-         ALLOWED here with a reason and a task.",
+         Split each along its seams (docs/TASKS.md, \"Recipe: split a large file\"), \
+         or add it to ALLOWED here with a reason and a task.",
         unlisted.join("\n")
     );
 

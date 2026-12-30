@@ -31,9 +31,10 @@ finished product. The direction is decided in `ROADMAP.md` section 2.
   are recorded in the commit that deletes the row.
 - History: commits `07dba93`..`18ffac2` replace the old overlay together and
   only build as a series; bisect across them as one step.
-- Code health: a non-test file past the ~800-line guideline gets a K task in
-  `TASKS.md` section K; `crates/plinth-app/tests/guards/file_size.rs` enforces the
-  limit and lists the exceptions. Section 3 lists the `app/` modules.
+- Code health: a non-test file past the ~800-line guideline is split using
+  `TASKS.md` ("Recipe: split a large file");
+  `crates/plinth-app/tests/guards/file_size.rs` enforces the limit and lists
+  the exceptions. Section 3 lists the `app/` modules.
 
 ## 3. Architecture
 
