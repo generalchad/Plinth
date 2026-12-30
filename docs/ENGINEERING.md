@@ -184,7 +184,7 @@ https://stackoverflow.blog/2021/12/23/best-practices-for-writing-code-comments/)
    description and an issue when one exists. Reuse existing markers.
 10. Keep task ids (`W3c`, `T12`) and dates out of new comments: say the why
     in the comment and put the id in the commit message. Ids are decoded
-    only through `TASKS.md`, its archive, and git history, and they age as
+    only through `TASKS.md` and git history, and they age as
     tasks finish. `crates/plinth-app/tests/guards/comment_ids.rs` refuses one
     in a comment.
 

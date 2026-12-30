@@ -38,7 +38,6 @@ your labeled recommendation alongside the question.
    lists the tools and scripts.
 3. `docs/CONTEXT.md`: architecture and current behavior. Read section 3, then
    only the sections your change touches. `docs/ROADMAP.md` is the plan.
-   `docs/archive/` is history; skip it unless a task points there.
 
 ## Non-negotiables
 

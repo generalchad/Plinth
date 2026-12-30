@@ -15,10 +15,8 @@ How to read this file:
 - Section 7 is the single index of features. Feature ids (`F-xx`), milestone
   ids (`Mx`), and decision ids (`Dx`) are stable and are cited from code and
   other docs, so never renumber them.
-- See the [changelog](../CHANGELOG.md) for releases and the
-  [verification history](archive/ROADMAP-progress-log.md) for dated checks.
-  [Open tasks](TASKS.md) become entries in the
-  [retired task register](archive/TASKS-done.md) when they land.
+- See the [changelog](../CHANGELOG.md) for releases and `git log` for dated
+  verification and task history.
 
 ## 1. Vision
 

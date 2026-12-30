@@ -3,8 +3,8 @@
 //! finish, so a comment says the why in its own words and the commit message
 //! carries the id.
 //!
-//! A task id is a section letter `docs/TASKS.md`, its archive, or
-//! `docs/ROADMAP.md` defines ids under, and a number, as a whole word: `W19`,
+//! A task id is a section letter `docs/TASKS.md`, `docs/ROADMAP.md`, or
+//! `RETIRED_LETTERS` defines ids under, and a number, as a whole word: `W19`,
 //! `R14a`. ROADMAP's decision ids (`D12`) pass, and so does `F`, whose
 //! archived ids cannot be told from key names such as F2; `F-45` and `M4`
 //! never match.
@@ -14,11 +14,13 @@ use std::fs;
 
 use super::support::{relative, rust_files, workspace_root};
 
-/// The files that define ids, read for their section letters.
-const ID_SOURCES: &[&str] = &[
-    "docs/TASKS.md",
-    "docs/archive/TASKS-done.md",
-    "docs/ROADMAP.md",
+/// The files that define open ids, read for their section letters.
+const ID_SOURCES: &[&str] = &["docs/TASKS.md", "docs/ROADMAP.md"];
+
+/// Section letters retired from `docs/TASKS.md` (kept so old task ids remain
+/// banned in code comments).
+const RETIRED_LETTERS: &[char] = &[
+    'A', 'E', 'G', 'H', 'I', 'J', 'K', 'N', 'Q', 'S', 'U', 'W', 'X', 'Z',
 ];
 
 /// Letters a comment may use with a number: ROADMAP's decisions, and F.
@@ -106,6 +108,7 @@ fn task_letters() -> BTreeSet<char> {
             }
         }
     }
+    letters.extend(RETIRED_LETTERS);
     letters.retain(|letter| !ALLOWED_LETTERS.contains(letter));
     assert!(
         letters.contains(&'W'),

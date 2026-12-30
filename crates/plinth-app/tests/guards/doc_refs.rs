@@ -237,9 +237,6 @@ impl Repo {
 
     fn path_exists(&self, path: &str) -> bool {
         let path = path.trim_start_matches("./").trim_end_matches('/');
-        let path = path
-            .strip_prefix("archive/")
-            .map_or(path.to_string(), |rest| format!("docs/archive/{rest}"));
         let suffix = format!("/{path}");
         ["", "crates/", "docs/"].iter().any(|prefix| {
             let full = format!("{prefix}{path}");
