@@ -155,6 +155,14 @@ pub struct WindowSettings {
     /// following Explorer's folder option (ROADMAP F-81, D44).
     #[serde(deserialize_with = "known_or_default")]
     pub open_click_mode: OpenClickMode,
+    /// Transition played on a monitor's spaces when switching desktop pages
+    /// (ROADMAP F-12, D40).
+    #[serde(deserialize_with = "known_or_default")]
+    pub page_transition: PageTransition,
+    /// Switch desktop pages via empty-desktop horizontal tilt or swipe
+    /// gestures (ROADMAP F-12, D40). Off by default so scrolling and marquee
+    /// drags stay unchanged until opted in.
+    pub page_swipe_gesture: bool,
     /// Optional light and dark theme-file pair for automatic switching on
     /// Windows color mode changes (ROADMAP F-90).
     #[serde(default)]
@@ -298,6 +306,20 @@ impl OpenClickMode {
     }
 }
 
+/// How a monitor's spaces transition when switching desktop pages (ROADMAP
+/// F-12, D40).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PageTransition {
+    /// Swap visibility immediately with no animation.
+    #[default]
+    Instant,
+    /// Cross-fade leaving and arriving spaces.
+    Fade,
+    /// Slide leaving and arriving spaces across the monitor's work area.
+    Fly,
+}
+
 impl Default for WindowSettings {
     fn default() -> Self {
         Self {
@@ -340,6 +362,8 @@ impl Default for WindowSettings {
             step_aside_while_presenting: false,
             auto_hide_idle_secs: 0,
             open_click_mode: OpenClickMode::Automatic,
+            page_transition: PageTransition::Instant,
+            page_swipe_gesture: false,
             theme_pair: ThemePair::default(),
             rules_enabled: false,
             consolidate_rules: Vec::new(),
@@ -1906,5 +1930,24 @@ show_border = true
         let loaded: Config = toml::from_str(&text).unwrap();
         assert_eq!(loaded.window.next_page_hotkey, "Ctrl+Alt+Right");
         assert_eq!(loaded.window.prev_page_hotkey, "Ctrl+Alt+Left");
+    }
+
+    #[test]
+    fn page_transition_and_swipe_gesture_default_leniently_and_round_trip() {
+        let legacy: Config = toml::from_str("version = 2\n").unwrap();
+        assert_eq!(legacy.window.page_transition, PageTransition::Instant);
+        assert!(!legacy.window.page_swipe_gesture);
+
+        let unknown: Config =
+            toml::from_str("version = 2\n[window]\npage_transition = 'warp'\n").unwrap();
+        assert_eq!(unknown.window.page_transition, PageTransition::Instant);
+
+        let mut config = Config::new();
+        config.window.page_transition = PageTransition::Fly;
+        config.window.page_swipe_gesture = true;
+        let text = toml::to_string(&config).unwrap();
+        let loaded: Config = toml::from_str(&text).unwrap();
+        assert_eq!(loaded.window.page_transition, PageTransition::Fly);
+        assert!(loaded.window.page_swipe_gesture);
     }
 }

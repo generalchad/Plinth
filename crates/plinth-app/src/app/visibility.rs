@@ -32,7 +32,9 @@ pub(super) fn is_desktop_activity(event: &Event) -> bool {
         | Event::SelectAll
         | Event::Typed(_)
         | Event::Navigate(_)
-        | Event::Zoom(_) => true,
+        | Event::Zoom(_)
+        | Event::PageBar(_)
+        | Event::DesktopPageTilt { .. } => true,
         _ => false,
     }
 }

@@ -223,10 +223,16 @@ impl Ui {
     /// Hides space `id`'s window at once, as a tab its group does not show,
     /// and keeps it hidden until `show_tab`, whatever shows the spaces.
     pub fn hide_tab(&mut self, id: u64) {
+        self.hide_tab_with(id, Play::instant(Way::Out));
+    }
+
+    /// Hides space `id`'s window using `play` (instant for tabs, optional
+    /// Fade/Fly for desktop pages; ROADMAP F-12, D40).
+    pub fn hide_tab_with(&mut self, id: u64, play: Play) {
         with_runtime(|runtime| runtime.hidden_tabs.insert(id));
         if let Some(hwnd) = space_hwnd(id) {
             // SAFETY: a live space window, and no runtime borrow is held.
-            unsafe { space_animation::set_visible(hwnd, false, Play::instant(Way::Out)) };
+            unsafe { space_animation::set_visible(hwnd, false, play) };
         }
     }
 
@@ -235,6 +241,12 @@ impl Ui {
     /// it first takes that tab's place in the z-order, so the switch shows
     /// nothing in between once `over` hides.
     pub fn show_tab(&mut self, id: u64, over: Option<u64>) {
+        self.show_tab_with(id, over, Play::instant(Way::In));
+    }
+
+    /// Shows space `id`'s window using `play` (instant for tabs, optional
+    /// Fade/Fly for desktop pages; ROADMAP F-12, D40).
+    pub fn show_tab_with(&mut self, id: u64, over: Option<u64>, play: Play) {
         let Some(visible) = with_runtime(|runtime| {
             runtime.hidden_tabs.remove(&id);
             runtime.is_space_shown(id)
@@ -252,7 +264,7 @@ impl Ui {
             space_window::place_above(hwnd, below);
         }
         // SAFETY: a live space window, and no runtime borrow is held.
-        unsafe { space_animation::set_visible(hwnd, true, Play::instant(Way::In)) };
+        unsafe { space_animation::set_visible(hwnd, true, play) };
     }
 
     /// Folds space `id` to `rect` (its title bar) or unfolds it to `rect`,

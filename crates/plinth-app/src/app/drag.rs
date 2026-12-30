@@ -432,6 +432,9 @@ impl App {
     }
 
     pub(super) fn end_drag(&mut self, ui: &mut Ui) {
+        if self.end_desktop_swipe() {
+            return;
+        }
         self.pointer.shake.reset();
         let pending = self.pointer.pending_click.take();
         let fold_click = self.pointer.pending_fold_click.take();

@@ -43,9 +43,11 @@ mod lens_new;
 mod menus;
 mod monitors;
 mod organize;
+mod page_gestures;
 mod pages;
 mod persist;
 mod pointer;
+mod preview;
 mod privacy;
 mod rename;
 mod restack_notice;
@@ -75,6 +77,7 @@ pub(crate) use debug::DebugTools;
 use hotkeys::Hotkeys;
 pub(crate) use ids::*;
 use pointer::PointerState;
+use preview::Preview;
 use rename::EditState;
 use selection::Selection;
 use settings_session::SettingsUi;
@@ -138,85 +141,6 @@ enum ScrollKey {
     End,
     PageUp,
     PageDown,
-}
-
-/// The space refreshes a settings preview still owes: a restyle re-applies a
-/// window style and repaints, a re-flow re-positions items. All spaces' edits owe
-/// them for every space, a space's own edits only for that space.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-struct Preview {
-    restyle_all: bool,
-    relayout_all: bool,
-    restyle: Vec<SpaceId>,
-    relayout: Vec<SpaceId>,
-}
-
-impl Preview {
-    fn restyle_all() -> Self {
-        Self {
-            restyle_all: true,
-            ..Self::default()
-        }
-    }
-
-    fn relayout_all() -> Self {
-        Self {
-            relayout_all: true,
-            ..Self::default()
-        }
-    }
-
-    fn look_all() -> Self {
-        Self {
-            restyle_all: true,
-            relayout_all: true,
-            ..Self::default()
-        }
-    }
-
-    fn look(id: SpaceId) -> Self {
-        Self {
-            restyle: vec![id],
-            relayout: vec![id],
-            ..Self::default()
-        }
-    }
-
-    fn restyle(id: SpaceId) -> Self {
-        Self {
-            restyle: vec![id],
-            ..Self::default()
-        }
-    }
-
-    fn relayout(id: SpaceId) -> Self {
-        Self {
-            relayout: vec![id],
-            ..Self::default()
-        }
-    }
-
-    fn is_pending(&self) -> bool {
-        self.restyle_all
-            || self.relayout_all
-            || !self.restyle.is_empty()
-            || !self.relayout.is_empty()
-    }
-
-    fn merge(&mut self, other: Preview) {
-        self.restyle_all |= other.restyle_all;
-        self.relayout_all |= other.relayout_all;
-        for id in other.restyle {
-            if !self.restyle.contains(&id) {
-                self.restyle.push(id);
-            }
-        }
-        for id in other.relayout {
-            if !self.relayout.contains(&id) {
-                self.relayout.push(id);
-            }
-        }
-    }
 }
 
 /// Coalesces configuration writes: every change marks it dirty, and one save
@@ -311,6 +235,8 @@ pub struct App {
     presenting_hidden: bool,
     /// Session-only idle auto-hide timer state (`app/visibility.rs`, F-11).
     auto_hide: visibility::AutoHideState,
+    /// Session-only page switcher bar and gesture state (ROADMAP F-12, D40).
+    page_gestures: page_gestures::PageGestureState,
     /// The registered global hotkeys, indexed by `hotkey_id`'s index.
     hotkeys: Hotkeys,
     settings_ui: SettingsUi,
@@ -396,6 +322,7 @@ impl App {
             peek: visibility::PeekState::default(),
             presenting_hidden: false,
             auto_hide: visibility::AutoHideState::default(),
+            page_gestures: page_gestures::PageGestureState::default(),
             hotkeys: Hotkeys::default(),
             settings_ui: SettingsUi::default(),
             verbs_on_start: Vec::new(),
@@ -554,6 +481,7 @@ impl App {
             Timer::PresentationCheck => self.on_presentation_timer(ui),
             Timer::AutoHideIdle => self.on_auto_hide_timer(ui, std::time::Instant::now()),
             Timer::HoverSelect => self.on_hover_select_timer(ui),
+            Timer::PageBar => self.on_page_bar_timer(ui),
             Timer::OrganizeOffer => self.offer_organizing(ui),
             Timer::AppSuggestions => self.suggest_apps(ui),
             Timer::AppList => Self::list_apps_again(ui),
@@ -726,6 +654,10 @@ impl EventHandler for App {
             }
             Event::ItemFactsRead => self.collect_item_facts(),
             Event::Zoom(action) => self.zoom(ui, action),
+            Event::PageBar(action) => self.on_page_bar_action(ui, action),
+            Event::DesktopPageTilt { x, y, delta } => {
+                self.on_desktop_page_tilt(ui, Point::new(x, y), delta);
+            }
             Event::FindPopup(plinth_platform::FindPopupEvent::Click { index, shift }) => {
                 self.on_find_click(ui, index, shift);
             }
@@ -783,6 +715,11 @@ impl EventHandler for App {
         );
         ui.watch_peek_escape(self.peek.is_active());
         ui.watch_win_space_peek(self.committed_window().peek_win_space);
+        ui.watch_desktop_page_tilt(
+            self.committed_window().page_swipe_gesture
+                && !self.layer_active()
+                && self.has_multi_page_monitor(),
+        );
         self.sync_outside_watch(ui);
     }
 }

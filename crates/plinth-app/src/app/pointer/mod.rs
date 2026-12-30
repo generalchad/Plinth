@@ -211,6 +211,7 @@ impl App {
         self.pointer.pending_fold_click = None;
         // A drag the system ended is no drop: it moved, but merges nothing.
         self.forget_title_drop(ui);
+        self.end_desktop_swipe();
         self.cancel_column_gesture(ui);
         self.end_drag(ui);
     }
@@ -488,6 +489,14 @@ impl App {
                 if !ctrl && !shift {
                     self.clear_selected_spaces(ui);
                 }
+                if item.is_none()
+                    && !ctrl
+                    && !shift
+                    && plinth_platform::alt_key_down()
+                    && self.begin_desktop_swipe(point)
+                {
+                    return;
+                }
                 self.pointer.drag = match item {
                     Some(item) => Drag::Item {
                         surface,
@@ -619,6 +628,9 @@ impl App {
     }
 
     fn on_pointer_move(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        if self.move_desktop_swipe(ui, point) {
+            return;
+        }
         if !self.right_drag_to(ui, point) && !self.drag_to(ui, point) {
             self.note_pointer_over(ui, surface);
             match surface {

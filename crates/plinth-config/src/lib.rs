@@ -17,7 +17,7 @@ pub use icons::{ICON_SETS, IconSetSpec, IconStore, default_set, icon_set};
 pub use pack::{PackHeader, PackKind};
 pub use schema::{
     AUTO_HIDE_IDLE_SECS_RANGE, CURRENT_VERSION, Config, IconDownloads, NEW_SPACE_SIZE_RANGE,
-    NewLens, NewSpaceIcon, OpenClickMode, PrivacyChoices, WindowSettings,
+    NewLens, NewSpaceIcon, OpenClickMode, PageTransition, PrivacyChoices, WindowSettings,
 };
 pub use settings_backup::SettingsBackup;
 pub use snapshot::{AUTO_FILE_PREFIX, AUTO_RETENTION_LIMIT, SnapshotFile, prune_automatic};

@@ -85,13 +85,17 @@ pub(crate) const RESTACK_PAUSED: u32 = WM_APP + 21;
 /// desktop double-click (ROADMAP F-10, D35, D27).
 pub(crate) const DESKTOP_LBUTTON_DOWN: u32 = WM_APP + 22;
 
+/// Horizontal wheel / tilt gesture observed on the mouse hook while watching
+/// empty Explorer desktop space for page switching (ROADMAP F-12, D40).
+pub(crate) const DESKTOP_HWHEEL: u32 = WM_APP + 23;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Every message above. A new one must be added here too, so the checks
     /// below cover it.
-    const ALL: [u32; 22] = [
+    const ALL: [u32; 23] = [
         TRAY_CALLBACK,
         OUTSIDE_PROBE,
         EDIT_KEY,
@@ -114,6 +118,7 @@ mod tests {
         REANCHOR_DESKTOP,
         RESTACK_PAUSED,
         DESKTOP_LBUTTON_DOWN,
+        DESKTOP_HWHEEL,
     ];
 
     #[test]

@@ -618,6 +618,7 @@ impl App {
                 MenuId::RestoreSnapshot => return self.restore_snapshot(ui),
                 MenuId::NextDesktopPage => return self.step_page_at(ui, at, 1),
                 MenuId::PrevDesktopPage => return self.step_page_at(ui, at, -1),
+                MenuId::ShowPageBar => return self.show_page_bar_at(ui, at),
                 MenuId::ManagePages => {
                     return self.open_app_settings_page(ui, crate::settings::Page::Pages);
                 }

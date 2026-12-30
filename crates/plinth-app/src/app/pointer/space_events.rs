@@ -31,6 +31,17 @@ impl App {
                 button: MouseButton::Right,
                 ..
             } => self.begin_right_press(ui, surface, Point::new(x, y)),
+            SpaceEvent::MouseDown {
+                x,
+                y,
+                button: MouseButton::Middle,
+                ..
+            } => {
+                let point = Point::new(x, y);
+                if surface == Surface::Desktop && self.surface_item_at(surface, point).is_none() {
+                    self.begin_desktop_swipe(point);
+                }
+            }
             SpaceEvent::MouseMove { x, y } => self.on_pointer_move(ui, surface, Point::new(x, y)),
             SpaceEvent::Wheel {
                 x,
@@ -56,6 +67,12 @@ impl App {
                 button: MouseButton::Left,
                 ..
             } => self.end_drag(ui),
+            SpaceEvent::MouseUp {
+                button: MouseButton::Middle,
+                ..
+            } => {
+                self.end_desktop_swipe();
+            }
             SpaceEvent::CaptureLost => self.on_capture_lost(ui),
             SpaceEvent::MouseUp {
                 x,
@@ -103,7 +120,6 @@ impl App {
                 }
                 self.on_surface_dpi_changed(ui, surface);
             }
-            _ => {}
         }
     }
 

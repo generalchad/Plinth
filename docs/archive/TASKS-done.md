@@ -662,3 +662,5 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **P16.** Measure labels (ROADMAP D25; core, platform, app).
 - **C28b.** Per-monitor named Page/PageId model, pinned spaces, and page commands (ROADMAP F-12, D40; core, config).
 - **C28c.** Desktop page menus, global hotkeys, Settings management, active-page visibility, and undo (ROADMAP F-12, D40; core, config, app).
+- **C28d.** Floating page switcher bar, optional empty-desktop swipe/tilt gestures, Instant/Fade/Fly transitions, and docs (ROADMAP F-12, D40; config, platform, app, needs human).
+- **C28.** Multi-page desktop layouts (ROADMAP F-12, D40; core, config, app, platform, needs human).

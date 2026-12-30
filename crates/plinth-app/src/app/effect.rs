@@ -50,6 +50,15 @@ pub(super) enum Effect {
     /// Bring space window visibility in line with active tab groups and desktop
     /// pages (ROADMAP F-12, D40).
     SyncGroups,
+    /// Swap desktop pages on a monitor using the configured transition
+    /// (ROADMAP F-12, D40).
+    SwapPage {
+        direction: i32,
+    },
+    /// Show the floating page switcher bar for the given monitor.
+    ShowPageBar(Option<plinth_core::MonitorId>),
+    /// Hide the floating page switcher bar.
+    HidePageBar,
     /// Show or hide the loose desktop icons as the settings ask.
     SyncDesktopIcons,
     /// Set the fold timer for the next space that folds by itself.
@@ -124,6 +133,9 @@ impl App {
                 Effect::RestoreSizes(resized) => self.restore_sizes(ui, &resized),
                 Effect::SyncQuickHide => self.sync_quick_hide_visibility(ui),
                 Effect::SyncGroups => self.sync_groups(ui),
+                Effect::SwapPage { direction } => self.sync_page_swap(ui, direction),
+                Effect::ShowPageBar(monitor) => self.show_page_bar(ui, monitor),
+                Effect::HidePageBar => ui.hide_page_bar(),
                 Effect::SyncDesktopIcons => self.sync_desktop_icons_visibility(ui),
                 Effect::ArmFoldTimer => self.arm_fold_timer(ui, std::time::Instant::now()),
                 Effect::FoldActivity(id) => self.record_fold_activity(ui, id),

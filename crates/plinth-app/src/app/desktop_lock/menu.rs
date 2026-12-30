@@ -117,7 +117,10 @@ fn arranges(id: MenuId) -> bool {
         | MenuId::ColumnStatus
         | MenuId::SizeColumnsToFit => false,
         MenuId::TabsToggle | MenuId::TabsPrevPage | MenuId::TabsNextPage => false,
-        MenuId::NextDesktopPage | MenuId::PrevDesktopPage | MenuId::ManagePages => false,
+        MenuId::NextDesktopPage
+        | MenuId::PrevDesktopPage
+        | MenuId::ManagePages
+        | MenuId::ShowPageBar => false,
         MenuId::PrivacyMode | MenuId::HideFromCapture | MenuId::GlobalPrivacy => false,
     }
 }

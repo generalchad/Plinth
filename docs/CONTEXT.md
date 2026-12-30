@@ -108,6 +108,8 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   | `clipboard` | cut / copy / paste |
   | `collections` | "New collection": finding the installed apps of every kind and opening a space with shortcuts to those of one collection (D58), or a lens on one of the user's folders (D62), and the pictures its window shows (`picture.rs`); app suggestions for a new space, by its title (D60) |
   | `menus` | space, item, and tray menus, `create_space` |
+  | `pages` | per-monitor named desktop pages, switching, creating, renaming, deleting, moving spaces between pages, and pinning spaces across all pages (D40) |
+  | `page_gestures` | floating page switcher bar (`PageBar`), Instant/Fade/Fly page transition plays, and optional empty-desktop swipe/tilt gestures (D40) |
   | `monitors` | `reconcile_monitors_at_startup`, `on_display_topology_changed`, `apply_monitor_topology`, and `set_space_monitor`: monitor affinity, logical 96-DPI home rects, and debounced display-topology reconciliation via `win32/monitors.rs` and `Event::DisplayTopologyChanged` (D38) |
   | `startup` | `on_started`: settling the UI mode, the desktop, and the spaces' windows when the loop starts |
   | `space_icons` | `SpaceIcons`: the title icons' sets, loaded off the main thread, the automatic match memo, the glyph cache, and the download consent (D16) |
@@ -141,6 +143,18 @@ platform, data-driven UI) are `ENGINEERING.md` section 3.
   delete is never reused while undo may restore it (ROADMAP D11). The
   session's highest ids are not saved; after a load the ids present stand in
   for them.
+- `Page` and `PageId(u64)` (`page.rs`) represent named desktop layout pages
+  per monitor (`Work`, `Gaming`, `Media`). Stored items stay in the single
+  shared store so switching pages never moves files on disk. Spaces carry
+  optional `page: Option<PageId>` and `pinned: bool` (**Pin to all pages**).
+  All mutations go through `Command` (`CreatePage`, `RenamePage`, `DeletePage`,
+  `SwitchPage`, `MoveSpaceToPage`, `SetSpacePinned`, and `RestorePages` for
+  undo/snapshot restore). Inactive-page windows stay hidden alongside inactive
+  tabs (`Ui::hide_tab_with` / `Ui::show_tab_with`). Switching animates with
+  `PageTransition` (`Instant`, `Fade`, or `Fly`), shows the non-activating
+  floating `PageBar` (`win32/page_bar.rs`) at the bottom center of the
+  monitor, and supports optional empty-desktop swipe or horizontal tilt
+  gestures (gated by `page_swipe_gesture`, off by default).
 
 ### Item
 

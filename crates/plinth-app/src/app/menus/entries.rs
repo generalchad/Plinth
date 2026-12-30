@@ -564,6 +564,7 @@ pub(in crate::app) fn tray_pages_menu(
     entries.extend([
         menu_item(MenuId::NextDesktopPage, "Next page").enabled(has_multi_page_on_current),
         menu_item(MenuId::PrevDesktopPage, "Previous page").enabled(has_multi_page_on_current),
+        menu_item(MenuId::ShowPageBar, "Show page switcher").enabled(has_multi_page_on_current),
         MenuEntry::Separator,
         menu_item(MenuId::ManagePages, "Manage pages\u{2026}"),
     ]);

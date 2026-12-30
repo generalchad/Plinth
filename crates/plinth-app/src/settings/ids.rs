@@ -408,4 +408,8 @@ pub mod field {
     pub const SPACE_DESKTOP_PAGE: u32 = 397;
     pub const SPACE_PINNED: u32 = 398;
     pub const SPACE_DESKTOP_PAGE_NOTE: u32 = 399;
+    pub const PAGES_SWITCHING_HEADING: u32 = 400;
+    pub const PAGE_TRANSITION: u32 = 401;
+    pub const PAGE_SWIPE_GESTURE: u32 = 402;
+    pub const PAGES_SWITCHING_NOTE: u32 = 403;
 }

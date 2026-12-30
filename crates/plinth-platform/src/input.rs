@@ -251,6 +251,18 @@ pub enum ZoomAction {
     Reset,
 }
 
+/// A click or wheel step on the floating desktop page switcher bar (ROADMAP
+/// F-12, D40).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageBarAction {
+    /// Switch to the previous page on the bar's monitor.
+    Prev,
+    /// Switch to the next page on the bar's monitor.
+    Next,
+    /// Switch directly to the clicked page id.
+    Select(plinth_core::PageId),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrayEvent {
     /// Left click or keyboard selection of the tray icon.
@@ -443,6 +455,15 @@ pub enum Event {
     },
     /// A zoom pop-up button was clicked (see `Ui::show_zoom_bar`).
     Zoom(ZoomAction),
+    /// A click or wheel step on the floating page switcher bar (ROADMAP F-12, D40).
+    PageBar(PageBarAction),
+    /// Horizontal mouse wheel / tilt swipe on an empty spot of Explorer's
+    /// desktop while takeover is off (ROADMAP F-12, D40).
+    DesktopPageTilt {
+        x: i32,
+        y: i32,
+        delta: i32,
+    },
     /// A click on a match row in the Find anything pop-up (ROADMAP F-87).
     FindPopup(FindPopupEvent),
     /// The color picker's recent colors changed after a pick, most recent

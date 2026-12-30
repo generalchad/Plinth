@@ -693,19 +693,6 @@ bulk-operation safety (`C29`).
 
 ### Pages / multi-page desktop layouts (ROADMAP M6, F-12, D40)
 
-- [ ] **C28. Multi-page desktop layouts (core, config, app, platform).** Design
-  in `ROADMAP.md` D40.
-  - [ ] **C28d (senior, platform, app).** After: C28c. Build the
-    data-driven page switcher UI (following `win32/zoom_bar.rs` /
-    `render/zoom_bar.rs` patterns), wire optional empty-desktop swipe/tilt
-    input without conflicting with scrolling or marquee drags, perform instant
-    or `D12` Fly/Fade animated per-monitor space visibility swaps, and update
-    `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
-    **[needs human]** check: create Work and Gaming pages on a multi-monitor
-    setup, pin one space across pages, switch via switcher, hotkey, and
-    gesture, move a space between pages, restart, and verify instant
-    reversible switching with no file duplication.
-
 ### Event-driven auto-consolidate rules (ROADMAP M7, F-21, D41)
 
 Built (D41). On-screen checks in section V.
@@ -2092,6 +2079,7 @@ that has it.
 | C40 (F-81, D44) | **[needs human]** In **Settings > Plinth > General > Items**, test **Match Explorer** (toggling Explorer's "Single-click to open an item" in Folder Options), **Single-click**, and **Double-click** on both spaces and the desktop layer. Verify hover selects after Windows' hover delay with an underlined label and hand cursor, single-click opens (without double-launching on double-click), and drag-past-threshold, marquee, Ctrl/Shift selection, and rename still work. |
 | N4c (D46) | **[needs human]** In **Settings > All spaces > Theme & colors** (or a space), click **Save colors…** to save a `.plinth-colors.toml` file, switch to another space with a different theme/backdrop, click **Load colors…** and pick it. Verify only the colour fields change (layout, backdrop, and chrome stay intact) and **Cancel** restores the previous colours. |
 | C49 (F-90) | **[needs human]** In **Settings > All spaces > Theme & colors** (and on a space), pick a **Light theme** and **Dark theme**, press **Apply**, and toggle Windows between light and dark mode. Verify Plinth switches automatically to the matching theme (preserving `ui_mode` and pair settings). |
+| C28 (F-12, D40) | **[needs human]** On a multi-monitor setup at 100 % and 150 % DPI: (1) open **Settings > Plinth > Pages** and create **Work** and **Gaming** pages (confirm **Default** is seeded for existing spaces); (2) move a space between pages via **Position ▸ Page** and **Settings > This space > View > Desktop page**, and pin one space with **Pin to all pages**; (3) switch pages via the floating bottom-center switcher bar (arrows, pills, and wheel), the tray **Pages** submenu (**Show page switcher**, **Next page**, **Previous page**), global hotkeys, and—after enabling **Switch pages with empty-desktop swipe or tilt**—empty-desktop horizontal tilt and middle-drag / `Alt`+drag swipe (confirm normal scrolling and plain marquee drags are unaffected); (4) test **Instant**, **Fade**, and **Fly** transitions with Windows' "Animation effects" both on and off; (5) delete the active page and press **Undo** to verify the page, its active state, and space assignments return; (6) restart Plinth and verify instant reversible switching with no file duplication on disk. |
 | Explorer display flags (`SHELLSTATEA`) | **[needs human]** Toggle Explorer's Folder Options **Show encrypted or compressed NTFS files in color** and **Hide protected operating system files** with Match Explorer's display enabled: verify compressed/encrypted file label coloring (`show_compressed_color`) and protected OS files on the desktop layer (`show_superhidden`) match Explorer. |
 
 ## Found while working

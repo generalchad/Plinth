@@ -2675,7 +2675,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-09 | Lens show-as / icon size | M4 | Done: show-as (W11) and all eight Explorer views (W12, W16-W22), with Ctrl+wheel stepping through them (W39); checks pending (`TASKS.md` section V) |
 | F-10 | Hide all on desktop double-click | M5 | Built (D35, D27): Quick-hide from the tray, hotkey, and empty-desktop double-click (takeover layer and shared `WH_MOUSE_LL` hook); checks pending (`TASKS.md` V: C36c, C36e) |
 | F-11 | Auto-hide | M5 | Built (D35): `WindowSettings::auto_hide_idle_secs` and Settings > Plinth > General > Visibility; check pending (`TASKS.md` V: C36d) |
-| F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Open; decided in D40 (`TASKS.md` C28; after C26, C27) |
+| F-12 | Pages / multi-page desktop layouts (swipe or toggle between workspaces) | M6 | Built (D40): per-monitor named pages, Pin to all pages, floating page switcher bar, hotkeys, tray/space menus, Settings management, optional empty-desktop swipe/tilt gestures, and Instant/Fade/Fly transitions; on-screen check pending (`TASKS.md` section V: C28) |
 | F-13 | Quick peek overlay (elevate spaces above open windows on a hotkey) / transparency toggle | M5 | Built (D32), including opt-in `Win+Space` (`C56`); checks pending (`TASKS.md` section V: C24, C56) |
 | F-14 | Right-click context menu | M2 (basic), M3 (full) | Space menu, Explorer item menu (for the whole selection, with merged Properties, per D53), and the takeover desktop menu done; the space menu is regrouped per D59 (desktop, selection and space menu checks pending); lens and arrange entries open |
 | F-15 | Snap to grid / auto-arrange | Core | Done |

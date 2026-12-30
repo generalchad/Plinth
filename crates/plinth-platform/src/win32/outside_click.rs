@@ -23,7 +23,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GA_ROOT, GetAncestor, GetClassNameW, GetSystemMetrics, HC_ACTION,
     MSLLHOOKSTRUCT, PostMessageW, SM_CXDOUBLECLK, SM_CYDOUBLECLK, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
-    WM_RBUTTONDOWN, WindowFromPoint,
+    WM_MOUSEHWHEEL, WM_RBUTTONDOWN, WindowFromPoint,
 };
 
 use crate::win32::hook_thread::{self, Hook};
@@ -46,6 +46,7 @@ const ROLE_LIST: i32 = 0x21;
 static CONTROLLER: AtomicIsize = AtomicIsize::new(0);
 static WATCH_OUTSIDE: AtomicBool = AtomicBool::new(false);
 static WATCH_DESKTOP_DBLCLICK: AtomicBool = AtomicBool::new(false);
+static WATCH_DESKTOP_TILT: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     // UI-thread state for tracking consecutive empty-desktop left clicks.
@@ -53,8 +54,9 @@ thread_local! {
 }
 
 fn sync_hook() {
-    let wanted =
-        WATCH_OUTSIDE.load(Ordering::SeqCst) || WATCH_DESKTOP_DBLCLICK.load(Ordering::SeqCst);
+    let wanted = WATCH_OUTSIDE.load(Ordering::SeqCst)
+        || WATCH_DESKTOP_DBLCLICK.load(Ordering::SeqCst)
+        || WATCH_DESKTOP_TILT.load(Ordering::SeqCst);
     hook_thread::set(Hook::Mouse, wanted);
 }
 
@@ -79,6 +81,16 @@ pub(crate) fn watch_desktop_double_click(controller: HWND, enabled: bool) {
     sync_hook();
 }
 
+/// Starts or stops watching horizontal mouse wheel / tilt gestures on empty
+/// spots of Explorer's desktop (ROADMAP F-12, D40). Shares `Hook::Mouse`.
+pub(crate) fn watch_desktop_page_tilt(controller: HWND, enabled: bool) {
+    if enabled {
+        CONTROLLER.store(controller.0 as isize, Ordering::SeqCst);
+    }
+    WATCH_DESKTOP_TILT.store(enabled, Ordering::SeqCst);
+    sync_hook();
+}
+
 /// Whether outside clicks are being watched now (the hook is installed).
 pub(crate) fn is_watching() -> bool {
     hook_thread::holds(Hook::Mouse)
@@ -88,8 +100,29 @@ pub(crate) fn is_watching() -> bool {
 pub(crate) fn stop() {
     WATCH_OUTSIDE.store(false, Ordering::SeqCst);
     WATCH_DESKTOP_DBLCLICK.store(false, Ordering::SeqCst);
+    WATCH_DESKTOP_TILT.store(false, Ordering::SeqCst);
     DETECTOR.with_borrow_mut(DoubleClickDetector::reset);
     hook_thread::set(Hook::Mouse, false);
+}
+
+fn pack_desktop_hwheel(point: POINT, delta: i32) -> (WPARAM, LPARAM) {
+    let packed = ((point.y as i16 as u16 as u32) << 16) | (point.x as i16 as u16 as u32);
+    (
+        WPARAM(delta as isize as usize),
+        LPARAM(packed as usize as isize),
+    )
+}
+
+pub(crate) fn unpack_desktop_hwheel(wparam: WPARAM, lparam: LPARAM) -> (POINT, i32) {
+    let delta = wparam.0 as isize as i32;
+    let packed = lparam.0 as usize as u32;
+    let x = (packed & 0xFFFF) as u16 as i16 as i32;
+    let y = (packed >> 16) as u16 as i16 as i32;
+    (POINT { x, y }, delta)
+}
+
+pub(crate) fn is_empty_desktop_tilt(point: POINT) -> bool {
+    is_outside(point) && is_desktop(point) && is_empty_desktop_spot(point)
 }
 
 /// The hook procedure, which `hook_thread` installs and Windows calls on that
@@ -127,6 +160,22 @@ pub(crate) unsafe extern "system" fn hook_proc(
                     WPARAM(point.x as isize as usize),
                     LPARAM(point.y as isize),
                 );
+            }
+        }
+    } else if code == HC_ACTION as i32
+        && msg == WM_MOUSEHWHEEL
+        && controller != 0
+        && WATCH_DESKTOP_TILT.load(Ordering::SeqCst)
+    {
+        // SAFETY: for HC_ACTION, lParam points at the event's MSLLHOOKSTRUCT.
+        let hook = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
+        let delta = ((hook.mouseData >> 16) as i16) as i32;
+        if delta != 0 {
+            let (wp, lp) = pack_desktop_hwheel(hook.pt, delta);
+            let target = HWND(controller as *mut core::ffi::c_void);
+            // SAFETY: plain-value post to our controller window.
+            unsafe {
+                let _ = PostMessageW(Some(target), messages::DESKTOP_HWHEEL, wp, lp);
             }
         }
     }
@@ -283,6 +332,8 @@ pub(crate) fn is_outside(point: POINT) -> bool {
             || runtime::is_surface_window(root)
             || runtime::is_find_popup_window(window)
             || runtime::is_find_popup_window(root)
+            || runtime::is_page_bar_window(window)
+            || runtime::is_page_bar_window(root)
         {
             return false;
         }
@@ -391,5 +442,19 @@ mod tests {
         assert!(!is_empty_desktop_accessible(0, Some(ROLE_LISTITEM)));
         assert!(!is_empty_desktop_accessible(1, Some(ROLE_LIST)));
         assert!(!is_empty_desktop_accessible(0, None));
+    }
+
+    #[test]
+    fn pack_and_unpack_desktop_hwheel_round_trip_signed_values() {
+        for (x, y, delta) in [
+            (0, 0, 120),
+            (-1920, -240, -120),
+            (2560, 1440, 240),
+            (-400, 900, -60),
+        ] {
+            let (wp, lp) = pack_desktop_hwheel(POINT { x, y }, delta);
+            let (pt, got_delta) = unpack_desktop_hwheel(wp, lp);
+            assert_eq!((pt.x, pt.y, got_delta), (x, y, delta));
+        }
     }
 }

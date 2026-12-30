@@ -85,6 +85,12 @@ pub fn apply_field(
             ..setting::Env::default()
         };
         row.apply(config, &value, &env).unwrap_or(FieldEffect::None)
+    } else if let Some(row) = setting::find(desktop_pages::PAGE_SWITCHING_SETTINGS, id) {
+        let env = setting::Env {
+            system_dark,
+            ..setting::Env::default()
+        };
+        row.apply(config, &value, &env).unwrap_or(FieldEffect::None)
     } else if let Some(effect) = apply_look_field(&mut look, id, &value, system_dark) {
         config.theme = look.theme;
         config.desktop.layout.gap = look.gap;

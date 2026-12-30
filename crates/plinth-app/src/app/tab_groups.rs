@@ -51,12 +51,29 @@ impl App {
     /// place of the one it replaces. Call it after any change that can make,
     /// break, or switch a group, as `sync_watches` is called for lenses.
     pub(super) fn sync_groups(&mut self, ui: &mut Ui) {
+        self.sync_groups_with_play(
+            ui,
+            plinth_platform::Play::instant(plinth_platform::Way::In),
+            plinth_platform::Play::instant(plinth_platform::Way::Out),
+        );
+    }
+
+    /// `sync_groups` using explicit show/hide animations (used by desktop page
+    /// transitions; ROADMAP F-12, D40).
+    pub(super) fn sync_groups_with_play(
+        &mut self,
+        ui: &mut Ui,
+        in_play: plinth_platform::Play,
+        out_play: plinth_platform::Play,
+    ) {
         let hidden: HashSet<SpaceId> = ui.hidden_tabs().into_iter().map(SpaceId).collect();
         for change in tab_changes(&self.config.desktop, &hidden) {
             match change {
-                TabChange::Show { id, over } => ui.show_tab(id.0, over.map(|over| over.0)),
+                TabChange::Show { id, over } => {
+                    ui.show_tab_with(id.0, over.map(|over| over.0), in_play);
+                }
                 TabChange::Hide(id) => {
-                    ui.hide_tab(id.0);
+                    ui.hide_tab_with(id.0, out_play);
                     self.leave_hidden_tab(ui, id);
                 }
             }

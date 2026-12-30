@@ -257,6 +257,17 @@ unsafe extern "system" fn wndproc(
                 }
                 LRESULT(0)
             }
+            messages::DESKTOP_HWHEEL => {
+                let (point, delta) = outside_click::unpack_desktop_hwheel(wparam, lparam);
+                if delta != 0 && outside_click::is_empty_desktop_tilt(point) {
+                    runtime::dispatch(Event::DesktopPageTilt {
+                        x: point.x,
+                        y: point.y,
+                        delta,
+                    });
+                }
+                LRESULT(0)
+            }
             messages::REANCHOR_DESKTOP => {
                 desktop_watch::on_reanchor_message();
                 LRESULT(0)

@@ -13,6 +13,7 @@
 mod ui_chrome;
 mod ui_find;
 mod ui_input;
+mod ui_page_bar;
 mod ui_shell;
 mod ui_spaces;
 
@@ -129,6 +130,8 @@ struct Runtime {
     info_tip: Option<InfoTip>,
     /// The zoom pop-up (ROADMAP F-57), created when it is first shown.
     zoom_bar: Option<HWND>,
+    /// The floating page switcher bar (ROADMAP F-12, D40), created on first show.
+    page_bar: Option<HWND>,
     find_popup: Option<HWND>,
     /// Live measuring guides overlay, created when first shown.
     guide_overlay: Option<HWND>,
@@ -305,6 +308,10 @@ pub(crate) fn is_find_popup_window(window: HWND) -> bool {
     with_runtime(|runtime| runtime.find_popup == Some(window)).unwrap_or(false)
 }
 
+pub(crate) fn is_page_bar_window(window: HWND) -> bool {
+    with_runtime(|runtime| runtime.page_bar == Some(window)).unwrap_or(false)
+}
+
 /// The desktop layer's window, while it exists.
 pub(crate) fn desktop_layer_window() -> Option<HWND> {
     with_runtime(|runtime| runtime.layer).flatten()
@@ -423,6 +430,7 @@ pub(crate) fn destroy_ui_windows() {
         windows.extend(runtime.debug.take());
         windows.extend(runtime.layer.take());
         windows.extend(runtime.zoom_bar.take());
+        windows.extend(runtime.page_bar.take());
         windows.extend(runtime.find_popup.take());
         windows.extend(runtime.guide_overlay.take());
         runtime.last_snap_guides = None;
@@ -556,6 +564,7 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
             drag_ghost: None,
             info_tip: None,
             zoom_bar: None,
+            page_bar: None,
             find_popup: None,
             guide_overlay: None,
             last_snap_guides: None,

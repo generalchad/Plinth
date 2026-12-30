@@ -18,6 +18,7 @@ pub(crate) mod lamp_raster;
 pub(crate) mod lamp_spans;
 pub(crate) mod math;
 pub mod noise;
+pub mod page_bar;
 pub(crate) mod privacy;
 pub mod scene;
 pub mod scroll;
@@ -35,6 +36,7 @@ pub use d2d::{
 };
 pub use find_popup::{FindPopup, FindPopupRow};
 pub use guides::GuidesVisual;
+pub use page_bar::{PageBar, PageBarItem};
 pub use scene::{
     ColumnAlign, DetailsColumnKind, DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual,
     FoldButton, GroupHeaderVisual, ItemLayout, ItemState, ItemVisual, Masking, ScrollBarVisual,

@@ -48,22 +48,51 @@ impl App {
     /// Switches to desktop page `id` without recording an undo entry. Switching
     /// pages is navigation and stays allowed while the desktop is locked.
     pub(super) fn switch_page_model(&mut self, id: PageId) -> Vec<Effect> {
-        let Some(page) = self.config.desktop.page(id) else {
+        self.switch_page_model_with_direction(id, None)
+    }
+
+    pub(super) fn switch_page_model_with_direction(
+        &mut self,
+        id: PageId,
+        direction_hint: Option<i32>,
+    ) -> Vec<Effect> {
+        let Some(monitor) = self
+            .config
+            .desktop
+            .page(id)
+            .map(|page| page.monitor.clone())
+        else {
             return Vec::new();
         };
-        if page.active {
+        let pages = self.config.desktop.pages_for_monitor(monitor.as_ref());
+        let prev_index = pages.iter().position(|page| page.active);
+        let target_index = pages.iter().position(|page| page.id == id);
+        if prev_index.is_some() && prev_index == target_index {
             return Vec::new();
         }
+        let multi_page = pages.len() > 1;
+        let direction = direction_hint.unwrap_or(match (prev_index, target_index) {
+            (Some(prev), Some(next)) if next < prev => -1,
+            _ => 1,
+        });
         let outcome = self.dispatch(Command::SwitchPage { id }, Point::default());
         if !outcome.is_applied() {
             return Vec::new();
         }
         self.prune_selection_for_active_pages();
-        vec![
-            Effect::SyncGroups,
+        let mut effects = vec![
+            Effect::SwapPage { direction },
             Effect::RefreshSettings,
             Effect::ScheduleSave,
-        ]
+        ];
+        if multi_page {
+            effects.push(Effect::ShowPageBar(monitor));
+            effects.push(Effect::SetTimer(
+                super::Timer::PageBar,
+                super::page_gestures::PAGE_BAR_MS,
+            ));
+        }
+        effects
     }
 
     /// `switch_page_model`, carried out against `ui`.
@@ -81,7 +110,22 @@ impl App {
         let Some(next) = self.config.desktop.adjacent_page_for(monitor, delta) else {
             return Vec::new();
         };
-        self.switch_page_model(next)
+        self.switch_page_model_with_direction(next, Some(delta))
+    }
+
+    /// Shows the floating page switcher bar for the monitor at `at`.
+    pub(super) fn show_page_bar_at(&mut self, ui: &mut Ui, at: Point) {
+        self.refresh_monitors();
+        let monitor = self.monitor_for_point(at);
+        if self.build_page_bar(monitor.as_ref()).is_some() {
+            self.run(
+                ui,
+                vec![
+                    Effect::ShowPageBar(monitor),
+                    Effect::SetTimer(super::Timer::PageBar, super::page_gestures::PAGE_BAR_MS),
+                ],
+            );
+        }
     }
 
     /// Steps pages on the monitor containing `at`.
@@ -547,10 +591,9 @@ mod tests {
         );
 
         // Switch monitor A to Gaming via step_page_model; monitor B is untouched.
-        assert!(
-            app.step_page_model(Some(&mon_a), 1)
-                .contains(&Effect::SyncGroups)
-        );
+        let step_effects = app.step_page_model(Some(&mon_a), 1);
+        assert!(step_effects.contains(&Effect::SwapPage { direction: 1 }));
+        assert!(step_effects.contains(&Effect::ShowPageBar(Some(mon_a.clone()))));
         assert_eq!(
             app.config.desktop.active_page_for(Some(&mon_a)),
             Some(gaming)
@@ -757,14 +800,17 @@ mod tests {
         ));
 
         // Switching and stepping stay allowed when locked.
-        assert!(app.switch_page_model(gaming).contains(&Effect::SyncGroups));
+        assert!(
+            app.switch_page_model(gaming)
+                .contains(&Effect::SwapPage { direction: 1 })
+        );
         assert_eq!(
             app.config.desktop.active_page_for(Some(&mon_a)),
             Some(gaming)
         );
         assert!(
             app.step_page_model(Some(&mon_a), 1)
-                .contains(&Effect::SyncGroups)
+                .contains(&Effect::SwapPage { direction: 1 })
         );
         assert_eq!(
             app.config.desktop.active_page_for(Some(&mon_a)),

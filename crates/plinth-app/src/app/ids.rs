@@ -73,10 +73,12 @@ pub(crate) enum Timer {
     /// Selecting the hovered item after Windows' hover delay in single-click
     /// mode (`app/pointer/hover.rs`, F-81, D44).
     HoverSelect = 30,
+    /// Auto-hiding the floating desktop page switcher bar (`app/page_gestures.rs`).
+    PageBar = 31,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 29] = [
+    pub(crate) const ALL: [Self; 30] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -106,6 +108,7 @@ impl Timer {
         Self::LensNewFade,
         Self::AutoHideIdle,
         Self::HoverSelect,
+        Self::PageBar,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {
@@ -274,10 +277,13 @@ pub(crate) enum MenuId {
     PrevDesktopPage = 123,
     /// Opens Settings directly to Plinth's Pages page (ROADMAP F-12, D40).
     ManagePages = 124,
+    /// Shows the floating desktop page switcher bar on the active monitor
+    /// (ROADMAP F-12, D40).
+    ShowPageBar = 125,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 105] = [
+    pub(crate) const ALL: [Self; 106] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -383,6 +389,7 @@ impl MenuId {
         Self::NextDesktopPage,
         Self::PrevDesktopPage,
         Self::ManagePages,
+        Self::ShowPageBar,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

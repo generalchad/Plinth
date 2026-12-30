@@ -2,13 +2,44 @@
 //! delete named desktop pages per monitor. Actions take effect immediately and
 //! are undoable (except switching pages).
 
+use plinth_config::PageTransition;
 use plinth_core::{
     DEFAULT_PAGE_NAME, MAX_PAGES_PER_MONITOR, MonitorId, MonitorInfo, Page, PageId, clamp_page_name,
 };
 
 use super::ids::field;
-use super::setting::Env;
+use super::setting::{Control, Env, Setting};
 use super::*;
+
+const PAGE_TRANSITIONS: [(PageTransition, &str); 3] = [
+    (PageTransition::Instant, "Instant"),
+    (PageTransition::Fade, "Fade"),
+    (PageTransition::Fly, "Fly"),
+];
+
+pub(super) const PAGE_SWITCHING_SETTINGS: &[Setting<Config>] = &[
+    Setting {
+        id: field::PAGE_TRANSITION,
+        label: "Page transition",
+        effect: FieldEffect::Pending,
+        enabled: |_, _| true,
+        control: Control::Choice {
+            options: || labels(&PAGE_TRANSITIONS),
+            get: |config, _| index_of(&PAGE_TRANSITIONS, config.window.page_transition),
+            set: |config, index, _| config.window.page_transition = PAGE_TRANSITIONS[index].0,
+        },
+    },
+    Setting {
+        id: field::PAGE_SWIPE_GESTURE,
+        label: "Switch pages with empty-desktop swipe or tilt",
+        effect: FieldEffect::Pending,
+        enabled: |_, _| true,
+        control: Control::Toggle {
+            get: |config, _| config.window.page_swipe_gesture,
+            set: |config, on, _| config.window.page_swipe_gesture = on,
+        },
+    },
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageButton {
@@ -183,24 +214,35 @@ pub(super) fn page(config: &Config, session: &Session, env: &Env) -> SettingsPag
             .to_owned()
     };
 
+    let mut fields = vec![
+        Field::heading(field::PAGES_HEADING, "Desktop pages"),
+        Field::choice(
+            field::PAGES_MONITOR,
+            "Monitor",
+            &monitor_labels,
+            monitor_index,
+        )
+        .enabled(buckets.len() > 1),
+        Field::choice(field::PAGES_LIST, "Page", &list_refs, selected_row),
+        Field::text(field::PAGES_NAME, "Name", &edit.name).enabled(!env.desktop_locked),
+        Field::button(field::PAGES_SAVE, "", save_label).enabled(save_enabled),
+        Field::button(field::PAGES_SWITCH, "", "Switch to page").enabled(switch_enabled),
+        Field::button(field::PAGES_DELETE, "", "Delete page").enabled(delete_enabled),
+        Field::note(field::PAGES_NOTE, note),
+        Field::heading(field::PAGES_SWITCHING_HEADING, "Switching"),
+    ];
+    fields.extend(
+        PAGE_SWITCHING_SETTINGS
+            .iter()
+            .map(|row| row.field(config, env)),
+    );
+    fields.push(Field::note(
+        field::PAGES_SWITCHING_NOTE,
+        "Fade and Fly follow Windows\u{2019} \u{201C}Animation effects\u{201D} setting. Swipe uses middle-drag or Alt+drag on empty space, and tilt uses the horizontal wheel.",
+    ));
     SettingsPage {
         title: "Pages".into(),
-        fields: vec![
-            Field::heading(field::PAGES_HEADING, "Desktop pages"),
-            Field::choice(
-                field::PAGES_MONITOR,
-                "Monitor",
-                &monitor_labels,
-                monitor_index,
-            )
-            .enabled(buckets.len() > 1),
-            Field::choice(field::PAGES_LIST, "Page", &list_refs, selected_row),
-            Field::text(field::PAGES_NAME, "Name", &edit.name).enabled(!env.desktop_locked),
-            Field::button(field::PAGES_SAVE, "", save_label).enabled(save_enabled),
-            Field::button(field::PAGES_SWITCH, "", "Switch to page").enabled(switch_enabled),
-            Field::button(field::PAGES_DELETE, "", "Delete page").enabled(delete_enabled),
-            Field::note(field::PAGES_NOTE, note),
-        ],
+        fields,
     }
 }
 
@@ -315,6 +357,15 @@ mod tests {
         assert_eq!(
             session.page_editor.target(&config, &monitors),
             (Some(monitors[1].id.clone()), None, String::new())
+        );
+    }
+
+    #[test]
+    fn switching_rows_show_back_what_they_apply() {
+        crate::settings::setting::check_rows_show_back_what_they_apply(
+            PAGE_SWITCHING_SETTINGS,
+            Config::new,
+            &Env::default(),
         );
     }
 }

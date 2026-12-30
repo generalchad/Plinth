@@ -59,6 +59,7 @@ pub(crate) mod names;
 pub(crate) mod onedrive;
 mod outside_click;
 mod overlay;
+mod page_bar;
 mod press_trace;
 mod rail;
 pub(crate) mod registry;

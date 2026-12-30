@@ -158,6 +158,17 @@ Review the destinations, uncheck any files to skip, then choose **Apply**.
 Plinth saves a layout snapshot first. One **Undo** reverses the run.
 You can do this with automatic sorting off.
 
+### Desktop pages
+
+Keep separate layouts such as **Work**, **Gaming**, and **Media** on each
+monitor without duplicating files on disk. Manage pages in **Settings → Plinth
+→ Pages** or from the tray's **Pages** menu, assign a space under **Position →
+Page**, and choose **Position → Pin to all pages** for spaces that should stay
+visible everywhere. Switch pages from the floating bottom-center page switcher
+bar, the tray menu, configurable global hotkeys, or optional empty-desktop
+horizontal tilt/swipe gestures (middle-drag or `Alt`+drag on empty space), with
+**Instant**, **Fade**, or **Fly** transitions.
+
 ### Privacy mode
 
 Blur icons and turn names into bars before you share your screen or step away.

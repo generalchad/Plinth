@@ -724,6 +724,7 @@ mod tests {
             .chain(row_ids(pages::SPACE_PRIVACY_SETTINGS))
             .chain(row_ids(pages::SPACE_QUICK_HIDE_SETTINGS))
             .chain(row_ids(pages::SPACE_PINNED_SETTINGS))
+            .chain(row_ids(desktop_pages::PAGE_SWITCHING_SETTINGS))
             .collect();
         let (config, session) = setup();
         let form = form(&config, &session);
@@ -904,7 +905,7 @@ mod tests {
                     "Size",
                 ],
             ),
-            ("Pages", vec!["Desktop pages"]),
+            ("Pages", vec!["Desktop pages", "Switching"]),
         ] {
             assert_eq!(headings(page_named(&built, page)), groups, "{page}");
         }

@@ -9,6 +9,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Multi-page desktop layouts:** create named pages per monitor (for example Work, Gaming, and Media) in **Settings → Plinth → Pages**, move spaces via **Position → Page** or **Settings → This space → View → Desktop page**, and pin spaces across all pages with **Pin to all pages**. Switch pages from the floating bottom-center switcher bar, the tray **Pages** submenu, configurable next/previous page hotkeys, or optional empty-desktop swipe/tilt gestures, with **Instant**, **Fade**, or **Fly** transitions and full **Undo** / snapshot support. No files move on disk when switching pages.
 - Lenses show indexed folder sizes in Details, Tiles, and Content when
   Everything 1.5 is running. Unknown sizes stay blank, including the
   Size line in Content.

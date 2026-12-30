@@ -24,6 +24,15 @@ impl Ui {
         }
     }
 
+    /// Reports `Event::DesktopPageTilt` for horizontal mouse wheel / tilt
+    /// gestures on empty spots of Explorer's desktop when takeover is off
+    /// (ROADMAP F-12, D40). Shares the single low-level mouse hook.
+    pub fn watch_desktop_page_tilt(&mut self, enabled: bool) {
+        if let Some(controller) = with_runtime(|runtime| runtime.controller) {
+            outside_click::watch_desktop_page_tilt(controller, enabled);
+        }
+    }
+
     /// Whether `key` watches `path` now.
     pub fn is_watching_folder(&self, key: WatchKey, path: &Path) -> bool {
         with_runtime(|runtime| {

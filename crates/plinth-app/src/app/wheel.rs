@@ -15,6 +15,8 @@ enum WheelAction {
     /// Scroll a Details header's columns sideways.
     Sideways,
     Vertical,
+    /// Step desktop pages via empty-desktop tilt wheel (ROADMAP F-12, D40).
+    PageStep,
     Ignore,
 }
 
@@ -31,12 +33,20 @@ pub(super) struct WheelInput {
 
 /// The wheel's action, from plain data so a test can decide it without a `Ui`.
 /// Ctrl always zooms; Shift, or a tilt wheel, reaches Details' second axis only
-/// there. The desktop layer and a tilt outside Details are ignored.
-fn wheel_action(mode: Option<ViewMode>, ctrl: bool, shift: bool, tilt: bool) -> WheelAction {
+/// there. Empty-desktop tilt switches pages only when `desktop_page_tilt` is
+/// enabled.
+fn wheel_action(
+    mode: Option<ViewMode>,
+    ctrl: bool,
+    shift: bool,
+    tilt: bool,
+    desktop_page_tilt: bool,
+) -> WheelAction {
     if ctrl {
         return WheelAction::Zoom;
     }
     match mode {
+        None if tilt && desktop_page_tilt => WheelAction::PageStep,
         None => WheelAction::Ignore,
         Some(ViewMode::Details) if shift || tilt => WheelAction::Sideways,
         Some(_) if tilt => WheelAction::Ignore,
@@ -50,7 +60,8 @@ impl App {
             Surface::Space(id) => self.config.desktop.space(id).map(|space| space.view().mode),
             Surface::Desktop => None,
         };
-        match wheel_action(mode, input.ctrl, input.shift, input.tilt) {
+        let tilt_pages = self.committed_window().page_swipe_gesture;
+        match wheel_action(mode, input.ctrl, input.shift, input.tilt, tilt_pages) {
             WheelAction::Zoom => self.adjust_icon_size(ui, surface, input.delta),
             WheelAction::Sideways => {
                 if let Surface::Space(id) = surface {
@@ -72,6 +83,7 @@ impl App {
                     self.on_space_vertical_wheel(ui, id, input.point, input.delta);
                 }
             }
+            WheelAction::PageStep => self.on_desktop_page_tilt(ui, input.point, input.delta),
             WheelAction::Ignore => {}
         }
     }
@@ -129,31 +141,48 @@ mod tests {
     #[test]
     fn the_wheel_zooms_scrolls_sideways_or_scrolls_the_view() {
         let details = Some(ViewMode::Details);
-        assert_eq!(wheel_action(details, true, false, false), WheelAction::Zoom);
         assert_eq!(
-            wheel_action(details, false, true, false),
+            wheel_action(details, true, false, false, true),
+            WheelAction::Zoom
+        );
+        assert_eq!(
+            wheel_action(details, false, true, false, true),
             WheelAction::Sideways
         );
         assert_eq!(
-            wheel_action(details, false, false, true),
+            wheel_action(details, false, false, true, true),
             WheelAction::Sideways,
             "the tilt wheel scrolls Details sideways"
         );
         assert_eq!(
-            wheel_action(details, false, false, false),
+            wheel_action(details, false, false, false, true),
             WheelAction::Vertical
         );
         assert_eq!(
-            wheel_action(Some(ViewMode::List), false, true, false),
+            wheel_action(Some(ViewMode::List), false, true, false, true),
             WheelAction::Vertical,
             "only Details has a second axis"
         );
         assert_eq!(
-            wheel_action(Some(ViewMode::List), false, false, true),
+            wheel_action(Some(ViewMode::List), false, false, true, true),
             WheelAction::Ignore,
             "a tilt outside Details has no axis"
         );
-        assert_eq!(wheel_action(None, false, false, false), WheelAction::Ignore);
-        assert_eq!(wheel_action(None, true, false, false), WheelAction::Zoom);
+        assert_eq!(
+            wheel_action(None, false, false, false, true),
+            WheelAction::Ignore
+        );
+        assert_eq!(
+            wheel_action(None, false, false, true, false),
+            WheelAction::Ignore
+        );
+        assert_eq!(
+            wheel_action(None, false, false, true, true),
+            WheelAction::PageStep
+        );
+        assert_eq!(
+            wheel_action(None, true, false, true, true),
+            WheelAction::Zoom
+        );
     }
 }
