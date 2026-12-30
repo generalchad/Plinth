@@ -6,14 +6,14 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ, InvalidateRect};
+use windows::Win32::Graphics::Gdi::InvalidateRect;
 use windows::Win32::UI::Controls::{
-    EM_SETCUEBANNER, HIMAGELIST, ILC_COLOR32, ImageList_Add, ImageList_Create, ImageList_Destroy,
-    LIST_VIEW_ITEM_STATE_FLAGS, LVIF_IMAGE, LVIF_STATE, LVIF_TEXT, LVIS_SELECTED, LVITEMW,
-    LVM_ENSUREVISIBLE, LVM_GETNEXTITEM, LVM_REDRAWITEMS, LVM_SETEXTENDEDLISTVIEWSTYLE,
-    LVM_SETIMAGELIST, LVM_SETITEMCOUNT, LVM_SETITEMSTATE, LVN_GETDISPINFOW, LVN_ITEMCHANGED,
+    EM_SETCUEBANNER, HIMAGELIST, ILC_COLOR32, ImageList_Create, ImageList_Destroy,
+    LIST_VIEW_ITEM_STATE_FLAGS, LVIF_STATE, LVIS_SELECTED, LVITEMW, LVM_ENSUREVISIBLE,
+    LVM_GETNEXTITEM, LVM_REDRAWITEMS, LVM_SETEXTENDEDLISTVIEWSTYLE, LVM_SETIMAGELIST,
+    LVM_SETITEMCOUNT, LVM_SETITEMSTATE, LVN_GETDISPINFOW, LVN_ITEMCHANGED, LVN_ODCACHEHINT,
     LVS_EX_DOUBLEBUFFER, LVS_ICON, LVS_OWNERDATA, LVS_SHOWSELALWAYS, LVS_SINGLESEL, LVSIL_NORMAL,
-    NM_CUSTOMDRAW, NM_DBLCLK, NMHDR, NMLISTVIEW, NMLVDISPINFOW, WC_LISTVIEWW,
+    NM_CUSTOMDRAW, NM_DBLCLK, NMHDR, NMLISTVIEW, NMLVCACHEHINT, NMLVDISPINFOW, WC_LISTVIEWW,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -29,14 +29,14 @@ use plinth_core::icon_set::IconSet;
 use plinth_core::{IconRef, icon_match};
 
 use crate::error::PlatformError;
-use crate::render::Icon;
 use crate::ui::{IconChoice, IconPickerRequest, PickerSet};
 use crate::win32::dialog::{self, ControlSpec, DialogChrome, ID_CANCEL, ID_OK};
 use crate::win32::dialog_controls::{
     self, BUTTON_GAP, BUTTON_HEIGHT, COMMAND_BAR_PAD_Y, DIALOG_MARGIN,
 };
-use crate::win32::drag_image::dib;
-use crate::win32::glyphs::GlyphCache;
+use crate::win32::icon_picker_worker::{
+    PickerWorker, WM_PICKER_ICONS_READY, on_cache_hint, on_display_info, on_icons_ready,
+};
 use crate::win32::system::{hiword, loword, wide};
 use crate::win32::window_class::{self, WindowClass};
 use crate::win32::window_state;
@@ -52,23 +52,23 @@ const ID_NONE: usize = 15;
 const CLIENT_WIDTH: i32 = 620;
 const CLIENT_HEIGHT: i32 = 520;
 /// Cell icons, at 96 DPI.
-const ICON_SIZE: i32 = 32;
+pub(super) const ICON_SIZE: i32 = 32;
 
 /// One icon's cell in the grid.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Cell {
+pub(super) struct Cell {
     /// The icon's name in its set, as saved.
-    name: String,
+    pub(super) name: String,
     /// The label the grid shows: the name with hyphens as spaces.
-    label: String,
+    pub(super) label: String,
 }
 
 /// One set the picker offers, borrowed from the request for the call.
-struct PickerSpec<'a> {
-    prefix: &'a str,
+pub(super) struct PickerSpec<'a> {
+    pub(super) prefix: &'a str,
     label: &'a str,
     note: Option<&'a str>,
-    set: Option<&'a IconSet>,
+    pub(super) set: Option<&'a IconSet>,
     index: Option<icon_match::SearchIndex<'a>>,
 }
 
@@ -89,26 +89,27 @@ impl PickerSpec<'_> {
     }
 }
 
-struct PickerState<'a> {
+pub(super) struct PickerState<'a> {
     owner: HWND,
-    chrome: DialogChrome,
-    sets: Vec<PickerSpec<'a>>,
+    pub(super) chrome: DialogChrome,
+    pub(super) sets: Vec<PickerSpec<'a>>,
     /// The set the grid shows, as an index into `sets`.
-    shown: usize,
+    pub(super) shown: usize,
     /// The cells the search finds in the shown set, in grid order.
-    cells: Vec<Cell>,
-    image_list: HIMAGELIST,
+    pub(super) cells: Vec<Cell>,
+    pub(super) image_list: HIMAGELIST,
     /// Image-list index per `<prefix>:<name>` drawn while the picker is open
     /// (`-1` when drawing failed, so it is not retried on every repaint).
-    images: HashMap<String, i32>,
-    glyphs: GlyphCache,
+    pub(super) images: HashMap<String, i32>,
+    pub(super) worker: Option<PickerWorker>,
+    pub(super) generation: u64,
     /// How many cell icons were drawn while the picker was open, and their
     /// total draw time.
-    icons_drawn: usize,
-    icon_draw_micros: u128,
+    pub(super) icons_drawn: usize,
+    pub(super) icon_draw_micros: u128,
     search: Option<HWND>,
     search_frame: RECT,
-    list: Option<HWND>,
+    pub(super) list: Option<HWND>,
     list_rect: RECT,
     note: Option<HWND>,
     ok: Option<HWND>,
@@ -156,7 +157,8 @@ pub(crate) unsafe fn pick_icon(
             cells,
             image_list: ImageList_Create(icon_px, icon_px, ILC_COLOR32, 64, 64),
             images: HashMap::new(),
-            glyphs: GlyphCache::new(),
+            worker: None,
+            generation: 0,
             icons_drawn: 0,
             icon_draw_micros: 0,
             chrome,
@@ -184,6 +186,7 @@ pub(crate) unsafe fn pick_icon(
             tracing::warn!("could not create the icon picker window");
             return None;
         };
+        state.worker = PickerWorker::start(window);
         build(window, &mut state, client, request.sets.len() >= 2);
         fill_list(window);
         select_cell(window, request.current);
@@ -404,6 +407,9 @@ unsafe fn fill_list(window: HWND) {
     unsafe {
         let started = Instant::now();
         let Some((list, note_text, count)) = with_state(window, |state| {
+            if let Some(worker) = &state.worker {
+                state.generation = worker.bump_generation();
+            }
             let query = state
                 .search
                 .map(|search| dialog::window_text(search))
@@ -505,81 +511,14 @@ unsafe fn set_ok_enabled(window: HWND) {
 }
 
 /// The key under which an icon is cached and saved: `<prefix>:<name>`.
-fn icon_key(prefix: &str, name: &str) -> String {
+pub(super) fn icon_key(prefix: &str, name: &str) -> String {
     format!("{prefix}:{name}")
 }
 
 /// The image-list index already drawn for `key`, or `None` when it still
 /// needs drawing.
-fn cached_image(images: &HashMap<String, i32>, key: &str) -> Option<i32> {
+pub(super) fn cached_image(images: &HashMap<String, i32>, key: &str) -> Option<i32> {
     images.get(key).copied()
-}
-
-/// Supplies a cell's label and icon the first time the grid draws it.
-unsafe fn on_display_info(window: HWND, info: &mut NMLVDISPINFOW) {
-    let index = usize::try_from(info.item.iItem).ok().unwrap_or(usize::MAX);
-    let wants_text = info.item.mask.0 & LVIF_TEXT.0 != 0;
-    let wants_image = info.item.mask.0 & LVIF_IMAGE.0 != 0;
-    // SAFETY: the cell is cloned out under the borrow; the image is rendered
-    // after it, and the label is copied into the control's own buffer.
-    unsafe {
-        let Some(Some((cell, key, cached, color, image_list, size))) =
-            with_state(window, |state| {
-                let cell = state.cells.get(index)?.clone();
-                let key = wants_image.then(|| icon_key(state.sets[state.shown].prefix, &cell.name));
-                let cached = key
-                    .as_deref()
-                    .and_then(|key| cached_image(&state.images, key));
-                Some((
-                    cell,
-                    key,
-                    cached,
-                    state.chrome.colors.text,
-                    state.image_list,
-                    state.chrome.s(ICON_SIZE),
-                ))
-            })
-        else {
-            return;
-        };
-        if wants_text && !info.item.pszText.is_null() {
-            let label: Vec<u16> = cell.label.encode_utf16().collect();
-            let capacity = usize::try_from(info.item.cchTextMax).unwrap_or(0).max(1);
-            let copy = label.len().min(capacity - 1);
-            std::ptr::copy_nonoverlapping(label.as_ptr(), info.item.pszText.0, copy);
-            info.item.pszText.0.add(copy).write(0);
-        }
-        if let Some(key) = key {
-            let image = match cached {
-                Some(image) => image,
-                None => {
-                    let draw = Instant::now();
-                    let name = cell.name;
-                    let icon: Option<Icon> = with_state(window, |state| {
-                        let set = state.sets[state.shown].set;
-                        state
-                            .glyphs
-                            .icon(&key, size, color, || set.and_then(|set| set.glyph(&name)))
-                    })
-                    .flatten();
-                    let image = icon
-                        .and_then(|icon| dib(&icon, false))
-                        .map_or(-1, |bitmap| {
-                            let image = ImageList_Add(image_list, bitmap, None);
-                            let _ = DeleteObject(HGDIOBJ(bitmap.0));
-                            image
-                        });
-                    with_state(window, |state| {
-                        state.images.insert(key, image);
-                        state.icons_drawn += 1;
-                        state.icon_draw_micros += draw.elapsed().as_micros();
-                    });
-                    image
-                }
-            };
-            info.item.iImage = image;
-        }
-    }
 }
 
 /// Switches the grid to the chosen set and selects the current icon there, if
@@ -693,6 +632,9 @@ unsafe extern "system" fn wndproc(
                     Some(LVN_GETDISPINFOW) => {
                         on_display_info(window, &mut *(lparam.0 as *mut NMLVDISPINFOW));
                     }
+                    Some(LVN_ODCACHEHINT) => {
+                        on_cache_hint(window, &*(lparam.0 as *const NMLVCACHEHINT));
+                    }
                     Some(LVN_ITEMCHANGED) => {
                         let change = &*(lparam.0 as *const NMLISTVIEW);
                         if change.uChanged.0 & LVIF_STATE.0 != 0 {
@@ -770,11 +712,22 @@ unsafe extern "system" fn wndproc(
                 }
                 LRESULT(0)
             }
+            WM_PICKER_ICONS_READY => {
+                on_icons_ready(window);
+                LRESULT(0)
+            }
             WM_CLOSE => {
                 on_cancel(window);
                 LRESULT(0)
             }
             WM_NCDESTROY => {
+                // Stop the worker before detaching state so it can never post
+                // to a destroyed window.
+                let _ = with_state(window, |state| {
+                    if let Some(worker) = &state.worker {
+                        worker.close();
+                    }
+                });
                 // The state belongs to `pick_icon`, which drops it after the
                 // modal loop; only the pointer is cleared here.
                 window_state::detach(window);
@@ -791,7 +744,10 @@ fn ensure_class() -> Result<(), PlatformError> {
 
 /// Runs `f` with a short-lived borrow of the window's state. `f` must not call
 /// anything that can re-enter `wndproc`.
-unsafe fn with_state<R>(window: HWND, f: impl FnOnce(&mut PickerState<'_>) -> R) -> Option<R> {
+pub(super) unsafe fn with_state<R>(
+    window: HWND,
+    f: impl FnOnce(&mut PickerState<'_>) -> R,
+) -> Option<R> {
     // SAFETY: picker windows hold the `PickerState` `pick_icon` owns for as
     // long as the window exists; the caller rules out re-entry.
     unsafe { window_state::with_state(window, f) }

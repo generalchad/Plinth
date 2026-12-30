@@ -41,6 +41,8 @@ mod guide_overlay;
 mod hook_thread;
 pub(crate) mod hotkey;
 pub(crate) mod icon_picker;
+mod icon_picker_queue;
+mod icon_picker_worker;
 pub(crate) mod icons;
 mod info_tip;
 pub(crate) mod instance;

@@ -545,27 +545,10 @@ Rules for every task here:
     shortcut ▸ installed apps, search "mi" and clear. Record the times from
     each of B45's lines here, with the date and the machine (CPU, display
     scale).
-  - If the icon picker's first page of draws, or any search, is over the
-    budget, B50 is ready; if neither is, delete B50 with the numbers as the
-    reason. Separately, if the app picker's fill is over the budget, add a
-    seniors-only task for a virtual (`LVS_OWNERDATA`) app list, which must
-    keep its check boxes working.
-
-- [ ] **B50. Draw the picker's icons off the UI thread (platform; thread).**
-  **Seniors only.** After: B49, and only if it says so.
-  - Design, then bring it to the maintainer. The outline: cells show no image
-    until theirs is drawn; `LVN_ODCACHEHINT` names the rows coming into view;
-    a worker thread, which gets its own `Rasterizer` because B44's is
-    per thread, draws them and posts each finished `Icon` to the picker
-    window; the window adds it to the image list and redraws that row. A
-    search or a set switch bumps a generation, and the worker drops work for
-    an older one, as `icon_queue.rs` drops paths scrolled out of view. The
-    window may close with work in flight: the worker must never post to a
-    destroyed window's state (`ENGINEERING.md` section 6, "Window state",
-    and "Never wait on something only you can complete").
-  - Tests for the pure parts: the request queue and the generation rule.
-  - **[needs human]** check: B48's, and a fast scroll from the top to the end
-    of the grid never stalls.
+  - If the app picker's fill is over the budget, add a seniors-only task for
+    a virtual (`LVS_OWNERDATA`) app list, which must keep its check boxes
+    working. Off-thread icon-picker glyph rendering is built; its check is in
+    section V (`B50`).
 
 ## L. Adding items to spaces (ROADMAP F-50, F-53..F-55)
 
@@ -2013,6 +1996,7 @@ that has it.
 | Explorer display flags (`SHELLSTATEA`) | **[needs human]** Toggle Explorer's Folder Options **Show encrypted or compressed NTFS files in color** and **Hide protected operating system files** with Match Explorer's display enabled: verify compressed/encrypted file label coloring (`show_compressed_color`) and protected OS files on the desktop layer (`show_superhidden`) match Explorer. |
 | C15 (F-69, D27) | **[needs human]** With takeover on, right-drag on empty desktop in each direction and across a monitor edge, with **Snap resized spaces to whole columns and rows** on and off: verify the marquee selects only loose icons, release shows **New space here**, **New lens here…**, and (when icons were selected) **New space with this item** / **New space with these N items**, each creates at the drawn rectangle (and moves selected icons in), Ctrl+Z undoes each in one step, and a plain right-click still shows the old menu and places a new space by D10. |
 | C16 (F-69, D27) | **[needs human]** With takeover off, right-drag on empty Explorer desktop in each direction, over empty space and over desktop icons (and across monitors with negative coordinates if available): verify Plinth's lasso menu opens at release with **New space here**, **New lens here…**, and **New space with this item** / **New space with these N items**, each creates at the drawn rectangle (and moves enclosed items in), Ctrl+Z undoes each in one step, a plain right-click still opens Explorer's own menu, desktop lock greys all three entries, and turning takeover on disables the Explorer lasso hook. |
+| B50 (D16) | **[needs human]** With `./scripts/dev.ps1 -Release -Verbosity 1`, open the icon picker, scroll quickly from the top to the end and back, search "arrow", clear, search "arrow" again, and close mid-scroll: verify the grid never stalls, glyphs fill in smoothly with the right icon in each cell, the second "arrow" search draws no extra glyphs, and closing mid-scroll exits cleanly. |
 
 ## Found while working
 

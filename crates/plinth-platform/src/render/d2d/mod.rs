@@ -176,6 +176,13 @@ pub(crate) fn release_graphics() {
     GRAPHICS.with(|cell| cell.borrow_mut().take());
 }
 
+/// Releases only this thread's glyph rasterizer and Direct2D factories,
+/// leaving process-wide caches (such as wallpapers) untouched.
+pub(crate) fn release_glyph_rasterizer() {
+    glyph::release();
+    GRAPHICS.with(|cell| cell.borrow_mut().take());
+}
+
 /// The render target, brush, and shared factories every draw helper uses,
 /// gathered once per paint (and once in `render_items`).
 #[derive(Clone, Copy)]

@@ -668,3 +668,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C14.** The rectangle of a drawn space (pure; core).
 - **C15.** The lasso on the taken-over desktop (app).
 - **C16.** The lasso on Explorer's desktop (platform, app).
+- **B50.** Draw the picker's icons off the UI thread (platform; thread).
