@@ -4,7 +4,10 @@
 //! (ROADMAP D7).
 
 use crate::geometry::{Point, Rect, Size};
+use crate::layout::snap_rect;
 use crate::monitor::{MonitorId, MonitorInfo};
+use crate::space::ResizeEdges;
+use crate::view_layout::ViewMetrics;
 
 /// The gutter between spaces when there are none to measure one from, in
 /// logical pixels: two default snap steps. The caller scales it for DPI.
@@ -89,6 +92,67 @@ pub fn drop_space_origin(
             !spaces.iter().any(|space| space.intersects(margin))
         })
         .min_by_key(|origin| distance(*origin))
+}
+
+/// Constraints for fitting a space drawn with a desktop lasso (ROADMAP D27).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DrawnSpaceRule {
+    pub bounds: Rect,
+    pub snap: i32,
+    pub fit_to_grid: bool,
+    pub metrics: ViewMetrics,
+    pub chrome: i32,
+    pub fit_columns: bool,
+    pub min_width: i32,
+}
+
+/// The rectangle of a space drawn with a desktop lasso between `from` and
+/// `to` (ROADMAP D27). Normalizes the drag direction, snaps the origin to
+/// `snap`, enforces the view's minimum size, clamps inside `bounds`, and—when
+/// `fit_to_grid` is enabled—fits whole cells as a resize does (D22).
+pub fn drawn_space_rect(from: Point, to: Point, rule: DrawnSpaceRule) -> Rect {
+    let normalized = Rect::new(
+        from.x.min(to.x),
+        from.y.min(to.y),
+        (from.x - to.x).abs(),
+        (from.y - to.y).abs(),
+    );
+    let min = rule
+        .metrics
+        .min_size(rule.chrome, rule.fit_columns, rule.min_width);
+    let snapped = snap_rect(normalized, rule.snap);
+    let rect = clamp_rect_to_work(
+        Rect::new(
+            snapped.x,
+            snapped.y,
+            snapped.width.max(min.width),
+            snapped.height.max(min.height),
+        ),
+        rule.bounds,
+    );
+    if !rule.fit_to_grid {
+        return rect;
+    }
+    let room = Size::new(
+        (rule.bounds.right() - rect.x)
+            .max(min.width)
+            .min(rule.bounds.width.max(1)),
+        (rule.bounds.bottom() - rect.y)
+            .max(min.height)
+            .min(rule.bounds.height.max(1)),
+    );
+    let edges = ResizeEdges {
+        left: false,
+        right: true,
+        top: false,
+        bottom: true,
+    };
+    let mut fitted = rule
+        .metrics
+        .fit_rect(rect, edges, rule.chrome, rule.fit_columns, room);
+    fitted.width = fitted.width.max(min.width).min(rule.bounds.width.max(1));
+    fitted.height = fitted.height.max(min.height).min(rule.bounds.height.max(1));
+    clamp_rect_to_work(fitted, rule.bounds)
 }
 
 /// The slots to try, best first: the end of each row, top to bottom, then a
@@ -725,5 +789,119 @@ mod tests {
                 assert_eq!(one.right(), three.x);
             }
         }
+    }
+
+    fn icon_metrics() -> ViewMetrics {
+        ViewMetrics {
+            cell: Size::new(80, 90),
+            gap: 8,
+            padding: 10,
+            header: 0,
+            group_header: 30,
+        }
+    }
+
+    fn details_metrics() -> ViewMetrics {
+        ViewMetrics {
+            cell: Size::new(1, 22),
+            gap: 0,
+            padding: 0,
+            header: 25,
+            group_header: 30,
+        }
+    }
+
+    fn rule(
+        metrics: ViewMetrics,
+        chrome: i32,
+        fit_to_grid: bool,
+        fit_columns: bool,
+    ) -> DrawnSpaceRule {
+        DrawnSpaceRule {
+            bounds: BOUNDS,
+            snap: 16,
+            fit_to_grid,
+            metrics,
+            chrome,
+            fit_columns,
+            min_width: if fit_columns { 96 } else { 120 },
+        }
+    }
+
+    #[test]
+    fn a_lasso_drawn_up_and_left_matches_down_and_right() {
+        let r = rule(icon_metrics(), 28, true, true);
+        let a = drawn_space_rect(Point::new(100, 120), Point::new(420, 380), r);
+        let b = drawn_space_rect(Point::new(420, 380), Point::new(100, 120), r);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_tiny_lasso_grows_to_the_views_minimum_size() {
+        let metrics = icon_metrics();
+        let chrome = 28;
+        let expected_min = metrics.min_size(chrome, true, 96);
+        let rect = drawn_space_rect(
+            Point::new(100, 100),
+            Point::new(110, 110),
+            rule(metrics, chrome, true, true),
+        );
+        assert_eq!(rect.size(), expected_min);
+    }
+
+    #[test]
+    fn a_lasso_crossing_work_area_edges_clamps_inside() {
+        let metrics = icon_metrics();
+        let top_left = drawn_space_rect(
+            Point::new(-40, -30),
+            Point::new(260, 220),
+            rule(metrics, 28, false, true),
+        );
+        assert!(top_left.x >= BOUNDS.x && top_left.y >= BOUNDS.y);
+        assert!(top_left.right() <= BOUNDS.right() && top_left.bottom() <= BOUNDS.bottom());
+
+        let bottom_right = drawn_space_rect(
+            Point::new(1800, 950),
+            Point::new(2100, 1200),
+            rule(metrics, 28, true, true),
+        );
+        assert!(bottom_right.x >= BOUNDS.x && bottom_right.y >= BOUNDS.y);
+        assert!(bottom_right.right() <= BOUNDS.right() && bottom_right.bottom() <= BOUNDS.bottom());
+    }
+
+    #[test]
+    fn fit_to_grid_toggles_whole_cell_fitting_and_respects_row_views() {
+        let icons = icon_metrics();
+        let chrome = 28;
+        let raw = drawn_space_rect(
+            Point::new(100, 100),
+            Point::new(350, 310),
+            rule(icons, chrome, false, true),
+        );
+        // Origin snapped to 16 px; raw size preserved.
+        assert_eq!(raw, Rect::new(96, 96, 250, 210));
+
+        let fitted = drawn_space_rect(
+            Point::new(100, 100),
+            Point::new(350, 310),
+            rule(icons, chrome, true, true),
+        );
+        assert_eq!(fitted.origin(), raw.origin());
+        assert_eq!(fitted.width, icons.fit_width(fitted.width));
+        assert_eq!(fitted.height, icons.fit_height(fitted.height, chrome));
+
+        // Details: rows fill the width, so only height fits whole rows.
+        let details = details_metrics();
+        let details_chrome = 28 + details.header;
+        let details_rect = drawn_space_rect(
+            Point::new(100, 100),
+            Point::new(350, 310),
+            rule(details, details_chrome, true, false),
+        );
+        assert_eq!(details_rect.width, 250);
+        assert_eq!(
+            details_rect.height,
+            details.fit_height(details_rect.height, details_chrome)
+        );
     }
 }

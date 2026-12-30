@@ -613,21 +613,6 @@ A right-drag lasso on the desktop, then "New space here" or "New lens here…"
 at the drawn rectangle. D27 holds the rules (amended 2026-12-30 with the
 settled Explorer-desktop design); read it first.
 
-- [ ] **C14. The rectangle of a drawn space (pure; core).**
-  - Add one pure function beside `drop_space_origin` in
-    `plinth-core/src/placement.rs`. It takes the drawn rectangle, the
-    monitor's work area, `snap`, whether `fit_to_grid` is on, and the new
-    space's `ViewMetrics` and chrome height, and returns the space's rect by
-    D27's "The rectangle" rule.
-  - A lasso can be drawn in any direction, so normalize the rectangle first.
-    Snap with `snap_rect`; fit whole cells with `ViewMetrics::fit_rect`, and
-    take the smallest size from `ViewMetrics::min_size`, both as a resize
-    does (`app/pointer/`), so a drawn space and a resized one agree.
-  - Tests: a lasso drawn up and to the left; one smaller than the minimum;
-    one that crosses the work area's edge; `fit_to_grid` on and off; a view
-    whose rows fill the width (Details), where only the height fits.
-  - Done when: the gates pass with the new tests. No caller yet.
-
 - [ ] **C15. The lasso on the taken-over desktop (app).** After: C14.
   - A right-button drag from an empty spot of the layer starts the same
     `Drag::Marquee` a left drag does there (`app/pointer/mod.rs`,
