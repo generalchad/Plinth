@@ -89,13 +89,21 @@ pub(crate) const DESKTOP_LBUTTON_DOWN: u32 = WM_APP + 22;
 /// empty Explorer desktop space for page switching (ROADMAP F-12, D40).
 pub(crate) const DESKTOP_HWHEEL: u32 = WM_APP + 23;
 
+/// Right-button press observed on the mouse hook while watching Explorer's
+/// desktop for a lasso drag (ROADMAP F-69, D27).
+pub(crate) const DESKTOP_RBUTTON_DOWN: u32 = WM_APP + 24;
+
+/// Right-button release observed on the mouse hook while watching Explorer's
+/// desktop for a lasso drag (ROADMAP F-69, D27).
+pub(crate) const DESKTOP_RBUTTON_UP: u32 = WM_APP + 25;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Every message above. A new one must be added here too, so the checks
     /// below cover it.
-    const ALL: [u32; 23] = [
+    const ALL: [u32; 25] = [
         TRAY_CALLBACK,
         OUTSIDE_PROBE,
         EDIT_KEY,
@@ -119,6 +127,8 @@ mod tests {
         RESTACK_PAUSED,
         DESKTOP_LBUTTON_DOWN,
         DESKTOP_HWHEEL,
+        DESKTOP_RBUTTON_DOWN,
+        DESKTOP_RBUTTON_UP,
     ];
 
     #[test]

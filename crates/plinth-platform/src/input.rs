@@ -464,6 +464,15 @@ pub enum Event {
         y: i32,
         delta: i32,
     },
+    /// Right-button lasso drag completed on empty space of Explorer's desktop
+    /// while takeover is off (ROADMAP F-69, D27).
+    DesktopLasso {
+        from_x: i32,
+        from_y: i32,
+        to_x: i32,
+        to_y: i32,
+        items: Vec<PathBuf>,
+    },
     /// A click on a match row in the Find anything pop-up (ROADMAP F-87).
     FindPopup(FindPopupEvent),
     /// The color picker's recent colors changed after a pick, most recent

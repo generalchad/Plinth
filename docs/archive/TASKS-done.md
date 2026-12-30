@@ -667,3 +667,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C13.** Spike Explorer's desktop menu and icon read for the lasso (senior, design).
 - **C14.** The rectangle of a drawn space (pure; core).
 - **C15.** The lasso on the taken-over desktop (app).
+- **C16.** The lasso on Explorer's desktop (platform, app).

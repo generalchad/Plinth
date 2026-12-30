@@ -9,6 +9,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Added
 
+- **Draw a space with a right-drag lasso:** right-drag on empty desktop space (with takeover on or off) to draw a rectangle and open **New space here**, **New lens here…**, or (when icons were enclosed) **New space with these N items** at that exact spot, fitted to the grid and undoable in one step.
 - **Multi-page desktop layouts:** create named pages per monitor (for example Work, Gaming, and Media) in **Settings → Plinth → Pages**, move spaces via **Position → Page** or **Settings → This space → View → Desktop page**, and pin spaces across all pages with **Pin to all pages**. Switch pages from the floating bottom-center switcher bar, the tray **Pages** submenu, configurable next/previous page hotkeys, or optional empty-desktop swipe/tilt gestures, with **Instant**, **Fade**, or **Fly** transitions and full **Undo** / snapshot support. No files move on disk when switching pages.
 - Lenses show indexed folder sizes in Details, Tiles, and Content when
   Everything 1.5 is running. Unknown sizes stay blank, including the

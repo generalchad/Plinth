@@ -22,6 +22,7 @@ pub(super) fn is_desktop_activity(event: &Event) -> bool {
         ),
         Event::DesktopActivity
         | Event::DesktopDoubleClicked
+        | Event::DesktopLasso { .. }
         | Event::PointerDownOutside { on_desktop: true }
         | Event::EditKey(_)
         | Event::DeleteSelection

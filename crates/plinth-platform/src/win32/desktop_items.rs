@@ -11,16 +11,17 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use plinth_core::cleanup::CleanupKind;
 use plinth_core::collections::StandardFolder;
-use plinth_core::geometry::Point;
+use plinth_core::geometry::{Point, Rect, Size};
 use plinth_core::grouping::LocalDay;
 use plinth_core::item::{ItemFacts, ItemKind};
 use plinth_core::source::FolderEntry;
 use windows::Win32::Foundation::{
-    ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, FILETIME, SYSTEMTIME,
+    ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, FILETIME, POINT, SYSTEMTIME,
 };
 use windows::Win32::Globalization::{
     DATE_SHORTDATE, GetDateFormatEx, GetTimeFormatEx, TIME_FORMAT_FLAGS,
 };
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::Storage::FileSystem::{
     FILE_ATTRIBUTE_COMPRESSED, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_ENCRYPTED,
     FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_OFFLINE, FILE_ATTRIBUTE_SYSTEM,
@@ -120,6 +121,89 @@ fn visible_files(directory: &Path) -> Result<Vec<PathBuf>, PlatformError> {
         .filter(|entry| !entry.facts.is_folder)
         .map(|entry| entry.path)
         .collect())
+}
+
+/// Filters `(path, cell_rect)` entries to those intersecting `lasso` (ROADMAP
+/// F-69, D27). Pure so negative multi-monitor coordinates and overlap rules
+/// are tested without the shell.
+fn paths_in_lasso(entries: &[(PathBuf, Rect)], lasso: Rect) -> Vec<PathBuf> {
+    if lasso.width <= 0 || lasso.height <= 0 {
+        return Vec::new();
+    }
+    entries
+        .iter()
+        .filter(|(_, cell)| cell.intersects(lasso))
+        .map(|(path, _)| path.clone())
+        .collect()
+}
+
+/// Reads Explorer's desktop view and returns the filesystem paths of items
+/// whose icon cell intersects `lasso` (screen coordinates, ROADMAP F-69, D27).
+pub(crate) fn explorer_desktop_items_in(lasso: Rect) -> Vec<PathBuf> {
+    if lasso.width <= 0 || lasso.height <= 0 {
+        return Vec::new();
+    }
+    let Some(view) = crate::win32::shell_view::desktop_shell_view() else {
+        return Vec::new();
+    };
+    let Ok(folder) = view.cast::<IFolderView>() else {
+        return Vec::new();
+    };
+    // SAFETY: `folder` is a live desktop view; the calls fill out-parameters.
+    let Ok(parent) = (unsafe { folder.GetFolder::<IShellFolder>() }) else {
+        return Vec::new();
+    };
+    // SAFETY: as above.
+    let Ok(count) = (unsafe { folder.ItemCount(SVGIO_ALLVIEW) }) else {
+        return Vec::new();
+    };
+    let mut spacing_pt = POINT::default();
+    // SAFETY: as above.
+    let spacing = if unsafe { folder.GetSpacing(&mut spacing_pt) }.is_ok()
+        && spacing_pt.x > 0
+        && spacing_pt.y > 0
+    {
+        Size::new(spacing_pt.x, spacing_pt.y)
+    } else {
+        Size::new(75, 75)
+    };
+    let mut origin = POINT { x: 0, y: 0 };
+    if let Some(listview) = crate::win32::desktop_icons::first_listview() {
+        // SAFETY: `listview` is a live handle and `origin` is writable.
+        let _ = unsafe { ClientToScreen(listview, &mut origin) };
+    }
+
+    let mut entries = Vec::new();
+    for index in 0..count {
+        // SAFETY: `folder` is a live view; the child PIDL is freed below.
+        let pidl = match unsafe { folder.Item(index) } {
+            Ok(pidl) if !pidl.is_null() => pidl,
+            _ => continue,
+        };
+        // SAFETY: `pidl` is a child PIDL of the view's folder.
+        let pos = unsafe { folder.GetItemPosition(pidl) }.ok();
+        let item = pos.and_then(|point| {
+            let cell = Rect::new(
+                origin.x + point.x,
+                origin.y + point.y,
+                spacing.width,
+                spacing.height,
+            );
+            if !cell.intersects(lasso) {
+                return None;
+            }
+            // SAFETY: `parent` is the desktop folder and `pidl` is its child.
+            let shell_item: IShellItem =
+                unsafe { SHCreateItemWithParent(None, &parent, pidl) }.ok()?;
+            Some((filesystem_path(&shell_item)?, cell))
+        });
+        // SAFETY: `pidl` came from `folder.Item`; free with the shell allocator.
+        unsafe { CoTaskMemFree(Some(pidl as *const core::ffi::c_void)) };
+        if let Some(pair) = item {
+            entries.push(pair);
+        }
+    }
+    paths_in_lasso(&entries, lasso)
 }
 
 /// The items Explorer's desktop view is showing, with positions, or `None` when
@@ -892,6 +976,25 @@ mod tests {
             file_state(Path::new(r"relative\a.txt")),
             FileState::Unreachable,
             "a path with no root is never called gone"
+        );
+    }
+
+    #[test]
+    fn paths_in_lasso_handles_empty_overlap_disjoint_and_negative_coords() {
+        let entries = vec![
+            (PathBuf::from(r"C:\a.lnk"), Rect::new(100, 100, 75, 75)),
+            (PathBuf::from(r"C:\b.lnk"), Rect::new(220, 100, 75, 75)),
+            (PathBuf::from(r"C:\c.lnk"), Rect::new(-180, -40, 75, 75)),
+        ];
+        assert!(paths_in_lasso(&entries, Rect::new(100, 100, 0, 50)).is_empty());
+        assert!(paths_in_lasso(&entries, Rect::new(500, 500, 80, 80)).is_empty());
+        assert_eq!(
+            paths_in_lasso(&entries, Rect::new(150, 150, 90, 20)),
+            vec![PathBuf::from(r"C:\a.lnk"), PathBuf::from(r"C:\b.lnk")]
+        );
+        assert_eq!(
+            paths_in_lasso(&entries, Rect::new(-200, -100, 60, 80)),
+            vec![PathBuf::from(r"C:\c.lnk")]
         );
     }
 }

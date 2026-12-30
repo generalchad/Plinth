@@ -33,7 +33,6 @@ use super::{App, IconUser, Surface};
 use cache::{CachedGrouping, GroupingKey};
 
 pub(crate) use cache::ViewCache;
-pub(in crate::app) use look::{Cells, LayoutScale};
 pub(super) use change::CHANGE_VIEW;
 pub(crate) use layer::LayerState;
 pub(in crate::app) use look::{Cells, LayoutScale};

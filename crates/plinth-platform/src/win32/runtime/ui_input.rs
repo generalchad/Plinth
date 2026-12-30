@@ -33,6 +33,15 @@ impl Ui {
         }
     }
 
+    /// Reports `Event::DesktopLasso` for right-drag lassos on empty spots of
+    /// Explorer's desktop when takeover is off (ROADMAP F-69, D27). Shares the
+    /// single low-level mouse hook.
+    pub fn watch_desktop_lasso(&mut self, enabled: bool) {
+        if let Some(controller) = with_runtime(|runtime| runtime.controller) {
+            outside_click::watch_desktop_lasso(controller, enabled);
+        }
+    }
+
     /// Whether `key` watches `path` now.
     pub fn is_watching_folder(&self, key: WatchKey, path: &Path) -> bool {
         with_runtime(|runtime| {

@@ -681,6 +681,18 @@ impl EventHandler for App {
             Event::WallpaperChanged => self.on_wallpaper_changed(ui),
             Event::DisplayTopologyChanged => self.on_display_topology_changed(ui),
             Event::DesktopDoubleClicked => self.toggle_quick_hide(ui),
+            Event::DesktopLasso {
+                from_x,
+                from_y,
+                to_x,
+                to_y,
+                items,
+            } => self.on_explorer_lasso(
+                ui,
+                Point::new(from_x, from_y),
+                Point::new(to_x, to_y),
+                items,
+            ),
             Event::DesktopActivity => {}
             Event::TimeChanged => self.sync_seasonal_icon(ui),
             Event::RestackPaused {
@@ -887,6 +899,13 @@ mod tests {
         use visibility::is_desktop_activity;
         assert!(is_desktop_activity(&Event::DesktopActivity));
         assert!(is_desktop_activity(&Event::DesktopDoubleClicked));
+        assert!(is_desktop_activity(&Event::DesktopLasso {
+            from_x: 0,
+            from_y: 0,
+            to_x: 100,
+            to_y: 100,
+            items: Vec::new(),
+        }));
         assert!(is_desktop_activity(&Event::PointerDownOutside {
             on_desktop: true
         }));

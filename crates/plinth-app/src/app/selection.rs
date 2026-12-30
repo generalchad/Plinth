@@ -45,6 +45,9 @@ pub(super) struct Selection {
     /// Whether the platform is watching empty-desktop double-clicks for
     /// Quick-hide (ROADMAP F-10, D35, D27).
     watching_desktop_dblclick: bool,
+    /// Whether the platform is watching Explorer's desktop for right-drag
+    /// lassos while takeover is off (ROADMAP F-69, D27).
+    watching_desktop_lasso: bool,
 }
 
 impl Selection {
@@ -301,6 +304,11 @@ impl App {
         if desktop_dblclick != self.selection.watching_desktop_dblclick {
             ui.watch_desktop_double_click(desktop_dblclick);
             self.selection.watching_desktop_dblclick = desktop_dblclick;
+        }
+        let desktop_lasso = !self.layer_active();
+        if desktop_lasso != self.selection.watching_desktop_lasso {
+            ui.watch_desktop_lasso(desktop_lasso);
+            self.selection.watching_desktop_lasso = desktop_lasso;
         }
     }
 

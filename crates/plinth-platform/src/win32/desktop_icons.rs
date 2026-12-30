@@ -143,6 +143,24 @@ fn send_to_explorer(window: HWND, message: u32, wparam: usize, lparam: isize) ->
     (sent.0 != 0).then_some(result)
 }
 
+/// The desktop's `SysListView32` handle, preferring a visible listview when
+/// Explorer has more than one (for converting item positions to screen space).
+pub(crate) fn first_listview() -> Option<HWND> {
+    let mut visible = None;
+    let mut fallback = None;
+    for_each_listview(|list| {
+        if fallback.is_none() {
+            fallback = Some(list);
+        }
+        // SAFETY: `list` is a live window handle supplied by enumeration.
+        let is_visible = unsafe { (GetWindowLongW(list, GWL_STYLE) as u32 & WS_VISIBLE.0) != 0 };
+        if is_visible && visible.is_none() {
+            visible = Some(list);
+        }
+    });
+    visible.or(fallback)
+}
+
 /// Calls `visit` with every desktop icon listview, under the desktop shell's
 /// `SHELLDLL_DefView`s.
 fn for_each_listview(mut visit: impl FnMut(HWND)) {

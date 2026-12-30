@@ -2339,10 +2339,10 @@ Remaining:
 5. Settings window polish (F-68, D26): the highlight fades, a space's
    header pairs its icon and name, long names scroll, and pages group their
    fields on cards (`TASKS.md` section G).
-6. Draw a space on the desktop (F-69, D27): a right-drag lasso, then "New
-   space here" or "New lens here…" at the drawn rectangle, on the taken-over
-   desktop and on Explorer's (`TASKS.md` C13-C16). Not scheduled: it is not
-   in section 4's "Next" list.
+6. Draw a space on the desktop (F-69, D27): built — a right-drag lasso opens
+   "New space here", "New lens here…", or "New space with these N items" at
+   the drawn rectangle on both the taken-over desktop and Explorer's; checks
+   pending (`TASKS.md` section V: C15, C16).
 7. Settings import/export and reset (F-99, D50, `TASKS.md` C57): export and
    import `.plinth-settings.toml` packs and reset global settings to
    defaults without touching spaces or stored files.
@@ -2766,7 +2766,7 @@ through `SpaceLook`), and other per-space state in `Space`, as
 | F-66 | Measuring guides while moving or resizing a space: alignment lines, gaps in pixels, and equal-gap and equal-size marks (optional) | M6 | Built (`D21`, `WindowSettings::show_measuring_guides`, `render/guides.rs`, `win32/guide_overlay.rs`); check pending (`TASKS.md` section V: `F-35, F-66 (D21)`) |
 | F-67 | A lens follows its folder when it is renamed or moved | M4 | Done; check pending (`TASKS.md` V: W45); decided in D19 |
 | F-68 | Settings window polish: a fading highlight, a one-line icon and name header, scrolling long names, and cards | M3 | Done (built; decided in D26; G7 and G8 confirmed; S11, S12, G1-G6, G9, and G10-G12 awaiting on-screen checks in `TASKS.md` section V) |
-| F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Open; decided in D27 (shared mouse hook decided 2026-12-07; Explorer menu spike `TASKS.md` C13) |
+| F-69 | Draw a space or lens on the desktop: a right-drag lasso, then "New space here" or "New lens here…" at the drawn rectangle, fitted to the grid | M3 | Built (D27); checks pending (`TASKS.md` section V: C15, C16) |
 | F-70 | Privacy mode: per-space or global toggle that blurs icons and masks filenames until hovered | M5 | Built; decided in D34; check pending (`TASKS.md` V: C25d) |
 | F-71 | Inline search/filter bar inside a space or lens to narrow visible items live | M7 | Built; decided in D33; check pending (`TASKS.md` V: C30) |
 | F-72 | Smart lenses: show at most N entries, and only those modified in the last N days | M4 | Built; decided in D30; check pending (`TASKS.md` V: Smart lenses) |

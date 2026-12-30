@@ -16,14 +16,15 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::time::{Duration, Instant};
 
+use plinth_core::geometry::Size;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::Accessibility::{AccessibleObjectFromPoint, IAccessible};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GA_ROOT, GetAncestor, GetClassNameW, GetSystemMetrics, HC_ACTION,
-    MSLLHOOKSTRUCT, PostMessageW, SM_CXDOUBLECLK, SM_CYDOUBLECLK, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
-    WM_MOUSEHWHEEL, WM_RBUTTONDOWN, WindowFromPoint,
+    CallNextHookEx, GA_ROOT, GetAncestor, GetClassNameW, GetForegroundWindow, GetSystemMetrics,
+    HC_ACTION, MSLLHOOKSTRUCT, PostMessageW, SM_CXDOUBLECLK, SM_CYDOUBLECLK, WM_LBUTTONDOWN,
+    WM_MBUTTONDOWN, WM_MOUSEHWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP, WindowFromPoint,
 };
 
 use crate::win32::hook_thread::{self, Hook};
@@ -47,16 +48,20 @@ static CONTROLLER: AtomicIsize = AtomicIsize::new(0);
 static WATCH_OUTSIDE: AtomicBool = AtomicBool::new(false);
 static WATCH_DESKTOP_DBLCLICK: AtomicBool = AtomicBool::new(false);
 static WATCH_DESKTOP_TILT: AtomicBool = AtomicBool::new(false);
+static WATCH_DESKTOP_LASSO: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
     // UI-thread state for tracking consecutive empty-desktop left clicks.
     static DETECTOR: RefCell<DoubleClickDetector> = const { RefCell::new(DoubleClickDetector::new()) };
+    // UI-thread state for tracking a right-drag lasso on Explorer's desktop.
+    static LASSO_TRACKER: RefCell<LassoTracker> = const { RefCell::new(LassoTracker::new()) };
 }
 
 fn sync_hook() {
     let wanted = WATCH_OUTSIDE.load(Ordering::SeqCst)
         || WATCH_DESKTOP_DBLCLICK.load(Ordering::SeqCst)
-        || WATCH_DESKTOP_TILT.load(Ordering::SeqCst);
+        || WATCH_DESKTOP_TILT.load(Ordering::SeqCst)
+        || WATCH_DESKTOP_LASSO.load(Ordering::SeqCst);
     hook_thread::set(Hook::Mouse, wanted);
 }
 
@@ -91,6 +96,18 @@ pub(crate) fn watch_desktop_page_tilt(controller: HWND, enabled: bool) {
     sync_hook();
 }
 
+/// Starts or stops watching right-drag lassos on empty spots of Explorer's
+/// desktop when takeover is off (ROADMAP F-69, D27). Shares `Hook::Mouse`.
+pub(crate) fn watch_desktop_lasso(controller: HWND, enabled: bool) {
+    if enabled {
+        CONTROLLER.store(controller.0 as isize, Ordering::SeqCst);
+    } else {
+        LASSO_TRACKER.with_borrow_mut(LassoTracker::cancel);
+    }
+    WATCH_DESKTOP_LASSO.store(enabled, Ordering::SeqCst);
+    sync_hook();
+}
+
 /// Whether outside clicks are being watched now (the hook is installed).
 pub(crate) fn is_watching() -> bool {
     hook_thread::holds(Hook::Mouse)
@@ -101,7 +118,9 @@ pub(crate) fn stop() {
     WATCH_OUTSIDE.store(false, Ordering::SeqCst);
     WATCH_DESKTOP_DBLCLICK.store(false, Ordering::SeqCst);
     WATCH_DESKTOP_TILT.store(false, Ordering::SeqCst);
+    WATCH_DESKTOP_LASSO.store(false, Ordering::SeqCst);
     DETECTOR.with_borrow_mut(DoubleClickDetector::reset);
+    LASSO_TRACKER.with_borrow_mut(LassoTracker::cancel);
     hook_thread::set(Hook::Mouse, false);
 }
 
@@ -162,6 +181,34 @@ pub(crate) unsafe extern "system" fn hook_proc(
                 );
             }
         }
+        if msg == WM_RBUTTONDOWN && WATCH_DESKTOP_LASSO.load(Ordering::SeqCst) {
+            // SAFETY: same plain-value post to the controller window.
+            unsafe {
+                let _ = PostMessageW(
+                    Some(target),
+                    messages::DESKTOP_RBUTTON_DOWN,
+                    WPARAM(point.x as isize as usize),
+                    LPARAM(point.y as isize),
+                );
+            }
+        }
+    } else if code == HC_ACTION as i32
+        && msg == WM_RBUTTONUP
+        && controller != 0
+        && WATCH_DESKTOP_LASSO.load(Ordering::SeqCst)
+    {
+        // SAFETY: for HC_ACTION, lParam points at the event's MSLLHOOKSTRUCT.
+        let point = unsafe { (*(lparam.0 as *const MSLLHOOKSTRUCT)).pt };
+        let target = HWND(controller as *mut core::ffi::c_void);
+        // SAFETY: same plain-value post to the controller window.
+        unsafe {
+            let _ = PostMessageW(
+                Some(target),
+                messages::DESKTOP_RBUTTON_UP,
+                WPARAM(point.x as isize as usize),
+                LPARAM(point.y as isize),
+            );
+        }
     } else if code == HC_ACTION as i32
         && msg == WM_MOUSEHWHEEL
         && controller != 0
@@ -207,6 +254,7 @@ fn classify_desktop_click(on_desktop: bool, empty_spot: bool, doubled: bool) -> 
 /// Handles a left-button press observed on the mouse hook and classifies it
 /// for empty-desktop double-click detection and desktop activity tracking.
 pub(crate) fn on_desktop_lbutton_down(point: POINT) -> DesktopClick {
+    LASSO_TRACKER.with_borrow_mut(LassoTracker::cancel);
     if !is_outside(point) || !is_desktop(point) {
         DETECTOR.with_borrow_mut(DoubleClickDetector::reset);
         return classify_desktop_click(false, false, false);
@@ -233,6 +281,62 @@ pub(crate) fn on_desktop_lbutton_down(point: POINT) -> DesktopClick {
         )
     });
     classify_desktop_click(true, true, doubled)
+}
+
+/// Tracks a right-button press on empty Explorer desktop space until release
+/// (ROADMAP F-69, D27). Pure so the drag and focus rules are tested without a
+/// hook or window.
+#[derive(Debug, Default)]
+struct LassoTracker {
+    origin: Option<POINT>,
+}
+
+impl LassoTracker {
+    const fn new() -> Self {
+        Self { origin: None }
+    }
+
+    fn on_press(&mut self, point: POINT, on_empty_desktop: bool) {
+        self.origin = on_empty_desktop.then_some(point);
+    }
+
+    fn cancel(&mut self) {
+        self.origin = None;
+    }
+
+    fn on_release(
+        &mut self,
+        point: POINT,
+        desktop_foreground: bool,
+        threshold: Size,
+    ) -> Option<(POINT, POINT)> {
+        let origin = self.origin.take()?;
+        if !desktop_foreground {
+            return None;
+        }
+        let dx = (point.x - origin.x).abs();
+        let dy = (point.y - origin.y).abs();
+        (dx >= threshold.width || dy >= threshold.height).then_some((origin, point))
+    }
+}
+
+/// Records whether a right press observed on the hook started on an empty spot
+/// of Explorer's desktop.
+pub(crate) fn on_desktop_rbutton_down(point: POINT) {
+    let empty = is_outside(point) && is_desktop(point) && is_empty_desktop_spot(point);
+    LASSO_TRACKER.with_borrow_mut(|tracker| tracker.on_press(point, empty));
+}
+
+/// Completes a tracked right-drag lasso on Explorer's desktop if the desktop
+/// shell still holds the foreground and the drag passed the system threshold.
+pub(crate) fn on_desktop_rbutton_up(point: POINT) -> Option<(POINT, POINT)> {
+    // SAFETY: plain foreground-window query.
+    let foreground = unsafe { GetForegroundWindow() };
+    let desktop_foreground =
+        !foreground.is_invalid() && desktop_shell::is_desktop_window(foreground);
+    let threshold = crate::win32::system::drag_threshold();
+    LASSO_TRACKER
+        .with_borrow_mut(|tracker| tracker.on_release(point, desktop_foreground, threshold))
 }
 
 /// Pure double-click detector that fires once per pair of clicks within the
@@ -456,5 +560,54 @@ mod tests {
             let (pt, got_delta) = unpack_desktop_hwheel(wp, lp);
             assert_eq!((pt.x, pt.y, got_delta), (x, y, delta));
         }
+    }
+
+    #[test]
+    fn lasso_tracker_accepts_drags_in_every_direction_and_filters_clicks() {
+        let threshold = Size::new(4, 4);
+        let origin = POINT { x: 200, y: 200 };
+        let mut tracker = LassoTracker::new();
+
+        // Plain right-click below threshold.
+        tracker.on_press(origin, true);
+        assert_eq!(
+            tracker.on_release(POINT { x: 202, y: 199 }, true, threshold),
+            None
+        );
+
+        // Drags in all four quadrants pass.
+        for end in [
+            POINT { x: 300, y: 280 },
+            POINT { x: 100, y: 280 },
+            POINT { x: 300, y: 100 },
+            POINT { x: 100, y: 100 },
+        ] {
+            tracker.on_press(origin, true);
+            let result = tracker.on_release(end, true, threshold).expect("lasso");
+            assert_eq!((result.0.x, result.0.y), (origin.x, origin.y));
+            assert_eq!((result.1.x, result.1.y), (end.x, end.y));
+        }
+
+        // Press on an icon never starts a lasso.
+        tracker.on_press(origin, false);
+        assert_eq!(
+            tracker.on_release(POINT { x: 400, y: 400 }, true, threshold),
+            None
+        );
+
+        // Focus lost before release cancels the lasso.
+        tracker.on_press(origin, true);
+        assert_eq!(
+            tracker.on_release(POINT { x: 400, y: 400 }, false, threshold),
+            None
+        );
+
+        // Explicit cancel clears any pending press.
+        tracker.on_press(origin, true);
+        tracker.cancel();
+        assert_eq!(
+            tracker.on_release(POINT { x: 400, y: 400 }, true, threshold),
+            None
+        );
     }
 }

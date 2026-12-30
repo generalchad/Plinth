@@ -125,6 +125,7 @@ Where each kind of code lives. Paths are under `crates/`.
 | The mouse wheel: zoom, Details sideways, the view's axis | `plinth-app/src/app/wheel.rs` |
 | Ctrl+wheel, zoom, the zoom pop-up's behavior | `plinth-app/src/app/zoom.rs` |
 | Drag, drag image, drag out | `plinth-app/src/app/drag.rs`, `plinth-app/src/app/drag_spaces.rs`, `plinth-app/src/app/snap.rs` |
+| Right-drag lasso space and lens creation | `plinth-app/src/app/lasso.rs`, `plinth-core/src/placement.rs` (`drawn_space_rect`) |
 | Clickable lens breadcrumbs | `plinth-platform/src/render/d2d/breadcrumbs.rs`, `plinth-app/src/app/lens_breadcrumbs.rs` |
 | Light and dark theme pairs | `plinth-app/src/app/view/theme_pair.rs` |
 | Find anything global search pop-up | `plinth-core/src/search.rs`, `plinth-app/src/app/find.rs`, `plinth-platform/src/render/find_popup.rs`, `plinth-platform/src/render/d2d/find_popup.rs`, `plinth-platform/src/win32/find_popup.rs`, `plinth-platform/src/win32/runtime/ui_find.rs` |
@@ -609,31 +610,7 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
 
 ### Draw a space on the desktop (ROADMAP F-69, D27)
 
-A right-drag lasso on the desktop, then "New space here" or "New lens here…"
-at the drawn rectangle. D27 holds the rules (amended 2026-12-30 with the
-settled Explorer-desktop design); read it first.
-
-- [ ] **C16. The lasso on Explorer's desktop (platform, app).** After: C14, C15.
-  - Wire D27's Explorer-desktop lasso (2026-12-30 amendment): add
-    `DESKTOP_RBUTTON_DOWN` and `DESKTOP_RBUTTON_UP` in `win32/messages.rs`,
-    `Event::DesktopLasso` in `input.rs`, `watch_desktop_lasso` + pure
-    `LassoTracker` in `win32/outside_click.rs` (sharing `Hook::Mouse` on
-    `win32/hook_thread.rs`, never swallowing or delaying events, off while
-    takeover is active), `first_listview` in `win32/desktop_icons.rs`,
-    `explorer_desktop_items_in` (using `ClientToScreen` on the desktop
-    listview and `paths_in_lasso`) in `win32/desktop_items.rs`, controller
-    dispatch in `win32/controller.rs`, and `Ui::watch_desktop_lasso` in
-    `win32/runtime/ui_input.rs`.
-  - In `plinth-app`: sync `watch_desktop_lasso(!self.layer_active())` in
-    `app/selection.rs`, mark `Event::DesktopLasso` as desktop activity in
-    `app/visibility.rs`, and handle `Event::DesktopLasso` in `app/lasso.rs`
-    using the same `lasso_menu_entries` and `open_drawn_*` actions as C15.
-  - Tests: `LassoTracker` (all directions, below threshold, icon press,
-    focus lost, cancel) and `paths_in_lasso` (empty, overlap, disjoint,
-    negative screen coordinates).
-  - Ends F-69: update `ROADMAP.md` (section 7 and M3 item 6), `CONTEXT.md`,
-    `README.md`, and `CHANGELOG.md`, and add a section V row for checking
-    the lasso with takeover off.
+Built (D27); on-screen checks in section V (`C15`, `C16`).
 
 ### Multi-monitor & display-topology resilience (ROADMAP M6, F-19, D38)
 
@@ -2035,6 +2012,7 @@ that has it.
 | C28 (F-12, D40) | **[needs human]** On a multi-monitor setup at 100 % and 150 % DPI: (1) open **Settings > Plinth > Pages** and create **Work** and **Gaming** pages (confirm **Default** is seeded for existing spaces); (2) move a space between pages via **Position ▸ Page** and **Settings > This space > View > Desktop page**, and pin one space with **Pin to all pages**; (3) switch pages via the floating bottom-center switcher bar (arrows, pills, and wheel), the tray **Pages** submenu (**Show page switcher**, **Next page**, **Previous page**), global hotkeys, and—after enabling **Switch pages with empty-desktop swipe or tilt**—empty-desktop horizontal tilt and middle-drag / `Alt`+drag swipe (confirm normal scrolling and plain marquee drags are unaffected); (4) test **Instant**, **Fade**, and **Fly** transitions with Windows' "Animation effects" both on and off; (5) delete the active page and press **Undo** to verify the page, its active state, and space assignments return; (6) restart Plinth and verify instant reversible switching with no file duplication on disk. |
 | Explorer display flags (`SHELLSTATEA`) | **[needs human]** Toggle Explorer's Folder Options **Show encrypted or compressed NTFS files in color** and **Hide protected operating system files** with Match Explorer's display enabled: verify compressed/encrypted file label coloring (`show_compressed_color`) and protected OS files on the desktop layer (`show_superhidden`) match Explorer. |
 | C15 (F-69, D27) | **[needs human]** With takeover on, right-drag on empty desktop in each direction and across a monitor edge, with **Snap resized spaces to whole columns and rows** on and off: verify the marquee selects only loose icons, release shows **New space here**, **New lens here…**, and (when icons were selected) **New space with this item** / **New space with these N items**, each creates at the drawn rectangle (and moves selected icons in), Ctrl+Z undoes each in one step, and a plain right-click still shows the old menu and places a new space by D10. |
+| C16 (F-69, D27) | **[needs human]** With takeover off, right-drag on empty Explorer desktop in each direction, over empty space and over desktop icons (and across monitors with negative coordinates if available): verify Plinth's lasso menu opens at release with **New space here**, **New lens here…**, and **New space with this item** / **New space with these N items**, each creates at the drawn rectangle (and moves enclosed items in), Ctrl+Z undoes each in one step, a plain right-click still opens Explorer's own menu, desktop lock greys all three entries, and turning takeover on disables the Explorer lasso hook. |
 
 ## Found while working
 

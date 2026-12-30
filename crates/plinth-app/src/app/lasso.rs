@@ -147,6 +147,24 @@ impl App {
             .collect()
     }
 
+    /// Opens the lasso menu after a right-drag on Explorer's own desktop
+    /// (takeover off, ROADMAP F-69, D27).
+    pub(super) fn on_explorer_lasso(
+        &mut self,
+        ui: &mut Ui,
+        from: Point,
+        to: Point,
+        items: Vec<PathBuf>,
+    ) {
+        let entries = super::menus::lasso_menu_entries(items.len());
+        self.hold_for_menu(ui, true);
+        let picked = self.popup_menu(ui, entries, to);
+        self.hold_for_menu(ui, false);
+        if let Some(choice) = picked {
+            self.run_lasso_choice(ui, choice, from, to, items);
+        }
+    }
+
     /// Runs a lasso menu choice if `raw` is one of the lasso's entries.
     pub(super) fn run_lasso_choice(
         &mut self,

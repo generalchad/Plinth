@@ -268,6 +268,37 @@ unsafe extern "system" fn wndproc(
                 }
                 LRESULT(0)
             }
+            messages::DESKTOP_RBUTTON_DOWN => {
+                let point = POINT {
+                    x: wparam.0 as isize as i32,
+                    y: lparam.0 as i32,
+                };
+                outside_click::on_desktop_rbutton_down(point);
+                LRESULT(0)
+            }
+            messages::DESKTOP_RBUTTON_UP => {
+                let point = POINT {
+                    x: wparam.0 as isize as i32,
+                    y: lparam.0 as i32,
+                };
+                if let Some((from, to)) = outside_click::on_desktop_rbutton_up(point) {
+                    let lasso = plinth_core::geometry::Rect::new(
+                        from.x.min(to.x),
+                        from.y.min(to.y),
+                        (from.x - to.x).abs(),
+                        (from.y - to.y).abs(),
+                    );
+                    let items = crate::win32::desktop_items::explorer_desktop_items_in(lasso);
+                    runtime::dispatch(Event::DesktopLasso {
+                        from_x: from.x,
+                        from_y: from.y,
+                        to_x: to.x,
+                        to_y: to.y,
+                        items,
+                    });
+                }
+                LRESULT(0)
+            }
             messages::REANCHOR_DESKTOP => {
                 desktop_watch::on_reanchor_message();
                 LRESULT(0)
@@ -405,6 +436,8 @@ mod tests {
         assert_eq!(event(messages::SELECTION_KEY, usize::MAX, 0), None);
         assert_eq!(event(messages::OUTSIDE_PROBE, 0, 0), None);
         assert_eq!(event(messages::DESKTOP_LBUTTON_DOWN, 0, 0), None);
+        assert_eq!(event(messages::DESKTOP_RBUTTON_DOWN, 0, 0), None);
+        assert_eq!(event(messages::DESKTOP_RBUTTON_UP, 0, 0), None);
         assert_eq!(event(messages::REANCHOR_DESKTOP, 0, 0), None);
         assert_eq!(event(messages::RESTACK_PAUSED, 0, 0), None);
         assert_eq!(

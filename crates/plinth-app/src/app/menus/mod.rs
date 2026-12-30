@@ -23,7 +23,7 @@ use entries::{
     new_shortcut_entries, tray_menu_entries, undo_menu_entries,
 };
 
-pub(super) use entries::{GroupTarget, PageTarget, tray_pages_menu};
+pub(super) use entries::{GroupTarget, PageTarget, lasso_menu_entries, tray_pages_menu};
 pub(super) use new_space::new_space_command;
 
 pub(super) use entries::menu_item;
