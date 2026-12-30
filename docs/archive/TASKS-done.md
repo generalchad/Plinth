@@ -664,3 +664,4 @@ Append one ID and title per completed task under [rule 7](../TASKS.md#how-to-wor
 - **C28c.** Desktop page menus, global hotkeys, Settings management, active-page visibility, and undo (ROADMAP F-12, D40; core, config, app).
 - **C28d.** Floating page switcher bar, optional empty-desktop swipe/tilt gestures, Instant/Fade/Fly transitions, and docs (ROADMAP F-12, D40; config, platform, app, needs human).
 - **C28.** Multi-page desktop layouts (ROADMAP F-12, D40; core, config, app, platform, needs human).
+- **C13.** Spike Explorer's desktop menu and icon read for the lasso (senior, design).

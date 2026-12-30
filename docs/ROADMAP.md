@@ -1139,7 +1139,41 @@ A native, lightweight, offline Windows desktop organizer that:
       "New space here" / "New lens here…" / "with these N items" reach
       Explorer's menu and how icons inside the lasso are read remain `C13`'s
       technical spike.
-  - Work items: `TASKS.md` C13-C16.
+    - *Amended 2026-12-30 (maintainer, `C13`):* Explorer's desktop half is
+      settled as follows:
+      - *The menu.* Explorer's `SysListView32` turns a right-drag from empty
+        desktop space into a marquee selection and does not open the desktop
+        background context menu on release; static registry verbs
+        (`desktop_verbs`) also cannot carry a dynamic item count or a lens
+        entry and sit behind Windows 11's "Show more options". Instead, while
+        takeover is off, the shared `WH_MOUSE_LL` hook on
+        `win32/hook_thread.rs` (`win32/outside_click.rs`) observes
+        `WM_RBUTTONDOWN` and `WM_RBUTTONUP` without ever swallowing or
+        delaying mouse events and posts their screen points to the controller.
+        On `WM_RBUTTONDOWN`, the UI thread verifies `is_outside`,
+        `is_desktop`, and `is_empty_desktop_spot`; on `WM_RBUTTONUP`, if the
+        desktop shell still holds the foreground and the drag passed
+        `drag_threshold()`, Plinth dispatches `Event::DesktopLasso` directly
+        inside the running instance and opens its own popup menu at the
+        release point with "New space here", "New lens here…", and (when
+        icons were enclosed) "New space with this item" / "New space with
+        these N items". A plain right-click below the drag threshold is
+        ignored so Explorer's own menu opens untouched. No rectangle is
+        persisted across processes or written to the registry; dismissing the
+        menu discards the lasso immediately. While desktop lock (D57) is on,
+        all three entries grey and refuse.
+      - *Icons inside.* On release, `explorer_desktop_items_in(lasso)` reads
+        Explorer's desktop `IFolderView` (`desktop_shell_view`), translates
+        each item's `GetItemPosition` from `SysListView32` client space to
+        virtual-screen coordinates via `ClientToScreen` on the desktop
+        listview (handling monitors left of or above primary), intersects each
+        `GetSpacing` cell with the normalized lasso rect, and collects
+        filesystem paths (skipping virtual items like This PC / Recycle Bin).
+        "New space with these N items" adds them via `App::add_to_space`
+        (`DropAction::Move`, D3) inside the same creation undo entry.
+      - *Safety.* `hook_proc` never blocks, logs, or swallows events, and the
+        lasso watch is turned off whenever takeover (`layer_active`) is active.
+  - Work items: `TASKS.md` C14-C16.
 
 - **D28. Items hug as Explorer's do (2026-11-14, maintainer).** An item's
   highlight in an icon view filled its whole cell, so it was much larger

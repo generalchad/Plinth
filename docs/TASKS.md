@@ -610,33 +610,10 @@ second shortcut writer. The drop side is `win32/drop_target.rs`
 ### Draw a space on the desktop (ROADMAP F-69, D27)
 
 A right-drag lasso on the desktop, then "New space here" or "New lens here…"
-at the drawn rectangle. D27 holds the rules; read it first. Nothing here is
-scheduled yet (ROADMAP M3 item 6), and C14-C16 wait for C13: D27 wants the
-Explorer-desktop menu and icon-detection spike settled before any of the code
-lands.
+at the drawn rectangle. D27 holds the rules (amended 2026-12-30 with the
+settled Explorer-desktop design); read it first.
 
-- **C13. Spike Explorer's desktop menu and icon read for the lasso (senior,
-  design).** The hook architecture is settled in `ROADMAP.md` D27 (amended
-  2026-12-07): when takeover is off and Quick-hide double-click (`F-10`) or
-  desktop lasso (`F-69`) is enabled, one shared `WH_MOUSE_LL` hook on
-  `win32/hook_thread.rs` observes desktop mouse input without swallowing or
-  delaying events (auto-reinstalled if dropped). Spike and propose to the
-  maintainer the remaining Explorer-side details:
-  - *The menu.* Explorer's desktop menu shows Plinth's registry verbs
-    (`desktop_verbs` in `app/visibility.rs`), which have fixed labels and no
-    lens entry, and each re-launches Plinth with a flag (`--new-space`)
-    that signals the running copy. Say how "New space here", "New lens
-    here…", and "New space with these N items" reach that menu, or what
-    stands in for them, how the rectangle gets from the hook to the copy
-    that creates the space, and for how long after the drag it still counts.
-  - *The icons inside.* Say how Plinth learns which of Explorer's icons
-    the lasso held, for the count and for the move.
-  - *Safety.* The hook must never swallow or delay a mouse event, and must
-    do nothing while takeover is on (C15 covers that desktop).
-  - Done when: the maintainer approves the Explorer menu + icon proposal, D27
-    is amended with it, and C16 below is rewritten as ready tasks.
-
-- [ ] **C14. The rectangle of a drawn space (pure; core).** After: C13.
+- [ ] **C14. The rectangle of a drawn space (pure; core).**
   - Add one pure function beside `drop_space_origin` in
     `plinth-core/src/placement.rs`. It takes the drawn rectangle, the
     monitor's work area, `snap`, whether `fit_to_grid` is on, and the new
@@ -651,7 +628,7 @@ lands.
     whose rows fill the width (Details), where only the height fits.
   - Done when: the gates pass with the new tests. No caller yet.
 
-- [ ] **C15. The lasso on the taken-over desktop (app).** After: C13, C14.
+- [ ] **C15. The lasso on the taken-over desktop (app).** After: C14.
   - A right-button drag from an empty spot of the layer starts the same
     `Drag::Marquee` a left drag does there (`app/pointer/mod.rs`,
     `Surface::Desktop`) and selects the loose icons it covers. A right
@@ -677,10 +654,27 @@ lands.
     setting on and off; each entry; Ctrl+Z after each; a plain right click
     still shows the old menu and places a new space by D10.
 
-- **C16. The lasso on Explorer's desktop (platform, app).** After: C13,
-  C14. Still to design: C13 rewrites this entry as ready tasks. It ends
-  F-69: the ROADMAP section 7 row, `CONTEXT.md`, and the `CHANGELOG.md` line
-  for the whole feature land with its last task.
+- [ ] **C16. The lasso on Explorer's desktop (platform, app).** After: C14, C15.
+  - Wire D27's Explorer-desktop lasso (2026-12-30 amendment): add
+    `DESKTOP_RBUTTON_DOWN` and `DESKTOP_RBUTTON_UP` in `win32/messages.rs`,
+    `Event::DesktopLasso` in `input.rs`, `watch_desktop_lasso` + pure
+    `LassoTracker` in `win32/outside_click.rs` (sharing `Hook::Mouse` on
+    `win32/hook_thread.rs`, never swallowing or delaying events, off while
+    takeover is active), `first_listview` in `win32/desktop_icons.rs`,
+    `explorer_desktop_items_in` (using `ClientToScreen` on the desktop
+    listview and `paths_in_lasso`) in `win32/desktop_items.rs`, controller
+    dispatch in `win32/controller.rs`, and `Ui::watch_desktop_lasso` in
+    `win32/runtime/ui_input.rs`.
+  - In `plinth-app`: sync `watch_desktop_lasso(!self.layer_active())` in
+    `app/selection.rs`, mark `Event::DesktopLasso` as desktop activity in
+    `app/visibility.rs`, and handle `Event::DesktopLasso` in `app/lasso.rs`
+    using the same `lasso_menu_entries` and `open_drawn_*` actions as C15.
+  - Tests: `LassoTracker` (all directions, below threshold, icon press,
+    focus lost, cancel) and `paths_in_lasso` (empty, overlap, disjoint,
+    negative screen coordinates).
+  - Ends F-69: update `ROADMAP.md` (section 7 and M3 item 6), `CONTEXT.md`,
+    `README.md`, and `CHANGELOG.md`, and add a section V row for checking
+    the lasso with takeover off.
 
 ### Multi-monitor & display-topology resilience (ROADMAP M6, F-19, D38)
 
