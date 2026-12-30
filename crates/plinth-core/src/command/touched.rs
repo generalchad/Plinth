@@ -91,7 +91,9 @@ impl Desktop {
             | Command::SetLensView { id, .. }
             | Command::SyncLens { id, .. }
             | Command::AutoArrange { id }
-            | Command::SetSpaceMonitor { id, .. } => Touched::spaces([*id]),
+            | Command::SetSpaceMonitor { id, .. }
+            | Command::MoveSpaceToPage { id, .. }
+            | Command::SetSpacePinned { id, .. } => Touched::spaces([*id]),
             Command::MergeSpaces { source, target, .. } => Touched::spaces([*target, *source]),
             Command::MoveSpaces { ids, .. } => Touched::spaces(ids.iter().copied()),
             Command::RestoreSpaces { spaces } => Touched::spaces(spaces.iter().map(|(id, _)| *id)),
@@ -118,7 +120,20 @@ impl Desktop {
                 Touched::layer()
             }
             // A switch on the desktop itself; no space or item changes.
-            Command::SetDesktopLocked { .. } => Touched::default(),
+            Command::SetDesktopLocked { .. }
+            | Command::CreatePage { .. }
+            | Command::RenamePage { .. } => Touched::default(),
+            Command::DeletePage { id } | Command::SwitchPage { id } => {
+                let Some(page) = self.page(*id) else {
+                    return Touched::default();
+                };
+                Touched::spaces(
+                    self.spaces
+                        .iter()
+                        .filter(|space| space.monitor == page.monitor)
+                        .map(|space| space.id),
+                )
+            }
             Command::MoveToDesktop { item } => Touched {
                 spaces: holder(*item).into_iter().collect(),
                 layer: true,
@@ -266,5 +281,59 @@ mod tests {
         let touched = desktop.touched_by(&Command::MoveToDesktop { item });
         assert_eq!(touched.spaces, [a]);
         assert!(touched.layer);
+    }
+
+    #[test]
+    fn page_commands_touch_the_affected_monitor_spaces() {
+        let (mut desktop, a, b, _) = desktop_with_item();
+        let mon_a = crate::monitor::MonitorId::new("mon-a");
+        let mon_b = crate::monitor::MonitorId::new("mon-b");
+        desktop.space_mut(a).unwrap().monitor = Some(mon_a.clone());
+        desktop.space_mut(b).unwrap().monitor = Some(mon_b);
+        assert!(
+            desktop
+                .apply(
+                    Command::CreatePage {
+                        monitor: Some(mon_a.clone()),
+                        name: "Work".into(),
+                    },
+                    bounds(),
+                )
+                .is_applied()
+        );
+        let page = desktop.pages()[0].id;
+        assert_eq!(
+            desktop.touched_by(&Command::CreatePage {
+                monitor: Some(mon_a.clone()),
+                name: "Gaming".into(),
+            }),
+            Touched::default()
+        );
+        assert_eq!(
+            desktop.touched_by(&Command::RenamePage {
+                id: page,
+                name: "Main".into(),
+            }),
+            Touched::default()
+        );
+        assert_eq!(
+            desktop.touched_by(&Command::SwitchPage { id: page }),
+            Touched::spaces([a])
+        );
+        assert_eq!(
+            desktop.touched_by(&Command::DeletePage { id: page }),
+            Touched::spaces([a])
+        );
+        assert_eq!(
+            desktop.touched_by(&Command::MoveSpaceToPage { id: a, page }),
+            Touched::spaces([a])
+        );
+        assert_eq!(
+            desktop.touched_by(&Command::SetSpacePinned {
+                id: b,
+                pinned: true,
+            }),
+            Touched::spaces([b])
+        );
     }
 }

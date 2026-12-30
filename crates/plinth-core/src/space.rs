@@ -1,10 +1,10 @@
-use serde::{Deserialize, Serialize, Serializer};
+use serde::Deserialize;
 
 use crate::animation::Animations;
 use crate::fold::{FoldSettings, compact_title_rect};
 use crate::geometry::{Point, Rect};
 use crate::icon::SpaceIcon;
-use crate::id::{ItemId, SpaceId};
+use crate::id::{ItemId, PageId, SpaceId};
 use crate::item::Item;
 use crate::layout::GridSpec;
 use crate::monitor::MonitorId;
@@ -94,13 +94,13 @@ pub struct Space {
     // The per-space overrides that `look` replaced: read from older files,
     // merged into `look` by `merge_legacy_overrides`, and never written.
     #[serde(default = "default_opacity", rename = "opacity", skip_serializing)]
-    legacy_opacity: u8,
+    pub(crate) legacy_opacity: u8,
     #[serde(default, rename = "tint", skip_serializing)]
-    legacy_tint: Option<Color>,
+    pub(crate) legacy_tint: Option<Color>,
     #[serde(default, rename = "text", skip_serializing)]
-    legacy_text: Option<Color>,
+    pub(crate) legacy_text: Option<Color>,
     #[serde(default, rename = "icon_size", skip_serializing)]
-    legacy_icon_size: Option<u8>,
+    pub(crate) legacy_icon_size: Option<u8>,
     #[serde(default = "default_title_height")]
     pub title_height: i32,
     /// Set once the user resizes the space. A user-sized space keeps its
@@ -129,6 +129,13 @@ pub struct Space {
     /// temporarily parked on a fallback monitor (D38).
     #[serde(skip)]
     pub(crate) parked: bool,
+    /// Desktop page this space belongs to on its monitor (ROADMAP F-12, D40).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) page: Option<PageId>,
+    /// Whether this space stays visible on every page of its monitor
+    /// (ROADMAP F-12, D40).
+    #[serde(default)]
+    pub(crate) pinned: bool,
     #[serde(skip)]
     pub(crate) items_revision: Revision,
 }
@@ -175,99 +182,12 @@ impl ResizeEdges {
     }
 }
 
-fn default_opacity() -> u8 {
+pub(crate) fn default_opacity() -> u8 {
     255
 }
 
 fn default_title_height() -> i32 {
     DEFAULT_TITLE_HEIGHT
-}
-
-fn is_zero(value: &usize) -> bool {
-    *value == 0
-}
-
-fn is_false(value: &bool) -> bool {
-    !*value
-}
-
-/// The fields of `Space` that are saved. A lens's items are a view of its
-/// folder, so they are omitted: `SyncLens` fills them again on startup.
-#[derive(Serialize)]
-struct PersistedSpace<'a> {
-    id: SpaceId,
-    title: &'a str,
-    rect: Rect,
-    locked: bool,
-    #[serde(rename = "rolled_up")]
-    folded: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    fold: Option<FoldSettings>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    animations: Option<Animations>,
-    custom: bool,
-    title_height: i32,
-    user_sized: bool,
-    /// Omitted when off, so a space without them looks as it always did.
-    #[serde(skip_serializing_if = "is_false")]
-    privacy: bool,
-    #[serde(skip_serializing_if = "is_false")]
-    exclude_capture: bool,
-    #[serde(skip_serializing_if = "is_false")]
-    never_hide: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    monitor: Option<&'a MonitorId>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    home_rect: Option<Rect>,
-    /// Shown left of the title. A reference, resolved when drawn.
-    #[serde(skip_serializing_if = "SpaceIcon::is_none")]
-    icon: SpaceIcon,
-    #[serde(skip_serializing_if = "SpaceView::is_default")]
-    view: SpaceView,
-    #[serde(skip_serializing_if = "TabSettings::is_default")]
-    tabs: TabSettings,
-    #[serde(skip_serializing_if = "is_zero")]
-    current_page: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tab: Option<TabMembership>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    look: Option<&'a SpaceLook>,
-    /// Omitted for an ordinary space, so its file looks as it always did.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    source: Option<&'a SpaceSource>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    items: Option<&'a [Item]>,
-}
-
-impl Serialize for Space {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        PersistedSpace {
-            id: self.id,
-            title: &self.title,
-            rect: self.rect,
-            locked: self.locked,
-            folded: self.folded,
-            fold: self.fold,
-            animations: self.animations,
-            custom: self.custom,
-            title_height: self.title_height,
-            user_sized: self.user_sized,
-            privacy: self.privacy,
-            exclude_capture: self.exclude_capture,
-            never_hide: self.never_hide,
-            monitor: self.monitor.as_ref(),
-            home_rect: self.home_rect,
-            icon: self.icon.clone(),
-            view: self.view.clone(),
-            tabs: self.tabs.clone(),
-            current_page: self.current_page,
-            tab: self.tab,
-            look: self.look.as_ref(),
-            source: (!self.source.is_items()).then_some(&self.source),
-            items: (!self.is_lens()).then_some(self.items.as_slice()),
-        }
-        .serialize(serializer)
-    }
 }
 
 impl Space {
@@ -301,6 +221,8 @@ impl Space {
             monitor: None,
             home_rect: None,
             parked: false,
+            page: None,
+            pinned: false,
             items_revision: Revision::default(),
         }
     }
@@ -324,6 +246,18 @@ impl Space {
     /// its home monitor is disconnected.
     pub fn parked(&self) -> bool {
         self.parked
+    }
+
+    /// Desktop page this space belongs to on its monitor, if assigned
+    /// (ROADMAP F-12, D40).
+    pub fn page(&self) -> Option<PageId> {
+        self.page
+    }
+
+    /// Whether this space stays visible on every page of its monitor
+    /// (ROADMAP F-12, D40).
+    pub fn pinned(&self) -> bool {
+        self.pinned
     }
 
     /// Clears the cached home rect after a user-driven geometry change so the
@@ -439,6 +373,8 @@ impl Space {
             monitor,
             home_rect,
             parked: _,
+            page,
+            pinned,
             items_revision: _,
         } = self;
         let Self {
@@ -470,6 +406,8 @@ impl Space {
             monitor: other_monitor,
             home_rect: other_home_rect,
             parked: _,
+            page: other_page,
+            pinned: other_pinned,
             items_revision: _,
         } = other;
         id == other_id
@@ -498,6 +436,8 @@ impl Space {
             && never_hide == other_never_hide
             && monitor == other_monitor
             && home_rect == other_home_rect
+            && page == other_page
+            && pinned == other_pinned
             && items_match_ignoring_facts(items, other_items, self.keeps_sorted())
     }
 
@@ -538,6 +478,8 @@ impl Space {
             monitor: self.monitor.clone(),
             home_rect: self.home_rect,
             parked: self.parked,
+            page: self.page,
+            pinned: self.pinned,
             items_revision: self.items_revision,
         }
     }
@@ -691,52 +633,6 @@ impl Space {
     /// spacing while it is customized.
     pub fn grid(&self, global: GridSpec) -> GridSpec {
         self.active_look().map_or(global, |look| look.grid(global))
-    }
-
-    /// Drops the per-space overrides read from an older file without applying
-    /// them, for files whose values meant something else (config v1).
-    pub fn clear_legacy_overrides(&mut self) {
-        self.legacy_opacity = default_opacity();
-        self.legacy_tint = None;
-        self.legacy_text = None;
-        self.legacy_icon_size = None;
-    }
-
-    /// Converts the per-space overrides of older files (opacity, tint, text,
-    /// icon size) into a customized `look` that starts from the global
-    /// settings. Opacity becomes the tint opacity it produced, and a tint or
-    /// text color turns on custom colors, taking the other color from the
-    /// palette shown at the time. Returns whether anything was merged.
-    pub fn merge_legacy_overrides(
-        &mut self,
-        global: &Theme,
-        layout: &GridSpec,
-        system_dark: bool,
-    ) -> bool {
-        let opacity = std::mem::replace(&mut self.legacy_opacity, default_opacity());
-        let tint = self.legacy_tint.take();
-        let text = self.legacy_text.take();
-        let icon_size = self.legacy_icon_size.take();
-        if opacity == default_opacity() && tint.is_none() && text.is_none() && icon_size.is_none() {
-            return false;
-        }
-        let mut look = SpaceLook::from_global(global, layout);
-        if let Some(icon_size) = icon_size {
-            look.theme.icon_size = icon_size;
-        }
-        if opacity != default_opacity() {
-            look.theme.tint_opacity =
-                ((global.tint_opacity as u32 * opacity as u32 + 127) / 255) as u8;
-        }
-        if tint.is_some() || text.is_some() {
-            let palette = global.palette(system_dark);
-            look.theme.custom_colors = true;
-            look.theme.tint = tint.unwrap_or(palette.tint).with_alpha(255);
-            look.theme.text = text.unwrap_or(palette.title_text);
-        }
-        self.look = Some(look.clamped());
-        self.custom = true;
-        true
     }
 }
 

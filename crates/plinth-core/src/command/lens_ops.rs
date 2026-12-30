@@ -22,11 +22,13 @@ impl Desktop {
         bounds: Rect,
     ) -> CommandOutcome {
         let rect = clamp_to_bounds(rect, bounds);
+        let page = self.active_page_for(None);
         let id = self.add_space(title, rect);
         if let Some(space) = self.space_mut(id) {
             space.source = SpaceSource::Folder(folder.clamped());
             space.locked = locked;
             space.view = view.clamped();
+            space.page = page;
         }
         CommandOutcome::Applied
     }

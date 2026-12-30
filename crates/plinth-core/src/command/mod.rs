@@ -5,9 +5,11 @@
 //! method in the submodule for what it changes. To add a command, add the
 //! variant here, one dispatch arm, and the method beside its neighbours.
 
+mod classify;
 mod item_ops;
 mod layer_ops;
 mod lens_ops;
+mod page_ops;
 mod space_ops;
 mod tab_ops;
 mod touched;
@@ -20,7 +22,7 @@ use crate::fold::FoldSettings;
 use crate::geometry::{Point, Rect, Size};
 use crate::grouping::Grouping;
 use crate::icon::SpaceIcon;
-use crate::id::{ItemId, SpaceId};
+use crate::id::{ItemId, PageId, SpaceId};
 use crate::item::{Item, ItemFacts};
 use crate::layout::{GridSpec, arrange_space, clamp_to_bounds, position_items};
 use crate::sort::SortRule;
@@ -385,137 +387,40 @@ pub enum Command {
     ApplyMonitorTopology {
         monitors: Vec<crate::monitor::MonitorInfo>,
     },
-}
-
-impl Command {
-    /// Whether this command purely arranges, so the desktop lock refuses it
-    /// (ROADMAP D57). A command that is half of a file operation (`AddItem`,
-    /// `MoveItem`, `RemoveItem`, `RenameItem`, `DeleteSpace`, `MoveToDesktop`),
-    /// that restores an earlier state (`RestoreSpaces`), or that also runs
-    /// automatically (`SyncLens`, `Reflow`, `KeepSize`, ...) passes here: the
-    /// app refuses the user's action before any file is touched, and core must
-    /// never leave a file operation half done. Exhaustive with no wildcard so
-    /// new variants must opt in or out explicitly.
-    pub fn arranges(&self) -> bool {
-        match self {
-            Self::CreateSpace { .. }
-            | Self::CreateLens { .. }
-            | Self::MoveSpace { .. }
-            | Self::MoveSpaces { .. }
-            | Self::SetSpaceRect { .. }
-            | Self::PlaceSpace { .. }
-            | Self::ResizeSpace { .. }
-            | Self::FitToContents { .. }
-            | Self::FitLensColumns { .. }
-            | Self::SortSpace { .. }
-            | Self::ToggleLock { .. }
-            | Self::MergeSpaces { .. }
-            | Self::DetachTab { .. }
-            | Self::ReorderTab { .. }
-            | Self::ReorderItem { .. }
-            | Self::ReorderItems { .. }
-            | Self::AutoArrange { .. }
-            | Self::SnapAll
-            | Self::SetDesktopItemPosition { .. }
-            | Self::SetSpaceMonitor { .. } => true,
-            Self::SetLensFolder { .. }
-            | Self::SetLensTitle { .. }
-            | Self::SetLensView { .. }
-            | Self::SyncLens { .. }
-            | Self::DeleteSpace { .. }
-            | Self::RenameSpace { .. }
-            | Self::SetSpaceView { .. }
-            | Self::SetSpaceTabs { .. }
-            | Self::SetSpacePage { .. }
-            | Self::SetSpaceIcon { .. }
-            | Self::SetSpacePrivacy { .. }
-            | Self::SetSpaceExcludeCapture { .. }
-            | Self::SetSpaceNeverHide { .. }
-            | Self::KeepSize { .. }
-            | Self::ResumeAutoSize { .. }
-            | Self::Reflow { .. }
-            | Self::CustomizeSpace { .. }
-            | Self::SetSpaceLook { .. }
-            | Self::SetSpaceSettings { .. }
-            | Self::RestoreSpaces { .. }
-            | Self::ToggleFold { .. }
-            | Self::SetFolded { .. }
-            | Self::SetSpaceFold { .. }
-            | Self::SetSpaceAnimations { .. }
-            | Self::SelectTab { .. }
-            | Self::AddItem { .. }
-            | Self::RemoveItem { .. }
-            | Self::MoveItem { .. }
-            | Self::RenameItem { .. }
-            | Self::RefreshItemFacts { .. }
-            | Self::SyncDesktop { .. }
-            | Self::MoveToDesktop { .. }
-            | Self::SetDesktopLocked { .. }
-            | Self::ApplyMonitorTopology { .. } => false,
-        }
-    }
-
-    /// Whether this command can add, remove, reorder, rename, or update facts
-    /// of items inside a space. Exhaustive with no wildcard so new variants must
-    /// opt in or out explicitly.
-    pub(crate) fn mutates_items(&self) -> bool {
-        match self {
-            Self::CreateSpace { .. }
-            | Self::CreateLens { .. }
-            | Self::SetSpaceView { .. }
-            | Self::SortSpace { .. }
-            | Self::RestoreSpaces { .. }
-            | Self::SetLensFolder { .. }
-            | Self::SyncLens { .. }
-            | Self::AddItem { .. }
-            | Self::RemoveItem { .. }
-            | Self::MoveItem { .. }
-            | Self::ReorderItem { .. }
-            | Self::ReorderItems { .. }
-            | Self::RenameItem { .. }
-            | Self::RefreshItemFacts { .. }
-            | Self::MoveToDesktop { .. } => true,
-            Self::DeleteSpace { .. }
-            | Self::RenameSpace { .. }
-            | Self::SetSpaceTabs { .. }
-            | Self::SetSpacePage { .. }
-            | Self::SetSpaceIcon { .. }
-            | Self::SetSpacePrivacy { .. }
-            | Self::SetSpaceExcludeCapture { .. }
-            | Self::SetSpaceNeverHide { .. }
-            | Self::MoveSpace { .. }
-            | Self::MoveSpaces { .. }
-            | Self::SetSpaceRect { .. }
-            | Self::PlaceSpace { .. }
-            | Self::ResizeSpace { .. }
-            | Self::FitToContents { .. }
-            | Self::FitLensColumns { .. }
-            | Self::KeepSize { .. }
-            | Self::ResumeAutoSize { .. }
-            | Self::Reflow { .. }
-            | Self::CustomizeSpace { .. }
-            | Self::SetSpaceLook { .. }
-            | Self::SetSpaceSettings { .. }
-            | Self::ToggleLock { .. }
-            | Self::ToggleFold { .. }
-            | Self::SetFolded { .. }
-            | Self::SetSpaceFold { .. }
-            | Self::SetSpaceAnimations { .. }
-            | Self::MergeSpaces { .. }
-            | Self::DetachTab { .. }
-            | Self::SelectTab { .. }
-            | Self::ReorderTab { .. }
-            | Self::SetLensTitle { .. }
-            | Self::SetLensView { .. }
-            | Self::AutoArrange { .. }
-            | Self::SnapAll
-            | Self::SyncDesktop { .. }
-            | Self::SetDesktopItemPosition { .. }
-            | Self::SetDesktopLocked { .. }
-            | Self::SetSpaceMonitor { .. }
-            | Self::ApplyMonitorTopology { .. } => false,
-        }
-    }
+    /// Creates a named desktop page on `monitor` (or unassigned when `None`).
+    /// The first page on a monitor becomes active automatically (ROADMAP F-12,
+    /// D40).
+    CreatePage {
+        monitor: Option<crate::monitor::MonitorId>,
+        name: String,
+    },
+    /// Renames desktop page `id` (ROADMAP F-12, D40).
+    RenamePage {
+        id: PageId,
+        name: String,
+    },
+    /// Deletes desktop page `id`, switching to and reassigning its spaces to a
+    /// neighbouring page on the same monitor. Rejected when `id` is the only
+    /// page on its monitor (ROADMAP F-12, D40).
+    DeletePage {
+        id: PageId,
+    },
+    /// Activates desktop page `id` on its monitor (ROADMAP F-12, D40).
+    SwitchPage {
+        id: PageId,
+    },
+    /// Moves space `id` to desktop page `page` on the same monitor (ROADMAP
+    /// F-12, D40).
+    MoveSpaceToPage {
+        id: SpaceId,
+        page: PageId,
+    },
+    /// Pins or unpins space `id` across all pages of its monitor (ROADMAP
+    /// F-12, D40).
+    SetSpacePinned {
+        id: SpaceId,
+        pinned: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -687,6 +592,12 @@ impl Desktop {
                 monitors,
             } => self.apply_set_space_monitor(id, monitor, &monitors),
             Command::ApplyMonitorTopology { monitors } => self.apply_monitor_topology(&monitors),
+            Command::CreatePage { monitor, name } => self.apply_create_page(monitor, name),
+            Command::RenamePage { id, name } => self.apply_rename_page(id, name),
+            Command::DeletePage { id } => self.apply_delete_page(id),
+            Command::SwitchPage { id } => self.apply_switch_page(id),
+            Command::MoveSpaceToPage { id, page } => self.apply_move_space_to_page(id, page),
+            Command::SetSpacePinned { id, pinned } => self.apply_set_space_pinned(id, pinned),
         };
         if !outcome.is_applied() {
             return outcome;

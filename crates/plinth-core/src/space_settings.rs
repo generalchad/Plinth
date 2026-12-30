@@ -29,6 +29,8 @@ pub struct SpaceSettings {
     pub exclude_capture: bool,
     /// Whether Quick-hide leaves the space visible (D35).
     pub never_hide: bool,
+    /// Whether the space stays visible on every page of its monitor (ROADMAP F-12, D40).
+    pub pinned: bool,
 }
 
 /// Sets each listed field of `$target` that differs between `$from` and `$to`
@@ -49,7 +51,7 @@ impl SpaceSettings {
     pub fn take_changes(&mut self, from: &Self, to: &Self) {
         take_fields!(
             SpaceSettings {
-                custom, look, fold, animations, privacy, exclude_capture, never_hide;
+                custom, look, fold, animations, privacy, exclude_capture, never_hide, pinned;
                 title, view, tabs, folder,
             },
             self, from, to
@@ -154,6 +156,7 @@ impl Space {
             privacy: self.privacy,
             exclude_capture: self.exclude_capture,
             never_hide: self.never_hide,
+            pinned: self.pinned,
         }
     }
 
@@ -177,6 +180,7 @@ impl Space {
             privacy,
             exclude_capture,
             never_hide,
+            pinned,
         } = settings;
         self.title = title;
         self.custom = custom;
@@ -191,6 +195,7 @@ impl Space {
         self.privacy = privacy;
         self.exclude_capture = exclude_capture;
         self.never_hide = never_hide;
+        self.pinned = pinned;
     }
 }
 
@@ -247,6 +252,7 @@ mod tests {
         after.view.compact = true;
         after.view.sort.key = SortKey::Size;
         after.tabs.enabled = true;
+        after.pinned = true;
         after.folder.as_mut().unwrap().limit = 20;
 
         let mut merged = saved.clone();
@@ -256,6 +262,7 @@ mod tests {
         expected.view.compact = true;
         expected.view.sort.key = SortKey::Size;
         expected.tabs.enabled = true;
+        expected.pinned = true;
         expected.folder.as_mut().unwrap().limit = 20;
         assert_eq!(merged, expected);
     }

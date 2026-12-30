@@ -651,11 +651,20 @@ pub fn clamp_to_bounds(rect: Rect, bounds: Rect) -> Rect {
 }
 
 pub fn resolve_collisions(spaces: &mut [Space], gap: i32, bounds: Rect) {
+    resolve_collisions_where(spaces, gap, bounds, |_| true);
+}
+
+pub(crate) fn resolve_collisions_where(
+    spaces: &mut [Space],
+    gap: i32,
+    bounds: Rect,
+    include: impl Fn(&Space) -> bool,
+) {
     let mut placed: Vec<Rect> = Vec::with_capacity(spaces.len());
     for space in spaces.iter_mut() {
         // A hidden tab sits under its group's shown one; the group follows
         // that one afterwards.
-        if space.is_hidden_tab() {
+        if space.is_hidden_tab() || !include(space) {
             continue;
         }
         if space.locked {

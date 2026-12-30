@@ -17,6 +17,7 @@ use crate::desktop::Desktop;
 use crate::geometry::Rect;
 use crate::id::{ItemId, SpaceId};
 use crate::layout::{GridSpec, TITLE_HEIGHT_RANGE};
+use crate::page::Page;
 use crate::space::Space;
 
 /// Maximum number of spaces retained when loading an untrusted layout snapshot.
@@ -41,14 +42,17 @@ pub const MAX_REASON_CHARS: usize = 100;
 #[serde(default)]
 pub struct LayoutSnapshot {
     pub layout: GridSpec,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<Page>,
     pub spaces: Vec<Space>,
 }
 
 impl LayoutSnapshot {
-    /// Captures `desktop`'s grid and spaces (stripping live lens items).
+    /// Captures `desktop`'s grid, pages, and spaces (stripping live lens items).
     pub fn from_desktop(desktop: &Desktop) -> Self {
         Self {
             layout: desktop.layout,
+            pages: desktop.pages().to_vec(),
             spaces: desktop.spaces().iter().map(Space::undo_snapshot).collect(),
         }
     }
@@ -86,11 +90,14 @@ impl LayoutSnapshot {
         desktop.clamp_space_views();
         desktop.clamp_space_tabs();
         desktop.clamp_monitors();
+        desktop.pages = self.pages;
+        desktop.repair_pages();
         desktop.repair_tab_groups();
         desktop.clamp_lens_views();
         desktop.clear_lens_items();
         Self {
             layout: desktop.layout,
+            pages: desktop.pages,
             spaces: desktop.spaces,
         }
     }
@@ -121,6 +128,7 @@ impl LayoutSnapshot {
             .collect();
         LayoutDiff {
             grid_changed: self.layout != other.layout,
+            pages_changed: self.pages != other.pages,
             added,
             removed,
             changed,
@@ -237,6 +245,7 @@ pub struct PreparedRestore {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LayoutDiff {
     pub grid_changed: bool,
+    pub pages_changed: bool,
     pub added: Vec<SpaceId>,
     pub removed: Vec<SpaceId>,
     pub changed: Vec<SpaceId>,
@@ -245,6 +254,7 @@ pub struct LayoutDiff {
 impl LayoutDiff {
     pub fn is_empty(&self) -> bool {
         !self.grid_changed
+            && !self.pages_changed
             && self.added.is_empty()
             && self.removed.is_empty()
             && self.changed.is_empty()
@@ -843,6 +853,7 @@ mod tests {
         }
         let clamped = LayoutSnapshot {
             layout: GridSpec::default(),
+            pages: Vec::new(),
             spaces,
         }
         .clamped();
@@ -851,6 +862,39 @@ mod tests {
         assert_eq!(clamped.spaces[0].title(), "First");
         assert_eq!(clamped.spaces[0].rect().width, 1);
         assert_eq!(clamped.spaces[0].rect().height, 1);
+    }
+
+    #[test]
+    fn layout_snapshot_captures_repairs_and_diffs_pages() {
+        let mut desktop = desktop_with_items();
+        let before = LayoutSnapshot::from_desktop(&desktop);
+        assert!(
+            desktop
+                .apply(
+                    Command::CreatePage {
+                        monitor: None,
+                        name: "Work".into(),
+                    },
+                    BOUNDS,
+                )
+                .is_applied()
+        );
+        let after = LayoutSnapshot::from_desktop(&desktop);
+        let diff = before.diff(&after);
+        assert!(diff.pages_changed);
+        assert!(!diff.is_empty());
+
+        let mut dirty = after.clone();
+        dirty.pages.push(Page {
+            id: crate::id::PageId(0),
+            name: "Zero".into(),
+            monitor: None,
+            active: true,
+        });
+        let repaired = dirty.clamped();
+        assert_eq!(repaired.pages.len(), 1);
+        assert_eq!(repaired.pages[0].name, "Work");
+        assert!(repaired.pages[0].active);
     }
 
     #[test]

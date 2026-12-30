@@ -22,6 +22,7 @@ pub mod layout;
 pub mod lenient;
 pub mod lens_build;
 pub mod monitor;
+pub mod page;
 pub mod placement;
 pub mod restack;
 pub mod review;
@@ -32,6 +33,7 @@ pub mod source;
 pub mod space;
 mod space_chrome;
 mod space_look;
+mod space_persist;
 mod space_settings;
 pub mod tabs;
 pub mod text;
@@ -56,11 +58,14 @@ pub use fold::{
 pub use geometry::{Point, Rect, Size};
 pub use icon::{IconRef, SpaceIcon};
 pub use icon_set::{Glyph, IconSet};
-pub use id::{GroupId, ItemId, SpaceId};
+pub use id::{GroupId, ItemId, PageId, SpaceId};
 pub use item::{CloudStatus, Item, ItemFacts, ItemKind, SortKey, is_shortcut_file};
 pub use layout::{GridSpec, fit_resized_rect, resize_min_size};
 pub use lens_build::{ItemIdBlock, LensBuilder, LensList, LensRules};
 pub use monitor::{MAX_MONITOR_ID_CHARS, MonitorId, MonitorInfo};
+pub use page::{
+    DEFAULT_PAGE_NAME, MAX_PAGE_NAME_CHARS, MAX_PAGES_PER_MONITOR, Page, clamp_page_name,
+};
 pub use placement::{
     ReconciledSpace, find_monitor_for_rect, logical_home_to_physical, physical_to_logical_home,
     reconcile_space_monitor,

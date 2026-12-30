@@ -75,6 +75,9 @@ fn restore_confirmation_text(
     if diff.grid_changed {
         summary.push("grid updated".to_owned());
     }
+    if diff.pages_changed {
+        summary.push("pages updated".to_owned());
+    }
     if summary.is_empty() {
         lines.push("No layout differences from the current desktop.".to_owned());
     } else {
@@ -564,6 +567,7 @@ mod tests {
     fn restore_confirmation_lists_diffs_settings_and_missing_files() {
         let diff = LayoutDiff {
             grid_changed: true,
+            pages_changed: false,
             added: vec![SpaceId(1)],
             removed: vec![SpaceId(2), SpaceId(3)],
             changed: vec![SpaceId(4)],

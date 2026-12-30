@@ -8,6 +8,7 @@ use crate::id::{GroupId, ItemId, SpaceId};
 use crate::item::Item;
 use crate::layout::{GridSpec, position_items};
 use crate::lens_build::{ITEM_ID_BLOCK, ItemIdBlock};
+use crate::page::Page;
 use crate::space::{Revision, Space, SpaceLook};
 use crate::theme::Theme;
 
@@ -15,6 +16,9 @@ use crate::theme::Theme;
 pub struct Desktop {
     #[serde(default)]
     pub(crate) spaces: Vec<Space>,
+    /// Named desktop pages per monitor (ROADMAP F-12, D40).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pages: Vec<Page>,
     /// The desktop's loose items, outside any space (ROADMAP D7).
     #[serde(default)]
     pub(crate) layer: DesktopLayer,
@@ -45,6 +49,9 @@ pub struct Desktop {
     /// The highest tab group id handed out this session.
     #[serde(skip)]
     group_high_water: HighWater,
+    /// The highest desktop page id handed out this session.
+    #[serde(skip)]
+    pub(crate) page_high_water: HighWater,
     /// Item lists a command replaced, for the app to free off the UI thread.
     #[serde(skip)]
     retired: Retired,
@@ -75,7 +82,7 @@ impl Eq for Retired {}
 /// starts at 0 after a load (the ids present cover what came before), and it
 /// never makes two desktops unequal.
 #[derive(Debug, Clone, Copy, Default)]
-struct HighWater(u64);
+pub(crate) struct HighWater(pub(crate) u64);
 
 impl PartialEq for HighWater {
     fn eq(&self, _: &Self) -> bool {
@@ -203,6 +210,9 @@ impl Desktop {
         if let Some(tab) = space.tab {
             self.group_high_water.0 = self.group_high_water.0.max(tab.group.0);
         }
+        if let Some(page) = space.page {
+            self.page_high_water.0 = self.page_high_water.0.max(page.0);
+        }
         let items = space.items.iter().map(|item| item.id.0);
         self.item_high_water.0 = items.fold(self.item_high_water.0, u64::max);
     }
@@ -311,12 +321,17 @@ impl Desktop {
     }
 
     /// The space on screen at `point`, the last one listed where several
-    /// overlap. A tab its group does not show is never there.
+    /// overlap. A tab its group does not show or a space on an inactive page
+    /// is never there.
     pub fn space_at(&self, point: crate::geometry::Point) -> Option<SpaceId> {
         self.spaces
             .iter()
             .rev()
-            .find(|space| !space.is_hidden_tab() && space.visible_rect().contains(point))
+            .find(|space| {
+                !space.is_hidden_tab()
+                    && self.is_space_on_active_page(space.id)
+                    && space.visible_rect().contains(point)
+            })
             .map(|space| space.id)
     }
 

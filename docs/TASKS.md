@@ -695,13 +695,6 @@ bulk-operation safety (`C29`).
 
 - [ ] **C28. Multi-page desktop layouts (core, config, app, platform).** Design
   in `ROADMAP.md` D40.
-  - [ ] **C28b (junior, core, config).** After: C26b, C27b. Add per-monitor
-    named `Page` / `PageId` model on `Desktop` and per-space `"Pin to all
-    pages"` flag (`#[serde(default)]`, so existing configs load as one default
-    page with zero visible change and stored items remain in the single shared
-    store), plus `Command` variants (`CreatePage`, `RenamePage`, `DeletePage`,
-    `SwitchPage`, `MoveSpaceToPage`, `SetSpacePinned`) following the `Command`
-    recipe with `touched_by` and full unit tests.
   - [ ] **C28c (junior, app).** After: C28b. Wire tray and space menu page
     entries (menu recipe), `HOTKEY_BINDINGS` rows for next/previous page
     (global-hotkey recipe), and Settings page management; unit tests for

@@ -13,7 +13,7 @@ use crate::id::SpaceId;
 use crate::item::Item;
 use crate::layout::{
     GridSpec, arrange_space, clamp_to_bounds, fit_size, position_items, resize_in_place,
-    resize_rect, resolve_collisions, rows_width, snap_rect, whole_rows_in,
+    resize_rect, resolve_collisions_where, rows_width, snap_rect, whole_rows_in,
 };
 use crate::sort::SortRule;
 use crate::source::{LensTitle, SpaceSource};
@@ -34,11 +34,13 @@ impl Desktop {
         bounds: Rect,
     ) -> CommandOutcome {
         let rect = clamp_to_bounds(rect, bounds);
+        let page = self.active_page_for(None);
         let id = self.add_space(title, rect);
         if let Some(space) = self.space_mut(id) {
             space.locked = locked;
             space.icon = icon;
             space.view = view.clamped();
+            space.page = page;
         }
         CommandOutcome::Applied
     }
@@ -514,11 +516,23 @@ impl Desktop {
     }
 
     pub(super) fn apply_snap_all(&mut self, layout: GridSpec, bounds: Rect) -> CommandOutcome {
-        for space in self.spaces.iter_mut().filter(|space| !space.locked) {
+        let active: HashSet<SpaceId> = self
+            .spaces
+            .iter()
+            .filter(|space| self.is_space_on_active_page(space.id))
+            .map(|space| space.id)
+            .collect();
+        for space in self
+            .spaces
+            .iter_mut()
+            .filter(|space| !space.locked && active.contains(&space.id))
+        {
             space.rect = clamp_to_bounds(snap_rect(space.rect, layout.snap), bounds);
             space.invalidate_home();
         }
-        resolve_collisions(&mut self.spaces, layout.gap, bounds);
+        resolve_collisions_where(&mut self.spaces, layout.gap, bounds, |space| {
+            active.contains(&space.id)
+        });
         CommandOutcome::Applied
     }
 
@@ -528,6 +542,7 @@ impl Desktop {
         monitor: Option<crate::monitor::MonitorId>,
         monitors: &[crate::monitor::MonitorInfo],
     ) -> CommandOutcome {
+        let target_page = self.active_page_for(monitor.as_ref());
         self.with_space(id, |space| {
             if space.locked {
                 return CommandOutcome::Rejected;
@@ -536,6 +551,7 @@ impl Desktop {
                 space.monitor = None;
                 space.home_rect = None;
                 space.parked = false;
+                space.page = target_page;
                 return CommandOutcome::Applied;
             };
             let Some(target) = monitors.iter().find(|candidate| candidate.id == target_id) else {
@@ -548,10 +564,14 @@ impl Desktop {
                 )
             });
             let new_rect = crate::placement::logical_home_to_physical(home, target);
+            let changed_monitor = space.monitor.as_ref() != Some(&target.id);
             space.rect = new_rect;
             space.monitor = Some(target.id.clone());
             space.home_rect = Some(crate::placement::physical_to_logical_home(new_rect, target));
             space.parked = false;
+            if changed_monitor {
+                space.page = target_page;
+            }
             CommandOutcome::Applied
         })
     }
@@ -574,6 +594,14 @@ impl Desktop {
             space.monitor = reconciled.monitor;
             space.home_rect = reconciled.home_rect;
             space.parked = reconciled.parked;
+            if let Some(page_id) = space.page
+                && !self
+                    .pages
+                    .iter()
+                    .any(|page| page.id == page_id && page.monitor == space.monitor)
+            {
+                space.page = None;
+            }
         }
         CommandOutcome::Applied
     }

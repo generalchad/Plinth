@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use crate::desktop::Desktop;
 use crate::geometry::Rect;
-use crate::id::{GroupId, SpaceId};
+use crate::id::{GroupId, PageId, SpaceId};
 use crate::layout::{GridSpec, position_items};
 use crate::monitor::MonitorId;
 use crate::space::Space;
@@ -211,6 +211,8 @@ pub(crate) struct Frame {
     monitor: Option<MonitorId>,
     home_rect: Option<Rect>,
     parked: bool,
+    page: Option<PageId>,
+    pinned: bool,
 }
 
 impl Frame {
@@ -224,6 +226,8 @@ impl Frame {
             monitor: space.monitor.clone(),
             home_rect: space.home_rect,
             parked: space.parked,
+            page: space.page,
+            pinned: space.pinned,
         }
     }
 
@@ -250,6 +254,8 @@ impl Frame {
         space.monitor = self.monitor.clone();
         space.home_rect = self.home_rect;
         space.parked = self.parked;
+        space.page = self.page;
+        space.pinned = self.pinned;
         if let (true, Some(layout)) = (resized, layout) {
             position_items(space, layout);
         }

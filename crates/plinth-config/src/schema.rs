@@ -424,6 +424,7 @@ impl Config {
         self.desktop.clamp_space_views();
         self.desktop.clamp_space_tabs();
         self.desktop.clamp_monitors();
+        self.desktop.repair_pages();
         self.desktop.repair_tab_groups();
         self.desktop.clamp_lens_views();
         // A lens's items are a live view of its folder, never saved; drop any
@@ -1779,5 +1780,108 @@ show_border = true
         assert!(OpenClickMode::SingleClick.is_single_click(true));
         assert!(!OpenClickMode::DoubleClick.is_single_click(false));
         assert!(!OpenClickMode::DoubleClick.is_single_click(true));
+    }
+
+    #[test]
+    fn configs_without_pages_load_cleanly_and_omit_empty_page_fields() {
+        let text = r#"
+            version = 2
+
+            [[desktop.spaces]]
+            id = 1
+            title = "Work"
+            rect = { x = 0, y = 0, width = 240, height = 120 }
+        "#;
+        let mut parsed: Config = toml::from_str(text).unwrap();
+        parsed.migrate();
+        assert!(parsed.desktop.pages().is_empty());
+        assert_eq!(parsed.desktop.spaces()[0].page(), None);
+        assert!(!parsed.desktop.spaces()[0].pinned());
+
+        let saved = toml::to_string(&parsed).unwrap();
+        assert!(!saved.contains("[[desktop.pages]]"), "{saved}");
+        assert!(!saved.contains("pinned ="), "{saved}");
+        assert!(!saved.contains("page ="), "{saved}");
+    }
+
+    #[test]
+    fn pages_round_trip_and_migrate_repairs_hostile_entries() {
+        let mut config = Config::new();
+        let mon_a = plinth_core::MonitorId::new("mon-a");
+        let mon_b = plinth_core::MonitorId::new("mon-b");
+        let bounds = Rect::new(0, 0, 1920, 1080);
+        for (mon, name) in [(&mon_a, "Work"), (&mon_a, "Gaming"), (&mon_b, "Media")] {
+            assert!(
+                config
+                    .desktop
+                    .apply(
+                        Command::CreatePage {
+                            monitor: Some(mon.clone()),
+                            name: name.into(),
+                        },
+                        bounds,
+                    )
+                    .is_applied()
+            );
+        }
+        assert!(
+            config
+                .desktop
+                .apply(
+                    Command::CreateSpace {
+                        title: "Pinned".into(),
+                        at: Point::new(0, 0),
+                        size: Size::new(240, 120),
+                        locked: false,
+                        icon: SpaceIcon::None,
+                        view: SpaceView::default(),
+                    },
+                    bounds,
+                )
+                .is_applied()
+        );
+        let id = config.desktop.spaces()[0].id;
+        assert!(
+            config
+                .desktop
+                .apply(Command::SetSpacePinned { id, pinned: true }, bounds)
+                .is_applied()
+        );
+
+        let text = toml::to_string(&config).unwrap();
+        let mut loaded: Config = toml::from_str(&text).unwrap();
+        loaded.migrate();
+        assert_eq!(loaded.desktop.pages().len(), 3);
+        assert_eq!(loaded.desktop.pages()[0].name, "Work");
+        assert!(loaded.desktop.pages()[0].active);
+        assert_eq!(loaded.desktop.pages()[1].name, "Gaming");
+        assert!(!loaded.desktop.pages()[1].active);
+        assert_eq!(loaded.desktop.pages()[2].name, "Media");
+        assert!(loaded.desktop.pages()[2].active);
+        assert!(loaded.desktop.spaces()[0].pinned());
+
+        let mut hostile_lines = String::from(
+            "version = 2\n\
+             [[desktop.pages]]\nid = 0\nname = 'Zero'\nactive = true\n\
+             [[desktop.pages]]\nid = 1\nname = 'Work'\nmonitor = 'mon-a'\nactive = true\n\
+             [[desktop.pages]]\nid = 1\nname = 'Dup'\nmonitor = 'mon-a'\nactive = true\n\
+             [[desktop.pages]]\nid = 2\nname = 'Gaming'\nmonitor = 'mon-a'\nactive = true\n\
+             [[desktop.spaces]]\nid = 1\ntitle = 'Bad'\nrect = { x = 0, y = 0, width = 200, height = 120 }\nmonitor = 'mon-a'\npage = 999\n",
+        );
+        for i in 0..(plinth_core::MAX_PAGES_PER_MONITOR + 4) {
+            hostile_lines.push_str(&format!(
+                "[[desktop.pages]]\nid = {}\nname = 'P{i}'\nmonitor = 'mon-b'\n",
+                100 + i
+            ));
+        }
+        let mut hostile: Config = toml::from_str(&hostile_lines).unwrap();
+        hostile.migrate();
+        let mon_a_pages = hostile.desktop.pages_for_monitor(Some(&mon_a));
+        assert_eq!(mon_a_pages.len(), 2);
+        assert_eq!(mon_a_pages.iter().filter(|p| p.active).count(), 1);
+        let mon_b_pages = hostile.desktop.pages_for_monitor(Some(&mon_b));
+        assert_eq!(mon_b_pages.len(), plinth_core::MAX_PAGES_PER_MONITOR);
+        assert_eq!(mon_b_pages.iter().filter(|p| p.active).count(), 1);
+        assert_eq!(hostile.desktop.spaces()[0].page(), None);
     }
 }
