@@ -23,6 +23,7 @@ Notable changes to Plinth, newest first. The format follows
 - Settings now creates each page's controls on demand instead of building all 25 pages upfront, making the Settings window open much faster.
 - File sizes, folder sizes, and selection totals now use the units and
   precision Windows chooses for each value.
+- Settings space headers are now keyboard-accessible: Tab reaches the icon slot and space title with focus outlines, Enter or Space opens the icon picker, Enter or F2 starts inline rename, and Esc returns focus to the title.
 
 ### Fixed
 

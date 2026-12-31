@@ -17,7 +17,7 @@ checks still awaiting a person.
   (effect packs), `T45` (Smoke), and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P52`
   (network share hang), `P53` (Settings scope click), `P55` (taskbar menu),
-  `P17`/`P48` (Settings keyboard accessibility), `P18` (harness capture),
+  `P17` (Settings keyboard accessibility), `P18` (harness capture),
   `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
   `R10`–`R23`), `C32` (deferred until Windows/OneDrive exposes sharing state),
@@ -555,12 +555,6 @@ Paths starting with `app/` or `settings/` are relative to
     `on_click`'s events (watch re-entrancy). **[needs human]** Tab, arrows,
     Delete, Enter at 100 % and 150 %, light and dark.
 
-- [ ] **P48. Keyboard path to Settings header icon and rename (accessibility,
-  M7).** Give both statics in `settings_window/header.rs` `WS_TABSTOP` and
-  focus rects; Enter/Space on icon opens picker, Enter/F2 on name starts
-  rename (reusing double-click events; watch re-entrancy). **[needs human]**
-  light/dark, 100 %/150 %, Esc keeps focus on name.
-
 - [ ] **P18. Make the on-screen harness explain a wallpaper capture (scripts).**
   One-off 2026-10-31 capture read wallpaper behind visible windows (did not
   reproduce in subsequent runs). If it recurs, read `P18b`'s diagnostics
@@ -821,6 +815,7 @@ sorting, and double-click folding cleanly.
 |-----------|---------------|
 | G1–G5, G9, G10–G14, Settings regroup/tidying/pane refresh | Fading highlight; grouped cards + hairlines + dark scroll bars (incl. dropdown lists); long header tip; scrolling tall pages (Tab auto-scroll, wheel steps closed dropdown, slides page over slider); resizable/adaptive layout + DPI move; Settings regroup & Behavior overrides (independent Apply/Cancel/Follow All spaces); immediate scope switching (no stale categories); Font pages (space roles only + Debug session fonts + pseudo-locale); lazy unvisited pages & `Ctrl+F` search open cleanly/themed. |
 | Rename & UI dialog polish | Title rename box matches filter bar (lone/iconless tab, `IBeam`, scroll); clean consent asks before picker; Add apps Fluent checkboxes + row click; Icon picker buttons; Custom shortcut/Debug cards; dark/light `InfoTip` & modal dialogs (`confirm`/`choose`/`alert`). |
+| P48 (Settings header keyboard) | On a space scope (light/dark, 100 %/150 %): Tab reaches the header icon slot and space title with crisp focus rects (skipped on non-renamable shared scopes); Enter/Space on icon opens the icon picker; Enter/F2 on title starts rename, and Esc cancels while keeping focus on the title. |
 | C7, P59a, P59b (hotkeys & save safety) | Hotkey bind/clear/conflict/swap validation. Save failure (read-only/locked config) keeps Settings open with editable draft, preserves old hotkey & Run/takeover state; Cancel reverts; releasing file then OK commits once. |
 | C8, C10c, N4c, C49, Pack dialogs | New space defaults (`List`, status bar, lock, icon). Theme save/load (`themes\` folder, broken/oversized error, overwrite confirm). Color scheme save/load (`.plinth-colors.toml`, colors only, Cancel). Light/dark theme pair auto-switches on Windows theme change. Backup dialogs default to `backups\`. |
 | C57b, C57c (D50) | Settings Export/Import/Reset card (stages preview, concurrent drop preserved across Cancel, `.bak` before Apply, confirms Run/takeover changes, excludes update timestamps, invalid/clamped file handling). `--verb export-settings` / `import-settings` (keeps Run/takeover unchanged, stages if Settings open, missing file exits 1, cold start works). |

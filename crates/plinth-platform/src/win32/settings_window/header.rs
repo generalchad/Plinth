@@ -7,11 +7,14 @@ use windows::Win32::UI::Controls::{
     EM_SETSEL, TOOLTIPS_CLASSW, TTF_IDISHWND, TTF_SUBCLASS, TTM_ADDTOOLW, TTM_UPDATETIPTEXTW,
     TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetFocus, SetFocus, VK_ESCAPE, VK_F2, VK_RETURN, VK_SPACE,
+};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    DLGC_WANTALLKEYS, GA_ROOTOWNER, GetAncestor, IDC_HAND, IsChild, LoadCursorW, SetCursor,
-    WM_CHAR, WM_GETDLGCODE, WM_KEYDOWN, WM_KILLFOCUS, WS_EX_TOOLWINDOW, WS_POPUP,
+    DLGC_WANTALLKEYS, DLGC_WANTMESSAGE, GA_ROOTOWNER, GWL_STYLE, GetAncestor, GetWindowLongW,
+    IDC_HAND, IsChild, LoadCursorW, MSG, SetCursor, SetWindowLongW, WM_CHAR, WM_GETDLGCODE,
+    WM_KEYDOWN, WM_KILLFOCUS, WM_SETFOCUS, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::PWSTR;
 
@@ -50,6 +53,10 @@ const BANNER_STYLE: u32 = SS_LEFT | SS_NOPREFIX;
 const EDIT_HEIGHT: i32 = 28;
 /// The subclass's id on the name's edit (`SetWindowSubclass`).
 const EDIT_SUBCLASS: usize = 1;
+/// The subclass's id on the icon slot and title (`SetWindowSubclass`).
+const HEADER_KEY_SUBCLASS: usize = 2;
+/// Bit 30 of `WM_KEYDOWN`'s `lParam`: set on auto-repeated key presses.
+const KEY_REPEAT_BIT: isize = 1 << 30;
 const ICON_TIP: &str = "Double-click to change the icon. Takes effect right away.";
 /// The header's controls.
 #[derive(Debug, Clone, Copy, Default)]
@@ -150,8 +157,10 @@ pub(super) unsafe fn build_header(
             builder.control(hwnd, unplaced(class, "", style, id))
         };
         let tab = WS_TABSTOP.0;
-        let title = make(WC_STATICW, TITLE_STYLE, ID_HEADER_TITLE);
-        let icon = make(WC_STATICW, SLOT_STYLE, ID_HEADER_ICON);
+        let renamable = nav.header.as_ref().is_some_and(|header| header.renamable);
+        let title_tab = if renamable { tab } else { 0 };
+        let icon = make(WC_STATICW, SLOT_STYLE | tab, ID_HEADER_ICON);
+        let title = make(WC_STATICW, TITLE_STYLE | title_tab, ID_HEADER_TITLE);
         let button = make(WC_BUTTONW, BS_OWNERDRAW as u32 | tab, ID_HEADER_BUTTON);
         let banner = make(WC_STATICW, BANNER_STYLE, ID_BANNER);
         let banner_button = make(WC_BUTTONW, BS_PUSHBUTTON as u32 | tab, ID_BANNER_BUTTON);
@@ -164,6 +173,22 @@ pub(super) unsafe fn build_header(
         );
         for heading in [title, edit].into_iter().flatten() {
             set_font(heading, builder.fonts.heading);
+        }
+        if let Some(icon) = icon {
+            let _ = SetWindowSubclass(
+                icon,
+                Some(header_key_subclass),
+                HEADER_KEY_SUBCLASS,
+                ID_HEADER_ICON,
+            );
+        }
+        if let Some(title) = title {
+            let _ = SetWindowSubclass(
+                title,
+                Some(header_key_subclass),
+                HEADER_KEY_SUBCLASS,
+                ID_HEADER_TITLE,
+            );
         }
         if let Some(edit) = edit {
             let _ = ShowWindow(edit, SW_HIDE);
@@ -201,6 +226,7 @@ pub(super) unsafe fn apply_header(
         .header
         .as_ref()
         .is_some_and(|header| header.icon.is_some());
+    let renamable = nav.header.as_ref().is_some_and(|header| header.renamable);
     let banner = nav.selected_entry().map(|entry| &entry.banner);
     // SAFETY: the handles are live controls of the settings window. Neither
     // SetWindowText on a static or button nor ShowWindow reports an edit.
@@ -212,10 +238,17 @@ pub(super) unsafe fn apply_header(
                 let _ = ShowWindow(icon, SW_SHOW);
                 let _ = InvalidateRect(Some(icon), None, false);
             } else {
+                if GetFocus() == icon {
+                    let _ = SetFocus(GetParent(icon).ok());
+                }
                 let _ = ShowWindow(icon, SW_HIDE);
             }
         }
         if let Some(title) = controls.title {
+            set_tab_stop(title, renamable);
+            if !renamable && GetFocus() == title {
+                let _ = SetFocus(GetParent(title).ok());
+            }
             place(title, title_rect);
             set_text(title, &nav.heading());
         }
@@ -272,6 +305,23 @@ unsafe fn show_button(control: Option<HWND>, button: Option<&SettingsButton>) {
                 }
                 let _ = ShowWindow(control, SW_HIDE);
             }
+        }
+    }
+}
+
+/// Adds or removes `WS_TABSTOP` on `control` so only interactive headers enter
+/// the dialog Tab order.
+unsafe fn set_tab_stop(control: HWND, on: bool) {
+    // SAFETY: `control` is a live child of the settings window.
+    unsafe {
+        let style = GetWindowLongW(control, GWL_STYLE) as u32;
+        let next = if on {
+            style | WS_TABSTOP.0
+        } else {
+            style & !WS_TABSTOP.0
+        };
+        if next != style {
+            SetWindowLongW(control, GWL_STYLE, next as i32);
         }
     }
 }
@@ -464,10 +514,12 @@ pub(super) unsafe fn on_icon_command(code: u32) {
     }
 }
 
-/// Ends the name's edit: shows the title again and, when `commit`, reports
-/// the typed name last. Does nothing when no edit is open, so the focus
-/// moving away while it closes cannot end it twice.
-unsafe fn close_rename(window: HWND, commit: bool) {
+/// Ends the name's edit: shows the title again, optionally moves keyboard
+/// focus back onto the title (for Esc and Enter, never when focus is already
+/// moving to another control), and when `commit`, reports the typed name last.
+/// Does nothing when no edit is open, so focus moving away while it closes
+/// cannot end it twice.
+unsafe fn close_rename(window: HWND, commit: bool, refocus_title: bool) {
     // SAFETY: the borrow only flips the flag and copies handles out.
     unsafe {
         let Some((controls, was_open)) = with_state(window, |state| {
@@ -482,12 +534,11 @@ unsafe fn close_rename(window: HWND, commit: bool) {
             return;
         };
         let typed = window_text(edit);
-        // A hidden control keeps the focus, so hand it to the window first.
-        if GetFocus() == edit {
-            let _ = SetFocus(Some(window));
+        let _ = ShowWindow(title, SW_SHOW);
+        if refocus_title {
+            let _ = SetFocus(Some(title));
         }
         let _ = ShowWindow(edit, SW_HIDE);
-        let _ = ShowWindow(title, SW_SHOW);
         super::title::restart_title(window);
         if commit {
             settings_event(SettingsEvent::HeaderRenamed { title: typed });
@@ -527,6 +578,84 @@ pub(super) unsafe fn set_icon_cursor(window: HWND, over: HWND) -> bool {
     }
 }
 
+/// Keys the header icon slot or title activates on (`Enter`/`Space` on the
+/// icon opens the picker; `Enter`/`F2` on the title starts inline rename).
+fn header_wants_key(control_id: usize, vk: u16) -> bool {
+    match control_id {
+        ID_HEADER_ICON => vk == VK_RETURN.0 || vk == VK_SPACE.0,
+        ID_HEADER_TITLE => vk == VK_RETURN.0 || vk == VK_F2.0,
+        _ => false,
+    }
+}
+
+/// Returns `DLGC_WANTMESSAGE` when `WM_GETDLGCODE` carries a key message the
+/// control handles itself, leaving Tab, Esc, and every other dialog key to
+/// `IsDialogMessageW`.
+unsafe fn header_dlg_code(lparam: LPARAM, control_id: usize) -> LRESULT {
+    let msg = lparam.0 as *const MSG;
+    if !msg.is_null() {
+        // SAFETY: Windows passes a valid `MSG` pointer with `WM_GETDLGCODE`
+        // whenever `lparam` is non-null.
+        let msg = unsafe { &*msg };
+        if msg.message == WM_KEYDOWN && header_wants_key(control_id, msg.wParam.0 as u16) {
+            return LRESULT(DLGC_WANTMESSAGE as isize);
+        }
+        if msg.message == WM_CHAR
+            && ((msg.wParam.0 == 0x0D && header_wants_key(control_id, VK_RETURN.0))
+                || (msg.wParam.0 == 0x20 && header_wants_key(control_id, VK_SPACE.0)))
+        {
+            return LRESULT(DLGC_WANTMESSAGE as isize);
+        }
+    }
+    LRESULT(0)
+}
+
+/// Keyboard and focus handling for the header icon slot and title: `data` is
+/// `ID_HEADER_ICON` or `ID_HEADER_TITLE`.
+unsafe extern "system" fn header_key_subclass(
+    control: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    id: usize,
+    data: usize,
+) -> LRESULT {
+    // SAFETY: comctl32 calls this for the live header static; any event
+    // dispatch is the last action in its branch for re-entrancy safety.
+    unsafe {
+        match message {
+            WM_GETDLGCODE => header_dlg_code(lparam, data),
+            WM_KEYDOWN if header_wants_key(data, wparam.0 as u16) => {
+                if lparam.0 & KEY_REPEAT_BIT == 0 {
+                    if data == ID_HEADER_ICON {
+                        on_icon_command(STN_DBLCLK);
+                    } else if data == ID_HEADER_TITLE
+                        && let Ok(window) = GetParent(control)
+                    {
+                        on_title_command(window, STN_DBLCLK);
+                    }
+                }
+                LRESULT(0)
+            }
+            WM_CHAR
+                if (wparam.0 == 0x0D && header_wants_key(data, VK_RETURN.0))
+                    || (wparam.0 == 0x20 && header_wants_key(data, VK_SPACE.0)) =>
+            {
+                LRESULT(0)
+            }
+            WM_SETFOCUS | WM_KILLFOCUS => {
+                let _ = InvalidateRect(Some(control), None, false);
+                DefSubclassProc(control, message, wparam, lparam)
+            }
+            WM_NCDESTROY => {
+                let _ = RemoveWindowSubclass(control, Some(header_key_subclass), id);
+                DefSubclassProc(control, message, wparam, lparam)
+            }
+            _ => DefSubclassProc(control, message, wparam, lparam),
+        }
+    }
+}
+
 /// The name's edit: Enter keeps the name and Esc drops it, both kept from the
 /// dialog manager, which would press OK or Cancel; the focus leaving keeps
 /// it, except to the icon picker, which opens over an open edit.
@@ -545,11 +674,11 @@ unsafe extern "system" fn edit_subclass(
         match message {
             WM_GETDLGCODE => LRESULT(DLGC_WANTALLKEYS as isize),
             WM_KEYDOWN if wparam.0 == VK_RETURN.0 as usize => {
-                close_rename(window, true);
+                close_rename(window, true, true);
                 LRESULT(0)
             }
             WM_KEYDOWN if wparam.0 == VK_ESCAPE.0 as usize => {
-                close_rename(window, false);
+                close_rename(window, false, true);
                 LRESULT(0)
             }
             // The edit would beep at the Enter and Esc characters.
@@ -557,8 +686,10 @@ unsafe extern "system" fn edit_subclass(
             WM_KILLFOCUS => {
                 let result = DefSubclassProc(edit, message, wparam, lparam);
                 let to = HWND(wparam.0 as *mut core::ffi::c_void);
-                if !keeps_edit_open(window, to) {
-                    close_rename(window, true);
+                // Re-entrant `SetFocus(edit)` from `WM_ACTIVATE` can deliver
+                // `WM_KILLFOCUS` with `to == edit`; keep the edit open then.
+                if to != edit && !keeps_edit_open(window, to) {
+                    close_rename(window, true, false);
                 }
                 result
             }
@@ -657,6 +788,9 @@ pub(super) unsafe fn on_draw_header_icon(window: HWND, item: &DRAWITEMSTRUCT) {
                 crate::win32::system::draw_glyph(item.hDC, glyph_font, GLYPH_ADD, rect, ink);
             }
         }
+        if GetFocus() == item.hwndItem {
+            let _ = DrawFocusRect(item.hDC, &rect);
+        }
     }
 }
 
@@ -710,5 +844,108 @@ mod tests {
         assert_eq!(layout().banner(true), Rect::new(100, 66, 160, 16));
         let button = layout().button(layout().banner);
         assert_eq!(button, Rect::new(268, 60, 132, 28));
+    }
+
+    #[test]
+    fn header_keyboard_helpers_match_expected_activation_keys() {
+        assert!(header_wants_key(ID_HEADER_ICON, VK_RETURN.0));
+        assert!(header_wants_key(ID_HEADER_ICON, VK_SPACE.0));
+        assert!(!header_wants_key(ID_HEADER_ICON, VK_F2.0));
+        assert!(!header_wants_key(ID_HEADER_ICON, VK_ESCAPE.0));
+
+        assert!(header_wants_key(ID_HEADER_TITLE, VK_RETURN.0));
+        assert!(header_wants_key(ID_HEADER_TITLE, VK_F2.0));
+        assert!(!header_wants_key(ID_HEADER_TITLE, VK_SPACE.0));
+        assert!(!header_wants_key(ID_HEADER_TITLE, VK_ESCAPE.0));
+    }
+
+    #[test]
+    fn header_tab_stops_and_keyboard_rename_flow_work() {
+        use super::super::update::tests::{create_test_window, test_form};
+        use windows::Win32::UI::Input::KeyboardAndMouse::VK_TAB;
+        use windows::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+
+        let mut space_form = test_form(1);
+        space_form.nav.header = Some(SettingsHeader {
+            title: "Work".into(),
+            button: None,
+            button_tip: String::new(),
+            icon: Some(HeaderIcon::Placeholder),
+            renamable: true,
+        });
+        let shared_form = test_form(0);
+
+        // SAFETY: the off-screen test window and its header controls live on
+        // this thread; `TestWindow` destroys them on drop.
+        unsafe {
+            let window = create_test_window(&space_form);
+            let (icon, title, edit) = with_state(window.0, |state| {
+                (
+                    state.header.icon.expect("header icon"),
+                    state.header.title.expect("header title"),
+                    state.header.edit.expect("header edit"),
+                )
+            })
+            .expect("window state");
+
+            assert_ne!(GetWindowLongW(icon, GWL_STYLE) as u32 & WS_TABSTOP.0, 0);
+            assert_ne!(GetWindowLongW(title, GWL_STYLE) as u32 & WS_TABSTOP.0, 0);
+            assert!(IsWindowVisible(icon).as_bool());
+
+            let dlg_code = |hwnd: HWND, vk: u16| {
+                let msg = MSG {
+                    hwnd,
+                    message: WM_KEYDOWN,
+                    wParam: WPARAM(vk as usize),
+                    ..Default::default()
+                };
+                SendMessageW(
+                    hwnd,
+                    WM_GETDLGCODE,
+                    Some(WPARAM(vk as usize)),
+                    Some(LPARAM(&raw const msg as isize)),
+                )
+                .0 as u32
+            };
+            assert_eq!(dlg_code(icon, VK_RETURN.0), DLGC_WANTMESSAGE);
+            assert_eq!(dlg_code(icon, VK_SPACE.0), DLGC_WANTMESSAGE);
+            assert_eq!(dlg_code(icon, VK_TAB.0), 0);
+            assert_eq!(dlg_code(icon, VK_ESCAPE.0), 0);
+            assert_eq!(dlg_code(title, VK_RETURN.0), DLGC_WANTMESSAGE);
+            assert_eq!(dlg_code(title, VK_F2.0), DLGC_WANTMESSAGE);
+            assert_eq!(dlg_code(title, VK_TAB.0), 0);
+            assert_eq!(dlg_code(title, VK_ESCAPE.0), 0);
+
+            // Pressing F2 on the title opens the rename edit; pressing Esc
+            // closes it and restores visibility to the title (focus returns to
+            // title when edit held focus).
+            // Pressing F2 on the title opens the rename edit; pressing Esc
+            // closes it and returns keyboard focus to the title.
+            SendMessageW(title, WM_KEYDOWN, Some(WPARAM(VK_F2.0 as usize)), None);
+            assert_eq!(with_state(window.0, |state| state.renaming), Some(true));
+            assert!(IsWindowVisible(edit).as_bool());
+            assert!(!IsWindowVisible(title).as_bool());
+            assert_eq!(GetFocus(), edit);
+
+            SendMessageW(edit, WM_KEYDOWN, Some(WPARAM(VK_ESCAPE.0 as usize)), None);
+            assert_eq!(with_state(window.0, |state| state.renaming), Some(false));
+            assert!(!IsWindowVisible(edit).as_bool());
+            assert!(IsWindowVisible(title).as_bool());
+            assert_eq!(GetFocus(), title);
+
+            // Moving focus to another control closes rename without stealing
+            // focus back onto the title.
+            SendMessageW(title, WM_KEYDOWN, Some(WPARAM(VK_RETURN.0 as usize)), None);
+            assert_eq!(with_state(window.0, |state| state.renaming), Some(true));
+            let _ = SetFocus(Some(icon));
+            assert_eq!(with_state(window.0, |state| state.renaming), Some(false));
+            assert_eq!(GetFocus(), icon);
+
+            // Switching to a non-renamable shared scope removes the title tab
+            // stop and hides the icon slot.
+            assert!(super::super::update(window.0, &shared_form));
+            assert_eq!(GetWindowLongW(title, GWL_STYLE) as u32 & WS_TABSTOP.0, 0);
+            assert!(!IsWindowVisible(icon).as_bool());
+        }
     }
 }

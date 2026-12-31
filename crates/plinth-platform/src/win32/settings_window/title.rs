@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use windows::Win32::Graphics::Gdi::{DrawTextW, IntersectClipRect, ReleaseDC, RestoreDC, SaveDC};
+use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{IsIconic, KillTimer, SetTimer};
 
 use super::header::set_title_tip;
@@ -386,6 +387,9 @@ pub(super) unsafe fn on_draw_title(window: HWND, item: &DRAWITEMSTRUCT) {
         SelectObject(item.hDC, previous);
         if saved != 0 {
             let _ = RestoreDC(item.hDC, saved);
+        }
+        if GetFocus() == item.hwndItem {
+            let _ = DrawFocusRect(item.hDC, &item.rcItem);
         }
     }
 }
