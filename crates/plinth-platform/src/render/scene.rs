@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use plinth_core::geometry::Rect;
 use plinth_core::theme::{
     Backdrop, Color, ControlStyle, CornerRounding, EditColors, FrameStyle, ScrollBarShape,
@@ -495,8 +497,20 @@ pub struct FilterBarVisual {
 pub struct TabVisual {
     pub rect: Rect,
     pub label: String,
-    pub active: bool,
-    pub hovered: bool,
+    /// Pre-encoded UTF-16 of `label` so reusing a shared strip across scene
+    /// refreshes avoids re-encoding every tab label in `PreparedScene`.
+    utf16: Box<[u16]>,
+}
+
+impl TabVisual {
+    pub fn new(rect: Rect, label: String) -> Self {
+        let utf16 = label.encode_utf16().collect();
+        Self { rect, label, utf16 }
+    }
+
+    pub(crate) fn utf16(&self) -> &[u16] {
+        &self.utf16
+    }
 }
 
 /// A grouped space's title bar: a tab per member of its group (D45).
@@ -542,11 +556,17 @@ pub struct TitleTab {
 }
 
 /// Visual state for a space's tab strip along one edge of the body.
+///
+/// Button geometry and labels are shared behind `Arc` so scene refreshes that
+/// only change hover, selection, scroll, or the active page reuse them without
+/// rebuilding every tab or re-encoding every label for DirectWrite.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TabStripVisual {
     pub rect: Rect,
     pub orientation: TabOrientation,
-    pub tabs: Vec<TabVisual>,
+    pub tabs: Arc<[TabVisual]>,
+    pub active: usize,
+    pub hovered: Option<usize>,
 }
 
 impl SpaceScene {

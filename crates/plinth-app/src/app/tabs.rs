@@ -5,14 +5,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use plinth_core::geometry::{Point, Size};
+use plinth_core::geometry::{Point, Rect, Size};
 use plinth_core::grouping::Grouping;
 use plinth_core::{
-    Command, FilterProjection, Paginate, ResizeEdges, SpaceId, ViewMetrics, ViewMode, clamp_page,
-    group_page_count, group_page_labels, group_page_projection, page_count, page_grouping,
-    page_labels, page_projection, page_range,
+    Command, FilterProjection, Paginate, ResizeEdges, SpaceId, TabOrientation, ViewMetrics,
+    ViewMode, clamp_page, group_page_count, group_page_labels, group_page_projection, page_count,
+    page_grouping, page_labels, page_projection, page_range,
 };
-use plinth_platform::{TabStripVisual, Ui, space_dpi, work_area_at};
+use plinth_platform::{TabStripVisual, TabVisual, Ui, space_dpi, work_area_at};
 
 use super::{App, RESIZE_BORDER, Surface, WHEEL_DELTA};
 
@@ -109,12 +109,26 @@ pub(super) struct PageItems {
     pub(super) grouping: Option<Arc<Grouping>>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+struct StripKey {
+    rect: Rect,
+    orientation: TabOrientation,
+    scale: f32,
+}
+
+#[derive(Debug)]
+struct CachedStrip {
+    key: StripKey,
+    tabs: Arc<[TabVisual]>,
+}
+
 #[derive(Debug)]
 pub(super) struct SpacePageInfo {
     key: PageKey,
     page_count: usize,
     pub(super) current_page: usize,
     labels: Rc<OnceCell<Vec<String>>>,
+    strip: Rc<RefCell<Option<CachedStrip>>>,
     items: OnceCell<PageItems>,
 }
 
@@ -125,6 +139,30 @@ impl SpacePageInfo {
                 .by_group()
                 .map_or_else(|| page_labels(self.page_count), group_page_labels)
         })
+    }
+
+    pub(super) fn strip_tabs(
+        &self,
+        rect: Rect,
+        orientation: TabOrientation,
+        scale: f32,
+    ) -> Arc<[TabVisual]> {
+        let key = StripKey {
+            rect,
+            orientation,
+            scale,
+        };
+        if let Some(cached) = self.strip.borrow().as_ref()
+            && cached.key == key
+        {
+            return Arc::clone(&cached.tabs);
+        }
+        let tabs = crate::scene::tab_strip_tabs(rect, orientation, self.labels(), scale);
+        *self.strip.borrow_mut() = Some(CachedStrip {
+            key,
+            tabs: Arc::clone(&tabs),
+        });
+        tabs
     }
 
     pub(super) fn items(&self) -> &PageItems {
@@ -166,6 +204,7 @@ impl PageCache {
             page_count,
             current_page: clamp_page(page, page_count),
             labels: previous.map(|p| Rc::clone(&p.labels)).unwrap_or_default(),
+            strip: previous.map(|p| Rc::clone(&p.strip)).unwrap_or_default(),
             items: OnceCell::new(),
         });
         pages.insert(id, Rc::clone(&info));
@@ -198,20 +237,23 @@ impl App {
     /// Window-local tab strip visual for `id`, or `None` when tabs are off.
     pub(super) fn tab_strip_for(&self, id: SpaceId) -> Option<TabStripVisual> {
         let space = self.config.desktop.space(id)?;
+        let folded = self.is_effectively_folded(id);
+        let rect = crate::scene::tab_strip_local_rect(space, folded)?;
         let info = self.space_page_info(id)?;
+        let orientation = space.tabs().orientation;
+        let tabs = info.strip_tabs(rect, orientation, space_dpi(id.0));
         let hovered = self
             .pointer
             .tab_hover
             .filter(|(owner, _)| *owner == id)
             .map(|(_, index)| index);
-        crate::scene::tab_strip_visual(
-            space,
-            self.is_effectively_folded(id),
-            info.labels(),
-            info.current_page,
+        Some(TabStripVisual {
+            rect,
+            orientation,
+            tabs,
+            active: info.current_page,
             hovered,
-            space_dpi(id.0),
-        )
+        })
     }
 
     /// Hit-tests `point` (desktop coordinates) against `id`'s tab strip,
@@ -460,6 +502,34 @@ mod tests {
             second.items().projection.item_at(0),
             Some(shown.matched_count())
         );
+
+        let strip_page1 = app.tab_strip_for(id).unwrap();
+        app.pointer.tab_hover = Some((id, 0));
+        let strip_hovered = app.tab_strip_for(id).unwrap();
+        assert!(Arc::ptr_eq(&strip_page1.tabs, &strip_hovered.tabs));
+        assert_eq!(strip_hovered.active, 1);
+        assert_eq!(strip_hovered.hovered, Some(0));
+
+        assert!(app.apply_space_page(id, 0));
+        let strip_page0 = app.tab_strip_for(id).unwrap();
+        assert!(Arc::ptr_eq(&strip_page1.tabs, &strip_page0.tabs));
+        assert_eq!(strip_page0.active, 0);
+
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceTabs {
+                id,
+                tabs: TabSettings {
+                    enabled: true,
+                    size: 28,
+                    orientation: TabOrientation::Bottom,
+                    ..TabSettings::default()
+                },
+            },
+        );
+        let strip_bottom = app.tab_strip_for(id).unwrap();
+        assert!(!Arc::ptr_eq(&strip_page0.tabs, &strip_bottom.tabs));
+        assert_eq!(strip_bottom.orientation, TabOrientation::Bottom);
 
         app.view_cache.forget(id);
         assert!(!Rc::ptr_eq(&second, &app.space_page_info(id).unwrap()));

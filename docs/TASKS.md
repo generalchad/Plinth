@@ -864,7 +864,6 @@ sorting, and double-click folding cleanly.
 
 One line per issue noticed but not fixed: file, symptom, suggested task.
 
-- `scene/tabs.rs` (2026-12-27): large Fit lenses rebuild every tab rect and copy every label on each scene refresh. Preserve paint/hit order while reusing unchanged strip data, then measure on Windows.
 - `win32/app_catalog.rs` (P72, 2026-12-25): newly installed Store apps lack Start-menu files and miss the picker/collections/app suggestions until second use or restart. Refresh via `PackageCatalog` install/uninstall events.
 - Explorer measurement helper (P14b, 2026-11-11): UI Automation + `ShellFolderView` + `SetWindowPos` could script Explorer cell/width comparisons in `OnScreen.psm1`.
 - Burn flame shading (2026-11-15): ~0.6 ms/frame CPU shading on a 1200×900 space (multiplies across spaces). Move to GPU (`T32`) or worker thread.

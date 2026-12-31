@@ -48,7 +48,9 @@ pub(crate) use privacy::{hides, redacted};
 #[cfg(test)]
 use status::status_button_at;
 pub(crate) use status::{status_button_at_when, status_button_rect, status_tip};
-pub(crate) use tabs::{tab_at, tab_strip_visual};
+#[cfg(test)]
+pub(crate) use tabs::tab_strip_visual;
+pub(crate) use tabs::{tab_at, tab_strip_local_rect, tab_strip_tabs};
 #[cfg(test)]
 pub(crate) use thumbnails::thumbnail_mode;
 pub(crate) use title_tabs::{
@@ -1380,12 +1382,12 @@ pub(crate) mod tests {
         scene.tab_strip = Some(TabStripVisual {
             rect: Rect::new(0, 0, 100, 20),
             orientation: plinth_core::TabOrientation::Top,
-            tabs: vec![plinth_platform::TabVisual {
-                rect: Rect::new(0, 0, 50, 20),
-                label: "Clients".into(),
-                active: true,
-                hovered: false,
-            }],
+            tabs: std::sync::Arc::from([plinth_platform::TabVisual::new(
+                Rect::new(0, 0, 50, 20),
+                "Clients".into(),
+            )]),
+            active: 0,
+            hovered: None,
         });
         let titles = Masking {
             titles: true,

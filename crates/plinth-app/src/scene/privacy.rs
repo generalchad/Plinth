@@ -1,7 +1,7 @@
 //! Privacy mode's masking (ROADMAP D34): what a masked space's scene carries in place of the names it hides.
 
 use plinth_config::PrivacyChoices;
-use plinth_platform::{Masking, SpaceScene};
+use plinth_platform::{Masking, SpaceScene, TabVisual};
 
 /// What each letter of a masked name becomes: a full block, so the text
 /// already reads as a bar wherever it is drawn as text.
@@ -44,8 +44,12 @@ pub(crate) fn mask(scene: &mut SpaceScene, masking: Masking) {
     }
     if masking.titles {
         scene.title = redacted(&scene.title);
-        for tab in scene.tab_strip.iter_mut().flat_map(|strip| &mut strip.tabs) {
-            tab.label = redacted(&tab.label);
+        if let Some(strip) = &mut scene.tab_strip {
+            strip.tabs = strip
+                .tabs
+                .iter()
+                .map(|tab| TabVisual::new(tab.rect, redacted(&tab.label)))
+                .collect();
         }
     }
     mask_title_tabs(scene);

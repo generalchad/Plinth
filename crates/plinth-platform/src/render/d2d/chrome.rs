@@ -303,7 +303,9 @@ impl Painter {
             brush.SetColor(&color_f(scene.item_text.fade(60)));
             target.DrawLine(p0, p1, brush, 1.0, None);
 
-            for (tab, label) in strip.tabs.iter().zip(&prepared.tab_labels) {
+            for (index, tab) in strip.tabs.iter().enumerate() {
+                let active = index == strip.active;
+                let hovered = strip.hovered == Some(index);
                 let button = inset(to_rect_f(tab.rect), 2.0);
                 if button.right <= button.left || button.bottom <= button.top {
                     continue;
@@ -315,22 +317,22 @@ impl Painter {
                     ControlStyle::Fluent => 4.0,
                 };
                 if control == ControlStyle::Classic {
-                    brush.SetColor(&color_f(if tab.active || tab.hovered {
+                    brush.SetColor(&color_f(if active || hovered {
                         scene.hover_fill
                     } else {
                         scene.tint.with_alpha(255)
                     }));
                     target.FillRectangle(&button, brush);
-                    draw_bevel_3d(target, brush, button, tab.active);
-                } else if tab.active || tab.hovered {
-                    let fill = if tab.active {
+                    draw_bevel_3d(target, brush, button, active);
+                } else if active || hovered {
+                    let fill = if active {
                         scene.selected_fill
                     } else {
                         scene.hover_fill
                     };
                     fill_rounded(target, brush, button, radius, fill);
                 }
-                if tab.active && control != ControlStyle::Classic {
+                if active && control != ControlStyle::Classic {
                     let bar = match strip.orientation {
                         TabOrientation::Top | TabOrientation::Bottom => {
                             let y = if strip.orientation == TabOrientation::Top {
@@ -358,9 +360,9 @@ impl Painter {
                     (button.right - pad_x).max(button.left + pad_x + 1.0),
                     button.bottom,
                 );
-                let color = if tab.active {
+                let color = if active {
                     scene.item_text
-                } else if tab.hovered {
+                } else if hovered {
                     scene.item_text.fade(220)
                 } else {
                     scene.item_text.fade(175)
@@ -368,7 +370,7 @@ impl Painter {
                 draw_name(
                     ctx,
                     scene.masked.titles,
-                    label,
+                    tab.utf16(),
                     &text.details_format,
                     text_box,
                     color,
