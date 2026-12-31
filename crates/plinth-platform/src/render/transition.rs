@@ -443,7 +443,7 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
             opacity: if shown > 0.0 { 1.0 } else { 0.0 },
             ..whole
         },
-        Effect::Roll | Effect::Fade => unreachable!("played from EffectSpec::recipe"),
+        Effect::Roll | Effect::Fade | Effect::Fly => unreachable!("played from EffectSpec::recipe"),
         Effect::Pixelate => {
             let largest = f32::from(play.detail) * PIXELATE_BLOCK_PER_DETAIL;
             TransitionFrame {
@@ -477,7 +477,7 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
             },
             ..whole
         },
-        Effect::Fly | Effect::Bounce => {
+        Effect::Bounce => {
             let side = play.side(geometry.rect, geometry.work_area);
             let moved = fly_rect(geometry.rect, geometry.work_area, side, gone);
             let rect = moved.intersection(geometry.work_area);
@@ -1299,6 +1299,17 @@ mod tests {
                 opacity: shown,
                 ..whole
             }),
+            Effect::Fly => {
+                let side = play.side(geometry.rect, geometry.work_area);
+                let moved = fly_rect(geometry.rect, geometry.work_area, side, 1.0 - shown);
+                let rect = moved.intersection(geometry.work_area);
+                Some(TransitionFrame {
+                    rect,
+                    content_offset: offset_of(moved, rect),
+                    clipped: rect != moved,
+                    ..whole
+                })
+            }
             _ => None,
         }
     }
@@ -1351,6 +1362,7 @@ mod tests {
             .collect();
         assert!(recipe_effects.contains(&Effect::Fade));
         assert!(recipe_effects.contains(&Effect::Roll));
+        assert!(recipe_effects.contains(&Effect::Fly));
         for effect in recipe_effects {
             for way in [Way::In, Way::Out] {
                 for edge in every_edge() {

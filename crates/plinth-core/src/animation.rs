@@ -286,7 +286,12 @@ pub const EFFECTS: &[EffectSpec] = &[
     effect(Effect::Pixelate, "pixelate", &[Detail], PACE_NORMAL),
     effect(Effect::Gradient, "gradient", &[Direction], PACE_NORMAL),
     effect(Effect::Dissolve, "dissolve", &[Detail], PACE_NORMAL),
-    effect(Effect::Fly, "fly", &[Direction], PACE_NORMAL).auto_edge(AutoEdge::Nearest),
+    effect(Effect::Fly, "fly", &[Direction], PACE_NORMAL)
+        .auto_edge(AutoEdge::Nearest)
+        .recipe(Recipe {
+            rect: RectMotion::Fly,
+            ..Recipe::REST
+        }),
     effect(Effect::Crt, "crt", &[], PACE_NORMAL),
     effect(
         Effect::Burn,
