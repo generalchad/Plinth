@@ -357,4 +357,38 @@ mod tests {
             assert!(help.contains(spec.help), "{help}");
         }
     }
+
+    #[test]
+    fn placement_maps_every_cli_variant() {
+        assert_eq!(parse(&[]).placement(), None);
+        for (flag, arg, expected) in [
+            ("top-level", PlacementArg::TopLevel, Placement::TopLevel),
+            (
+                "desktop-background",
+                PlacementArg::DesktopBackground,
+                Placement::DesktopBackground,
+            ),
+            (
+                "desktop-foreground",
+                PlacementArg::DesktopForeground,
+                Placement::DesktopForeground,
+            ),
+        ] {
+            let cli = parse(&["--placement", flag]);
+            assert_eq!(cli.placement, Some(arg));
+            assert_eq!(cli.placement(), Some(expected));
+            assert_eq!(Placement::from(arg), expected);
+            assert_eq!(restart(&cli).placement(), Some(expected));
+        }
+        assert!(Cli::try_parse_from(["plinth", "--placement", "unknown"]).is_err());
+    }
+
+    #[test]
+    fn relaunch_drops_one_shot_welcome_flag() {
+        let cli = parse(&["--welcome", "--hidden"]);
+        assert!(cli.welcome);
+        let restarted = restart(&cli);
+        assert!(!restarted.welcome);
+        assert!(restarted.hidden);
+    }
 }
