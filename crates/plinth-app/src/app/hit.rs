@@ -7,8 +7,8 @@ use plinth_core::geometry::{Point, Rect};
 use plinth_core::layout::GridSpec;
 use plinth_core::{Item, ItemId, Palette, Space, SpaceId, Theme, ViewLayout};
 use plinth_platform::{
-    CheckBoxAnchor, CheckBoxMode, ItemLayout, ItemMetrics, item_check_box_hit, layer_dpi,
-    virtual_desktop_rect, wallpaper_color_under,
+    CheckBoxMode, ItemLayout, ItemMetrics, item_check_box_hit, layer_dpi, virtual_desktop_rect,
+    wallpaper_color_under,
 };
 
 use super::{App, Surface};
@@ -139,12 +139,7 @@ impl App {
     pub(super) fn surface_metrics(&self, surface: Surface) -> ItemMetrics {
         match surface {
             Surface::Space(id) => self.metrics_for(id),
-            Surface::Desktop => ItemMetrics {
-                check_box_anchor: CheckBoxAnchor::Icon,
-                ..ItemMetrics::for_scale(self.icon_scale(&self.config.theme))
-                    .on_display(layer_dpi())
-                    .with_label_font_size(self.item_label_font_size())
-            },
+            Surface::Desktop => self.layer_metrics_at(layer_dpi()),
         }
     }
 

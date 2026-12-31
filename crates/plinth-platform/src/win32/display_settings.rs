@@ -17,11 +17,12 @@ use windows::core::Interface;
 
 use crate::win32::shell_view;
 
-/// The desktop icon sizes Ctrl+wheel steps between, in pixels: Explorer's
-/// small icon up to its largest "extra large" size.
+/// The desktop icon sizes Ctrl+wheel steps between, in 96-DPI logical pixels:
+/// Explorer's small icon up to its largest "extra large" size.
 pub const DESKTOP_ICON_RANGE: (i32, i32) = (16, 256);
 
-/// How many pixels one wheel notch changes the desktop's icon size by.
+/// How many 96-DPI logical pixels one wheel notch changes the desktop's icon
+/// size by.
 pub const DESKTOP_ICON_STEP: i32 = 8;
 
 /// How Explorer's desktop view shows item check boxes.
@@ -58,11 +59,12 @@ pub struct ShellDisplay {
     /// Explorer's "Single-click to open an item" folder option: active when
     /// neither `fDoubleClickInWebView` nor `fWin95Classic` is set.
     pub single_click: bool,
-    /// The desktop's icon size in pixels
-    /// (`IFolderView2::GetViewModeAndIconSize`). `None` when the view is not
-    /// showing icons or the read failed.
+    /// The desktop's icon size in 96-DPI logical pixels
+    /// (`IFolderView2::GetViewModeAndIconSize`). Explorer scales desktop icons
+    /// by the display's DPI from this value, just as in Explorer folder
+    /// windows. `None` when the view is not showing icons or the read failed.
     pub icon_size: Option<i32>,
-    /// The desktop's full cell spacing in pixels
+    /// The desktop's full cell spacing in physical pixels
     /// (`IFolderView::GetSpacing`): the distance Explorer places the next item
     /// at, including the icon and its surrounding whitespace.
     pub icon_spacing: Option<Size>,

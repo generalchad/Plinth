@@ -5,7 +5,7 @@ use plinth_core::theme::{ICON_SIZE_DEFAULT, ICON_SIZE_RANGE, Palette, Theme};
 use plinth_core::{Backdrop, Command, Rect, SPACE_ICON_SIZE_RANGE, SpaceId, SpaceView, ViewMode};
 use plinth_platform::{
     DESKTOP_ICON_RANGE, DESKTOP_ICON_STEP, ITEM_ICON_SIZE, Ui, ZoomAction, ZoomBar,
-    next_desktop_icon_size, space_dpi,
+    next_desktop_icon_size,
 };
 
 use super::effect::Effect;
@@ -33,7 +33,7 @@ const NON_ICON_VIEWS: [ViewMode; 5] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ZoomLevel {
     /// Under "Match Explorer's display": the desktop's own icon size, in
-    /// pixels, which spaces without a per-space override follow.
+    /// 96-DPI logical pixels, which spaces without a per-space override follow.
     Desktop(i32),
     /// Otherwise for the desktop: Plinth's global icon size, in percent.
     Custom(u8),
@@ -277,7 +277,7 @@ impl App {
         let logical = if theme.match_explorer()
             && let Some(pixels) = self.system.shell().icon_size
         {
-            (pixels as f32 / space_dpi(id.0).max(0.1)).round() as i32
+            pixels
         } else {
             (i32::from(theme.effective_icon_size()) * ITEM_ICON_SIZE + 50) / 100
         };
@@ -1098,5 +1098,18 @@ mod tests {
         app.config.window.privacy.hide_titles = true;
         let hidden = crate::scene::redacted("Payroll");
         assert_eq!(app.build_zoom_bar().title, Some(hidden));
+    }
+
+    #[test]
+    fn match_explorer_per_space_zoom_uses_logical_shell_icon_size_directly() {
+        let mut app = zoom_app(Preset::MatchExplorer, ICON_SIZE_DEFAULT, Some(32));
+        let id = space_in_app(&mut app, "Work", ViewMode::Icons);
+        assert_eq!(app.current_space_icon_px(id), 32);
+
+        app.wheel_zoom_effects_on(Surface::Space(id), WHEEL_DELTA);
+        assert_eq!(
+            app.config.desktop.space(id).unwrap().view().icon_size,
+            Some(32 + DESKTOP_ICON_STEP as u16)
+        );
     }
 }

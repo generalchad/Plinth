@@ -31,6 +31,7 @@ Notable changes to Plinth, newest first. The format follows
 - Explorer's compressed/encrypted filename color and protected OS file
   options are now read from the correct `SHELLSTATE` bit positions.
 - Newly installed, updated, or uninstalled Microsoft Store / MSIX apps now refresh automatically in the installed-apps picker, New collection, and app suggestions without waiting for a second use or restart.
+- Spaces and the desktop layer now scale Explorer's 96-DPI desktop icon size by the monitor's DPI under **Match Explorer's display** (and scale desktop-layer icons on high-DPI displays under custom presets too), so icons match Explorer at 125 % and higher and per-space zoom starts from the current size.
 
 ## [0.5.1] - 2026-12-27
 

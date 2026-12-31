@@ -36,12 +36,7 @@ impl App {
             }
         };
         let theme = &self.config.theme;
-        let icon_scale = self.icon_scale(theme);
-        let full_scale = if theme.match_explorer() && self.system.shell().icon_size.is_some() {
-            icon_scale
-        } else {
-            icon_scale * dpi
-        };
+        let full_scale = self.icon_scale(theme) * dpi;
         let item_metrics = match view.icon_px_at(dpi) {
             Some(icon_size) => ItemMetrics {
                 icon_size,
@@ -407,6 +402,36 @@ mod tests {
         assert!(app.config.desktop.space(id).is_none());
         assert!(shortcut.exists());
         assert!(!app.storage.root().join("App.lnk").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn drawn_rect_scales_match_explorer_icon_size_by_monitor_dpi() {
+        use plinth_core::{MonitorId, MonitorInfo, Preset};
+        use plinth_platform::ShellDisplay;
+
+        let (mut app, root) = scratch_app("dpi");
+        let work = Rect::new(0, 0, 1920, 1040);
+        app.monitors = vec![MonitorInfo {
+            id: MonitorId::new("primary"),
+            name: "Primary".into(),
+            device_name: r"\\.\DISPLAY1".into(),
+            rect: Rect::new(0, 0, 1920, 1080),
+            work,
+            dpi: 144,
+            primary: true,
+        }];
+        app.system.set_shell(ShellDisplay {
+            icon_size: Some(48),
+            ..ShellDisplay::default()
+        });
+        let view = SpaceView::default();
+        let matched = app.drawn_rect_for(Point::new(100, 100), Point::new(500, 420), &view);
+
+        app.config.theme.preset = Preset::Custom;
+        app.config.theme.icon_size = 100;
+        let custom = app.drawn_rect_for(Point::new(100, 100), Point::new(500, 420), &view);
+        assert_eq!(matched, custom);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

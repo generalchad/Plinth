@@ -6,7 +6,10 @@ use plinth_core::theme::ICON_SIZE_RANGE;
 use plinth_core::view::zoomed_icon_cell_width;
 use plinth_core::view_layout::{ViewLayout, ViewMetrics, fixed_view_cell_width};
 use plinth_core::{IconShade, Palette, Space, SpaceId, SpaceView, Theme, ViewMode};
-use plinth_platform::{ITEM_ICON_SIZE, ItemMetrics, SpaceStyle, space_dpi, wallpaper_color_at};
+use plinth_platform::{
+    CheckBoxAnchor, ITEM_ICON_SIZE, ItemMetrics, SpaceStyle, layer_dpi, space_dpi,
+    wallpaper_color_at,
+};
 
 use crate::scene::space_style;
 
@@ -86,8 +89,8 @@ impl App {
     }
 
     /// The item-icon scale of `theme` as a factor, without per-monitor DPI.
-    /// When mirroring Explorer's display, the desktop's own icon size (in
-    /// pixels) wins, so spaces are 1:1 with the desktop; otherwise the theme's
+    /// When mirroring Explorer's display, the desktop's own 96-DPI icon size
+    /// wins, so spaces match Explorer's desktop; otherwise the theme's
     /// icon-size setting applies.
     pub(in crate::app) fn icon_scale(&self, theme: &Theme) -> f32 {
         if theme.match_explorer()
@@ -101,9 +104,9 @@ impl App {
             / 100.0
     }
 
-    /// The full icon factor for a space: a per-space view size or fixed view
-    /// times the monitor's DPI, else the look's icon size (times DPI unless
-    /// Explorer's physical desktop size already carries it).
+    /// The full icon factor for a space: a per-space view size or the look's
+    /// icon size (including Explorer's 96-DPI desktop size when matching),
+    /// times the monitor's DPI.
     fn space_scale(&self, id: SpaceId, dpi: f32) -> f32 {
         if let Some(icon_px) = self
             .config
@@ -114,12 +117,7 @@ impl App {
         {
             return (f32::from(icon_px) / ITEM_ICON_SIZE as f32).max(0.25) * dpi;
         }
-        let theme = self.theme_for(id);
-        let scale = self.icon_scale(theme);
-        if theme.match_explorer() && self.system.shell().icon_size.is_some() {
-            return scale;
-        }
-        scale * dpi
+        self.icon_scale(self.theme_for(id)) * dpi
     }
 
     /// `grid` scaled by `scale`, with the title bar scaled by `scale.title`,
@@ -226,16 +224,32 @@ impl App {
     /// sit where Explorer put them, on Explorer's step, so its rows are not
     /// tightened to the items as a space's are.
     pub(in crate::app) fn layer_layout(&self) -> GridSpec {
+        self.layer_layout_at(layer_dpi())
+    }
+
+    /// `layer_layout` on a display of DPI scale `dpi`.
+    fn layer_layout_at(&self, dpi: f32) -> GridSpec {
         let theme = &self.config.theme;
         self.base_layout(
             theme,
             self.config.desktop.layout,
             LayoutScale {
-                icon: self.icon_scale(theme),
-                title: 1.0,
+                icon: self.icon_scale(theme) * dpi,
+                title: dpi,
                 cells: Cells::Look,
             },
         )
+    }
+
+    /// Scaled icon, label, and check-box sizes for the desktop layer at DPI
+    /// scale `dpi`.
+    pub(in crate::app) fn layer_metrics_at(&self, dpi: f32) -> ItemMetrics {
+        ItemMetrics {
+            check_box_anchor: CheckBoxAnchor::Icon,
+            ..ItemMetrics::for_scale(self.icon_scale(&self.config.theme) * dpi)
+                .on_display(dpi)
+                .with_label_font_size(self.item_label_font_size())
+        }
     }
 
     /// Scaled icon, label, and check-box sizes for one space. A view with its
@@ -857,5 +871,63 @@ mod tests {
         for id in [explorer_match, custom_150, details, zoomed] {
             assert_eq!(app.layout_for(id).snap, expected, "space {id:?}");
         }
+    }
+
+    #[test]
+    fn match_explorer_icon_size_scales_with_display_dpi() {
+        use crate::scene::thumbnail_mode;
+        use plinth_core::CloudStatus;
+        use plinth_platform::ThumbnailMode;
+
+        let mut app = app_with_display(ShellDisplay {
+            icon_size: Some(ITEM_ICON_SIZE),
+            icon_spacing: Some(Size::new(95, 122)),
+            ..ShellDisplay::default()
+        });
+        let matched = space_in_view(&mut app, ViewMode::Icons);
+        let medium = space_in_view(&mut app, ViewMode::MediumIcons);
+
+        for (dpi, expected_px) in [(1.0, 48), (1.25, 60), (1.5, 72)] {
+            let space_metrics = app.metrics_at(matched, dpi);
+            assert_eq!(space_metrics.icon_size, expected_px, "space dpi {dpi}");
+            assert_eq!(
+                space_metrics.icon_size,
+                app.metrics_at(medium, dpi).icon_size,
+                "Match Explorer Medium icons matches fixed Medium icons at dpi {dpi}"
+            );
+            let layer_metrics = app.layer_metrics_at(dpi);
+            assert_eq!(layer_metrics.icon_size, expected_px, "layer dpi {dpi}");
+            assert_eq!(layer_metrics.text_dpi, (96.0 * dpi).round() as u32);
+            // Explorer's spacing is already in physical pixels and stands untouched.
+            assert_eq!(app.layout_at(matched, dpi).cell_width, 95);
+            assert_eq!(app.layer_layout_at(dpi).cell(), Size::new(95, 122));
+        }
+
+        // Small desktop icons (32 logical px) scale to 40 px at 125 % and
+        // 48 px at 150 %, staying at the 32-logical-px thumbnail threshold.
+        app.system.set_shell(ShellDisplay {
+            icon_size: Some(32),
+            ..ShellDisplay::default()
+        });
+        for (dpi, expected_px) in [(1.25, 40), (1.5, 48)] {
+            let metrics = app.metrics_at(matched, dpi);
+            assert_eq!(metrics.icon_size, expected_px);
+            assert_eq!(
+                thumbnail_mode(
+                    true,
+                    ViewMode::Icons,
+                    metrics.icon_size,
+                    dpi,
+                    CloudStatus::None
+                ),
+                ThumbnailMode::Full
+            );
+        }
+
+        // Under Custom look, the desktop layer also scales both icons and cells by DPI.
+        app.config.theme.preset = Preset::Custom;
+        app.config.theme.icon_size = 100;
+        assert_eq!(app.layer_metrics_at(1.5).icon_size, 72);
+        assert_eq!(app.layer_layout_at(1.5).cell_width, 144);
     }
 }
