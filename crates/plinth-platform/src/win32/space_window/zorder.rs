@@ -903,14 +903,10 @@ mod tests {
 
             let full_stack = [space, shadow, layer];
             let shield_stack = full_stack;
-            let z0 = enumerate_top_windows(&[space]);
-            assert!(should_shield_for_show_desktop(
-                &scoped(&z0),
-                &full_stack,
-                desktop
-            ));
+            let z0 = scoped(&enumerate_top_windows(&[space]));
+            assert!(should_shield_for_show_desktop(&z0, &full_stack, desktop));
             let anchor = lowest_topmost_outside(&z0, &shield_stack);
-            assert!(anchor.is_some());
+            assert_eq!(anchor, Some(taskbar));
 
             // Keep the whole stack below the taskbar during Show Desktop.
             apply_shield(&shield_stack, anchor);
@@ -918,7 +914,7 @@ mod tests {
             assert!(is_topmost(shadow));
             assert!(is_topmost(layer));
 
-            let z1 = enumerate_top_windows(&[space]);
+            let z1 = scoped(&enumerate_top_windows(&[space]));
             let pos1 = |h| z1.iter().position(|w| w.hwnd == h).unwrap();
             assert!(pos1(taskbar) < pos1(space));
             assert!(pos1(space) < pos1(shadow));
@@ -927,12 +923,12 @@ mod tests {
 
             // 2. Simulate Explorer raising `desktop` to HWND_TOP: space & shadow stay above `desktop`.
             let _ = SetWindowPos(desktop, Some(HWND_TOP), 0, 0, 0, 0, flags);
-            let z2 = enumerate_top_windows(&[space]);
+            let z2 = scoped(&enumerate_top_windows(&[space]));
             let pos2 = |h| z2.iter().position(|w| w.hwnd == h).unwrap();
             assert!(pos2(space) < pos2(desktop));
             assert!(pos2(layer) < pos2(desktop));
             assert_eq!(
-                decide_shield(&scoped(&z2), &full_stack, desktop, false),
+                decide_shield(&z2, &full_stack, desktop, false),
                 ShieldAction::Hold
             );
 
@@ -942,7 +938,7 @@ mod tests {
             assert!(!is_topmost(shadow));
             assert!(!is_topmost(layer));
 
-            let z3 = enumerate_top_windows(&[space]);
+            let z3 = scoped(&enumerate_top_windows(&[space]));
             let pos3 = |h| z3.iter().position(|w| w.hwnd == h).unwrap();
             assert!(pos3(taskbar) < pos3(space));
             assert!(pos3(space) < pos3(shadow));
@@ -953,22 +949,22 @@ mod tests {
             // 4. Test expiry fallback when desktop never rose (e.g. Win+D blocked):
             let _ = SetWindowPos(app, Some(HWND_TOP), 0, 0, 0, 0, flags);
             let _ = SetWindowPos(desktop, Some(app), 0, 0, 0, 0, flags);
-            let z4 = enumerate_top_windows(&[space]);
+            let z4 = scoped(&enumerate_top_windows(&[space]));
             apply_shield(&shield_stack, lowest_topmost_outside(&z4, &shield_stack));
             assert!(is_topmost(space));
-            let z5 = enumerate_top_windows(&[space]);
+            let z5 = scoped(&enumerate_top_windows(&[space]));
             assert_eq!(
-                decide_shield(&scoped(&z5), &full_stack, desktop, true),
+                decide_shield(&z5, &full_stack, desktop, true),
                 ShieldAction::ExpireAndReseat
             );
             demote_windows(&shield_stack);
             assert!(!is_topmost(space));
             assert!(!is_topmost(shadow));
-            let z6 = enumerate_top_windows(&[space]);
+            let z6 = scoped(&enumerate_top_windows(&[space]));
             if let Some(after) = plan_reanchor(&z6, &full_stack, desktop) {
                 apply_stack_order(&full_stack, after);
             }
-            let z7 = enumerate_top_windows(&[space]);
+            let z7 = scoped(&enumerate_top_windows(&[space]));
             let pos7 = |h| z7.iter().position(|w| w.hwnd == h).unwrap();
             assert!(pos7(app) < pos7(space));
             assert!(pos7(space) < pos7(shadow));
@@ -1023,16 +1019,24 @@ mod tests {
             let _ = SetWindowPos(shadow, Some(space), 0, 0, 0, 0, flags);
             let _ = SetWindowPos(desktop, Some(shadow), 0, 0, 0, 0, flags);
 
+            let ours = [taskbar, app, desktop, space, shadow];
+            let scoped = |z: &[TopWindow]| -> Vec<TopWindow> {
+                z.iter()
+                    .copied()
+                    .filter(|w| ours.contains(&w.hwnd))
+                    .collect()
+            };
+
             let peek_stack = [space, shadow];
-            let z0 = enumerate_top_windows(&[space]);
+            let z0 = scoped(&enumerate_top_windows(&[space]));
             let anchor = lowest_topmost_outside(&z0, &peek_stack);
-            assert!(anchor.is_some());
+            assert_eq!(anchor, Some(taskbar));
 
             // Enter Peek: promoted into topmost band below taskbar, above maximized app.
             apply_shield(&peek_stack, anchor);
             assert!(is_topmost(space));
             assert!(is_topmost(shadow));
-            let z1 = enumerate_top_windows(&[space]);
+            let z1 = scoped(&enumerate_top_windows(&[space]));
             let pos1 = |h| z1.iter().position(|w| w.hwnd == h).unwrap();
             assert!(pos1(taskbar) < pos1(space));
             assert!(pos1(space) < pos1(shadow));
@@ -1042,11 +1046,11 @@ mod tests {
             demote_windows(&peek_stack);
             assert!(!is_topmost(space));
             assert!(!is_topmost(shadow));
-            let z2 = enumerate_top_windows(&[space]);
+            let z2 = scoped(&enumerate_top_windows(&[space]));
             if let Some(after) = plan_reanchor(&z2, &peek_stack, desktop) {
                 apply_stack_order(&peek_stack, after);
             }
-            let z3 = enumerate_top_windows(&[space]);
+            let z3 = scoped(&enumerate_top_windows(&[space]));
             let pos3 = |h| z3.iter().position(|w| w.hwnd == h).unwrap();
             assert!(pos3(app) < pos3(space));
             assert!(pos3(space) < pos3(shadow));
