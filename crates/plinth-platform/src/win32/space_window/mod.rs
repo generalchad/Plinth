@@ -17,6 +17,7 @@ mod highlight;
 mod mouse;
 mod paint;
 mod zorder;
+mod zorder_plan;
 
 use plinth_core::geometry::Rect;
 use plinth_core::theme::Backdrop;

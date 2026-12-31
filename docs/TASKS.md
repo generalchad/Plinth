@@ -117,7 +117,7 @@ Paths are under `crates/`.
 | Controller window | `plinth-platform/src/win32/controller.rs` |
 | `WM_APP` message ids | `plinth-platform/src/win32/messages.rs` |
 | Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_codes.rs`, `win32/key_char.rs`, `win32/key_modes.rs`, `win32/key_modifiers.rs`, `win32/hook_thread.rs` |
-| Space window procedure, DWM, shadow window | `plinth-platform/src/win32/space_window/` (`mod.rs`, `zorder.rs`, `mouse.rs`, `frame.rs`, `paint.rs`), `dwm.rs`, `shadow_window.rs`, `render/shadow.rs`, `win32/press_trace.rs` |
+| Space window procedure, DWM, shadow window | `plinth-platform/src/win32/space_window/` (`mod.rs`, `zorder.rs`, `zorder_plan.rs`, `mouse.rs`, `frame.rs`, `paint.rs`), `dwm.rs`, `shadow_window.rs`, `render/shadow.rs`, `win32/press_trace.rs` |
 | Animation effects | `plinth-core/src/animation.rs`, `plinth-platform/src/render/transition.rs`, `render/d2d/`, `win32/space_animation.rs`, `win32/overlay.rs`, `win32/layered_overlay.rs` |
 | Drawing | `plinth-platform/src/render/scene.rs`, `render/guides.rs` (`GuidesVisual`), `render/d2d/` (`mod.rs` `Painter`, `chrome.rs`, `effects.rs`, `prepared.rs` `PreparedScene`, `drag_image.rs`, `guides.rs`) |
 | Live measuring guides overlay | `plinth-platform/src/win32/guide_overlay.rs`, `render/guides.rs`, `render/d2d/guides.rs` |
