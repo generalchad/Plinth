@@ -616,7 +616,7 @@ partial, `D58`, `D62`), and app suggestions (`F-108`, `D60`).
 Remaining:
 1. Include/exclude filters for normal spaces (`F-22`).
 2. Keyboard navigation between spaces and onto the desktop layer (`F-23`).
-3. Accessibility: keyboard focus (`P17`, `P48`), screen-reader providers
+3. Accessibility: keyboard focus (Settings header & Shortcuts preview built, check pending), screen-reader providers
    (`R22`), and high-contrast/text-size support (`R23`).
 4. Performance measurements and follow-ups (`B49`, `O11`).
 5. Epic and GOG game discovery for Collections (`C62c`).

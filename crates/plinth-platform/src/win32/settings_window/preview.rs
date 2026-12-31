@@ -8,9 +8,10 @@
 //! a repaint. The window's own state is the view: the scroll offset, the hover,
 //! and the pressed target, behind `GWLP_USERDATA` and freed in `WM_NCDESTROY`.
 //!
-//! It scrolls with the wheel and accepts Tab focus (`WS_TABSTOP`), claiming
-//! arrows and Enter via `WM_GETDLGCODE` while leaving Tab and Esc to the
-//! dialog manager.
+//! It scrolls with the wheel and supports keyboard navigation (`WS_TABSTOP`,
+//! arrow keys scrolling the focused tile into view, `Delete` to remove a
+//! focused item, and `Enter` on the `+` tile to add one), leaving `Tab` and
+//! `Esc` to the dialog manager.
 
 use plinth_core::geometry::{Point, Rect, Size};
 use windows::Win32::Foundation::{POINT, RECT};
@@ -43,6 +44,8 @@ const SCROLL_THUMB_WIDTH: i32 = 4;
 /// Half the length and the thickness of the + tile's bars.
 const PLUS_ARM: i32 = 9;
 const PLUS_THICKNESS: i32 = 2;
+/// Bit 30 of `WM_KEYDOWN`'s `lParam`: set on auto-repeated key presses.
+const KEY_REPEAT_BIT: isize = 1 << 30;
 
 /// The window's view state.
 #[derive(Debug, Default)]
@@ -140,13 +143,18 @@ pub(super) unsafe extern "system" fn preview_wndproc(
                 LRESULT(0)
             }
             WM_KEYDOWN => {
-                if let Some(dir) = nav_key(wparam.0 as u16) {
+                let vk = wparam.0 as u16;
+                if let Some(dir) = nav_key(vk) {
                     move_focus(window, dir);
+                    LRESULT(0)
+                } else if vk == VK_DELETE.0 || vk == VK_RETURN.0 {
+                    on_activate_key(window, vk, lparam);
                     LRESULT(0)
                 } else {
                     DefWindowProcW(window, message, wparam, lparam)
                 }
             }
+            WM_CHAR if wparam.0 == 0x0D => LRESULT(0),
             WM_PAINT => {
                 paint(window);
                 LRESULT(0)
@@ -374,26 +382,20 @@ unsafe fn scroll_by(window: HWND, delta: i32) {
     }
 }
 
-/// A release over the same X or + it was pressed on reports it.
-unsafe fn on_click(window: HWND, point: Point) {
-    // SAFETY: our own window; the dispatch is the last call, because the
-    // handler may rebuild or destroy the settings window.
+/// Dispatches `hit`'s `SettingsEvent` (`Remove` or `Add`). Must be the final
+/// action in its window-procedure branch because the handler may refresh or
+/// destroy the settings window.
+unsafe fn activate_hit(window: HWND, data: &FieldData, hit: PreviewHit) {
+    let field = data.field;
+    // SAFETY: `window` is our live preview; no state borrow is held when
+    // `settings_event` runs as the final statement.
     unsafe {
-        let hit = hit_at(window, point);
-        let pressed = with_view(window, |view| view.pressed.take()).flatten();
-        if hit.is_none() || hit != pressed {
-            return;
-        }
-        let Some(data) = field_data(window) else {
-            return;
-        };
-        let field = data.field;
         match hit {
-            Some(PreviewHit::Remove(index)) => {
+            PreviewHit::Remove(index) => {
                 settings_event(SettingsEvent::PreviewRemove { field, index });
             }
-            Some(PreviewHit::Add) => {
-                let layout = layout_of(window, &data);
+            PreviewHit::Add => {
+                let layout = layout_of(window, data);
                 let scroll = with_view(window, |view| view.scroll).unwrap_or(0);
                 let tile = layout.tile(layout.tile_of(PreviewHit::Add), scroll);
                 let mut anchor = POINT {
@@ -407,7 +409,65 @@ unsafe fn on_click(window: HWND, point: Point) {
                     y: anchor.y,
                 });
             }
-            _ => {}
+            PreviewHit::Item(_) => {}
+        }
+    }
+}
+
+/// Handles `Delete` (remove focused item) and `Enter` (activate trailing `+`
+/// tile) on the preview.
+unsafe fn on_activate_key(window: HWND, vk: u16, lparam: LPARAM) {
+    if lparam.0 & KEY_REPEAT_BIT != 0 {
+        return;
+    }
+    // SAFETY: our own window; borrows end before `activate_hit` dispatches.
+    unsafe {
+        let Some(data) = field_data(window) else {
+            return;
+        };
+        if !data.enabled {
+            return;
+        }
+        let layout = layout_of(window, &data);
+        let Some((hit, scrolled)) = with_view(window, |view| {
+            view.focus_tile = view.focus_tile.min(layout.tiles - 1);
+            let scroll = layout.scroll_to_tile(view.focus_tile, view.scroll);
+            let scrolled = scroll != view.scroll;
+            if scrolled {
+                view.scroll = scroll;
+                view.hover = None;
+            }
+            (
+                layout.key_action(view.focus_tile, vk == VK_DELETE.0, vk == VK_RETURN.0),
+                scrolled,
+            )
+        }) else {
+            return;
+        };
+        if scrolled {
+            let _ = InvalidateRect(Some(window), None, false);
+        }
+        if let Some(hit) = hit {
+            activate_hit(window, &data, hit);
+        }
+    }
+}
+
+/// A release over the same X or + it was pressed on reports it.
+unsafe fn on_click(window: HWND, point: Point) {
+    // SAFETY: our own window; `activate_hit` dispatches as the last call,
+    // because the handler may rebuild or destroy the settings window.
+    unsafe {
+        let hit = hit_at(window, point);
+        let pressed = with_view(window, |view| view.pressed.take()).flatten();
+        if hit.is_none() || hit != pressed {
+            return;
+        }
+        let Some(data) = field_data(window) else {
+            return;
+        };
+        if let Some(hit) = hit {
+            activate_hit(window, &data, hit);
         }
     }
 }
@@ -842,6 +902,34 @@ mod tests {
                 SendMessageW(preview, WM_KEYDOWN, Some(WPARAM(VK_UP.0 as usize)), None);
             }
             assert_eq!(with_view(preview, |view| view.scroll), Some(0));
+
+            // Pressing Delete on item 0 and Enter on the trailing + tile run
+            // cleanly without holding any state borrow; Enter reveals + first.
+            with_view(preview, |view| view.focus_tile = 30);
+            SendMessageW(
+                preview,
+                WM_KEYDOWN,
+                Some(WPARAM(VK_RETURN.0 as usize)),
+                None,
+            );
+            assert!(
+                with_view(preview, |view| view.scroll).unwrap() > 0,
+                "activating the off-screen + tile reveals it before anchoring"
+            );
+            with_view(preview, |view| view.focus_tile = 0);
+            SendMessageW(
+                preview,
+                WM_KEYDOWN,
+                Some(WPARAM(VK_DELETE.0 as usize)),
+                None,
+            );
+            // Auto-repeat keydown is ignored.
+            SendMessageW(
+                preview,
+                WM_KEYDOWN,
+                Some(WPARAM(VK_DELETE.0 as usize)),
+                Some(LPARAM(KEY_REPEAT_BIT)),
+            );
         }
     }
 }

@@ -207,6 +207,25 @@ impl PreviewLayout {
         };
         next.clamp(0, max_scroll)
     }
+
+    /// The action triggered by keyboard activation on `focus`: `Delete`
+    /// removes an item tile, and `Enter` activates the trailing `+` tile.
+    pub(super) fn key_action(
+        &self,
+        focus: usize,
+        is_delete: bool,
+        is_enter: bool,
+    ) -> Option<PreviewHit> {
+        let last = self.tiles - 1;
+        let focus = focus.min(last);
+        if is_delete && focus < last {
+            Some(PreviewHit::Remove(focus))
+        } else if is_enter && focus == last {
+            Some(PreviewHit::Add)
+        } else {
+            None
+        }
+    }
 }
 
 #[cfg(test)]
@@ -320,5 +339,26 @@ mod tests {
 
         // Non-overflowing previews stay at scroll 0.
         assert_eq!(layout_with_items(2).scroll_to_tile(2, 0), 0);
+    }
+
+    #[test]
+    fn key_action_maps_delete_to_items_and_enter_to_add_tile() {
+        let layout = layout(2);
+        // Item tiles (0, 1): Delete removes, Enter is a no-op.
+        assert_eq!(
+            layout.key_action(0, true, false),
+            Some(PreviewHit::Remove(0))
+        );
+        assert_eq!(
+            layout.key_action(1, true, false),
+            Some(PreviewHit::Remove(1))
+        );
+        assert_eq!(layout.key_action(0, false, true), None);
+        // Trailing + tile (2): Enter adds, Delete is a no-op.
+        assert_eq!(layout.key_action(2, false, true), Some(PreviewHit::Add));
+        assert_eq!(layout.key_action(2, true, false), None);
+        // Out-of-range focus clamps to the trailing + tile.
+        assert_eq!(layout.key_action(99, false, true), Some(PreviewHit::Add));
+        assert_eq!(layout.key_action(99, true, false), None);
     }
 }
