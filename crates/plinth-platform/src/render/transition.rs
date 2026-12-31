@@ -11,7 +11,9 @@
 
 use std::time::Duration;
 
-use plinth_core::animation::{AutoEdge, DETAIL_RANGE, Edge, Effect};
+use plinth_core::animation::{
+    AutoEdge, DETAIL_RANGE, Edge, Effect, MaskMotion, Recipe, RectMotion,
+};
 use plinth_core::geometry::{Point, Rect, Size};
 
 use super::math::lerp;
@@ -432,6 +434,9 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
         clipped: false,
         transform: None,
     };
+    if let Some(recipe) = play.effect.spec().recipe {
+        return frame_from_recipe(&recipe, play, geometry, shown, whole);
+    }
     let gone = 1.0 - shown;
     match play.effect {
         Effect::None => TransitionFrame {
@@ -446,10 +451,7 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
                 ..whole
             }
         }
-        Effect::Fade => TransitionFrame {
-            opacity: shown,
-            ..whole
-        },
+        Effect::Fade => unreachable!("played from EffectSpec::recipe"),
         Effect::Pixelate => {
             let largest = f32::from(play.detail) * PIXELATE_BLOCK_PER_DETAIL;
             TransitionFrame {
@@ -512,6 +514,56 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
                 ..whole
             }
         }
+    }
+}
+
+/// Evaluates a declarative [`Recipe`] into a [`TransitionFrame`].
+fn frame_from_recipe(
+    recipe: &Recipe,
+    play: &Play,
+    geometry: &Geometry,
+    shown: f32,
+    whole: TransitionFrame,
+) -> TransitionFrame {
+    let gone = 1.0 - shown;
+    let (rect, content_offset, clipped) = match recipe.rect {
+        RectMotion::Rest => (whole.rect, whole.content_offset, false),
+        RectMotion::Roll => {
+            let rect = geometry.rolled.lerp(geometry.rect, shown);
+            (rect, offset_of(geometry.rect, rect), false)
+        }
+        RectMotion::Fly => {
+            let side = play.side(geometry.rect, geometry.work_area);
+            let moved = fly_rect(geometry.rect, geometry.work_area, side, gone);
+            let rect = moved.intersection(geometry.work_area);
+            (rect, offset_of(moved, rect), rect != moved)
+        }
+    };
+    let opacity = recipe.opacity.eval(shown).clamp(0.0, 1.0);
+    let mask = match recipe.mask {
+        MaskMotion::None => Mask::None,
+        MaskMotion::Gradient { feather } => Mask::Gradient {
+            side: play.side(geometry.rect, geometry.work_area),
+            position: gone * (1.0 + feather),
+            feather,
+        },
+    };
+    let content = match recipe.pixelate {
+        Some(ramp) => {
+            let largest = f32::from(play.detail) * PIXELATE_BLOCK_PER_DETAIL;
+            let strength = ramp.eval(shown).clamp(0.0, 1.0);
+            Content::pixelated((1.0 + (largest - 1.0) * strength).round() as u32)
+        }
+        None => Content::Whole,
+    };
+    TransitionFrame {
+        rect,
+        content_offset,
+        opacity,
+        mask,
+        content,
+        clipped,
+        ..whole
     }
 }
 
@@ -1232,5 +1284,108 @@ mod tests {
         let end = transition.frame(ms(200));
         assert_eq!(end.rect, folded, "folded leaves only the title bar");
         assert_eq!(end.content, Content::Whole);
+    }
+
+    /// The pre-recipe frame logic kept verbatim as a regression oracle for
+    /// every effect migrated onto `EffectSpec::recipe`.
+    fn reference_frame(
+        play: &Play,
+        _geometry: &Geometry,
+        shown: f32,
+        whole: TransitionFrame,
+    ) -> Option<TransitionFrame> {
+        match play.effect {
+            Effect::Fade => Some(TransitionFrame {
+                opacity: shown,
+                ..whole
+            }),
+            _ => None,
+        }
+    }
+
+    fn assert_frames_close(actual: TransitionFrame, expected: TransitionFrame, ctx: &str) {
+        assert!((actual.shown - expected.shown).abs() < 1e-4, "{ctx} shown");
+        assert_eq!(actual.rect, expected.rect, "{ctx} rect");
+        assert_eq!(actual.space, expected.space, "{ctx} space");
+        assert_eq!(
+            actual.content_offset, expected.content_offset,
+            "{ctx} content_offset"
+        );
+        assert!(
+            (actual.opacity - expected.opacity).abs() < 1e-4,
+            "{ctx} opacity: {} vs {}",
+            actual.opacity,
+            expected.opacity
+        );
+        assert_eq!(actual.clipped, expected.clipped, "{ctx} clipped");
+        assert_eq!(actual.transform, expected.transform, "{ctx} transform");
+        assert_eq!(actual.content, expected.content, "{ctx} content");
+        match (actual.mask, expected.mask) {
+            (Mask::None, Mask::None) => {}
+            (
+                Mask::Gradient {
+                    side: a_side,
+                    position: a_pos,
+                    feather: a_feather,
+                },
+                Mask::Gradient {
+                    side: b_side,
+                    position: b_pos,
+                    feather: b_feather,
+                },
+            ) => {
+                assert_eq!(a_side, b_side, "{ctx} mask side");
+                assert!((a_pos - b_pos).abs() < 1e-4, "{ctx} mask position");
+                assert!((a_feather - b_feather).abs() < 1e-4, "{ctx} mask feather");
+            }
+            (a, b) => panic!("{ctx} mask mismatch: {a:?} vs {b:?}"),
+        }
+    }
+
+    #[test]
+    fn recipe_effects_match_their_reference_frames() {
+        let recipe_effects: Vec<Effect> = EFFECTS
+            .iter()
+            .filter(|spec| spec.recipe.is_some())
+            .map(|spec| spec.effect)
+            .collect();
+        assert!(recipe_effects.contains(&Effect::Fade));
+        for effect in recipe_effects {
+            for way in [Way::In, Way::Out] {
+                for edge in every_edge() {
+                    for detail in [DETAIL_RANGE.0, DETAIL_RANGE.1] {
+                        let p = Play {
+                            edge,
+                            detail,
+                            ..play(effect, way)
+                        };
+                        let geo = geometry_for(&p);
+                        let transition = Transition::new(p, geo, Duration::ZERO);
+                        for step in 0..=100 {
+                            let now = ms(step * 2);
+                            let actual = transition.frame(now);
+                            let whole = TransitionFrame {
+                                shown: actual.shown,
+                                rect: geo.rect,
+                                space: geo.rect.size(),
+                                content_offset: Point::new(0, 0),
+                                opacity: 1.0,
+                                mask: Mask::None,
+                                content: Content::Whole,
+                                clipped: false,
+                                transform: None,
+                            };
+                            let expected = reference_frame(&p, &geo, actual.shown, whole)
+                                .unwrap_or_else(|| panic!("missing reference for {effect:?}"));
+                            assert_frames_close(
+                                actual,
+                                expected,
+                                &format!("{effect:?} {way:?} {edge:?} detail={detail} step={step}"),
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }

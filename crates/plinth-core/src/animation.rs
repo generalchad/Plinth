@@ -106,9 +106,11 @@ fn bounce_ease(t: f32) -> f32 {
 }
 
 /// How an effect's shown progress moves from 0 (gone) to 1 (whole).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Curve {
     /// Linear progress for effects that shape their own multi-stage timing.
+    #[default]
     Linear,
     /// Slow at both ends (`smoothstep`).
     Smooth,
@@ -155,8 +157,104 @@ impl Pace {
     }
 }
 
+/// How a recipe moves or crops the space's window rectangle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RectMotion {
+    /// The window stays at its full rect.
+    #[default]
+    Rest,
+    /// Interpolates between the rolled/folded rect and the full rect.
+    Roll,
+    /// Travels from beyond the chosen monitor work-area edge, clipped to it.
+    Fly,
+}
+
+/// How a recipe masks the space's pixels across the transition.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MaskMotion {
+    #[default]
+    None,
+    /// Soft alpha edge sweeping across from the chosen side.
+    Gradient { feather: f32 },
+}
+
+/// A value that interpolates from `from` to `to` across the shown-progress
+/// window `start..=end` using `curve`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ramp {
+    pub from: f32,
+    pub to: f32,
+    pub start: f32,
+    pub end: f32,
+    #[serde(deserialize_with = "known_or_default")]
+    pub curve: Curve,
+}
+
+impl Default for Ramp {
+    fn default() -> Self {
+        Self::constant(1.0)
+    }
+}
+
+impl Ramp {
+    const fn new(from: f32, to: f32, start: f32, end: f32, curve: Curve) -> Self {
+        Self {
+            from,
+            to,
+            start,
+            end,
+            curve,
+        }
+    }
+
+    const fn constant(value: f32) -> Self {
+        Self::new(value, value, 0.0, 1.0, Curve::Linear)
+    }
+
+    /// Evaluates the ramp at shown progress `progress` (`0.0` gone, `1.0` whole).
+    pub fn eval(self, progress: f32) -> f32 {
+        let local = if self.end <= self.start {
+            if progress >= self.end { 1.0 } else { 0.0 }
+        } else {
+            ((progress - self.start) / (self.end - self.start)).clamp(0.0, 1.0)
+        };
+        let eased = self.curve.apply(local);
+        self.from + (self.to - self.from) * eased
+    }
+}
+
+/// A declarative transition recipe describing rect motion, opacity, mask, and
+/// optional pixelation strength (scaled by `Detail`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Recipe {
+    #[serde(deserialize_with = "known_or_default")]
+    pub rect: RectMotion,
+    pub opacity: Ramp,
+    pub mask: MaskMotion,
+    pub pixelate: Option<Ramp>,
+}
+
+impl Default for Recipe {
+    fn default() -> Self {
+        Self::REST
+    }
+}
+
+impl Recipe {
+    const REST: Self = Self {
+        rect: RectMotion::Rest,
+        opacity: Ramp::constant(1.0),
+        mask: MaskMotion::None,
+        pixelate: None,
+    };
+}
+
 /// One row of `EFFECTS`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EffectSpec {
     pub effect: Effect,
     /// The name in the config file. Never change one: it is stored.
@@ -167,6 +265,9 @@ pub struct EffectSpec {
     /// unless the row says otherwise.
     pub auto_edge: AutoEdge,
     pub pace: Pace,
+    /// Declarative recipe when this effect is played from data rather than a
+    /// bespoke frame function.
+    pub recipe: Option<Recipe>,
 }
 
 use EffectOption::{Detail, Direction};
@@ -175,7 +276,10 @@ use EffectOption::{Detail, Direction};
 pub const EFFECTS: &[EffectSpec] = &[
     effect(Effect::None, "none", &[], PACE_NORMAL),
     effect(Effect::Roll, "roll", &[Direction], PACE_NORMAL),
-    effect(Effect::Fade, "fade", &[], PACE_NORMAL),
+    effect(Effect::Fade, "fade", &[], PACE_NORMAL).recipe(Recipe {
+        opacity: Ramp::new(0.0, 1.0, 0.0, 1.0, Curve::Linear),
+        ..Recipe::REST
+    }),
     effect(Effect::Pixelate, "pixelate", &[Detail], PACE_NORMAL),
     effect(Effect::Gradient, "gradient", &[Direction], PACE_NORMAL),
     effect(Effect::Dissolve, "dissolve", &[Detail], PACE_NORMAL),
@@ -224,12 +328,20 @@ const fn effect(
         options,
         auto_edge: AutoEdge::Top,
         pace,
+        recipe: None,
     }
 }
 
 impl EffectSpec {
     const fn auto_edge(self, auto_edge: AutoEdge) -> Self {
         Self { auto_edge, ..self }
+    }
+
+    const fn recipe(self, recipe: Recipe) -> Self {
+        Self {
+            recipe: Some(recipe),
+            ..self
+        }
     }
 }
 
@@ -851,5 +963,39 @@ mod tests {
             Curve::Kindle.apply(0.9) > 0.98,
             "a burn barely moves in its first tenth"
         );
+    }
+
+    #[test]
+    fn ramp_evaluates_sub_ranges_clamping_and_curves() {
+        let fade = Ramp::new(0.0, 1.0, 0.0, 0.35, Curve::Linear);
+        assert_eq!(fade.eval(0.0), 0.0);
+        assert!((fade.eval(0.175) - 0.5).abs() < 1e-6);
+        assert_eq!(fade.eval(0.35), 1.0);
+        assert_eq!(fade.eval(1.0), 1.0);
+
+        let descending = Ramp::new(1.0, 0.0, 0.2, 0.8, Curve::Smooth);
+        assert_eq!(descending.eval(0.0), 1.0);
+        assert_eq!(descending.eval(0.2), 1.0);
+        assert!((descending.eval(0.5) - 0.5).abs() < 1e-6);
+        assert_eq!(descending.eval(0.8), 0.0);
+        assert_eq!(descending.eval(1.0), 0.0);
+
+        let step = Ramp::new(0.0, 1.0, 0.5, 0.5, Curve::Linear);
+        assert_eq!(step.eval(0.49), 0.0);
+        assert_eq!(step.eval(0.5), 1.0);
+    }
+
+    #[test]
+    fn recipe_round_trips_through_toml() {
+        let recipe = Recipe {
+            rect: RectMotion::Fly,
+            opacity: Ramp::new(0.0, 1.0, 0.0, 0.5, Curve::Smooth),
+            mask: MaskMotion::Gradient { feather: 0.25 },
+            pixelate: Some(Ramp::new(1.0, 0.0, 0.0, 1.0, Curve::Linear)),
+        };
+        let encoded = toml::to_string(&recipe).expect("serialize recipe");
+        let decoded: Recipe = toml::from_str(&encoded).expect("deserialize recipe");
+        assert_eq!(decoded, recipe);
+        assert_eq!(toml::from_str::<Recipe>("").unwrap(), Recipe::default());
     }
 }
