@@ -410,8 +410,6 @@ impl Transition {
 
 /// Pixelate's largest block per step of detail, in pixels.
 const PIXELATE_BLOCK_PER_DETAIL: f32 = 4.0;
-/// Pixelate fades out over the last part of hiding (the first of showing).
-const PIXELATE_FADE: f32 = 0.35;
 /// CRT spends this much of its time drawing the line, and the rest opening it.
 const CRT_LINE: f32 = 0.3;
 /// The thickness of CRT's line, and the size of its dot, in pixels.
@@ -441,16 +439,8 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
             opacity: if shown > 0.0 { 1.0 } else { 0.0 },
             ..whole
         },
-        Effect::Roll | Effect::Fade | Effect::Gradient | Effect::Fly => {
+        Effect::Roll | Effect::Fade | Effect::Pixelate | Effect::Gradient | Effect::Fly => {
             unreachable!("played from EffectSpec::recipe")
-        }
-        Effect::Pixelate => {
-            let largest = f32::from(play.detail) * PIXELATE_BLOCK_PER_DETAIL;
-            TransitionFrame {
-                content: Content::pixelated((1.0 + (largest - 1.0) * gone).round() as u32),
-                opacity: (shown / PIXELATE_FADE).min(1.0),
-                ..whole
-            }
         }
         Effect::Dissolve => TransitionFrame {
             mask: Mask::Noise {
@@ -1291,6 +1281,17 @@ mod tests {
                 opacity: shown,
                 ..whole
             }),
+            Effect::Pixelate => {
+                const PIXELATE_FADE: f32 = 0.35;
+                let largest = f32::from(play.detail) * PIXELATE_BLOCK_PER_DETAIL;
+                Some(TransitionFrame {
+                    content: Content::pixelated(
+                        (1.0 + (largest - 1.0) * (1.0 - shown)).round() as u32
+                    ),
+                    opacity: (shown / PIXELATE_FADE).min(1.0),
+                    ..whole
+                })
+            }
             Effect::Gradient => {
                 const GRADIENT_FEATHER: f32 = 0.25;
                 Some(TransitionFrame {
@@ -1363,10 +1364,16 @@ mod tests {
             .filter(|spec| spec.recipe.is_some())
             .map(|spec| spec.effect)
             .collect();
-        assert!(recipe_effects.contains(&Effect::Fade));
-        assert!(recipe_effects.contains(&Effect::Roll));
-        assert!(recipe_effects.contains(&Effect::Fly));
-        assert!(recipe_effects.contains(&Effect::Gradient));
+        assert_eq!(
+            recipe_effects,
+            [
+                Effect::Roll,
+                Effect::Fade,
+                Effect::Pixelate,
+                Effect::Gradient,
+                Effect::Fly,
+            ]
+        );
         for effect in recipe_effects {
             for way in [Way::In, Way::Out] {
                 for edge in every_edge() {

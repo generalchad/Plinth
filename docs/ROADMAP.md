@@ -137,8 +137,9 @@ A native, lightweight, offline Windows desktop organizer that:
   platform runs per display refresh using `Content`/`Overlay`. Composition
   spaces mask host-backdrop blur via D2D AlphaMask; accent fallback steps blur
   when unavailable or when Windows transparency is off. Config key `rolled_up`
-  is preserved. Planned: declarative `Recipe` rows (`T35`–`T39`),
-  `.plinth-effect.toml` packs (`T40`), and GPU flames spike (`T32`).
+  is preserved. Built-in Fade, Roll, Fly, Gradient, and Pixelate play from
+  declarative `Recipe` rows; planned: `.plinth-effect.toml` packs (`T40`) and
+  GPU flames spike (`T32`).
 
 - **D13. Graceful startup and exit.** Startup plays Startup's In staggered;
   exit plays Startup's Out in reverse reading order, capped at `EXIT_LIMIT`
@@ -579,8 +580,7 @@ Remaining:
 1. Hover opacity (`F-32`).
 2. Title bar style (`F-28`: hidden/hover-only/always, alignment, size).
 3. Remaining animation work: GPU flames & heat haze (`T32`, `T33`),
-   recipe-based effects (`T35`–`T39`), effect packs (`T40`), Smoke (`T45`),
-   and item glide (`T49`).
+   effect packs (`T40`), Smoke (`T45`), and item glide (`T49`).
 4. Blurred spaces beyond DWM's 8 px corners (evaluating `T1` composition and
    `T22` own-blur spikes).
 

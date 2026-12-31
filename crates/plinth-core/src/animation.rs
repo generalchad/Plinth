@@ -283,7 +283,11 @@ pub const EFFECTS: &[EffectSpec] = &[
         opacity: Ramp::new(0.0, 1.0, 0.0, 1.0, Curve::Linear),
         ..Recipe::REST
     }),
-    effect(Effect::Pixelate, "pixelate", &[Detail], PACE_NORMAL),
+    effect(Effect::Pixelate, "pixelate", &[Detail], PACE_NORMAL).recipe(Recipe {
+        opacity: Ramp::new(0.0, 1.0, 0.0, 0.35, Curve::Linear),
+        pixelate: Some(Ramp::new(1.0, 0.0, 0.0, 1.0, Curve::Linear)),
+        ..Recipe::REST
+    }),
     effect(Effect::Gradient, "gradient", &[Direction], PACE_NORMAL).recipe(Recipe {
         mask: MaskMotion::Gradient { feather: 0.25 },
         ..Recipe::REST
