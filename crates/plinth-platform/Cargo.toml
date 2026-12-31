@@ -21,6 +21,7 @@ windows-core = "0.62"
 # Direct2D point arguments use `windows_numerics::Vector2`.
 windows-numerics = "0.3"
 windows = { workspace = true, features = [
+    "ApplicationModel",
     "Foundation",
     "Graphics_DirectX",
     "Graphics_Effects",

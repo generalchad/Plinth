@@ -3,16 +3,21 @@
 //! sorted by name.
 //!
 //! Listing the folder and rendering a few hundred icons takes a noticeable
-//! moment, so the app fills the cache on a background thread at startup and
-//! after each change in the Start menu's folders (`Ui::prefetch_apps`). A Store
-//! app puts no file there, so the picker also refreshes the cache each time it
-//! closes, and such an app shows up the next time.
+//! moment, so the app fills the cache on a background thread at startup, after
+//! changes in the Start menu's folders, and after Store/MSIX package installs,
+//! uninstalls, or updates (`PackageWatch` -> `Event::AppsChanged` ->
+//! `Ui::prefetch_apps`).
 //! The cached data is plain owned data (`ShellItem`'s ID list bytes and the
 //! `Icon`'s pixels), so it crosses threads freely; COM objects never do.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use windows::Win32::Foundation::PROPERTYKEY;
+use windows::ApplicationModel::{
+    PackageCatalog, PackageInstallingEventArgs, PackageUninstallingEventArgs,
+    PackageUpdatingEventArgs,
+};
+use windows::Foundation::TypedEventHandler;
+use windows::Win32::Foundation::{HWND, LPARAM, PROPERTYKEY, WPARAM};
 use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
@@ -20,11 +25,13 @@ use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, IShellItem2, KF_FLAG_DEFAULT,
     SHGetKnownFolderItem, SIGDN_PARENTRELATIVEPARSING,
 };
-use windows::core::{GUID, Interface};
+use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
+use windows::core::{GUID, HRESULT, Interface};
 
 use crate::input::ShellItem;
 use crate::render::{Icon, d2d};
 use crate::win32::icons::shell_item_icon;
+use crate::win32::messages;
 use crate::win32::shortcuts::{display_name, shell_item};
 
 /// The size icons are cached at; the picker resamples them to its row size.
@@ -229,6 +236,138 @@ fn enumerate() -> Vec<(ShellItem, IShellItem)> {
     apps
 }
 
+/// Watches the current user's WinRT `PackageCatalog` for Store/MSIX app
+/// installs, uninstalls, and updates (which write no Start-menu shortcut
+/// files) and notifies the controller window when an operation completes.
+/// https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.packagecatalog.openforcurrentuser
+pub(crate) struct PackageWatch {
+    catalog: PackageCatalog,
+    installing: Option<i64>,
+    uninstalling: Option<i64>,
+    updating: Option<i64>,
+}
+
+impl PackageWatch {
+    /// Subscribes to current-user package lifecycle events and posts
+    /// `messages::APPS_CHANGED` to `controller` whenever a package finishes
+    /// installing, uninstalling, or updating. Returns `None` if WinRT package
+    /// watching is unavailable.
+    pub(crate) fn start(controller: HWND) -> Option<Self> {
+        let catalog = match PackageCatalog::OpenForCurrentUser() {
+            Ok(catalog) => catalog,
+            Err(error) => {
+                tracing::debug!(%error, "could not open PackageCatalog for Store app updates");
+                return None;
+            }
+        };
+        let target = controller.0 as isize;
+        let mut watch = Self {
+            catalog,
+            installing: None,
+            uninstalling: None,
+            updating: None,
+        };
+        watch.installing = watch
+            .catalog
+            .PackageInstalling(&TypedEventHandler::<
+                PackageCatalog,
+                PackageInstallingEventArgs,
+            >::new(move |_, args| {
+                if let Some(args) = args.as_ref()
+                    && should_refresh_for_package_event(
+                        args.IsComplete().unwrap_or(false),
+                        args.ErrorCode().is_ok_and(HRESULT::is_ok),
+                    )
+                {
+                    post_apps_changed(target);
+                }
+                Ok(())
+            }))
+            .inspect_err(|error| {
+                tracing::debug!(%error, "could not subscribe to PackageInstalling");
+            })
+            .ok();
+        watch.uninstalling = watch
+            .catalog
+            .PackageUninstalling(&TypedEventHandler::<
+                PackageCatalog,
+                PackageUninstallingEventArgs,
+            >::new(move |_, args| {
+                if let Some(args) = args.as_ref()
+                    && should_refresh_for_package_event(
+                        args.IsComplete().unwrap_or(false),
+                        args.ErrorCode().is_ok_and(HRESULT::is_ok),
+                    )
+                {
+                    post_apps_changed(target);
+                }
+                Ok(())
+            }))
+            .inspect_err(|error| {
+                tracing::debug!(%error, "could not subscribe to PackageUninstalling");
+            })
+            .ok();
+        watch.updating = watch
+            .catalog
+            .PackageUpdating(
+                &TypedEventHandler::<PackageCatalog, PackageUpdatingEventArgs>::new(
+                    move |_, args| {
+                        if let Some(args) = args.as_ref()
+                            && should_refresh_for_package_event(
+                                args.IsComplete().unwrap_or(false),
+                                args.ErrorCode().is_ok_and(HRESULT::is_ok),
+                            )
+                        {
+                            post_apps_changed(target);
+                        }
+                        Ok(())
+                    },
+                ),
+            )
+            .inspect_err(|error| {
+                tracing::debug!(%error, "could not subscribe to PackageUpdating");
+            })
+            .ok();
+        if watch.installing.is_none() && watch.uninstalling.is_none() && watch.updating.is_none() {
+            return None;
+        }
+        Some(watch)
+    }
+}
+
+impl Drop for PackageWatch {
+    fn drop(&mut self) {
+        if let Some(token) = self.installing.take() {
+            let _ = self.catalog.RemovePackageInstalling(token);
+        }
+        if let Some(token) = self.uninstalling.take() {
+            let _ = self.catalog.RemovePackageUninstalling(token);
+        }
+        if let Some(token) = self.updating.take() {
+            let _ = self.catalog.RemovePackageUpdating(token);
+        }
+    }
+}
+
+/// Whether a `PackageCatalog` event callback marks a completed, successful
+/// package change worth refreshing the installed-apps catalog for.
+fn should_refresh_for_package_event(is_complete: bool, error_ok: bool) -> bool {
+    is_complete && error_ok
+}
+
+fn post_apps_changed(controller: isize) {
+    // SAFETY: posting our private message to the controller HWND; if the
+    // window is already gone during teardown, Windows rejects it harmlessly.
+    unsafe {
+        let _ = PostMessageW(
+            Some(HWND(controller as *mut core::ffi::c_void)),
+            messages::APPS_CHANGED,
+            WPARAM(0),
+            LPARAM(0),
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,6 +406,35 @@ mod tests {
         assert!(!state.finish());
         assert_eq!(state, Listing::Idle);
         assert!(state.ask(), "a later request starts it again");
+    }
+
+    #[test]
+    fn package_events_refresh_only_on_completed_success() {
+        assert!(should_refresh_for_package_event(true, true));
+        assert!(!should_refresh_for_package_event(false, true));
+        assert!(!should_refresh_for_package_event(true, false));
+        assert!(!should_refresh_for_package_event(false, false));
+    }
+
+    #[test]
+    fn package_watch_subscribes_and_unsubscribes_cleanly() {
+        // SAFETY: initialize STA COM for this test thread if not already
+        // initialized, balancing with CoUninitialize after PackageWatch drops.
+        let initialized = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+        let watch = PackageWatch::start(HWND(std::ptr::null_mut()));
+        assert!(
+            watch.is_some(),
+            "PackageCatalog::OpenForCurrentUser should succeed at Medium IL"
+        );
+        let watch = watch.unwrap();
+        assert!(watch.installing.is_some());
+        assert!(watch.uninstalling.is_some());
+        assert!(watch.updating.is_some());
+        drop(watch);
+        if initialized {
+            // SAFETY: balances the successful CoInitializeEx above.
+            unsafe { CoUninitialize() };
+        }
     }
 
     #[test]

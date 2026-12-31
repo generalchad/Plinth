@@ -161,6 +161,7 @@ fn event_for(message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<Event> {
                 listing,
             }
         }
+        messages::APPS_CHANGED => Event::AppsChanged,
         messages::WAKE => Event::Wake { id: wparam.0 },
         messages::ICONS_LOADED => Event::IconsLoaded,
         messages::ITEM_FACTS_READ => Event::ItemFactsRead,

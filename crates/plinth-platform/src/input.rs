@@ -425,6 +425,9 @@ pub enum Event {
         folder: std::path::PathBuf,
         listing: FolderListing,
     },
+    /// A Store or MSIX app package finished installing, uninstalling, or
+    /// updating; refresh the installed-apps catalog.
+    AppsChanged,
     /// The user switched Windows between light and dark mode.
     SystemThemeChanged,
     /// DWM's color changed, which can mean a new accent color. It can come

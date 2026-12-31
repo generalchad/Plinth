@@ -800,7 +800,7 @@ sorting, and double-click folding cleanly.
 | C2, C3, C5, C6, P70 | Windows accent live updates (incl. slideshow without flicker). Settings/menus dark/light override. Item presets (`Match Explorer`, `Custom`, `Compact`, `Spacious`) seed/grey correctly. Menu opacity/tint edits preserve custom space fonts (incl. with Settings open on another space, then Cancel). |
 | Space icons, consent, S5, S9–S12, C22 | Cached icons match title/dark-light/all backdrops (no-op without cache). No signing key = no prompt/download; welcome/new-space never steal focus with prompt; consent dialog names set/author/license (Esc/Enter/close save Never); `icons-fluent-r1` publish check (`S5`). Desktop rename icon button vs Settings header double-click + inline rename (`S9`–`S12`). `Suggest icons` batch + single Undo (`C22`). |
 | B44, B47, B48, B50 (icon picker) | Release `-Verbosity 1`: fast open, smooth rapid scroll, instant per-key search (`"arrow"`), cached repeat search adds zero `"drew icons"` count, no mismatched glyphs across sets/DPI/dark-light, clean close mid-scroll. |
-| P22, P72, App picker check marks, P45 | Installed-apps picker opens cleanly after background refresh, newly installed/uninstalled Start-menu apps appear/vanish (~10 s; note if slower), check marks persist across searches (light/dark, 100 %/150 %). Color picker hex/RGB/HSL/drag/eyedropper/arrows/Esc. |
+| P22, P72, App picker check marks, P45 | Installed-apps picker opens cleanly after background refresh, newly installed/uninstalled Start-menu and Store apps appear/vanish (~10 s; note if slower), check marks persist across searches (light/dark, 100 %/150 %). Color picker hex/RGB/HSL/drag/eyedropper/arrows/Esc. |
 | Window icons | Settings, `--debug` (amber bug badge), and tray icons sharp at 100 %/150 %, taskbar/Alt+Tab/title bar, and across DPI moves. |
 
 ### Animations
@@ -864,7 +864,6 @@ sorting, and double-click folding cleanly.
 
 One line per issue noticed but not fixed: file, symptom, suggested task.
 
-- `win32/app_catalog.rs` (P72, 2026-12-25): newly installed Store apps lack Start-menu files and miss the picker/collections/app suggestions until second use or restart. Refresh via `PackageCatalog` install/uninstall events.
 - Explorer measurement helper (P14b, 2026-11-11): UI Automation + `ShellFolderView` + `SetWindowPos` could script Explorer cell/width comparisons in `OnScreen.psm1`.
 - Burn flame shading (2026-11-15): ~0.6 ms/frame CPU shading on a 1200×900 space (multiplies across spaces). Move to GPU (`T32`) or worker thread.
 - `app/files.rs` `prune_missing` and `drag_item_out` (2026-12-16): read items / `Path::exists` on the UI thread, stalling on disconnected shares (P52's family). Route through `App::request_item_facts` once delayed removal is accepted.

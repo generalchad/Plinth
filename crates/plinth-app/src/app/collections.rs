@@ -156,7 +156,7 @@ fn found_apps<'a>(listed: &'a [InstalledApp], games: &'a [SteamGame]) -> Vec<Fou
 
 impl App {
     /// Arms a new listing of the installed apps, putting off one already due.
-    pub(super) fn on_start_menu_change(ui: &mut Ui) {
+    pub(super) fn on_app_list_change(ui: &mut Ui) {
         Self::set_timer(ui, Timer::AppList, LIST_APPS_DELAY_MS);
     }
 

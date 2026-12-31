@@ -586,7 +586,8 @@ impl EventHandler for App {
             Event::FolderChanged {
                 key: WatchKey::StartMenu | WatchKey::PublicStartMenu,
                 ..
-            } => Self::on_start_menu_change(ui),
+            }
+            | Event::AppsChanged => Self::on_app_list_change(ui),
             Event::FolderChanged {
                 key: WatchKey::Store,
                 folder,

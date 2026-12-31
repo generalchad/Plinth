@@ -492,7 +492,8 @@ visible pages per scope.
 - `folder_watch/` runs one IOCP worker serving every `WatchKey` (including
   `WatchKey::Store` and `WatchKey::PublicDesktop`). Stale listings drop by
   folder path. Personal desktop watches feed `DesktopRules` even with
-  takeover off (first listing sets baseline). Start-menu changes refresh
+  takeover off (first listing sets baseline). Start-menu changes and
+  WinRT `PackageCatalog` Store-package events (`Event::AppsChanged`) refresh
   `Ui::installed_apps` after 5 s (`Timer::AppList`).
 - `win32/icons/` runs two-phase workers: `"plinth-icons"` (icons + cached
   thumbnails) ahead of `"plinth-thumbs"` (uncached `IShellItemImageFactory`,

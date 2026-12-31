@@ -97,13 +97,17 @@ pub(crate) const DESKTOP_RBUTTON_DOWN: u32 = WM_APP + 24;
 /// desktop for a lasso drag (ROADMAP F-69, D27).
 pub(crate) const DESKTOP_RBUTTON_UP: u32 = WM_APP + 25;
 
+/// A Store/MSIX app package finished installing, uninstalling, or updating
+/// (`app_catalog::PackageWatch`).
+pub(crate) const APPS_CHANGED: u32 = WM_APP + 26;
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Every message above. A new one must be added here too, so the checks
     /// below cover it.
-    const ALL: [u32; 25] = [
+    const ALL: [u32; 26] = [
         TRAY_CALLBACK,
         OUTSIDE_PROBE,
         EDIT_KEY,
@@ -129,6 +133,7 @@ mod tests {
         DESKTOP_HWHEEL,
         DESKTOP_RBUTTON_DOWN,
         DESKTOP_RBUTTON_UP,
+        APPS_CHANGED,
     ];
 
     #[test]

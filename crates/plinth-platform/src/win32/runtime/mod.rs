@@ -54,10 +54,10 @@ use crate::win32::info_tip::{self, InfoTip};
 use crate::win32::shell_items::{self, DragResult, ItemMenuChoice};
 use crate::win32::system::wide;
 use crate::win32::{
-    clipboard, composition, console, controller, dark_mode, debug_window, desktop_icons,
-    desktop_shell, desktop_watch, drop_target, file_op, folder_watch, menu, messages,
-    outside_click, settings_window, shadow_window, shell_selection, shell_view, space_animation,
-    space_window, tray, watchdog, zoom_bar,
+    app_catalog, clipboard, composition, console, controller, dark_mode, debug_window,
+    desktop_icons, desktop_shell, desktop_watch, drop_target, file_op, folder_watch, menu,
+    messages, outside_click, settings_window, shadow_window, shell_selection, shell_view,
+    space_animation, space_window, tray, watchdog, zoom_bar,
 };
 
 pub trait EventHandler {
@@ -143,6 +143,9 @@ struct Runtime {
     /// The folder watches and the worker that serves them, when
     /// `Ui::watch_folder` is on. Dropped on teardown, which stops the worker.
     folder_watches: Option<folder_watch::FolderWatch>,
+    /// WinRT `PackageCatalog` subscription for Store/MSIX app installs,
+    /// uninstalls, and updates. Dropped on teardown before `OleUninitialize`.
+    package_watch: Option<app_catalog::PackageWatch>,
 }
 
 impl Runtime {
@@ -423,6 +426,8 @@ pub(crate) fn destroy_ui_windows() {
     // worker.
     let watches = with_runtime(|runtime| runtime.folder_watches.take()).flatten();
     drop(watches);
+    let package_watch = with_runtime(|runtime| runtime.package_watch.take()).flatten();
+    drop(package_watch);
     let (windows, ghost, info_tip) = with_runtime(|runtime| {
         let mut windows: Vec<HWND> = runtime.spaces.drain().map(|(_, hwnd)| hwnd).collect();
         windows.append(&mut runtime.dying);
@@ -570,6 +575,7 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
             last_snap_guides: None,
             recent_colors: Vec::new(),
             folder_watches: None,
+            package_watch: None,
         });
     });
     tracing::debug!(
@@ -583,6 +589,8 @@ pub fn run(options: RunOptions, handler: Box<dyn EventHandler>) -> Result<(), Pl
     }
 
     dispatch(Event::Started);
+    let package_watch = app_catalog::PackageWatch::start(controller);
+    with_runtime(|runtime| runtime.package_watch = package_watch);
     crate::win32::wallpaper::prewarm();
     let result = message_loop();
     desktop_watch::stop();

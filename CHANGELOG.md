@@ -30,6 +30,7 @@ Notable changes to Plinth, newest first. The format follows
 - Magic lamp animations no longer flicker at handoff, notch title-bar bottom corners while attached, lose Acrylic/Blur wallpaper blur during travel, or shimmer as narrowed lines shrink, and upload only the changed bounding rectangle each frame.
 - Explorer's compressed/encrypted filename color and protected OS file
   options are now read from the correct `SHELLSTATE` bit positions.
+- Newly installed, updated, or uninstalled Microsoft Store / MSIX apps now refresh automatically in the installed-apps picker, New collection, and app suggestions without waiting for a second use or restart.
 
 ## [0.5.1] - 2026-12-27
 
