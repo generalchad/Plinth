@@ -284,7 +284,10 @@ pub const EFFECTS: &[EffectSpec] = &[
         ..Recipe::REST
     }),
     effect(Effect::Pixelate, "pixelate", &[Detail], PACE_NORMAL),
-    effect(Effect::Gradient, "gradient", &[Direction], PACE_NORMAL),
+    effect(Effect::Gradient, "gradient", &[Direction], PACE_NORMAL).recipe(Recipe {
+        mask: MaskMotion::Gradient { feather: 0.25 },
+        ..Recipe::REST
+    }),
     effect(Effect::Dissolve, "dissolve", &[Detail], PACE_NORMAL),
     effect(Effect::Fly, "fly", &[Direction], PACE_NORMAL)
         .auto_edge(AutoEdge::Nearest)

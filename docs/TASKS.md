@@ -13,7 +13,7 @@ checks still awaiting a person.
   (idle wake-ups), and `L1` (logged drag formats).
 - **Ready features:** `C62c` (Epic/GOG discovery), `C41` (ARM64), `C53`
   (Virtual Desktops spike), `C42`–`C45` (Workplace `M10`), and section T's
-  `T38-T39` (recipe effects), `T32`–`T33` (GPU flames/heat haze), `T40`
+  `T39` (recipe effects), `T32`–`T33` (GPU flames/heat haze), `T40`
   (effect packs), `T45` (Smoke), and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P52`
   (network share hang), `P53` (Settings scope click), `P55` (taskbar menu),
@@ -481,11 +481,11 @@ with zero paint-path allocations; window orchestration is
   `CLSID_D2D1DisplacementMap` using scrolling noise, strongest `HAZE_PX` (20)
   above the burning edge and gone past 60 px (scale 4×scale px).
 
-- [ ] **T38-T39. Move one built-in effect to a recipe each.** **(junior)**
-  Move one per commit onto `EffectSpec::recipe`: **T38** Gradient, **T39**
-  Pixelate. Copy each old arm into `reference_frame` and assert float parity
-  within `1e-4` across progress 0..=1 (both directions, all edges, two
-  details). Commit as `refactor: play <effect> from a recipe (T3n)`.
+- [ ] **T39. Move Pixelate to a recipe.** **(junior)**
+  Move `Effect::Pixelate` onto `EffectSpec::recipe`, copy its old arm into
+  `reference_frame`, and assert float parity within `1e-4` across progress
+  0..=1 (both directions, all edges, two details). Commit as
+  `refactor: play pixelate from a recipe (T39)`.
 
 - [ ] **T40. Effects from files.** After `T35-T39` (D12). Load
   `.plinth-effect.toml` packs (`PackHeader` + `Recipe`), stored by file name

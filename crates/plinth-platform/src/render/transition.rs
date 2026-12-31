@@ -408,8 +408,6 @@ impl Transition {
     }
 }
 
-/// How much of the space the gradient's soft edge spans.
-const GRADIENT_FEATHER: f32 = 0.25;
 /// Pixelate's largest block per step of detail, in pixels.
 const PIXELATE_BLOCK_PER_DETAIL: f32 = 4.0;
 /// Pixelate fades out over the last part of hiding (the first of showing).
@@ -443,7 +441,9 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
             opacity: if shown > 0.0 { 1.0 } else { 0.0 },
             ..whole
         },
-        Effect::Roll | Effect::Fade | Effect::Fly => unreachable!("played from EffectSpec::recipe"),
+        Effect::Roll | Effect::Fade | Effect::Gradient | Effect::Fly => {
+            unreachable!("played from EffectSpec::recipe")
+        }
         Effect::Pixelate => {
             let largest = f32::from(play.detail) * PIXELATE_BLOCK_PER_DETAIL;
             TransitionFrame {
@@ -452,14 +452,6 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
                 ..whole
             }
         }
-        Effect::Gradient => TransitionFrame {
-            mask: Mask::Gradient {
-                side: play.side(geometry.rect, geometry.work_area),
-                position: gone * (1.0 + GRADIENT_FEATHER),
-                feather: GRADIENT_FEATHER,
-            },
-            ..whole
-        },
         Effect::Dissolve => TransitionFrame {
             mask: Mask::Noise {
                 threshold: gone,
@@ -1299,6 +1291,17 @@ mod tests {
                 opacity: shown,
                 ..whole
             }),
+            Effect::Gradient => {
+                const GRADIENT_FEATHER: f32 = 0.25;
+                Some(TransitionFrame {
+                    mask: Mask::Gradient {
+                        side: play.side(geometry.rect, geometry.work_area),
+                        position: (1.0 - shown) * (1.0 + GRADIENT_FEATHER),
+                        feather: GRADIENT_FEATHER,
+                    },
+                    ..whole
+                })
+            }
             Effect::Fly => {
                 let side = play.side(geometry.rect, geometry.work_area);
                 let moved = fly_rect(geometry.rect, geometry.work_area, side, 1.0 - shown);
@@ -1363,6 +1366,7 @@ mod tests {
         assert!(recipe_effects.contains(&Effect::Fade));
         assert!(recipe_effects.contains(&Effect::Roll));
         assert!(recipe_effects.contains(&Effect::Fly));
+        assert!(recipe_effects.contains(&Effect::Gradient));
         for effect in recipe_effects {
             for way in [Way::In, Way::Out] {
                 for edge in every_edge() {
