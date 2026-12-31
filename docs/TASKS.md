@@ -122,7 +122,7 @@ Paths are under `crates/`.
 | Drawing | `plinth-platform/src/render/scene.rs`, `render/guides.rs` (`GuidesVisual`), `render/d2d/` (`mod.rs` `Painter`, `chrome.rs`, `effects.rs`, `prepared.rs` `PreparedScene`, `drag_image.rs`, `guides.rs`) |
 | Live measuring guides overlay | `plinth-platform/src/win32/guide_overlay.rs`, `render/guides.rs`, `render/d2d/guides.rs` |
 | Zoom pop-up window and layout | `plinth-platform/src/win32/zoom_bar.rs`, `render/zoom_bar.rs`, `render/d2d/zoom_bar.rs` |
-| Settings window controls | `plinth-platform/src/win32/settings_window/` (`mod.rs`, `build.rs`, `field.rs`, `update.rs`, `nav.rs`, `paint.rs`, `commands.rs`, `preview.rs`, `cards.rs`, `frame.rs`, `place.rs`, `header.rs`, `title.rs`, `scroll.rs`), `plinth-platform/src/title_scroll.rs`, `plinth-platform/src/settings_cards.rs`, `plinth-platform/src/settings_layout.rs` |
+| Settings window controls | `plinth-platform/src/win32/settings_window/` (`mod.rs`, `build.rs`, `field.rs`, `update.rs`, `nav.rs`, `paint.rs`, `commands.rs`, `preview.rs`, `preview_layout.rs`, `cards.rs`, `frame.rs`, `place.rs`, `header.rs`, `title.rs`, `scroll.rs`), `plinth-platform/src/title_scroll.rs`, `plinth-platform/src/settings_cards.rs`, `plinth-platform/src/settings_layout.rs` |
 | Debug window (`--debug`) | `plinth-platform/src/win32/debug_window/` (`mod.rs`, `build.rs`, `layout.rs`, `pages.rs`, `console.rs`), `plinth-platform/src/debug_console.rs`, `plinth-app/src/debug_log.rs`, `plinth-app/src/app/debug/` |
 | Color picker popup | `plinth-platform/src/win32/color_picker/` (`mod.rs`, `state.rs`, `format.rs`, `draw.rs`), `render/color_picker.rs`, `render/d2d/color_picker/` (`mod.rs`, `pen.rs`) |
 | Shell: open, item menu, drag out | `plinth-platform/src/win32/shell_items.rs` |
@@ -546,10 +546,7 @@ Paths starting with `app/` or `settings/` are relative to
   table. **[needs human]** no cue; Alt+Tab/Alt+F4/rename-cancel still work.
 
 - [ ] **P17. Keyboard support for the Shortcuts preview (accessibility, M7).**
-  `win32/settings_window/preview.rs` is not a Tab stop.
-  - [ ] **P17a (senior).** Add `WS_TABSTOP`, handle `WM_GETDLGCODE` (arrows +
-    Enter, leaving Tab/Esc to dialog), draw focus rect on `WM_SETFOCUS`.
-  - [ ] **P17b (junior).** After `P17a`. Pure arrow navigation helper on
+  - [ ] **P17b (junior).** Pure arrow navigation helper on
     `PreviewLayout` with tests; scroll focused target into view.
   - [ ] **P17c (senior).** After `P17b`. Wire Delete (X) and Enter (+) through
     `on_click`'s events (watch re-entrancy). **[needs human]** Tab, arrows,

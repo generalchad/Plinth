@@ -20,6 +20,7 @@ mod nav;
 mod paint;
 mod place;
 mod preview;
+mod preview_layout;
 mod scroll;
 mod title;
 mod update;

@@ -8,8 +8,9 @@
 //! a repaint. The window's own state is the view: the scroll offset, the hover,
 //! and the pressed target, behind `GWLP_USERDATA` and freed in `WM_NCDESTROY`.
 //!
-//! It scrolls with the wheel. It has no keyboard support yet: it is not a Tab
-//! stop, and its X and + are mouse-only.
+//! It scrolls with the wheel and accepts Tab focus (`WS_TABSTOP`), claiming
+//! arrows and Enter via `WM_GETDLGCODE` while leaving Tab and Esc to the
+//! dialog manager.
 
 use plinth_core::geometry::{Point, Rect, Size};
 use windows::Win32::Foundation::{POINT, RECT};
@@ -19,170 +20,28 @@ use windows::Win32::Graphics::Gdi::{
     SaveDC,
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
-use windows::Win32::UI::Input::KeyboardAndMouse::{TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_DELETE, VK_RETURN,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GA_ROOT, GetAncestor, GetDlgCtrlID, IDC_ARROW, IDC_HAND, LoadCursorW, SetCursor,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETCURSOR,
+    DLGC_WANTARROWS, DLGC_WANTMESSAGE, GA_ROOT, GetAncestor, GetDlgCtrlID, IDC_ARROW, IDC_HAND,
+    LoadCursorW, MSG, SetCursor, WM_CHAR, WM_GETDLGCODE, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETFOCUS,
 };
 
 use super::build::scaled;
 use super::commands::colorref;
 use super::paint::{blend, blit_icon};
+pub(super) use super::preview_layout::PREVIEW_HEIGHT;
+use super::preview_layout::{PreviewHit, PreviewLayout, TILE_HEIGHT};
 use super::*;
 use crate::ui::SpacePreview;
 
-/// Height of the preview field, at 96 DPI.
-pub(super) const PREVIEW_HEIGHT: i32 = 330;
-/// The preview's metrics, at 96 DPI.
-const TITLE_HEIGHT: i32 = 30;
-const PADDING: i32 = 10;
-const TILE_WIDTH: i32 = 88;
-const TILE_HEIGHT: i32 = 92;
-const ICON_SIZE: i32 = 40;
-const ICON_TOP: i32 = 10;
-const LABEL_GAP: i32 = 4;
-const REMOVE_SIZE: i32 = 18;
-const REMOVE_INSET: i32 = 3;
 const RADIUS: i32 = 8;
 const SCROLL_THUMB_WIDTH: i32 = 4;
 /// Half the length and the thickness of the + tile's bars.
 const PLUS_ARM: i32 = 9;
 const PLUS_THICKNESS: i32 = 2;
-
-/// What a point in the preview is over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum PreviewHit {
-    Item(usize),
-    /// The X on an item.
-    Remove(usize),
-    /// The trailing + tile.
-    Add,
-}
-
-/// Where the preview's parts are, for a client size, DPI, and item count.
-/// Pure, so painting and hit-testing share it and it can be tested.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct PreviewLayout {
-    dpi: u32,
-    title: Rect,
-    content: Rect,
-    columns: usize,
-    /// The items plus the + tile.
-    tiles: usize,
-}
-
-impl PreviewLayout {
-    pub(super) fn new(client: Size, dpi: u32, items: usize) -> Self {
-        let s = |value| scaled(value, dpi);
-        let title = Rect::new(0, 0, client.width, s(TITLE_HEIGHT));
-        let content = Rect::new(
-            0,
-            title.height,
-            client.width,
-            (client.height - title.height).max(0),
-        );
-        let usable = (content.width - 2 * s(PADDING)).max(0);
-        Self {
-            dpi,
-            title,
-            content,
-            columns: (usable / s(TILE_WIDTH)).max(1) as usize,
-            tiles: items + 1,
-        }
-    }
-
-    fn s(&self, value: i32) -> i32 {
-        scaled(value, self.dpi)
-    }
-
-    /// Tile `index` (the last one is the + tile) in client coordinates,
-    /// scrolled up by `scroll`.
-    pub(super) fn tile(&self, index: usize, scroll: i32) -> Rect {
-        let column = (index % self.columns) as i32;
-        let row = (index / self.columns) as i32;
-        Rect::new(
-            self.content.x + self.s(PADDING) + column * self.s(TILE_WIDTH),
-            self.content.y + self.s(PADDING) + row * self.s(TILE_HEIGHT) - scroll,
-            self.s(TILE_WIDTH),
-            self.s(TILE_HEIGHT),
-        )
-    }
-
-    /// The X in a tile's upper-right corner.
-    pub(super) fn remove_button(&self, tile: Rect) -> Rect {
-        let size = self.s(REMOVE_SIZE);
-        let inset = self.s(REMOVE_INSET);
-        Rect::new(
-            tile.x + tile.width - size - inset,
-            tile.y + inset,
-            size,
-            size,
-        )
-    }
-
-    /// The icon's square in a tile.
-    fn icon(&self, tile: Rect) -> Rect {
-        let size = self.s(ICON_SIZE);
-        Rect::new(
-            tile.x + (tile.width - size) / 2,
-            tile.y + self.s(ICON_TOP),
-            size,
-            size,
-        )
-    }
-
-    /// The label's box under the icon.
-    fn label(&self, tile: Rect) -> Rect {
-        let top = self.icon(tile).y + self.s(ICON_SIZE + LABEL_GAP);
-        Rect::new(
-            tile.x + self.s(4),
-            top,
-            tile.width - self.s(8),
-            tile.y + tile.height - top - self.s(2),
-        )
-    }
-
-    /// The height of every tile row plus the padding around them.
-    fn content_height(&self) -> i32 {
-        let rows = self.tiles.div_ceil(self.columns) as i32;
-        rows * self.s(TILE_HEIGHT) + 2 * self.s(PADDING)
-    }
-
-    /// How far the tiles can scroll.
-    pub(super) fn max_scroll(&self) -> i32 {
-        (self.content_height() - self.content.height).max(0)
-    }
-
-    /// What `point` (client coordinates) is over. The title and the padding
-    /// are over nothing.
-    pub(super) fn hit(&self, point: Point, scroll: i32) -> Option<PreviewHit> {
-        if !self.content.contains(point) {
-            return None;
-        }
-        let last = self.tiles - 1;
-        (0..self.tiles).find_map(|index| {
-            let tile = self.tile(index, scroll);
-            if !tile.contains(point) {
-                return None;
-            }
-            Some(if index == last {
-                PreviewHit::Add
-            } else if self.remove_button(tile).contains(point) {
-                PreviewHit::Remove(index)
-            } else {
-                PreviewHit::Item(index)
-            })
-        })
-    }
-
-    /// The tile a hit belongs to.
-    fn tile_of(&self, hit: PreviewHit) -> usize {
-        match hit {
-            PreviewHit::Item(index) | PreviewHit::Remove(index) => index,
-            PreviewHit::Add => self.tiles - 1,
-        }
-    }
-}
 
 /// The window's view state.
 #[derive(Debug, Default)]
@@ -190,6 +49,8 @@ struct PreviewView {
     scroll: i32,
     hover: Option<PreviewHit>,
     pressed: Option<PreviewHit>,
+    focused: bool,
+    focus_tile: usize,
     tracking: bool,
 }
 
@@ -267,6 +128,17 @@ pub(super) unsafe extern "system" fn preview_wndproc(
                 DefWindowProcW(window, message, wparam, lparam)
             }
             WM_ERASEBKGND => LRESULT(1),
+            WM_GETDLGCODE => preview_dlg_code(lparam),
+            WM_SETFOCUS => {
+                with_view(window, |view| view.focused = true);
+                let _ = InvalidateRect(Some(window), None, false);
+                LRESULT(0)
+            }
+            WM_KILLFOCUS => {
+                with_view(window, |view| view.focused = false);
+                let _ = InvalidateRect(Some(window), None, false);
+                LRESULT(0)
+            }
             WM_PAINT => {
                 paint(window);
                 LRESULT(0)
@@ -287,8 +159,7 @@ pub(super) unsafe extern "system" fn preview_wndproc(
                 LRESULT(0)
             }
             WM_LBUTTONDOWN => {
-                let hit = hit_at(window, mouse_point(lparam));
-                with_view(window, |view| view.pressed = hit);
+                on_button_down(window, mouse_point(lparam));
                 LRESULT(0)
             }
             WM_LBUTTONUP => {
@@ -315,6 +186,50 @@ pub(super) unsafe extern "system" fn preview_wndproc(
                 DefWindowProcW(window, message, wparam, lparam)
             }
             _ => DefWindowProcW(window, message, wparam, lparam),
+        }
+    }
+}
+
+/// Claims arrow keys for tile navigation and Enter/Delete for tile activation
+/// while leaving Tab and Esc to `IsDialogMessageW`.
+unsafe fn preview_dlg_code(lparam: LPARAM) -> LRESULT {
+    let mut code = DLGC_WANTARROWS;
+    let msg = lparam.0 as *const MSG;
+    if !msg.is_null() {
+        // SAFETY: Windows passes a valid `MSG` pointer when `lparam` is non-null.
+        let msg = unsafe { &*msg };
+        let wants = (msg.message == WM_KEYDOWN
+            && (msg.wParam.0 == VK_RETURN.0 as usize || msg.wParam.0 == VK_DELETE.0 as usize))
+            || (msg.message == WM_CHAR && msg.wParam.0 == 0x0D);
+        if wants {
+            code |= DLGC_WANTMESSAGE;
+        }
+    }
+    LRESULT(code as isize)
+}
+
+unsafe fn on_button_down(window: HWND, point: Point) {
+    // SAFETY: our own window; state borrows end before `SetFocus`.
+    unsafe {
+        let Some(data) = field_data(window) else {
+            return;
+        };
+        if !data.enabled {
+            return;
+        }
+        let layout = layout_of(window, &data);
+        let hit = with_view(window, |view| {
+            let hit = layout.hit(point, view.scroll);
+            view.pressed = hit;
+            if let Some(hit) = hit {
+                view.focus_tile = layout.tile_of(hit);
+            }
+            hit
+        })
+        .flatten();
+        let _ = SetFocus(Some(window));
+        if hit.is_some() {
+            let _ = InvalidateRect(Some(window), None, false);
         }
     }
 }
@@ -450,10 +365,14 @@ unsafe fn paint(window: HWND) {
             let bitmap = CreateCompatibleBitmap(dc, width, height);
             let previous = SelectObject(buffer, HGDIOBJ(bitmap.0));
             let layout = layout_of(window, &data);
-            let (scroll, hover) =
-                with_view(window, |view| (view.scroll, view.hover)).unwrap_or((0, None));
+            let (scroll, hover, focus) = with_view(window, |view| {
+                let focus =
+                    (view.focused && data.enabled).then_some(view.focus_tile.min(layout.tiles - 1));
+                (view.scroll, view.hover, focus)
+            })
+            .unwrap_or((0, None, None));
             let scroll = scroll.min(layout.max_scroll());
-            draw(buffer, &data, &layout, scroll, hover, client);
+            draw(buffer, &data, &layout, scroll, hover, focus, client);
             let _ = BitBlt(dc, 0, 0, width, height, Some(buffer), 0, 0, SRCCOPY);
             SelectObject(buffer, previous);
             let _ = DeleteObject(HGDIOBJ(bitmap.0));
@@ -469,6 +388,7 @@ unsafe fn draw(
     layout: &PreviewLayout,
     scroll: i32,
     hover: Option<PreviewHit>,
+    focus: Option<usize>,
     client: RECT,
 ) {
     let s = |value| scaled(value, data.dpi);
@@ -547,6 +467,15 @@ unsafe fn draw(
                     draw_remove_button(dc, layout.remove_button(tile), remove_hovered, data);
                 }
                 None => draw_add_tile(dc, layout, tile, data),
+            }
+            if focus == Some(index) {
+                let inset = s(1);
+                let mut ring = rect_of(tile);
+                ring.left += inset;
+                ring.top += inset;
+                ring.right -= inset;
+                ring.bottom -= inset;
+                let _ = DrawFocusRect(dc, &ring);
             }
         }
         let _ = RestoreDC(dc, saved);
@@ -745,52 +674,60 @@ unsafe fn draw_text(
 mod tests {
     use super::*;
 
-    fn layout(items: usize) -> PreviewLayout {
-        PreviewLayout::new(Size::new(508, PREVIEW_HEIGHT), 96, items)
-    }
-
     #[test]
-    fn tiles_fill_rows_and_end_with_the_add_tile() {
-        let layout = layout(6);
-        assert_eq!(layout.columns, 5, "(508 - 20) / 88");
-        let first = layout.tile(0, 0);
-        assert_eq!(
-            (first.x, first.y),
-            (PADDING, TITLE_HEIGHT + PADDING),
-            "below the title, inside the padding"
-        );
-        let wrapped = layout.tile(5, 0);
-        assert_eq!((wrapped.x, wrapped.y), (PADDING, first.y + TILE_HEIGHT));
-        // Scrolling moves every tile up.
-        assert_eq!(layout.tile(0, 30).y, first.y - 30);
-    }
+    fn preview_has_tab_stop_claims_arrows_and_enter_and_tracks_focus() {
+        use super::super::update::tests::{create_test_window, test_form};
+        use crate::ui::PreviewItem;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_LEFT, VK_TAB};
+        use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongW};
 
-    #[test]
-    fn hits_tell_items_their_x_and_the_add_tile_apart() {
-        let layout = layout(2);
-        let item = layout.tile(1, 0);
-        assert_eq!(
-            layout.hit(item.center(), 0),
-            Some(PreviewHit::Item(1)),
-            "the middle of a tile"
-        );
-        let remove = layout.remove_button(item);
-        assert_eq!(layout.hit(remove.center(), 0), Some(PreviewHit::Remove(1)));
-        let add = layout.tile(2, 0);
-        assert_eq!(layout.hit(add.center(), 0), Some(PreviewHit::Add));
-        // The title bar and empty space are over nothing.
-        assert_eq!(layout.hit(Point::new(200, 5), 0), None);
-        assert_eq!(layout.hit(Point::new(500, 300), 0), None);
-    }
+        let mut form = test_form(1);
+        form.pages[0].fields = vec![Field {
+            id: 1,
+            label: String::new(),
+            kind: FieldKind::SpacePreview(SpacePreview {
+                title: "Work".into(),
+                items: vec![PreviewItem {
+                    label: "App".into(),
+                    icon: None,
+                }],
+                ..SpacePreview::default()
+            }),
+            enabled: true,
+        }];
+        // SAFETY: off-screen test settings window lives on this thread.
+        unsafe {
+            let window = create_test_window(&form);
+            let preview = with_state(window.0, |state| state.fields[0].1.main)
+                .flatten()
+                .expect("preview control");
+            assert_ne!(GetWindowLongW(preview, GWL_STYLE) as u32 & WS_TABSTOP.0, 0);
 
-    #[test]
-    fn only_overflowing_previews_scroll() {
-        assert_eq!(layout(3).max_scroll(), 0);
-        // 30 items + the add tile make 7 rows of 5: 7 * 92 + 20 = 664 tall,
-        // in a 300-pixel content area.
-        assert_eq!(
-            layout(30).max_scroll(),
-            664 - (PREVIEW_HEIGHT - TITLE_HEIGHT)
-        );
+            let dlg_code = |vk: u16| {
+                let msg = MSG {
+                    hwnd: preview,
+                    message: WM_KEYDOWN,
+                    wParam: WPARAM(vk as usize),
+                    ..Default::default()
+                };
+                SendMessageW(
+                    preview,
+                    WM_GETDLGCODE,
+                    Some(WPARAM(vk as usize)),
+                    Some(LPARAM(&raw const msg as isize)),
+                )
+                .0 as u32
+            };
+            assert_eq!(dlg_code(VK_LEFT.0), DLGC_WANTARROWS);
+            assert_eq!(dlg_code(VK_TAB.0), DLGC_WANTARROWS);
+            assert_eq!(dlg_code(VK_ESCAPE.0), DLGC_WANTARROWS);
+            assert_eq!(dlg_code(VK_RETURN.0), DLGC_WANTARROWS | DLGC_WANTMESSAGE);
+            assert_eq!(dlg_code(VK_DELETE.0), DLGC_WANTARROWS | DLGC_WANTMESSAGE);
+
+            SendMessageW(preview, WM_SETFOCUS, None, None);
+            assert_eq!(with_view(preview, |view| view.focused), Some(true));
+            SendMessageW(preview, WM_KILLFOCUS, None, None);
+            assert_eq!(with_view(preview, |view| view.focused), Some(false));
+        }
     }
 }

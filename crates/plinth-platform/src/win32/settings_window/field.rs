@@ -162,7 +162,7 @@ impl Builder {
                 // The preview reads its data from this field in the window's
                 // state, found through the control id.
                 FieldKind::SpacePreview(_) => {
-                    controls.main = make(PREVIEW_CLASS, "", 0, id_main);
+                    controls.main = make(PREVIEW_CLASS, "", tab, id_main);
                 }
             }
         }
