@@ -443,15 +443,7 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
             opacity: if shown > 0.0 { 1.0 } else { 0.0 },
             ..whole
         },
-        Effect::Roll => {
-            let rect = geometry.rolled.lerp(geometry.rect, shown);
-            TransitionFrame {
-                rect,
-                content_offset: offset_of(geometry.rect, rect),
-                ..whole
-            }
-        }
-        Effect::Fade => unreachable!("played from EffectSpec::recipe"),
+        Effect::Roll | Effect::Fade => unreachable!("played from EffectSpec::recipe"),
         Effect::Pixelate => {
             let largest = f32::from(play.detail) * PIXELATE_BLOCK_PER_DETAIL;
             TransitionFrame {
@@ -1290,11 +1282,19 @@ mod tests {
     /// every effect migrated onto `EffectSpec::recipe`.
     fn reference_frame(
         play: &Play,
-        _geometry: &Geometry,
+        geometry: &Geometry,
         shown: f32,
         whole: TransitionFrame,
     ) -> Option<TransitionFrame> {
         match play.effect {
+            Effect::Roll => {
+                let rect = geometry.rolled.lerp(geometry.rect, shown);
+                Some(TransitionFrame {
+                    rect,
+                    content_offset: offset_of(geometry.rect, rect),
+                    ..whole
+                })
+            }
             Effect::Fade => Some(TransitionFrame {
                 opacity: shown,
                 ..whole
@@ -1350,6 +1350,7 @@ mod tests {
             .map(|spec| spec.effect)
             .collect();
         assert!(recipe_effects.contains(&Effect::Fade));
+        assert!(recipe_effects.contains(&Effect::Roll));
         for effect in recipe_effects {
             for way in [Way::In, Way::Out] {
                 for edge in every_edge() {

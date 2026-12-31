@@ -275,7 +275,10 @@ use EffectOption::{Detail, Direction};
 /// Every effect, in the order the settings page lists them.
 pub const EFFECTS: &[EffectSpec] = &[
     effect(Effect::None, "none", &[], PACE_NORMAL),
-    effect(Effect::Roll, "roll", &[Direction], PACE_NORMAL),
+    effect(Effect::Roll, "roll", &[Direction], PACE_NORMAL).recipe(Recipe {
+        rect: RectMotion::Roll,
+        ..Recipe::REST
+    }),
     effect(Effect::Fade, "fade", &[], PACE_NORMAL).recipe(Recipe {
         opacity: Ramp::new(0.0, 1.0, 0.0, 1.0, Curve::Linear),
         ..Recipe::REST
