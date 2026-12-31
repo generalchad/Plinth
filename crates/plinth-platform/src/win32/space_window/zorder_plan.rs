@@ -132,7 +132,7 @@ pub(super) fn plan_reanchor(z_order: &[TopWindow], stack: &[HWND], desktop: HWND
         return None;
     }
     for w in z_order[..desktop_pos].iter().rev() {
-        if stack.contains(&w.hwnd) || w.owned_overlay {
+        if !w.visible || stack.contains(&w.hwnd) || w.owned_overlay {
             continue;
         }
         if w.topmost {
@@ -328,6 +328,54 @@ mod tests {
         ];
         let stack = [window(1), window(2), window(3)];
         assert_eq!(plan_reanchor(&z, &stack, window(99)), None);
+    }
+
+    #[test]
+    fn plan_reanchor_skips_invisible_non_topmost_and_topmost_windows() {
+        let stack = [window(1), window(2)];
+
+        // Invisible non-topmost window directly above Desktop must not become
+        // the anchor when a visible app sits above it.
+        let hidden_below_app = [
+            row(100, true, true, false),
+            row(200, false, true, false),
+            row(60, false, false, false),
+            row(99, false, true, false),
+            row(1, false, true, false),
+            row(2, false, true, false),
+        ];
+        assert_eq!(
+            plan_reanchor(&hidden_below_app, &stack, window(99)),
+            Some(window(200))
+        );
+
+        // Windows keeps invisible topmost windows below normal apps; skipping
+        // them keeps spaces below App1 instead of promoting to HWND_TOP.
+        let hidden_topmost_below_app = [
+            row(100, true, true, false),
+            row(200, false, true, false),
+            row(61, true, false, false),
+            row(99, false, true, false),
+            row(1, false, true, false),
+            row(2, false, true, false),
+        ];
+        assert_eq!(
+            plan_reanchor(&hidden_topmost_below_app, &stack, window(99)),
+            Some(window(200))
+        );
+
+        // Invisible window above raised Desktop falls through to HWND_TOP.
+        let hidden_above_raised = [
+            row(100, true, true, false),
+            row(60, false, false, false),
+            row(99, false, true, false),
+            row(1, false, true, false),
+            row(2, false, true, false),
+        ];
+        assert_eq!(
+            plan_reanchor(&hidden_above_raised, &stack, window(99)),
+            Some(HWND_TOP)
+        );
     }
 
     #[test]

@@ -428,16 +428,37 @@ fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>,
                         return;
                     }
                     let z_order = enumerate_top_windows(&visible_spaces);
-                    if let Some(after) = plan_reanchor(&z_order, &stack, desktop) {
-                        apply_stack_order(&stack, after);
-                    }
+                    reanchor_stack(&visible_spaces, &stack, desktop, &z_order);
                     return;
                 }
             }
         }
-        if let Some(after) = plan_reanchor(&z_order, &stack, desktop) {
-            apply_stack_order(&stack, after);
+        reanchor_stack(&visible_spaces, &stack, desktop, &z_order);
+    }
+}
+
+/// Moves `stack` directly above `desktop`, retrying briefly if the foreign
+/// anchor window chosen by `plan_reanchor` disappears before `SetWindowPos`.
+unsafe fn reanchor_stack(
+    visible_spaces: &[HWND],
+    stack: &[HWND],
+    desktop: HWND,
+    initial_z: &[TopWindow],
+) {
+    const MAX_ATTEMPTS: usize = 3;
+    let mut refreshed;
+    let mut z_order = initial_z;
+    for attempt in 0..MAX_ATTEMPTS {
+        let Some(after) = plan_reanchor(z_order, stack, desktop) else {
+            return;
+        };
+        // SAFETY: caller ensures `stack` holds live windows on this thread.
+        if unsafe { apply_stack_order(stack, after) } || attempt + 1 == MAX_ATTEMPTS {
+            return;
         }
+        // SAFETY: read-only enumeration of top-level windows.
+        refreshed = unsafe { enumerate_top_windows(visible_spaces) };
+        z_order = &refreshed;
     }
 }
 
@@ -511,8 +532,9 @@ unsafe fn enumerate_top_windows(pinned_spaces: &[HWND]) -> Vec<TopWindow> {
 }
 
 /// Moves `stack` (top-to-bottom) atomically so its top window sits directly
-/// below `insert_after`. Never passes `SWP_SHOWWINDOW` or activates.
-unsafe fn apply_stack_order(stack: &[HWND], insert_after: HWND) {
+/// below `insert_after`. Never passes `SWP_SHOWWINDOW` or activates. Returns
+/// whether every window in `stack` was positioned.
+unsafe fn apply_stack_order(stack: &[HWND], insert_after: HWND) -> bool {
     let mut pairs = Vec::with_capacity(stack.len());
     let mut after = insert_after;
     for &hwnd in stack {
@@ -520,7 +542,7 @@ unsafe fn apply_stack_order(stack: &[HWND], insert_after: HWND) {
         after = hwnd;
     }
     // SAFETY: caller's contract (`stack` holds live windows on this thread).
-    unsafe { apply_zorder_batch(&pairs) };
+    unsafe { apply_zorder_batch(&pairs) }
 }
 
 unsafe fn apply_shield(shield_stack: &[HWND], lowest_topmost: Option<HWND>) {
@@ -569,10 +591,11 @@ unsafe fn demote_windows(windows: &[HWND]) {
 
 /// Applies `(hwnd, hwndInsertAfter)` pairs atomically with `DeferWindowPos`,
 /// falling back to `SetWindowPos` if `BeginDeferWindowPos` / `EndDeferWindowPos`
-/// fails. Never passes `SWP_SHOWWINDOW` or activates.
-unsafe fn apply_zorder_batch(pairs: &[(HWND, HWND)]) {
+/// fails. Never passes `SWP_SHOWWINDOW` or activates. Returns whether every
+/// window in `pairs` succeeded.
+unsafe fn apply_zorder_batch(pairs: &[(HWND, HWND)]) -> bool {
     if pairs.is_empty() {
-        return;
+        return true;
     }
     crate::win32::restack_guard::note_move();
     let _guard = ReanchoringGuard::enter();
@@ -592,12 +615,16 @@ unsafe fn apply_zorder_batch(pairs: &[(HWND, HWND)]) {
                 }
             }
             if ok && EndDeferWindowPos(hdwp).is_ok() {
-                return;
+                return true;
             }
         }
+        let mut all_ok = true;
         for &(hwnd, after) in pairs {
-            let _ = SetWindowPos(hwnd, Some(after), 0, 0, 0, 0, ZORDER_FLAGS);
+            if SetWindowPos(hwnd, Some(after), 0, 0, 0, 0, ZORDER_FLAGS).is_err() {
+                all_ok = false;
+            }
         }
+        all_ok
     }
 }
 
@@ -641,14 +668,40 @@ fn window_above(window: HWND) -> Option<HWND> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Mutex, PoisonError};
+
     use super::*;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DestroyWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
     };
     use windows::core::w;
 
+    /// Serializes live Win32 z-order tests so concurrent test popups do not
+    /// race on `HWND_TOP` or disappear while another test anchors to them.
+    static WIN32_ZORDER_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn describe_order(
+        z: &[TopWindow],
+        named: &[(&str, HWND)],
+        stack: &[HWND],
+        desktop: HWND,
+    ) -> String {
+        let positions: Vec<String> = named
+            .iter()
+            .map(|(name, hwnd)| {
+                let pos = z.iter().position(|w| w.hwnd == *hwnd);
+                format!("{name}({:?})={pos:?}", hwnd.0)
+            })
+            .collect();
+        let anchor = plan_reanchor(z, stack, desktop).map(|hwnd| hwnd.0);
+        format!("order=[{}], plan_reanchor={anchor:?}", positions.join(", "))
+    }
+
     #[test]
     fn win32_reanchor_tracks_a_mock_desktop_window_up_and_down() {
+        let _lock = WIN32_ZORDER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let make = |title| -> HWND {
             // SAFETY: creates visible off-screen static popups on this thread;
             // all are destroyed before the test returns.
@@ -674,6 +727,13 @@ mod tests {
         let desktop = make(w!("desktop"));
         let space = make(w!("space"));
         let layer = make(w!("layer"));
+        let named = [
+            ("app", app),
+            ("desktop", desktop),
+            ("space", space),
+            ("layer", layer),
+        ];
+        let stack = [space, layer];
 
         // Initially: simulate Win+D raising `desktop` above `app`, burying `space` and `layer`.
         // SAFETY: all four HWNDs are live on this thread.
@@ -684,25 +744,103 @@ mod tests {
             let _ = SetWindowPos(space, Some(app), 0, 0, 0, 0, flags);
             let _ = SetWindowPos(layer, Some(space), 0, 0, 0, 0, flags);
 
+            let before1 = enumerate_top_windows(&[space]);
+            let planned1 = plan_reanchor(&before1, &stack, desktop).map(|h| h.0);
             reanchor_against_desktop(desktop, &[space], Some(layer), false);
 
             let z = enumerate_top_windows(&[space]);
             let pos = |h| z.iter().position(|w| w.hwnd == h).unwrap();
-            assert!(pos(space) < pos(layer));
-            assert!(pos(layer) < pos(desktop));
-            assert!(pos(desktop) < pos(app));
+            let diag1 = || {
+                format!(
+                    "step1 planned_before={planned1:?}; after: {}",
+                    describe_order(&z, &named, &stack, desktop)
+                )
+            };
+            assert!(pos(space) < pos(layer), "{}", diag1());
+            assert!(pos(layer) < pos(desktop), "{}", diag1());
+            assert!(pos(desktop) < pos(app), "{}", diag1());
 
             // Simulate 2nd Win+D: `app` rises above `desktop`, `desktop` sinks below `app`.
             let _ = SetWindowPos(app, Some(HWND_TOP), 0, 0, 0, 0, flags);
             let _ = SetWindowPos(desktop, Some(app), 0, 0, 0, 0, flags);
 
+            let before2 = enumerate_top_windows(&[space]);
+            let planned2 = plan_reanchor(&before2, &stack, desktop).map(|h| h.0);
             reanchor_against_desktop(desktop, &[space], Some(layer), false);
 
             let z2 = enumerate_top_windows(&[space]);
             let pos2 = |h| z2.iter().position(|w| w.hwnd == h).unwrap();
-            assert!(pos2(app) < pos2(space));
-            assert!(pos2(space) < pos2(layer));
-            assert!(pos2(layer) < pos2(desktop));
+            let diag2 = || {
+                format!(
+                    "step2 planned_before={planned2:?}; after: {}",
+                    describe_order(&z2, &named, &stack, desktop)
+                )
+            };
+            assert!(pos2(app) < pos2(space), "{}", diag2());
+            assert!(pos2(space) < pos2(layer), "{}", diag2());
+            assert!(pos2(layer) < pos2(desktop), "{}", diag2());
+
+            for w in [app, desktop, space, layer] {
+                let _ = DestroyWindow(w);
+            }
+        }
+    }
+
+    #[test]
+    fn win32_reanchor_retries_when_planned_anchor_vanishes() {
+        let _lock = WIN32_ZORDER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let make = |title| -> HWND {
+            // SAFETY: creates visible off-screen static popups on this thread;
+            // all are destroyed before the test returns.
+            unsafe {
+                CreateWindowExW(
+                    WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                    w!("Static"),
+                    title,
+                    WS_POPUP | windows::Win32::UI::WindowsAndMessaging::WS_VISIBLE,
+                    -30000,
+                    -30000,
+                    40,
+                    40,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .expect("test popup window")
+            }
+        };
+        let app = make(w!("app"));
+        let ephemeral = make(w!("ephemeral"));
+        let desktop = make(w!("desktop"));
+        let space = make(w!("space"));
+        let layer = make(w!("layer"));
+        let stack = [space, layer];
+
+        // SAFETY: all five HWNDs are live on this thread; `ephemeral` is
+        // deliberately destroyed after capturing `stale_z` so the first
+        // attempt fails and `reanchor_stack` must re-enumerate and retry.
+        unsafe {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            let _ = SetWindowPos(app, Some(HWND_TOP), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(ephemeral, Some(app), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(desktop, Some(ephemeral), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(space, Some(desktop), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(layer, Some(space), 0, 0, 0, 0, flags);
+
+            let stale_z = enumerate_top_windows(&[space]);
+            assert_eq!(plan_reanchor(&stale_z, &stack, desktop), Some(ephemeral));
+            let _ = DestroyWindow(ephemeral);
+
+            reanchor_stack(&[space], &stack, desktop, &stale_z);
+
+            let z = enumerate_top_windows(&[space]);
+            let pos = |h| z.iter().position(|w| w.hwnd == h).unwrap();
+            assert!(pos(app) < pos(space));
+            assert!(pos(space) < pos(layer));
+            assert!(pos(layer) < pos(desktop));
 
             for w in [app, desktop, space, layer] {
                 let _ = DestroyWindow(w);
@@ -712,6 +850,9 @@ mod tests {
 
     #[test]
     fn win32_shield_keeps_spaces_above_rising_desktop_and_releases_cleanly() {
+        let _lock = WIN32_ZORDER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let make = |title, ex_style: WINDOW_EX_STYLE| -> HWND {
             // SAFETY: creates visible off-screen static popups on this thread;
             // all are destroyed before the test returns.
@@ -842,6 +983,9 @@ mod tests {
 
     #[test]
     fn win32_peek_promotes_below_taskbar_and_demotes_above_desktop() {
+        let _lock = WIN32_ZORDER_TEST_LOCK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let make = |title, ex_style: WINDOW_EX_STYLE| -> HWND {
             // SAFETY: creates visible off-screen static popups on this thread;
             // all are destroyed before the test returns.
