@@ -241,10 +241,11 @@ pub(crate) fn update(hwnd: HWND, panel: &DebugPanel) {
             rebuild(hwnd, panel);
             return;
         }
-        let Some((old, current)) = with_state(hwnd, |state| {
+        let Some((old, current, dark)) = with_state(hwnd, |state| {
             (
                 std::mem::replace(&mut state.panel, panel.clone()),
                 state.current,
+                state.chrome.colors.dark,
             )
         }) else {
             return;
@@ -284,7 +285,7 @@ pub(crate) fn update(hwnd: HWND, panel: &DebugPanel) {
         })
         .unwrap_or_default();
         for (main, before, after) in writes {
-            set_value(main, Some(&before), &after);
+            set_value(main, Some(&before), &after, dark);
         }
         // Only re-lay out when the visible section's row heights changed:
         // calling SetWindowPos on an open combo box collapses its list.

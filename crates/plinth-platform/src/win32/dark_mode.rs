@@ -131,6 +131,17 @@ impl ControlTheme {
         }
     }
 
+    /// The dark class for an `Edit` control, which takes `DarkMode_Explorer`
+    /// while it has a scroll bar (only `DarkMode_Explorer` draws a dark scroll
+    /// bar) and `DarkMode_CFD` otherwise (which draws a dark border).
+    pub(crate) fn for_edit(scrolls: bool) -> Self {
+        if scrolls {
+            Self::Explorer
+        } else {
+            Self::FileDialog
+        }
+    }
+
     /// The dark class for a control of window class `class`, which has a
     /// scroll bar of its own when `scrolls`; `None` leaves it as it is.
     ///
@@ -141,8 +152,8 @@ impl ControlTheme {
     /// https://github.com/notepad-plus-plus/notepad-plus-plus/blob/master/PowerEditor/src/NppDarkMode.cpp
     fn for_class(class: &str, scrolls: bool) -> Option<Self> {
         match class {
-            "Edit" if scrolls => Some(Self::Explorer),
-            "ComboBox" | "Edit" => Some(Self::FileDialog),
+            "Edit" => Some(Self::for_edit(scrolls)),
+            "ComboBox" => Some(Self::FileDialog),
             "Button" | "ListBox" | "SysListView32" | "msctls_trackbar32" => Some(Self::Explorer),
             "SysHeader32" => Some(Self::ItemsView),
             _ if scrolls => Some(Self::Explorer),

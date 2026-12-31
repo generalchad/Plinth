@@ -2,7 +2,7 @@
 //! each control's value.
 
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Gdi::HFONT;
+use windows::Win32::Graphics::Gdi::{HFONT, RDW_ERASE, RDW_FRAME, RDW_INVALIDATE, RedrawWindow};
 use windows::Win32::UI::Controls::{
     LVCF_TEXT, LVCF_WIDTH, LVCOLUMNW, LVCOLUMNW_MASK, LVIF_TEXT, LVITEMW, LVM_DELETEALLITEMS,
     LVM_DELETECOLUMN, LVM_INSERTCOLUMNW, LVM_INSERTITEMW, LVM_SETCOLUMNWIDTH,
@@ -15,7 +15,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     BM_SETCHECK, BS_AUTOCHECKBOX, BS_PUSHBUTTON, CB_ADDSTRING, CB_GETCURSEL, CB_RESETCONTENT,
     CB_SETCURSEL, CBS_DROPDOWNLIST, CreateWindowExW, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY,
     HMENU, LB_ADDSTRING, LB_RESETCONTENT, LB_SETCURSEL, LBS_NOINTEGRALHEIGHT, LBS_NOTIFY, SB_VERT,
-    SendMessageW, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WS_CHILD,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW,
+    SetWindowPos, SetWindowTextW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_SETFONT, WS_CHILD,
     WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_EX_CONTROLPARENT, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
 };
 use windows::core::PCWSTR;
@@ -23,7 +24,7 @@ use windows::core::PCWSTR;
 use super::layout::READOUT_MAX_LINES;
 use super::{CONTROL_BASE, ControlHandles, ID_PANE, ID_RAIL, PANE_CLASS, SectionControls};
 use crate::ui::{DebugControl, DebugControlKind, DebugPanel};
-use crate::win32::dark_mode::UiColors;
+use crate::win32::dark_mode::{self, ControlTheme, UiColors};
 use crate::win32::system::wide;
 use crate::win32::{dialog, dialog_controls};
 
@@ -256,7 +257,7 @@ unsafe fn build_control(
             }
         };
         if let Some(main) = main {
-            set_value(main, None, &debug.kind);
+            set_value(main, None, &debug.kind, colors.dark);
         }
         ControlHandles {
             label,
@@ -267,9 +268,34 @@ unsafe fn build_control(
     }
 }
 
+/// Whether a readout's `text` needs a vertical scroll bar.
+fn readout_overflows(text: &str) -> bool {
+    text.lines().count() > READOUT_MAX_LINES
+}
+
+/// The theme a readout edit control should switch to after updating from `old`
+/// to `text`, or `None` when its scroll-bar visibility did not change.
+///
+/// Growing past `READOUT_MAX_LINES` shows the vertical scroll bar and needs
+/// `DarkMode_Explorer` so the bar is dark; shrinking back hides the bar and
+/// restores `DarkMode_CFD` so the border is not left light.
+fn readout_retheme(old: Option<&DebugControlKind>, text: &str) -> Option<ControlTheme> {
+    let overflows = readout_overflows(text);
+    let had_overflow = match old {
+        Some(DebugControlKind::Readout { text: before }) => Some(readout_overflows(before)),
+        _ => None,
+    };
+    (had_overflow != Some(overflows)).then(|| ControlTheme::for_edit(overflows))
+}
+
 /// Writes `new` into the control, touching only what differs from `old`
 /// (`None` writes everything).
-pub(super) unsafe fn set_value(main: HWND, old: Option<&DebugControlKind>, new: &DebugControlKind) {
+pub(super) unsafe fn set_value(
+    main: HWND,
+    old: Option<&DebugControlKind>,
+    new: &DebugControlKind,
+    dark: bool,
+) {
     if old == Some(new) {
         return;
     }
@@ -326,8 +352,26 @@ pub(super) unsafe fn set_value(main: HWND, old: Option<&DebugControlKind>, new: 
                 // A multi-line edit breaks lines only at CR LF.
                 let shown = wide(&text.lines().collect::<Vec<_>>().join("\r\n"));
                 let _ = SetWindowTextW(main, PCWSTR(shown.as_ptr()));
-                let overflows = text.lines().count() > READOUT_MAX_LINES;
+                let overflows = readout_overflows(text);
                 let _ = ShowScrollBar(main, SB_VERT, overflows);
+                if let Some(theme) = readout_retheme(old, text) {
+                    dark_mode::theme_control(main, theme, dark);
+                    let _ = SetWindowPos(
+                        main,
+                        None,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                    );
+                    let _ = RedrawWindow(
+                        Some(main),
+                        None,
+                        None,
+                        RDW_INVALIDATE | RDW_ERASE | RDW_FRAME,
+                    );
+                }
             }
             DebugControlKind::Table { columns, rows } => {
                 let same_columns = matches!(
@@ -409,6 +453,126 @@ unsafe fn set_rows(table: HWND, rows: &[Vec<String>]) {
                     Some(LPARAM(&item as *const LVITEMW as isize)),
                 );
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        DestroyWindow, GWL_STYLE, GetWindowLongPtrW, WS_POPUP,
+    };
+
+    use super::*;
+
+    fn lines(count: usize) -> String {
+        (0..count)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn readout_rethemes_only_when_scroll_bar_visibility_changes() {
+        let short = DebugControlKind::Readout {
+            text: lines(READOUT_MAX_LINES),
+        };
+        let shorter = DebugControlKind::Readout { text: lines(2) };
+        let tall = DebugControlKind::Readout {
+            text: lines(READOUT_MAX_LINES + 1),
+        };
+        let taller = DebugControlKind::Readout {
+            text: lines(READOUT_MAX_LINES + 5),
+        };
+
+        assert_eq!(
+            readout_retheme(None, &lines(READOUT_MAX_LINES)),
+            Some(ControlTheme::FileDialog)
+        );
+        assert_eq!(
+            readout_retheme(None, &lines(READOUT_MAX_LINES + 1)),
+            Some(ControlTheme::Explorer)
+        );
+        assert_eq!(readout_retheme(Some(&short), &lines(2)), None);
+        assert_eq!(
+            readout_retheme(Some(&shorter), &lines(READOUT_MAX_LINES + 1)),
+            Some(ControlTheme::Explorer),
+            "growing past the cap switches to DarkMode_Explorer for a dark scroll bar"
+        );
+        assert_eq!(
+            readout_retheme(Some(&tall), &lines(READOUT_MAX_LINES + 5)),
+            None
+        );
+        assert_eq!(
+            readout_retheme(Some(&taller), &lines(READOUT_MAX_LINES)),
+            Some(ControlTheme::FileDialog),
+            "shrinking back under the cap restores DarkMode_CFD for a dark border"
+        );
+    }
+
+    #[test]
+    fn win32_readout_toggles_scroll_bar_across_overflow_boundary() {
+        // SAFETY: creates a hidden parent and child edit control on this
+        // thread, exercises `set_value` across overflow transitions, and
+        // destroys the parent (which destroys its child) before returning.
+        unsafe {
+            let parent = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                WC_STATICW,
+                PCWSTR::null(),
+                WS_POPUP,
+                -30000,
+                -30000,
+                300,
+                200,
+                None,
+                None,
+                dialog::instance(),
+                None,
+            )
+            .expect("test parent");
+            let edit = CreateWindowExW(
+                WS_EX_CLIENTEDGE,
+                WC_EDITW,
+                PCWSTR::null(),
+                WS_CHILD
+                    | WINDOW_STYLE((ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32)
+                    | WS_VSCROLL,
+                0,
+                0,
+                240,
+                140,
+                Some(parent),
+                None,
+                dialog::instance(),
+                None,
+            )
+            .expect("test readout edit");
+            let has_vscroll = || (GetWindowLongPtrW(edit, GWL_STYLE) as u32 & WS_VSCROLL.0) != 0;
+
+            let short = DebugControlKind::Readout {
+                text: lines(READOUT_MAX_LINES),
+            };
+            let tall = DebugControlKind::Readout {
+                text: lines(READOUT_MAX_LINES + 2),
+            };
+
+            set_value(edit, None, &short, true);
+            assert!(!has_vscroll(), "short readout hides vertical scroll bar");
+
+            set_value(edit, Some(&short), &tall, true);
+            assert!(
+                has_vscroll(),
+                "overflowing readout shows vertical scroll bar"
+            );
+
+            set_value(edit, Some(&tall), &short, true);
+            assert!(
+                !has_vscroll(),
+                "shrinking readout hides vertical scroll bar again"
+            );
+
+            let _ = DestroyWindow(parent);
         }
     }
 }
