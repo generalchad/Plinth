@@ -21,7 +21,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_DELETE, VK_RETURN,
+    SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent, VK_DELETE, VK_DOWN, VK_LEFT, VK_RETURN,
+    VK_RIGHT, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     DLGC_WANTARROWS, DLGC_WANTMESSAGE, GA_ROOT, GetAncestor, GetDlgCtrlID, IDC_ARROW, IDC_HAND,
@@ -33,7 +34,7 @@ use super::build::scaled;
 use super::commands::colorref;
 use super::paint::{blend, blit_icon};
 pub(super) use super::preview_layout::PREVIEW_HEIGHT;
-use super::preview_layout::{PreviewHit, PreviewLayout, TILE_HEIGHT};
+use super::preview_layout::{PreviewHit, PreviewLayout, PreviewNav, TILE_HEIGHT};
 use super::*;
 use crate::ui::SpacePreview;
 
@@ -130,14 +131,21 @@ pub(super) unsafe extern "system" fn preview_wndproc(
             WM_ERASEBKGND => LRESULT(1),
             WM_GETDLGCODE => preview_dlg_code(lparam),
             WM_SETFOCUS => {
-                with_view(window, |view| view.focused = true);
-                let _ = InvalidateRect(Some(window), None, false);
+                on_focus_gained(window);
                 LRESULT(0)
             }
             WM_KILLFOCUS => {
                 with_view(window, |view| view.focused = false);
                 let _ = InvalidateRect(Some(window), None, false);
                 LRESULT(0)
+            }
+            WM_KEYDOWN => {
+                if let Some(dir) = nav_key(wparam.0 as u16) {
+                    move_focus(window, dir);
+                    LRESULT(0)
+                } else {
+                    DefWindowProcW(window, message, wparam, lparam)
+                }
             }
             WM_PAINT => {
                 paint(window);
@@ -206,6 +214,63 @@ unsafe fn preview_dlg_code(lparam: LPARAM) -> LRESULT {
         }
     }
     LRESULT(code as isize)
+}
+
+fn nav_key(vk: u16) -> Option<PreviewNav> {
+    match vk {
+        k if k == VK_LEFT.0 => Some(PreviewNav::Left),
+        k if k == VK_RIGHT.0 => Some(PreviewNav::Right),
+        k if k == VK_UP.0 => Some(PreviewNav::Up),
+        k if k == VK_DOWN.0 => Some(PreviewNav::Down),
+        _ => None,
+    }
+}
+
+unsafe fn on_focus_gained(window: HWND) {
+    // SAFETY: our own window; borrows end before invalidation.
+    unsafe {
+        if let Some(data) = field_data(window) {
+            let layout = layout_of(window, &data);
+            with_view(window, |view| {
+                view.focused = true;
+                view.focus_tile = view.focus_tile.min(layout.tiles - 1);
+                view.scroll = layout.scroll_to_tile(view.focus_tile, view.scroll);
+            });
+        } else {
+            with_view(window, |view| view.focused = true);
+        }
+        let _ = InvalidateRect(Some(window), None, false);
+    }
+}
+
+unsafe fn move_focus(window: HWND, dir: PreviewNav) {
+    // SAFETY: our own window and view.
+    unsafe {
+        let Some(data) = field_data(window) else {
+            return;
+        };
+        if !data.enabled {
+            return;
+        }
+        let layout = layout_of(window, &data);
+        let changed = with_view(window, |view| {
+            let next = layout.move_focus(view.focus_tile, dir);
+            let scroll = layout.scroll_to_tile(next, view.scroll);
+            let scrolled = scroll != view.scroll;
+            let moved = next != view.focus_tile;
+            if moved {
+                view.focus_tile = next;
+            }
+            if scrolled {
+                view.scroll = scroll;
+                view.hover = None;
+            }
+            moved || scrolled
+        });
+        if changed == Some(true) {
+            let _ = InvalidateRect(Some(window), None, false);
+        }
+    }
 }
 
 unsafe fn on_button_down(window: HWND, point: Point) {
@@ -728,6 +793,55 @@ mod tests {
             assert_eq!(with_view(preview, |view| view.focused), Some(true));
             SendMessageW(preview, WM_KILLFOCUS, None, None);
             assert_eq!(with_view(preview, |view| view.focused), Some(false));
+        }
+    }
+
+    #[test]
+    fn arrow_keys_move_focus_and_scroll_focused_tile_into_view() {
+        use super::super::update::tests::{create_test_window, test_form};
+        use crate::ui::PreviewItem;
+
+        let mut form = test_form(1);
+        let items = (0..30)
+            .map(|i| PreviewItem {
+                label: format!("Item {i}"),
+                icon: None,
+            })
+            .collect();
+        form.pages[0].fields = vec![Field {
+            id: 1,
+            label: String::new(),
+            kind: FieldKind::SpacePreview(SpacePreview {
+                title: "Work".into(),
+                items,
+                ..SpacePreview::default()
+            }),
+            enabled: true,
+        }];
+        // SAFETY: off-screen test settings window lives on this thread.
+        unsafe {
+            let window = create_test_window(&form);
+            let preview = with_state(window.0, |state| state.fields[0].1.main)
+                .flatten()
+                .expect("preview control");
+            SendMessageW(preview, WM_SETFOCUS, None, None);
+
+            // Step right once, then down across several rows to trigger scrolling.
+            SendMessageW(preview, WM_KEYDOWN, Some(WPARAM(VK_RIGHT.0 as usize)), None);
+            assert_eq!(with_view(preview, |view| view.focus_tile), Some(1));
+            for _ in 0..6 {
+                SendMessageW(preview, WM_KEYDOWN, Some(WPARAM(VK_DOWN.0 as usize)), None);
+            }
+            let (focus, scroll) =
+                with_view(preview, |view| (view.focus_tile, view.scroll)).unwrap();
+            assert!(focus > 1);
+            assert!(scroll > 0, "navigating below the fold scrolls the preview");
+
+            // Stepping back up returns to the top.
+            for _ in 0..6 {
+                SendMessageW(preview, WM_KEYDOWN, Some(WPARAM(VK_UP.0 as usize)), None);
+            }
+            assert_eq!(with_view(preview, |view| view.scroll), Some(0));
         }
     }
 }

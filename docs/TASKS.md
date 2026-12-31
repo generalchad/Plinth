@@ -546,9 +546,7 @@ Paths starting with `app/` or `settings/` are relative to
   table. **[needs human]** no cue; Alt+Tab/Alt+F4/rename-cancel still work.
 
 - [ ] **P17. Keyboard support for the Shortcuts preview (accessibility, M7).**
-  - [ ] **P17b (junior).** Pure arrow navigation helper on
-    `PreviewLayout` with tests; scroll focused target into view.
-  - [ ] **P17c (senior).** After `P17b`. Wire Delete (X) and Enter (+) through
+  - [ ] **P17c (senior).** Wire Delete (X) and Enter (+) through
     `on_click`'s events (watch re-entrancy). **[needs human]** Tab, arrows,
     Delete, Enter at 100 % and 150 %, light and dark.
 

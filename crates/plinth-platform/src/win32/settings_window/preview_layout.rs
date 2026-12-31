@@ -29,6 +29,15 @@ pub(super) enum PreviewHit {
     Add,
 }
 
+/// Arrow-key movement between tiles in the preview grid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PreviewNav {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
 /// Where the preview's parts are, for a client size, DPI, and item count.
 /// Pure, so painting and hit-testing share it and it can be tested.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +161,52 @@ impl PreviewLayout {
             PreviewHit::Add => self.tiles - 1,
         }
     }
+
+    /// The next focused tile index after moving from `current` in `direction`.
+    /// Left/Right step through tiles in reading order (clamped at the ends);
+    /// Up/Down move by row, landing on the last tile when moving down into a
+    /// shorter trailing row.
+    pub(super) fn move_focus(&self, current: usize, direction: PreviewNav) -> usize {
+        let last = self.tiles - 1;
+        let current = current.min(last);
+        match direction {
+            PreviewNav::Left => current.saturating_sub(1),
+            PreviewNav::Right => (current + 1).min(last),
+            PreviewNav::Up => current.checked_sub(self.columns).unwrap_or(current),
+            PreviewNav::Down => {
+                if current + self.columns <= last {
+                    current + self.columns
+                } else if current / self.columns < last / self.columns {
+                    last
+                } else {
+                    current
+                }
+            }
+        }
+    }
+
+    /// The scroll offset (clamped to `0..=max_scroll`) that brings tile
+    /// `index` fully inside `content` with its row padding, leaving `scroll`
+    /// unchanged when the tile is already visible.
+    pub(super) fn scroll_to_tile(&self, index: usize, scroll: i32) -> i32 {
+        let max_scroll = self.max_scroll();
+        let scroll = scroll.clamp(0, max_scroll);
+        if max_scroll == 0 {
+            return 0;
+        }
+        let tile = self.tile(index.min(self.tiles - 1), 0);
+        let pad = self.s(PADDING);
+        let top = tile.y - pad;
+        let bottom = tile.bottom() + pad;
+        let next = if top < self.content.y + scroll {
+            top - self.content.y
+        } else if bottom > self.content.bottom() + scroll {
+            bottom - self.content.bottom()
+        } else {
+            scroll
+        };
+        next.clamp(0, max_scroll)
+    }
 }
 
 #[cfg(test)]
@@ -205,5 +260,65 @@ mod tests {
             layout(30).max_scroll(),
             664 - (PREVIEW_HEIGHT - TITLE_HEIGHT)
         );
+    }
+
+    #[test]
+    fn arrow_navigation_walks_rows_and_partial_last_row() {
+        // 6 items + add tile = 7 tiles in 5 columns:
+        // row 0: 0 1 2 3 4
+        // row 1: 5 6 (+)
+        let layout = layout(6);
+        assert_eq!(layout.move_focus(0, PreviewNav::Left), 0);
+        assert_eq!(layout.move_focus(0, PreviewNav::Up), 0);
+        assert_eq!(layout.move_focus(0, PreviewNav::Right), 1);
+        assert_eq!(layout.move_focus(4, PreviewNav::Right), 5);
+        assert_eq!(layout.move_focus(5, PreviewNav::Left), 4);
+        assert_eq!(layout.move_focus(6, PreviewNav::Right), 6);
+
+        assert_eq!(layout.move_focus(1, PreviewNav::Down), 6);
+        assert_eq!(
+            layout.move_focus(3, PreviewNav::Down),
+            6,
+            "partial last row clamps to its final tile"
+        );
+        assert_eq!(layout.move_focus(5, PreviewNav::Down), 5);
+        assert_eq!(layout.move_focus(6, PreviewNav::Down), 6);
+        assert_eq!(layout.move_focus(6, PreviewNav::Up), 1);
+
+        // Empty space (only the + tile) stays on index 0.
+        let empty = layout_with_items(0);
+        for dir in [
+            PreviewNav::Left,
+            PreviewNav::Right,
+            PreviewNav::Up,
+            PreviewNav::Down,
+        ] {
+            assert_eq!(empty.move_focus(0, dir), 0);
+        }
+    }
+
+    fn layout_with_items(items: usize) -> PreviewLayout {
+        PreviewLayout::new(Size::new(508, PREVIEW_HEIGHT), 96, items)
+    }
+
+    #[test]
+    fn scroll_to_tile_reveals_offscreen_tiles_above_and_below() {
+        let layout = layout(30);
+        // Tile 0 is already visible at scroll 0.
+        assert_eq!(layout.scroll_to_tile(0, 0), 0);
+
+        // Moving down to the final + tile scrolls to the bottom.
+        let last = layout.tiles - 1;
+        let bottom = layout.scroll_to_tile(last, 0);
+        assert_eq!(bottom, layout.max_scroll());
+        let rect = layout.tile(last, bottom);
+        assert!(rect.y >= layout.content.y);
+        assert!(rect.bottom() <= layout.content.bottom());
+
+        // Moving back up to tile 0 scrolls all the way back to 0.
+        assert_eq!(layout.scroll_to_tile(0, bottom), 0);
+
+        // Non-overflowing previews stay at scroll 0.
+        assert_eq!(layout_with_items(2).scroll_to_tile(2, 0), 0);
     }
 }
