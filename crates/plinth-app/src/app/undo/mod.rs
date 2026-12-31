@@ -795,10 +795,26 @@ mod tests {
 
         // Rename the first item in place: records `Renamed` and updates path + label.
         let item_a = app.config.desktop.space(space).unwrap().items()[0].id;
+        let mut rename_error = None;
+        let renamed = app.rename_space_item(item_a, false, "gamma", |from, new_name| {
+            let to = from.with_file_name(new_name);
+            match std::fs::rename(from, &to) {
+                Ok(()) => true,
+                Err(error) => {
+                    rename_error = Some(format!(
+                        "{} -> {}: {error} (os_error={:?})",
+                        from.display(),
+                        to.display(),
+                        error.raw_os_error()
+                    ));
+                    false
+                }
+            }
+        });
         assert!(
-            app.rename_space_item(item_a, false, "gamma", |from, new_name| {
-                std::fs::rename(from, from.with_file_name(new_name)).is_ok()
-            })
+            renamed,
+            "rename_space_item failed (item={item_a:?}, stored_a_exists={}, rename_error={rename_error:?})",
+            stored_a.exists()
         );
         assert_eq!(app.undo.undo_label(), Some("Rename item"));
         let stored_gamma = app.storage.root().join("gamma.lnk");
