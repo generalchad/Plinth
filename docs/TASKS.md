@@ -11,12 +11,13 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C53` (Virtual Desktops spike), and section T's
-  `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke), and `T49` (item glide).
+- **Ready features:** section T's `T32`–`T33` (GPU flames/heat haze), `T45`
+  (Smoke), and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
   `R10`–`R23`), `C32` (deferred until Windows/OneDrive exposes sharing state),
+  `F-94` (deferred per D40: Windows Virtual Desktops API ignores tool windows),
   and `ROADMAP.md` section 8 ideas (`Y4`, `Y8`, `Y14`).
 
 ## How to work a task
@@ -348,13 +349,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     and update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
-
-### Virtual Desktops (ROADMAP F-94, D40)
-
-- [ ] **C53. Spaces per Windows Virtual Desktop (platform, app).** Spike
-  `IVirtualDesktopManager` (`IsWindowOnCurrentVirtualDesktop`,
-  `MoveWindowToDesktop`) on Plinth's never-activated tool windows; if viable,
-  wire per-space "All virtual desktops vs. one" independently of `F-12` Pages.
 
 ## T. Animations (ROADMAP D12, D13, F-33)
 

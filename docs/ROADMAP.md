@@ -314,8 +314,18 @@ A native, lightweight, offline Windows desktop organizer that:
 - **D40. Multi-page layouts and virtual desktops.** Per-monitor named pages
   share the single store, with `Pin to all pages`, floating switcher bar,
   hotkeys, menus, optional empty-desktop swipe/tilt, and Instant/Fade/Fly
-  transitions (`C28`). Windows Virtual Desktop assignment (`F-94`, `C53`)
-  awaits an `IVirtualDesktopManager` spike.
+  transitions (`C28`). Windows Virtual Desktop assignment (`F-94`) is
+  deferred: an empirical Windows 11 spike against two live virtual desktops
+  showed that `IVirtualDesktopManager` returns `TYPE_E_ELEMENTNOTFOUND`
+  (`0x8002802B`) for Plinth's `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE` space
+  windows (both accent and `WS_EX_NOREDIRECTIONBITMAP` composition), returns
+  `GUID_NULL` for windows hidden from the taskbar via hidden-tool ownership
+  or `ITaskbarList::DeleteTab`, and treats `MoveWindowToDesktop` as a no-op
+  with `DWMWA_CLOAKED = 0` on all of them. Only live taskbar
+  `WS_EX_APPWINDOW` windows are managed and cloaked by `IVirtualDesktopManager`,
+  which would pollute the taskbar/Alt+Tab and break `Win+D` exclusion.
+  Revisit only if Windows adds a public virtual-desktop API for tool windows
+  or desktop-pinned apps.
 
 - **D41. Event-driven auto-consolidate rules.** Ordered first-match-wins
   rules (extension, wildcard glob, age) route incoming desktop files using D3
@@ -487,9 +497,10 @@ and section 6).
 
 **Active tracks:** `M3` (remaining tray/Send-to items), `M5` (hover opacity,
 title bar style, remaining animations, corner blur beyond 8 px), `M6`
-(overview map, virtual desktops), `M7` (normal-space rules, cross-space
-keyboard nav, accessibility, perf, verb expansion), `M8` (signing, Win11 menu,
-docs, winget, clean-VM & ARM64 checks), and `M9` (translation, IME).
+(overview map; virtual desktops deferred per D40), `M7` (normal-space rules,
+cross-space keyboard nav, accessibility, perf, verb expansion), `M8`
+(signing, Win11 menu, docs, winget, clean-VM & ARM64 checks), and `M9`
+(translation, IME).
 
 **Next priorities:**
 1. On-screen verification in `TASKS.md` section V and clean-VM checks (`O12`,
@@ -603,7 +614,8 @@ measuring guides (`F-35`, `F-66`, `D21`), multi-space selection (`F-74`,
 
 Remaining:
 1. Desktop overview map (`F-47`) showing scaled monitors and miniature spaces.
-2. Spaces per Windows Virtual Desktop (`F-94`, `C53`; spike first).
+2. Spaces per Windows Virtual Desktop (`F-94`): deferred per D40 (`IVirtualDesktopManager`
+   ignores `WS_EX_TOOLWINDOW` and any taskbar-hidden window).
 
 Exit criteria: layouts survive monitor changes, pages switch instantly, and
 snapshots restore layouts and store manifests.
@@ -795,7 +807,7 @@ section V.
 | F-91 | Tint from the wallpaper | M5 | Built (D37; check pending) |
 | F-92 | Undo history menu | M5 | Built (D11; check pending) |
 | F-93 | Portable mode (`plinth.portable`) | M8 | Built (check pending) |
-| F-94 | Spaces per Windows Virtual Desktop | M6 | Open (D40; C53 spike first) |
+| F-94 | Spaces per Windows Virtual Desktop | M6 | Deferred (D40; `IVirtualDesktopManager` skips tool windows) |
 | F-95 | Items glide on sort / arrange / refresh | M5 | Open (T49) |
 | F-96 | Shake to tidy | M5 | Built (check pending) |
 | F-97 | Pre-release update channel | M8 | Built (D6; check pending) |
