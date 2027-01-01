@@ -175,7 +175,7 @@ pub(crate) fn render_snapshot(
         scratch.target.Clear(Some(&color_f(Color::TRANSPARENT)));
         scratch
             .painter
-            .draw_scene(ctx, prepared, frame, (width as f32, height as f32));
+            .draw_scene(ctx, prepared, frame, (width as f32, height as f32), true);
         scratch.target.PopAxisAlignedClip();
         let ended = scratch.target.EndDraw(None, None).is_ok();
         if ended {

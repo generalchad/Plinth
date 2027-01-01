@@ -81,7 +81,6 @@ pub fn random(seed: u32, index: u32) -> f32 {
 
 /// Fractal value noise at cell (`x`, `y`): `OCTAVES` of smooth noise, the
 /// first on a `lattice`-cell grid and each next on half of it; 0 to 1.
-#[cfg(test)]
 pub fn fractal(x: f32, y: f32, lattice: f32, seed: u32) -> f32 {
     OCTAVES
         .iter()

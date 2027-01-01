@@ -497,7 +497,10 @@ visible pages per scope.
 - Animations compute pure frame math in `render/`, apply dirty-band updates
   (Burn cells/margins/flames scale with DPI), and use `win32/overlay.rs` for
   beyond-window art. Magic lamp starts its clock after snapshot prep and keeps
-  the space/overlay handoff overlap-free.
+  the space/overlay handoff overlap-free. Experimental effects marked
+  `debug_only` (Smoke) stay out of Settings unless already chosen while
+  remaining selectable in `--debug`, and hand their flying title/item sprites
+  back to the window without a gap on show completion.
 - `ZoomBar` (`win32/zoom_bar.rs`, `render/zoom_bar.rs`) is a topmost
   non-activating pop-up using the active space's theme.
 

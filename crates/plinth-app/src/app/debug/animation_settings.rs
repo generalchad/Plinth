@@ -15,7 +15,7 @@ use plinth_core::animation::{
 use plinth_platform::{DebugControl, DebugControlKind, FieldValue, Ui};
 
 use crate::app::App;
-use crate::settings::{self, AnimationCard, EDGES, STARTUP_ORDERS, field};
+use crate::settings::{self, AnimationCard, EDGES, Offered, STARTUP_ORDERS, field};
 
 /// The box's title.
 const GROUP: &str = "Animation settings";
@@ -124,7 +124,7 @@ fn animation_rows(
         .map(|setting| {
             let (field, (options, selected), enabled) = match setting {
                 Setting::Effect => {
-                    let choices = page.choices(effects, Some(&settings.effect));
+                    let choices = page.choices(effects, Offered::All, Some(&settings.effect));
                     let options = choices
                         .iter()
                         .enumerate()
@@ -265,7 +265,13 @@ impl App {
         };
         let effects = &self.effect_packs;
         let edit = |animations: &mut Animations| {
-            settings::apply_animation_edit(animations, effects, row.field, value.clone())
+            settings::apply_animation_edit(
+                animations,
+                effects,
+                Offered::All,
+                row.field,
+                value.clone(),
+            )
         };
         if !edit(&mut self.config.window.animations) {
             return;
@@ -344,7 +350,13 @@ mod tests {
                 for (label, value) in &row.options {
                     let mut edited = animations.clone();
                     assert!(
-                        settings::apply_animation_edit(&mut edited, &[], row.field, value.clone()),
+                        settings::apply_animation_edit(
+                            &mut edited,
+                            &[],
+                            Offered::All,
+                            row.field,
+                            value.clone(),
+                        ),
                         "{:?} {:?} {label}",
                         spec.kind,
                         row.setting
@@ -367,6 +379,7 @@ mod tests {
         settings::apply_animation_edit(
             &mut animations,
             &[],
+            Offered::All,
             effect.field,
             effect.options[none].1.clone(),
         );
@@ -449,5 +462,28 @@ mod tests {
             .collect();
         assert!(fold_labels.contains(&"Bouncy roll"));
         assert!(!fold_labels.contains(&"Pixel sweep"));
+    }
+
+    #[test]
+    fn smoke_is_offered_in_debug_though_settings_leaves_it_out() {
+        let mut animations = Animations::default();
+        let rows = animation_rows(&animations, &[], Kind::Startup);
+        let effect = row(&rows, Setting::Effect);
+        let smoke = effect
+            .options
+            .iter()
+            .position(|(label, _)| label == "Smoke")
+            .expect("Debug lists Smoke");
+        assert!(settings::apply_animation_edit(
+            &mut animations,
+            &[],
+            Offered::All,
+            effect.field,
+            effect.options[smoke].1.clone(),
+        ));
+        assert_eq!(
+            animations.startup_exit.effect,
+            EffectChoice::Effect(Effect::Smoke)
+        );
     }
 }

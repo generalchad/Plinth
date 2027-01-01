@@ -3,6 +3,7 @@ pub(crate) mod black_hole;
 pub mod burn;
 pub mod burn_smoke;
 pub(crate) mod color_picker;
+pub(crate) mod contents;
 pub mod d2d;
 pub mod dissolve;
 #[cfg(test)]
@@ -23,6 +24,7 @@ pub(crate) mod privacy;
 pub mod scene;
 pub mod scroll;
 pub mod shadow;
+pub(crate) mod smoke;
 pub mod transition;
 pub(crate) mod wallpaper;
 pub mod zoom_bar;

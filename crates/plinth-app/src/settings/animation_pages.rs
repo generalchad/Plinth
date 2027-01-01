@@ -74,7 +74,7 @@ fn animation_card(
     };
     let option_enabled = |option| animates && own && effect_uses(option);
 
-    let choices = card.choices(effects, Some(&settings.effect));
+    let choices = card.choices(effects, Offered::Listed, Some(&settings.effect));
     let choice_labels: Vec<String> = choices
         .iter()
         .map(|choice| card.choice_label(choice, effects))

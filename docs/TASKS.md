@@ -11,8 +11,8 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** section T's `T32`–`T33` (GPU flames/heat haze), `T45`
-  (Smoke), and `T49` (item glide).
+- **Ready features:** section T's `T32`–`T33` (GPU flames/heat haze) and `T49`
+  (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -387,15 +387,6 @@ with zero paint-path allocations; window orchestration is
     lag/seams, and idle CPU/GPU. Record findings and update D12 (delete example
     if keeping Windows' blur).
 
-- [ ] **T45. Smoke, the effect (core, app, platform).** **Seniors only.**
-  **[needs human]** Add `debug_only: bool` on `EffectSpec` so experimental
-  effects stay out of Settings while available in Debug. Port Smoke from the
-  deleted branch tag (`git show archive/color-picker-redesign:<path>`) as
-  `effect(Effect::Smoke, "smoke", &[Detail])` on `LayeredOverlay`, keeping
-  `main`'s z-order fixes and overlay extension point. Include later fixes
-  (`b86c153`, `1e80a85`, `7729dc1`, `11bcc83`). Run `burn_sheet` before/after
-  and add its check to section V.
-
 - [ ] **T32. Flames on the GPU on Windows 11 (platform).** **[needs human]**
   Paired with a senior reviewer. Keep the overlay draw order: smoke, flames,
   ash.
@@ -687,6 +678,7 @@ sorting, and double-click folding cleanly.
 | T12, T13, Flat material, P51, Blank startup | Composition log & parity (Win10/transparency-off keep accent fallback, idle GPU unchanged); no dark box/outline flash while fading; no new D2D errors (`-v`); 10× startups with `--debug` + Roll stagger never leave blank blur-only space. |
 | T17–T48, B54 (Burn) | Burn on Startup/Delete (all backdrops, 100 %/150 %/200 %): uneven Dijkstra spread + holes, turbulent flames (under other apps unless `--on-top`), glowing curling char edge, flickering paper light, flaring sparks, tumbling ash, leaning smoke plume, soft halo, Detail/seed variation, reversible edge, 0.5 s pace at 250 ms, no leftover window/pixels, multi-space burn stays synchronized. |
 | T40 (Effect packs) | Copy `assets/effects/pixel-sweep.plinth-effect.toml` and `assets/effects/bouncy-roll.plinth-effect.toml` into the profile's `effects` folder: both appear in Startup/Delete (and Debug), only `Bouncy roll` appears in Fold, Detail/Direction enable as used, each plays in, plays out, and reverses mid-play cleanly at 100 %/150 % and ¼× speed; deleting a selected file logs a warning and falls back to Fade (or Roll on Fold). |
+| T45 (Smoke, debug-only) | Choose Smoke from `--debug`'s Animation settings box (verify Settings leaves it out unless already chosen) and play Startup/Delete across backdrops at 100 %/150 % and ¼× speed: the space sublimates into tinted plumes rising past its frame under other apps (above `--on-top` spaces), title and items fly on the current and land in place with no blink or doubling on show handoff, Detail varies the plumes, mid-play reversal retraces the same wisps, no overlay window lingers after completion/delete/quit, and desktop-hosted spaces smoke without the overlay. |
 
 ### Settings window & packs
 

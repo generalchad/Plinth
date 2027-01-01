@@ -5,11 +5,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use plinth_core::geometry::{Point, Rect};
+use plinth_core::theme::Color;
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::ValidateRect;
 use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetWindowRect};
 
-use crate::render::d2d::{Snapshot, render_snapshot};
+use crate::render::contents::Contents;
+use crate::render::d2d::{Snapshot, capture_contents, render_snapshot};
 use crate::render::transition::VisualTransform;
 use crate::win32::dpi::window_dpi;
 use crate::win32::space_animation::Animation;
@@ -124,6 +126,27 @@ pub(crate) fn capture_snapshot(window: HWND, rect: Rect) -> Option<Snapshot> {
     snapshot
 }
 
+/// Captures `window`'s space tint and title/item sprites at `rect`'s size for
+/// Smoke's overlay (`win32/smoke_overlay.rs`), leaving the window's painter
+/// untouched.
+pub(crate) fn capture_smoke_contents(window: HWND, rect: Rect) -> (Color, Option<Contents>) {
+    // SAFETY: `window` is live; the borrow releases before D2D/WIC runs.
+    let Some(scene) = (unsafe { with_state(window, |state| state.scene.take()) }).flatten() else {
+        return (Color::TRANSPARENT, None);
+    };
+    let tint = scene.scene().tint;
+    let contents = capture_contents(&scene, rect.width.max(0) as u32, rect.height.max(0) as u32);
+    // SAFETY: restoring the checked-out scene unless a newer one arrived.
+    unsafe {
+        with_state(window, |state| {
+            if state.scene.is_none() {
+                state.scene = Some(scene);
+            }
+        });
+    }
+    (tint, contents)
+}
+
 fn window_screen_origin(window: HWND) -> Point {
     let mut rect = RECT::default();
     // SAFETY: `window` is a live top-level window on this thread.
@@ -180,13 +203,14 @@ pub(crate) fn on_handoff_frame(window: HWND) {
     drop(done);
 }
 
-/// Parks a replacement `overlay` over a composed `window` for two refreshes so
-/// DWM commits the live space underneath before the overlay disappears.
+/// Parks a replacement or content-holding `overlay` over a composed `window`
+/// for two refreshes so DWM commits the live space underneath before the
+/// overlay disappears.
 pub(crate) fn handoff_or_drop(window: HWND, overlay: Option<crate::win32::overlay::Overlay>) {
     let Some(overlay) = overlay else {
         return;
     };
-    if !overlay.hides_window() || !uses_composition(window) {
+    if !overlay.needs_handoff() || !uses_composition(window) {
         return;
     }
     let handoff = crate::win32::overlay::HandoffOverlay::new(window, overlay, 2);

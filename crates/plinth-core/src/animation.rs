@@ -41,6 +41,8 @@ pub enum Effect {
     Crt,
     /// A dissolve whose edge glows as it burns.
     Burn,
+    /// Sublimates into tinted plumes that carry the space's contents.
+    Smoke,
     /// Drops in from beyond an edge and settles in shrinking bounces.
     Bounce,
     /// Curls the body into a shaded cylinder along an edge, like a scroll.
@@ -196,6 +198,8 @@ pub struct EffectSpec {
     /// Declarative recipe when this effect is played from data rather than a
     /// bespoke frame function.
     pub recipe: Option<Recipe>,
+    /// Experimental effect offered only in the debug window while it is tuned.
+    pub debug_only: bool,
 }
 
 use EffectOption::{Detail, Direction};
@@ -237,6 +241,7 @@ pub const EFFECTS: &[EffectSpec] = &[
             curve: Curve::Kindle,
         },
     ),
+    effect(Effect::Smoke, "smoke", &[Detail], PACE_NORMAL).debug_only(),
     effect(
         Effect::Bounce,
         "bounce",
@@ -272,6 +277,7 @@ const fn effect(
         auto_edge: AutoEdge::Top,
         pace,
         recipe: None,
+        debug_only: false,
     }
 }
 
@@ -283,6 +289,13 @@ impl EffectSpec {
     const fn recipe(self, recipe: Recipe) -> Self {
         Self {
             recipe: Some(recipe),
+            ..self
+        }
+    }
+
+    const fn debug_only(self) -> Self {
+        Self {
+            debug_only: true,
             ..self
         }
     }
@@ -710,16 +723,16 @@ mod tests {
 
     /// Every effect. The match makes a new `Effect` a compile error here, so
     /// it cannot miss its `EFFECTS` row.
-    fn every_effect() -> [Effect; 13] {
+    fn every_effect() -> [Effect; 14] {
         use Effect::*;
         let effects = [
-            None, Roll, Fade, Pixelate, Gradient, Dissolve, Fly, Crt, Burn, Bounce, Scroll,
+            None, Roll, Fade, Pixelate, Gradient, Dissolve, Fly, Crt, Burn, Smoke, Bounce, Scroll,
             MagicLamp, BlackHole,
         ];
         for effect in effects {
             match effect {
                 None | Roll | Fade | Pixelate | Gradient | Dissolve => {}
-                Fly | Crt | Burn | Bounce | Scroll | MagicLamp | BlackHole => {}
+                Fly | Crt | Burn | Smoke | Bounce | Scroll | MagicLamp | BlackHole => {}
             }
         }
         effects
@@ -736,7 +749,12 @@ mod tests {
 
     #[test]
     fn effects_use_the_options_d12_gives_them() {
-        let detail = [Effect::Pixelate, Effect::Dissolve, Effect::Burn];
+        let detail = [
+            Effect::Pixelate,
+            Effect::Dissolve,
+            Effect::Burn,
+            Effect::Smoke,
+        ];
         let direction = [
             Effect::Roll,
             Effect::Gradient,
@@ -750,6 +768,7 @@ mod tests {
                 spec.effect.uses(Direction),
                 direction.contains(&spec.effect)
             );
+            assert_eq!(spec.debug_only, spec.effect == Effect::Smoke);
         }
     }
 

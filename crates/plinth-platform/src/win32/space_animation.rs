@@ -31,10 +31,10 @@ use crate::win32::overlay::Overlay;
 use crate::win32::runtime;
 use crate::win32::space_window::{
     Backing, clear_handoff, current_rect, handoff_or_drop, on_handoff_frame, seat_hidden,
-    set_visual_transform, show, show_backing, sync_shadow, uses_composition, with_state,
+    set_visual_transform, show, show_backing, store_scene, sync_shadow, uses_composition,
+    with_state,
 };
-use crate::win32::system::transparency_enabled;
-use crate::win32::system::work_area_at;
+use crate::win32::system::{transparency_enabled, work_area_at};
 
 /// What an animation is for, which decides how it ends and what a new rect
 /// means while it runs, with what only that purpose carries.
@@ -255,7 +255,11 @@ pub(crate) struct Animation {
 
 impl Animation {
     pub(crate) fn frame(&self) -> TransitionFrame {
-        self.playing.frame
+        let mut frame = self.playing.frame;
+        if self.overlay.as_ref().is_some_and(Overlay::hides_contents) {
+            frame.contents = false;
+        }
+        frame
     }
 
     /// Keeps `scene` for the end of a fold, or hands it back to be shown now.
@@ -284,15 +288,6 @@ fn is_instant(play: Play) -> bool {
 unsafe fn with_animation<R>(window: HWND, f: impl FnOnce(&mut Animation) -> R) -> Option<R> {
     // SAFETY: the caller's contract.
     unsafe { with_state(window, |state| state.animation.as_mut().map(f)) }.flatten()
-}
-
-/// Shows `scene` from the next paint on.
-///
-/// # Safety
-/// As `with_state`.
-unsafe fn show_scene(window: HWND, scene: PreparedScene) {
-    // SAFETY: the caller's contract; the borrow does not re-enter.
-    unsafe { crate::win32::space_window::store_scene(window, scene) };
 }
 
 /// Shows or hides `window` with `play`. An animation already running the
@@ -493,8 +488,8 @@ unsafe fn turn_around(
     };
     // Unfolding again shows the newest scene at once.
     if let Some(scene) = scene {
-        // SAFETY: the caller's contract.
-        unsafe { show_scene(window, scene) };
+        // SAFETY: the caller's contract; the borrow does not re-enter.
+        unsafe { store_scene(window, scene) };
     }
     true
 }
@@ -630,18 +625,24 @@ unsafe fn advance(window: HWND, now: Duration) {
     // SAFETY: the caller's contract; the borrow does not re-enter.
     let step = unsafe {
         with_animation(window, |a| {
-            let replaces = a.overlay.as_ref().is_some_and(Overlay::hides_window);
-            (a.playing.step(now), a.flat_material, replaces)
+            let (replaces, final_overlay) = a.overlay.as_ref().map_or((false, false), |o| {
+                (o.hides_window(), o.needs_final_frame(a.playing.way()))
+            });
+            (
+                a.playing.step(now),
+                a.flat_material,
+                replaces,
+                final_overlay,
+            )
         })
     };
-    // A frame posted before the animation ended finds nothing to do.
-    let Some((step, flat_material, replaces)) = step else {
+    let Some((step, flat_material, replaces, final_overlay)) = step else {
         return;
     };
     // SAFETY: the caller's contract.
     unsafe {
         if step.done {
-            if replaces {
+            if final_overlay && !step.waiting {
                 draw_overlay(window, step.frame, now);
             }
             finish(window);
@@ -677,7 +678,7 @@ unsafe fn finish(window: HWND) {
     unsafe {
         set_visual_transform(window, None);
         if let Some(scene) = scene {
-            show_scene(window, scene);
+            store_scene(window, scene);
         }
         if outcome == Outcome::Destroyed {
             drop(overlay);

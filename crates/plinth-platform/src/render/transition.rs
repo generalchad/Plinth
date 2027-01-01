@@ -18,6 +18,7 @@ use plinth_core::geometry::{Point, Rect, Size};
 
 use super::math::lerp;
 use super::scroll::scroll_radius;
+use super::smoke;
 
 /// Which way a play runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,6 +173,13 @@ pub enum Mask {
         dpi: u32,
         time: f32,
     },
+    /// Space sublimating from the bottom (`render::smoke`): `front` sweeps
+    /// across the seeded cell field.
+    Smoke {
+        front: f32,
+        detail: u8,
+        seed: u32,
+    },
 }
 
 impl Mask {
@@ -184,6 +192,7 @@ impl Mask {
             } => position - feather <= 0.0,
             Mask::Noise { threshold, .. } => threshold <= 0.0,
             Mask::Burn { gone, .. } => gone <= 0.0,
+            Mask::Smoke { front, .. } => front <= -2.0 * smoke::SOFT,
         }
     }
 }
@@ -221,6 +230,9 @@ pub struct TransitionFrame {
     pub clipped: bool,
     /// Visual-tree rotation and scale around the space's center, if any.
     pub(crate) transform: Option<VisualTransform>,
+    /// Whether the window draws its title and items. Smoke draws them as
+    /// separate sprites on its overlay instead, so they can fly in and land.
+    pub contents: bool,
 }
 
 impl TransitionFrame {
@@ -429,6 +441,7 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
         content: Content::Whole,
         clipped: false,
         transform: None,
+        contents: true,
     };
     if let Some(recipe) = play.effect.recipe() {
         return frame_from_recipe(&recipe, play, geometry, shown, whole);
@@ -459,6 +472,14 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
                 seed: play.seed,
                 dpi: geometry.dpi,
                 time,
+            },
+            ..whole
+        },
+        Effect::Smoke => TransitionFrame {
+            mask: Mask::Smoke {
+                front: smoke::front(gone),
+                detail: play.detail,
+                seed: play.seed,
             },
             ..whole
         },
@@ -784,6 +805,7 @@ mod tests {
                 Mask::Gradient { position, .. } => position >= 1.0,
                 Mask::Noise { threshold, .. } => threshold >= 1.0,
                 Mask::Burn { gone, .. } => gone >= 1.0,
+                Mask::Smoke { front, .. } => front >= smoke::VALUE_MAX + 2.0 * smoke::SOFT,
             }
     }
 
@@ -821,6 +843,7 @@ mod tests {
                     | Effect::Gradient
                     | Effect::Dissolve
                     | Effect::Burn
+                    | Effect::Smoke
                     | Effect::BlackHole
             );
             assert_eq!(!midway.covers_window(), pixels, "{effect:?}");
@@ -1401,6 +1424,7 @@ mod tests {
                                 content: Content::Whole,
                                 clipped: false,
                                 transform: None,
+                                contents: true,
                             };
                             let expected = reference_frame(&p, &geo, actual.shown, whole)
                                 .unwrap_or_else(|| panic!("missing reference for {effect:?}"));

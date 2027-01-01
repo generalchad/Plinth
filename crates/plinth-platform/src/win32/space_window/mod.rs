@@ -62,8 +62,10 @@ use mouse::{
     to_desktop,
 };
 use paint::paint;
-pub(crate) use paint::{capture_snapshot, set_visual_transform, uses_composition};
-pub(crate) use paint::{clear_handoff, handoff_or_drop, on_handoff_frame};
+pub(crate) use paint::{
+    capture_smoke_contents, capture_snapshot, clear_handoff, handoff_or_drop, on_handoff_frame,
+    set_visual_transform, uses_composition,
+};
 use zorder::on_window_pos_changing;
 pub(crate) use zorder::{
     place_above, reanchor_desktop_stack, release_show_desktop_shield, seat_hidden, set_on_top,
@@ -785,13 +787,10 @@ pub(crate) fn drop_into(window: HWND) -> DropInto {
     // SAFETY: space windows and the desktop layer share this state; the
     // borrow does not re-enter.
     unsafe {
-        with_state(window, |state: &mut SpaceState| {
-            state.held_drop.or_else(|| {
-                state
-                    .scene
-                    .as_ref()
-                    .map(|prepared| prepared.scene().drop_into)
-            })
+        with_state(window, |state| {
+            state
+                .held_drop
+                .or_else(|| state.scene.as_ref().map(|p| p.scene().drop_into))
         })
     }
     .flatten()

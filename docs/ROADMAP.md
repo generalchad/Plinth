@@ -595,8 +595,8 @@ what's new dots (`F-88`), step aside while presenting (`F-89`), theme pairs
 Remaining:
 1. Hover opacity (`F-32`).
 2. Title bar style (`F-28`: hidden/hover-only/always, alignment, size).
-3. Remaining animation work: GPU flames & heat haze (`T32`, `T33`),
-   Smoke (`T45`), and item glide (`T49`).
+3. Remaining animation work: GPU flames & heat haze (`T32`, `T33`) and
+   item glide (`T49`). Smoke (debug-only) is built (check pending).
 4. Blurred spaces beyond DWM's 8 px corners (evaluating `T1` composition and
    `T22` own-blur spikes).
 

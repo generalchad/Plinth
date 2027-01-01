@@ -15,6 +15,7 @@ mod canvas;
 mod checkbox;
 mod chrome;
 mod color_picker;
+mod contents;
 mod desktop_preview;
 mod drag_image;
 mod edit;
@@ -47,6 +48,7 @@ pub(crate) use bitmap::{decode_bitmap, decode_icon, decode_thumbnail_bitmap};
 pub use breadcrumbs::{BreadcrumbSegment, measure_breadcrumb_segments};
 pub(crate) use checkbox::render_checkbox;
 pub(crate) use color_picker::ColorPickerPainter;
+pub(crate) use contents::capture as capture_contents;
 pub(crate) use desktop_preview::{PreviewLook, render_desktop_preview, render_space_preview};
 pub(crate) use drag_image::render_items;
 pub(crate) use edit::hit_test_title_edit;
@@ -365,7 +367,7 @@ impl Painter {
                 Some((transition, resources)) => {
                     self.draw_transition(ctx, prepared, frame, transition, resources, origin)
                 }
-                None => self.draw_scene(ctx, prepared, frame, size),
+                None => self.draw_scene(ctx, prepared, frame, size, true),
             }
         }
         self.canvas.end()?;
@@ -431,7 +433,7 @@ impl Painter {
             offscreen.BeginDraw();
             offscreen.Clear(Some(&color_f(Color::TRANSPARENT)));
             offscreen.SetTransform(&Matrix3x2::identity());
-            self.draw_scene(ctx, prepared, frame, size);
+            self.draw_scene(ctx, prepared, frame, size, true);
             offscreen.EndDraw(None, None)?;
             Ok(offscreen.GetBitmap()?)
         }
@@ -460,7 +462,7 @@ impl Painter {
             offscreen.BeginDraw();
             offscreen.Clear(Some(&color_f(Color::TRANSPARENT)));
             offscreen.SetTransform(&Matrix3x2::scale(scale.0, scale.1));
-            self.draw_scene(ctx, prepared, frame, size);
+            self.draw_scene(ctx, prepared, frame, size, true);
             offscreen.SetTransform(&Matrix3x2::identity());
             offscreen.EndDraw(None, None)?;
             Ok((offscreen.GetBitmap()?, source))
@@ -480,6 +482,7 @@ impl Painter {
         prepared: &PreparedScene,
         frame: PaintFrame,
         (width, height): (f32, f32),
+        draw_contents: bool,
     ) {
         let DrawContext { target, brush, .. } = ctx;
         let scene = &prepared.scene;
@@ -495,7 +498,9 @@ impl Painter {
             let title_height = scene.title_height as f32;
             if scene.chrome {
                 title::draw_title_background(ctx, scene, whole, radius, title_height);
-                title::draw_title(self, ctx, prepared, width, title_height);
+                if draw_contents {
+                    title::draw_title(self, ctx, prepared, width, title_height);
+                }
             }
 
             let (content_left, content_right) = if scene.folded {
@@ -582,7 +587,9 @@ impl Painter {
                     if let Some(col_clip) = &columns_clip {
                         target.PushAxisAlignedClip(col_clip, D2D1_ANTIALIAS_MODE_ALIASED);
                     }
-                    self.draw_items(ctx, prepared);
+                    if draw_contents {
+                        self.draw_items(ctx, prepared);
+                    }
                     if columns_clip.is_some() {
                         target.PopAxisAlignedClip();
                     }

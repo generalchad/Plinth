@@ -589,7 +589,7 @@ pub(super) fn is_hotkey_field(id: u32) -> bool {
 }
 
 /// The labels of `plinth_core::animation::EFFECTS`, in its order.
-pub(super) const EFFECT_LABELS: [(AnimationEffect, &str); 13] = [
+pub(super) const EFFECT_LABELS: [(AnimationEffect, &str); 14] = [
     (AnimationEffect::None, "None"),
     (AnimationEffect::Roll, "Roll"),
     (AnimationEffect::Fade, "Fade"),
@@ -599,11 +599,21 @@ pub(super) const EFFECT_LABELS: [(AnimationEffect, &str); 13] = [
     (AnimationEffect::Fly, "Fly"),
     (AnimationEffect::Crt, "CRT"),
     (AnimationEffect::Burn, "Burn"),
+    (AnimationEffect::Smoke, "Smoke"),
     (AnimationEffect::Bounce, "Bounce"),
     (AnimationEffect::Scroll, "Scroll"),
     (AnimationEffect::MagicLamp, "Magic lamp"),
     (AnimationEffect::BlackHole, "Black hole"),
 ];
+
+/// Which built-in effects a card's Effect dropdown offers. Settings leaves out
+/// `debug_only` effects unless already chosen; the debug window lists all of
+/// them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Offered {
+    Listed,
+    All,
+}
 pub const EDGES: [(Edge, &str); 5] = [
     (Edge::Auto, "Automatic"),
     (Edge::Top, "Top"),
@@ -680,12 +690,15 @@ impl AnimationCard {
     }
 
     /// The choices the Effect dropdown lists, in order: "Same as" first when
-    /// the kind can follow another, then its built-in effects, then compatible
-    /// loaded `.plinth-effect.toml` packs, and finally `current` if it names a
-    /// missing or incompatible file so the dropdown still represents it.
+    /// the kind can follow another, then its built-in effects (skipping
+    /// `debug_only` effects under [`Offered::Listed`] unless already chosen),
+    /// then compatible loaded `.plinth-effect.toml` packs, and finally
+    /// `current` if it names a missing or incompatible file so the dropdown
+    /// still represents it.
     pub fn choices(
         self,
         effects: &[plinth_config::EffectPack],
+        offered: Offered,
         current: Option<&EffectChoice>,
     ) -> Vec<EffectChoice> {
         let spec = self.kind.spec();
@@ -693,7 +706,16 @@ impl AnimationCard {
             .follows
             .map(EffectChoice::SameAs)
             .into_iter()
-            .chain(spec.offers.effects().map(EffectChoice::Effect))
+            .chain(
+                spec.offers
+                    .effects()
+                    .filter(|&effect| {
+                        offered == Offered::All
+                            || !effect.spec().debug_only
+                            || current == Some(&EffectChoice::Effect(effect))
+                    })
+                    .map(EffectChoice::Effect),
+            )
             .chain(
                 effects
                     .iter()
@@ -905,11 +927,11 @@ mod tests {
     #[test]
     fn delete_offers_same_as_startup_first() {
         let card = AnimationCard::of(Kind::Delete);
-        let choices = card.choices(&[], None);
+        let choices = card.choices(&[], Offered::Listed, None);
         assert_eq!(choices[0], EffectChoice::SameAs(Kind::Startup));
         assert_eq!(card.choice_label(&choices[0], &[]), "Same as startup");
         assert_eq!(
-            AnimationCard::of(Kind::Fold).choices(&[], None),
+            AnimationCard::of(Kind::Fold).choices(&[], Offered::Listed, None),
             [
                 EffectChoice::Effect(AnimationEffect::None),
                 EffectChoice::Effect(AnimationEffect::Roll),
@@ -917,6 +939,19 @@ mod tests {
                 EffectChoice::Effect(AnimationEffect::MagicLamp),
             ]
         );
+    }
+
+    #[test]
+    fn settings_list_debug_only_effects_only_while_chosen() {
+        let startup = AnimationCard::of(Kind::Startup);
+        let smoke = EffectChoice::Effect(AnimationEffect::Smoke);
+        assert!(!startup.choices(&[], Offered::Listed, None).contains(&smoke));
+        assert!(
+            startup
+                .choices(&[], Offered::Listed, Some(&smoke))
+                .contains(&smoke)
+        );
+        assert!(startup.choices(&[], Offered::All, None).contains(&smoke));
     }
 
     #[test]
@@ -948,12 +983,12 @@ mod tests {
         ];
 
         let startup = AnimationCard::of(Kind::Startup);
-        let startup_choices = startup.choices(&packs, None);
+        let startup_choices = startup.choices(&packs, Offered::Listed, None);
         assert!(startup_choices.contains(&EffectChoice::File("sweep.plinth-effect.toml".into())));
         assert!(startup_choices.contains(&EffectChoice::File("bouncy.plinth-effect.toml".into())));
 
         let fold = AnimationCard::of(Kind::Fold);
-        let fold_choices = fold.choices(&packs, None);
+        let fold_choices = fold.choices(&packs, Offered::Listed, None);
         assert!(!fold_choices.contains(&EffectChoice::File("sweep.plinth-effect.toml".into())));
         assert!(fold_choices.contains(&EffectChoice::File("bouncy.plinth-effect.toml".into())));
         assert_eq!(

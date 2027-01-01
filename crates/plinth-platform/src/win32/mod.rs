@@ -81,6 +81,7 @@ mod shell_verbs;
 mod shell_view;
 mod shortcut_dialog;
 pub(crate) mod shortcuts;
+mod smoke_overlay;
 mod space_animation;
 mod space_window;
 pub(crate) mod steam;

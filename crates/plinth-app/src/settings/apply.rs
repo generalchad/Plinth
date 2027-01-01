@@ -121,8 +121,13 @@ pub fn apply_field(
             // Animations play only on what comes next, so every edit waits
             // for Apply.
             (id, value) => {
-                if apply_animation_edit(&mut config.window.animations, &session.effects, id, value)
-                {
+                if apply_animation_edit(
+                    &mut config.window.animations,
+                    &session.effects,
+                    Offered::Listed,
+                    id,
+                    value,
+                ) {
                     FieldEffect::Pending
                 } else {
                     FieldEffect::None
@@ -180,6 +185,7 @@ pub fn apply_shadow_edit(theme: &mut Theme, id: u32, value: FieldValue) -> bool 
 pub fn apply_animation_edit(
     animations: &mut Animations,
     effects: &[plinth_config::EffectPack],
+    offered: Offered,
     id: u32,
     value: FieldValue,
 ) -> bool {
@@ -190,7 +196,7 @@ pub fn apply_animation_edit(
             .is_some();
     }
     animation_card_of(id)
-        .is_some_and(|page| apply_animation_field(animations, effects, page, id, value))
+        .is_some_and(|page| apply_animation_field(animations, effects, offered, page, id, value))
 }
 
 /// The animation page that owns field `id`, if any.
@@ -208,6 +214,7 @@ fn clamp_u16(value: i32, range: (u16, u16)) -> u16 {
 fn apply_animation_field(
     animations: &mut Animations,
     effects: &[plinth_config::EffectPack],
+    offered: Offered,
     page: &AnimationCard,
     id: u32,
     value: FieldValue,
@@ -215,7 +222,10 @@ fn apply_animation_field(
     let settings = animations.get_mut(page.kind);
     match value {
         FieldValue::Choice(index) if id == page.effect => {
-            if let Some(choice) = page.choices(effects, Some(&settings.effect)).get(index) {
+            if let Some(choice) = page
+                .choices(effects, offered, Some(&settings.effect))
+                .get(index)
+            {
                 settings.effect = choice.clone();
             }
         }
@@ -352,7 +362,13 @@ pub fn space_edit(
     if let Some(space) = scope_space(config, session)
         && let Some(mut animations) = space.animations().cloned()
         && animation_card_of(id).is_some()
-        && apply_animation_edit(&mut animations, &session.effects, id, value.clone())
+        && apply_animation_edit(
+            &mut animations,
+            &session.effects,
+            Offered::Listed,
+            id,
+            value.clone(),
+        )
     {
         session.dirty = true;
         return Some((

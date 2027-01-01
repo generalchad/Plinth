@@ -8,16 +8,19 @@ use plinth_core::animation::Effect;
 use plinth_core::geometry::Rect;
 use windows::Win32::Foundation::HWND;
 
-use crate::render::{Mask, Play, TransitionFrame};
+use crate::render::{Mask, Play, TransitionFrame, Way};
 use crate::win32::black_hole_overlay::BlackHoleOverlay;
 use crate::win32::flame_overlay::FlameOverlay;
 use crate::win32::lamp_overlay::LampOverlay;
+use crate::win32::smoke_overlay::SmokeOverlay;
 
 /// Which overlay an effect draws on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum OverlayKind {
     /// Burn's flames, rising past the space's frame.
     Flames,
+    /// Smoke's tinted plumes and flying title/item sprites.
+    Smoke,
     /// Magic lamp's poured slices (and flying title), drawn while the window is hidden.
     Lamp,
     /// Black hole's centered event-horizon disk above the spiraling space.
@@ -29,6 +32,7 @@ enum OverlayKind {
 fn kind_for(effect: Effect) -> Option<OverlayKind> {
     match effect {
         Effect::Burn => Some(OverlayKind::Flames),
+        Effect::Smoke => Some(OverlayKind::Smoke),
         Effect::MagicLamp => Some(OverlayKind::Lamp),
         Effect::BlackHole => Some(OverlayKind::BlackHole),
         Effect::None
@@ -48,6 +52,7 @@ fn kind_for(effect: Effect) -> Option<OverlayKind> {
 /// all, when it ends.
 pub(crate) enum Overlay {
     Flames(Box<FlameOverlay>),
+    Smoke(Box<SmokeOverlay>),
     Lamp(LampOverlay),
     BlackHole(BlackHoleOverlay),
 }
@@ -67,6 +72,9 @@ impl Overlay {
             OverlayKind::Flames => FlameOverlay::create(owner, rect, dpi, play.detail, play.seed)
                 .map(Box::new)
                 .map(Self::Flames),
+            OverlayKind::Smoke => SmokeOverlay::create(owner, rect, play.detail, play.seed)
+                .map(Box::new)
+                .map(Self::Smoke),
             OverlayKind::Lamp => LampOverlay::create(owner, rect, folded).map(Self::Lamp),
             OverlayKind::BlackHole => BlackHoleOverlay::create(owner, rect).map(Self::BlackHole),
         }
@@ -78,6 +86,24 @@ impl Overlay {
         matches!(self, Self::Lamp(_))
     }
 
+    /// Whether this overlay paints the space's title and items as sprites, so
+    /// the window draws only its backdrop and frame while running.
+    pub(crate) fn hides_contents(&self) -> bool {
+        matches!(self, Self::Smoke(smoke) if smoke.has_contents())
+    }
+
+    /// Whether this overlay should paint the final frame on `way` before
+    /// `finish` repaints the window and hands off.
+    pub(crate) fn needs_final_frame(&self, way: Way) -> bool {
+        self.hides_window() || (way == Way::In && self.hides_contents())
+    }
+
+    /// Whether a composed space should keep this overlay parked for two
+    /// refreshes after a show so DWM commits the live surface underneath.
+    pub(crate) fn needs_handoff(&self) -> bool {
+        self.hides_window() || self.hides_contents()
+    }
+
     /// Re-captures any start snapshot held by this overlay after a live scene
     /// change and redraws it when `redraw` carries the active frame and clock.
     pub(crate) fn refresh_snapshot(
@@ -85,11 +111,19 @@ impl Overlay {
         owner: HWND,
         redraw: Option<(&TransitionFrame, f32)>,
     ) {
-        if let Self::Lamp(lamp) = self {
-            lamp.refresh_snapshot(owner);
-            if let Some((frame, time)) = redraw {
-                self.draw(frame, time);
+        let refreshed = match self {
+            Self::Lamp(lamp) => {
+                lamp.refresh_snapshot(owner);
+                true
             }
+            Self::Smoke(smoke) => {
+                smoke.refresh_snapshot(owner);
+                true
+            }
+            Self::Flames(_) | Self::BlackHole(_) => false,
+        };
+        if refreshed && let Some((frame, time)) = redraw {
+            self.draw(frame, time);
         }
     }
 
@@ -102,6 +136,7 @@ impl Overlay {
                     flames.draw(gone, time);
                 }
             }
+            Self::Smoke(smoke) => smoke.draw(frame.shown),
             Self::Lamp(lamp) => return lamp.draw(1.0 - frame.shown),
             Self::BlackHole(hole) => hole.draw(1.0 - frame.shown, time),
         }
@@ -113,6 +148,7 @@ impl Overlay {
     pub(crate) fn follow(&mut self, rect: Rect) -> bool {
         match self {
             Self::Flames(flames) => flames.follow(rect),
+            Self::Smoke(smoke) => smoke.follow(rect),
             Self::Lamp(lamp) => lamp.follow(rect),
             Self::BlackHole(hole) => hole.follow(rect),
         }
@@ -154,6 +190,7 @@ mod tests {
         for spec in EFFECTS {
             let expected = match spec.effect {
                 Effect::Burn => Some(OverlayKind::Flames),
+                Effect::Smoke => Some(OverlayKind::Smoke),
                 Effect::MagicLamp => Some(OverlayKind::Lamp),
                 Effect::BlackHole => Some(OverlayKind::BlackHole),
                 _ => None,
