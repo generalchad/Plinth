@@ -137,9 +137,22 @@ unsafe fn plan_update(hwnd: HWND, form: &SettingsForm) -> Option<UpdatePlan> {
             let selected_row = entry_row(&new_rows, form.nav.selected);
             let page = form.nav.page_of(form.nav.selected);
             let old_page = state.form.nav.page_of(state.form.nav.selected);
-            // Re-showing the same page on every edit would hide and show the
-            // pages for nothing.
-            let page = page.filter(|page| rebuild || Some(*page) != old_page);
+            let scope_changed = state.form.nav.selected_scope != form.nav.selected_scope;
+            let page_hidden = page.is_some_and(|index| {
+                state
+                    .pages
+                    .get(index)
+                    .copied()
+                    .flatten()
+                    .is_none_or(|hwnd| {
+                        !windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd).as_bool()
+                    })
+            });
+            // Re-showing an already-visible unchanged page on every edit would
+            // flicker, but any scope change, rail rebuild, or hidden target
+            // page always swaps the shown page immediately.
+            let page = page
+                .filter(|page| rebuild || scope_changed || page_hidden || Some(*page) != old_page);
             let new_scopes = form.nav.scopes.clone();
             let scopes = state.scopes_list.map(|list| {
                 let rebuild = state.scope_rows != new_scopes;
@@ -147,7 +160,8 @@ unsafe fn plan_update(hwnd: HWND, form: &SettingsForm) -> Option<UpdatePlan> {
                 (list, new_scopes.clone(), rebuild, selected)
             });
             let old_nav = &state.form.nav;
-            let frame = old_nav.header != form.nav.header
+            let frame = scope_changed
+                || old_nav.header != form.nav.header
                 || state.scope_rows.len() != new_scopes.len()
                 || old_nav.selected_entry() != form.nav.selected_entry();
             state.nav_rows = new_rows.clone();

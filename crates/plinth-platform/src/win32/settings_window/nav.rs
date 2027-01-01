@@ -12,10 +12,11 @@ use crate::win32::system::{hiword, loword};
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::Controls::{NMHDR, NMTTDISPINFOW, TTM_POP, TTN_GETDISPINFOW};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     LB_GETITEMRECT, LB_GETTOPINDEX, LB_ITEMFROMPOINT, LB_SETTOPINDEX, WM_LBUTTONDBLCLK,
-    WM_LBUTTONDOWN, WM_MOUSEMOVE,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
 };
 use windows::core::PWSTR;
 
@@ -333,6 +334,32 @@ unsafe extern "system" fn scope_hover_subclass(
     // own arguments; its parent is the settings window.
     unsafe {
         match message {
+            WM_LBUTTONDOWN => {
+                // Move focus onto the scopes list before the list box starts
+                // tracking the click so any open inline edit (`WM_KILLFOCUS`)
+                // commits and finishes refilling `list` beforehand rather than
+                // resetting the list box mid-click.
+                if GetFocus() != list {
+                    let _ = SetFocus(Some(list));
+                }
+                DefSubclassProc(list, message, wparam, lparam)
+            }
+            WM_LBUTTONUP => {
+                let result = DefSubclassProc(list, message, wparam, lparam);
+                // If an interleaved refresh refilled the list mid-click or
+                // selection drifted from `form.nav.selected_scope`, Win32 can
+                // skip `LBN_SELCHANGE`. Reconcile here so the clicked scope
+                // always updates categories and page at once.
+                let window = GetParent(list).unwrap_or_default();
+                let current = SendMessageW(list, LB_GETCURSEL, None, None).0;
+                if current >= 0
+                    && with_state(window, |state| state.form.nav.selected_scope)
+                        != Some(current as usize)
+                {
+                    on_scope_changed(window);
+                }
+                result
+            }
             WM_MOUSEMOVE => {
                 let hit = SendMessageW(list, LB_ITEMFROMPOINT, None, Some(lparam)).0;
                 let row = (hiword(hit) == 0).then_some(loword(hit) as usize);
@@ -437,6 +464,7 @@ pub(super) unsafe fn on_scope_changed(window: HWND) {
         };
         let current = SendMessageW(list, LB_GETCURSEL, None, None).0;
         if current >= 0 {
+            tracing::debug!(scope = current, "settings: switched scope");
             settings_event(SettingsEvent::ScopeChanged {
                 scope: current as usize,
                 target: None,
@@ -788,5 +816,102 @@ mod tests {
         // at its last entry, Windows.
         assert_eq!(title_to_open(&rows, 4, true), Some("Fonts"));
         assert_eq!(keyboard_target(&opened, 6, true, Some("Fonts")), Some(5));
+    }
+
+    #[test]
+    fn rapid_scope_switches_and_resync_always_align_scopes_categories_and_page() {
+        use super::super::commands::window_text;
+        use super::super::update::tests::{create_test_window, test_form};
+        use crate::ui::SettingsBanner;
+        use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, LB_GETCOUNT};
+
+        let mut lens = test_form(1);
+        lens.nav.scopes.push(SettingsScope {
+            label: "Downloads".into(),
+            glyph: None,
+            icon: None,
+            indent: true,
+            marked: false,
+        });
+        lens.nav.selected_scope = 2;
+        lens.nav.groups = vec![SettingsNavGroup {
+            title: "This space".into(),
+            entries: vec![SettingsNavEntry {
+                label: "Folder".into(),
+                page: 1,
+                banner: SettingsBanner {
+                    text: "This lens.".into(),
+                    button: None,
+                },
+            }],
+        }];
+        lens.nav.selected = 0;
+        if let Some(header) = &mut lens.nav.header {
+            header.title = "Downloads".into();
+        }
+        let mut all_spaces = test_form(1);
+        all_spaces.nav.scopes = lens.nav.scopes.clone();
+        let mut plinth = test_form(0);
+        plinth.nav.scopes = lens.nav.scopes.clone();
+
+        // SAFETY: off-screen test window owned by this thread.
+        unsafe {
+            let window = create_test_window(&lens);
+            let (list, scopes_list, title) = with_state(window.0, |state| {
+                (
+                    state.list.expect("categories list"),
+                    state.scopes_list.expect("scopes list"),
+                    state.header.title.expect("header title"),
+                )
+            })
+            .unwrap();
+
+            for (target, expected_scope, expected_page, expected_title) in [
+                (
+                    &all_spaces,
+                    1isize,
+                    0usize,
+                    "All spaces \u{203A} Theme & colors",
+                ),
+                (&lens, 2, 1, "Downloads \u{203A} Folder"),
+                (&plinth, 0, 1, "Plinth \u{203A} General"),
+                (&all_spaces, 1, 0, "All spaces \u{203A} Theme & colors"),
+            ] {
+                assert!(update(window.0, target));
+                assert_eq!(
+                    SendMessageW(scopes_list, LB_GETCURSEL, None, None).0,
+                    expected_scope
+                );
+                assert_eq!(window_text(title), expected_title);
+                let visible_pages: Vec<usize> = with_state(window.0, |state| {
+                    state
+                        .pages
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, hwnd)| {
+                            hwnd.filter(|h| IsWindowVisible(*h).as_bool()).map(|_| i)
+                        })
+                        .collect()
+                })
+                .unwrap();
+                assert_eq!(visible_pages, vec![expected_page]);
+                let expected_rows = nav_rows(&target.nav, &[]).len() as isize;
+                assert_eq!(SendMessageW(list, LB_GETCOUNT, None, None).0, expected_rows);
+            }
+
+            // Simulate a visual drift in the scopes list (for example a dropped
+            // `LBN_SELCHANGE` after a mid-click refill) while on `all_spaces`,
+            // then switch back to `lens`: `update` re-aligns both lists and
+            // shows the target page even if its index happened to be hidden.
+            SendMessageW(scopes_list, LB_SETCURSEL, Some(WPARAM(2)), None);
+            assert!(update(window.0, &all_spaces));
+            assert_eq!(SendMessageW(scopes_list, LB_GETCURSEL, None, None).0, 1);
+            assert!(update(window.0, &lens));
+            assert_eq!(SendMessageW(scopes_list, LB_GETCURSEL, None, None).0, 2);
+            let page1 = with_state(window.0, |state| state.pages[1])
+                .flatten()
+                .unwrap();
+            assert!(IsWindowVisible(page1).as_bool());
+        }
     }
 }

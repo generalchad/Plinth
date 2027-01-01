@@ -14,9 +14,8 @@ checks still awaiting a person.
 - **Ready features:** `C62c` (Epic/GOG discovery), `C53` (Virtual Desktops
   spike), and section T's `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke),
   and `T49` (item glide).
-- **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P53`
-  (Settings scope click), `P55` (taskbar menu), `P18` (harness capture), `P38`
-  (off-thread save standby).
+- **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P55`
+  (taskbar menu), `P18` (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
   `R10`–`R23`), `C32` (deferred until Windows/OneDrive exposes sharing state),
   and `ROADMAP.md` section 8 ideas (`Y4`, `Y8`, `Y14`).
@@ -482,13 +481,6 @@ Paths starting with `app/` or `settings/` are relative to
   bounded `flush_save_on_close` and error event) only if network-redirected
   AppData reports show >250 ms saves.
 
-- [ ] **P53. Settings shows another scope's pages after a scope click (fix;
-  settings window).** Seen once (2026-11-15) after creating/deleting lenses
-  while Settings was open: clicking All spaces selected it in the scopes pane
-  while categories/page stayed on the lens. Reproduce switching scopes rapidly
-  with `--debug` logging `"settings: switched page"` (`nav.rs` / `session.rs`).
-  **[needs human]** clicked scope always updates categories and page at once.
-
 - [ ] **P55. A right-click on the taskbar sometimes opens the desktop menu
   (fix; z-order).** Seen intermittently on Win11 dual 100 % monitors with
   takeover on. `win32/press_trace.rs` logs `"opening the desktop menu"` and
@@ -726,6 +718,7 @@ sorting, and double-click folding cleanly.
 | G1–G5, G9, G10–G14, Settings regroup/tidying/pane refresh | Fading highlight; grouped cards + hairlines + dark scroll bars (incl. dropdown lists); long header tip; scrolling tall pages (Tab auto-scroll, wheel steps closed dropdown, slides page over slider); resizable/adaptive layout + DPI move; Settings regroup & Behavior overrides (independent Apply/Cancel/Follow All spaces); immediate scope switching (no stale categories); Font pages (space roles only + Debug session fonts + pseudo-locale); lazy unvisited pages & `Ctrl+F` search open cleanly/themed. |
 | Rename & UI dialog polish | Title rename box matches filter bar (lone/iconless tab, `IBeam`, scroll); clean consent asks before picker; Add apps Fluent checkboxes + row click; Icon picker buttons; Custom shortcut/Debug cards; dark/light `InfoTip` & modal dialogs (`confirm`/`choose`/`alert`). |
 | P48 (Settings header keyboard) | On a space scope (light/dark, 100 %/150 %): Tab reaches the header icon slot and space title with crisp focus rects (skipped on non-renamable shared scopes); Enter/Space on icon opens the icon picker; Enter/F2 on title starts rename, and Esc cancels while keeping focus on the title. |
+| P53 (Settings scope click) | With Settings open, create and delete lenses and rename a lens title while switching rapidly between Plinth, All spaces, normal spaces, and lenses (including clicking All spaces directly out of an open header rename edit): verify the clicked scope always updates the categories rail, header, and visible page at once. |
 | P17 (Shortcuts preview keyboard) | On a space's Items page (light/dark, 100 %/150 %): Tab focuses the Shortcuts preview with a focus rect on the active tile; Left/Right/Up/Down move between items and the `+` tile (scrolling off-screen tiles into view); `Delete` removes the focused item; `Enter` on `+` opens the New shortcut menu anchored to it; Tab/Esc still navigate/close the dialog. |
 | C7, P59a, P59b (hotkeys & save safety) | Hotkey bind/clear/conflict/swap validation. Save failure (read-only/locked config) keeps Settings open with editable draft, preserves old hotkey & Run/takeover state; Cancel reverts; releasing file then OK commits once. |
 | C8, C10c, N4c, C49, Pack dialogs | New space defaults (`List`, status bar, lock, icon). Theme save/load (`themes\` folder, broken/oversized error, overwrite confirm). Color scheme save/load (`.plinth-colors.toml`, colors only, Cancel). Light/dark theme pair auto-switches on Windows theme change. Backup dialogs default to `backups\`. |

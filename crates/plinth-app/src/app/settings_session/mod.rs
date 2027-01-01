@@ -159,6 +159,7 @@ impl App {
         self.refresh_monitors();
         let monitors = self.monitors.clone();
         let session = self.settings_ui.session.as_mut()?;
+        session.reconcile(&self.config);
         session.glyphs = glyphs;
         session.lens_icons = lens_icons;
         session.onedrive_lenses = self.onedrive_lenses.clone();
@@ -370,6 +371,7 @@ impl App {
         let Some(session) = self.settings_ui.session.as_mut() else {
             return;
         };
+        session.reconcile(&self.config);
         let editing_space = session.scope.space().is_some();
         match event {
             SettingsEvent::Changed {

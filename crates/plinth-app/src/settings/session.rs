@@ -380,6 +380,24 @@ impl Session {
         self.onedrive_lenses.remove(&id);
         self.saved_spaces.retain(|snapshot| snapshot.id != id);
     }
+
+    /// Reconciles `scope`, `scope_kind`, and `page` with `config` so a space
+    /// deleted or replaced outside `settle` (such as a snapshot restore or
+    /// template reconcile) can never leave `session.scope_kind` disagreeing
+    /// with the scopes pane or `build_form`.
+    pub fn reconcile(&mut self, config: &Config) {
+        let target_scope = match self.scope {
+            Scope::Space(id) if config.desktop.space(id).is_none() => Scope::AllSpaces,
+            other => other,
+        };
+        let target_kind = target_scope.kind(config);
+        if target_scope != self.scope
+            || target_kind != self.scope_kind
+            || !listed_pages(target_kind).contains(&self.page)
+        {
+            self.select_scope(target_scope, target_kind);
+        }
+    }
 }
 
 fn snapshot_spaces(config: &Config) -> Vec<SpaceSnapshot> {
@@ -446,6 +464,32 @@ mod tests {
         let mut config = Config::new();
         let id = create_space(&mut config.desktop, title, Rect::new(0, 0, 200, 200));
         (config, id)
+    }
+
+    #[test]
+    fn reconcile_falls_back_to_all_spaces_when_scoped_lens_disappears() {
+        let mut config = Config::new();
+        let lens = create_lens(
+            &mut config.desktop,
+            "Downloads",
+            Rect::new(0, 0, 240, 180),
+            r"C:\Downloads",
+        );
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(lens), ScopeKind::Lens);
+        session.select_page(Page::Folder);
+        assert_eq!(session.scope, Scope::Space(lens));
+        assert_eq!(session.scope_kind, ScopeKind::Lens);
+        assert_eq!(session.page, Page::Folder);
+
+        // Simulate the lens disappearing without `forget_space` (for example a
+        // full desktop replacement from snapshot/template restore).
+        config.desktop = plinth_core::Desktop::new();
+        session.reconcile(&config);
+        assert_eq!(session.scope, Scope::AllSpaces);
+        assert_eq!(session.scope_kind, ScopeKind::AllSpaces);
+        assert_eq!(session.page, Page::Theme);
+        assert!(listed_pages(session.scope_kind).contains(&session.page));
     }
 
     #[test]
