@@ -3,7 +3,7 @@
 [graph]
 # Plinth is Windows-only; skip dependencies that only apply to other
 # targets (for example the Redox crates `directories` pulls in).
-targets = ["x86_64-pc-windows-msvc"]
+targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
 
 [bans]
 # Multiple versions of a crate are reported but do not fail the check.

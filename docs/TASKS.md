@@ -11,9 +11,9 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C62c` (Epic/GOG discovery), `C41` (ARM64), `C53`
-  (Virtual Desktops spike), `C42`–`C45` (Workplace `M10`), and section T's
-  `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke), and `T49` (item glide).
+- **Ready features:** `C62c` (Epic/GOG discovery), `C53` (Virtual Desktops
+  spike), `C42`–`C45` (Workplace `M10`), and section T's `T32`–`T33` (GPU
+  flames/heat haze), `T45` (Smoke), and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P52`
   (network share hang), `P53` (Settings scope click), `P55` (taskbar menu),
   `P18` (harness capture), `P38` (off-thread save standby).
@@ -353,15 +353,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     and update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
-
-### Windows on ARM (ROADMAP F-82, D6)
-
-- [ ] **C41. ARM64 builds (release, maintainer).**
-  - [ ] **C41c (senior, ci, release).** Add `aarch64-pc-windows-msvc` to
-    `rust-toolchain.toml`, cross-build checks in `.github/workflows/ci.yml`,
-    and publish x64 + ARM64 installers, zips, and feeds in
-    `.github/workflows/release.yml`. Update `RELEASING.md`, `ROADMAP.md`
-    section 7, and `CHANGELOG.md`.
 
 ### Virtual Desktops (ROADMAP F-94, D40)
 
@@ -821,6 +812,7 @@ sorting, and double-click folding cleanly.
 | E1, E2, P36, P35, P57, P58b, P62, B29 | Exe/tray/title/verb icons & version details. Single instance (Start relaunch shows spaces; `dev.ps1` runs beside installed). Unreadable config (`P35`), future version with 240-char filename (`P57`), read-only save alert once (`B29`). Held-open shortcut during space delete rolls back cleanly (`P58b`). Failed installer relaunches same config without repeating one-shot flags (`P62`). |
 | E5–E7, E10–E12, F-45 auto-install, Update failure | Clean Win10/11 VMs (`R12`): zip includes `plinth-watchdog.exe`, per-user NSIS into `%LocalAppData%\Plinth.App` (no admin prompt), uninstall preserves config/storage, upgrade vX -> vY via tray & automatic 10 min idle install (portable greys auto-install), forced install failure (`TEMP=Z:\none`) relaunches old version with alert & icons intact. |
 | C55 (D6) | GitHub `update-prerelease` feed keeps Latest badge on stable; opt-in toggle switches feeds cleanly; turning off discards pending ready offer and rechecks stable. |
+| C41 (F-82, ARM64) | On a Windows 11 ARM64 device/VM: verify native ARM64 portable ZIP and `arm64-setup.exe` install into `%LocalAppData%\Plinth.App`, watchdog recovery, Debug Diagnostics reporting `aarch64-pc-windows-msvc` / `windows-aarch64`, and in-app update selecting the ARM64 feed; verify `arm64-setup.exe` refuses to install on an x64 PC. |
 | DeskSpace → Plinth upgrade | Sandbox/spare account: install `deskspace_0.4.1_x64-setup.exe`, enable Start with Windows, run Plinth installer (interactive and `/P /R` with takeover on): DeskSpace uninstalls cleanly, icons restore, config/storage migrate intact. |
 | C52 (F-93) | Empty `plinth.portable` beside `plinth.exe`: config/storage/icons/packs stay local, skips DeskSpace migration, zero Run-key or desktop-verb registry writes. |
 | P49, P50 | Multi-space composition clicks/folds/font Apply never show stale/other-space/blank frames. Cross-space Ctrl/Shift click & independent ticks delete only from the active space. |

@@ -5,7 +5,7 @@
   <p>
     <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-236548?style=flat-square"></a>
     <a href="https://github.com/generalchad/Plinth/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/generalchad/Plinth?style=flat-square&amp;label=release&amp;color=4154ab"></a>
-    <img alt="Platform: Windows 10 and 11, x64" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64-0067b8?style=flat-square">
+    <img alt="Platform: Windows 10 and 11, x64 and ARM64" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64%20%26%20ARM64-0067b8?style=flat-square">
   </p>
   <p>
     <a href="https://github.com/generalchad/Plinth/releases/latest"><strong>Download for Windows</strong></a> ·
@@ -291,11 +291,11 @@ your settings file (`%APPDATA%\Plinth\Plinth\config\colors`, or beside
 
 ### Download for Windows
 
-On **Windows 10 or 11 (x64)**, open the [latest release](https://github.com/generalchad/Plinth/releases/latest)
-and choose a package under **Assets**.
+On **Windows 10 or 11 (x64 or ARM64)**, open the [latest release](https://github.com/generalchad/Plinth/releases/latest)
+and choose the package for your PC under **Assets**.
 
-- **Installer.** Run the file ending in `x64-setup.exe`, then open Plinth from Start. Installed copies can update themselves.
-- **Portable ZIP.** Extract the file ending in `x86_64-pc-windows-msvc.zip` and run `plinth.exe`. Keep `plinth-watchdog.exe` beside it so it can restore Explorer's icons if Plinth exits unexpectedly. To run in portable mode (keeping the settings file, `storage`, `icons`, and packs beside `plinth.exe` with no registry writes), place an empty `plinth.portable` file beside `plinth.exe`.
+- **Installer.** Run `x64-setup.exe` (Intel/AMD) or `arm64-setup.exe` (Windows on ARM64), then open Plinth from Start. Installed copies can update themselves.
+- **Portable ZIP.** Extract `x86_64-pc-windows-msvc.zip` (x64) or `aarch64-pc-windows-msvc.zip` (ARM64) and run `plinth.exe`. Keep `plinth-watchdog.exe` beside it so it can restore Explorer's icons if Plinth exits unexpectedly. To run in portable mode (keeping the settings file, `storage`, `icons`, and packs beside `plinth.exe` with no registry writes), place an empty `plinth.portable` file beside `plinth.exe`.
 
 Windows may warn about an unsigned build. The [download verification guide](CODE_SIGNING_POLICY.md#verifying-a-download)
 explains how to check a file before you run it.
@@ -336,10 +336,11 @@ read yet either way.
 
 ### Build from source
 
-Plinth builds on Windows with [rustup](https://rustup.rs/), the x64 MSVC
-toolchain, and the Windows SDK. Visual Studio Build Tools installs the compiler
-and SDK with the **Desktop development with C++** workload. Rustup picks up the
-pinned toolchain from [`rust-toolchain.toml`](rust-toolchain.toml).
+Plinth builds on Windows with [rustup](https://rustup.rs/), the x64 or ARM64
+MSVC toolchain, and the Windows SDK. Visual Studio Build Tools installs the
+compiler and SDK with the **Desktop development with C++** workload (add the
+**C++ ARM64 build tools** component to cross-compile for ARM64). Rustup picks
+up the pinned toolchain and targets from [`rust-toolchain.toml`](rust-toolchain.toml).
 
 ```powershell
 git clone https://github.com/generalchad/Plinth.git

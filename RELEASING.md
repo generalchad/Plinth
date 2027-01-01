@@ -19,8 +19,9 @@ and `docs/ROADMAP.md` section 6 maps versions to milestones.
 ## Update feed and signing (F-45)
 
 The in-app updater reads a `latest.json` asset served from the latest release.
-`release.yml` signs the NSIS installer with `cargo packager signer sign` and
-builds the feed from that signature, but only when the `PLINTH_MINISIGN_KEY`
+`release.yml` signs both the x64 and ARM64 NSIS installers with
+`cargo packager signer sign` and merges both entries (`windows-x86_64` and
+`windows-aarch64`) into one feed, but only when the `PLINTH_MINISIGN_KEY`
 (or legacy `DESKSPACE_MINISIGN_KEY`) Actions secret is set. Without it a release
 ships no feed, and the app reports that no update channel is configured.
 
@@ -74,10 +75,11 @@ One-time setup (maintainer, after SignPath Foundation approval):
    - `SIGNPATH_INSTALLER_ARTIFACT_CONFIG` (defaults to `installer`)
 
 When both secrets are present, `release.yml` signs `plinth.exe` and
-`plinth-watchdog.exe` before building the installer and portable ZIP, then
-signs the NSIS installer before minisign creates `latest.json` so the update
-feed signature matches the Authenticode-signed installer. Under asynchronous
-SignPath artifact signing, the embedded uninstaller inside the NSIS setup
+`plinth-watchdog.exe` for each architecture (`x86_64-pc-windows-msvc` and
+`aarch64-pc-windows-msvc`) before building its installer and portable ZIP, then
+signs each NSIS installer before minisign creates `latest.json` so the update
+feed signatures match the Authenticode-signed installers. Under asynchronous
+SignPath artifact signing, the embedded uninstaller inside each NSIS setup
 remains unsigned.
 
 ## Publishing an icon set
@@ -106,11 +108,12 @@ Never delete an `icons-*` release: shipped builds download it by its revision.
 5. Commit as `release: vX.Y.Z`.
 6. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 7. Watch the workflow: `gh run watch`. When SignPath signing is enabled,
-   approve the two signing requests (binaries first, then the installer) in the
-   SignPath dashboard while the workflow waits.
-8. Download the zip and the installer (`plinth_<version>_x64-setup.exe`)
-   from the release page, check the zip's `.sha256`, verify the Authenticode
-   signature under Properties > Digital Signatures (or with
+   approve the signing requests (binaries first, then the installer, for both
+   x64 and ARM64) in the SignPath dashboard while the workflow waits.
+8. Download the x64 and ARM64 zips and installers
+   (`plinth_<version>_x64-setup.exe` and `plinth_<version>_arm64-setup.exe`)
+   from the release page, check each zip's `.sha256`, verify the Authenticode
+   signatures under Properties > Digital Signatures (or with
    `Get-AuthenticodeSignature`) when SignPath signing is enabled, and smoke-test
    the zip with a scratch `--config` and the installer by installing and
    uninstalling it.
@@ -119,46 +122,55 @@ Never delete an `icons-*` release: shipped builds download it by its revision.
 
 ## What the workflow does
 
-`.github/workflows/release.yml` runs on a `v*` tag. Its steps, in order:
+`.github/workflows/release.yml` runs on a `v*` tag in three stages:
 
-- **checkout** the repository;
-- **Install Rust toolchain** (`rustup toolchain install`) and **Show Rust
-  version** (`rustc -Vv`), which use the pinned version in
-  `rust-toolchain.toml`;
-- **Check tag matches workspace version**: `cargo metadata` reads the
-  `plinth-app` version and the step fails unless `v<version>` equals the
-  tag;
-- **Test**: `cargo test --workspace --locked`;
-- **Build**: `cargo build --release --locked -p plinth-app` with the
-  reproducible `RUSTFLAGS`, which builds both `plinth.exe` and
-  `plinth-watchdog.exe`;
-- **Sign binaries with SignPath**: only when `SIGNPATH_API_TOKEN` and
-  `SIGNPATH_ORGANIZATION_ID` are set. Stages `plinth.exe` and
-  `plinth-watchdog.exe`, submits them to SignPath, verifies their
-  Authenticode signatures, and replaces the binaries in `target/release`;
-- **Install cargo-packager**: `cargo install cargo-packager --locked
-  --version 0.11.8`, the CI-only installer tool (not a workspace dependency);
-- **Build installer**: `cargo packager -p plinth-app --release --formats
-  nsis`, which writes `plinth_<version>_x64-setup.exe`;
-- **Sign installer with SignPath**: only when `SIGNPATH_API_TOKEN` and
-  `SIGNPATH_ORGANIZATION_ID` are set. Submits the NSIS installer to SignPath,
-  verifies its Authenticode signature, and replaces the installer before
-  minisign runs;
-- **Sign installer and build the update feed**: only when the
-  `PLINTH_MINISIGN_KEY` secret is set. `cargo packager signer sign` the
-  installer, then write `latest.json` from its `.sig`. This is the feed the
-  in-app updater reads;
-- **Package**: stages the signed (or unsigned) `plinth.exe` and
-  `plinth-watchdog.exe` alongside `LICENSE`, `NOTICE`, and `README.md` into
-  `plinth-<tag>-x86_64-pc-windows-msvc/`, zips it, and writes a lowercase
-  `.sha256` beside it;
-- **Publish**: `gh release create <tag> <zip> <zip>.sha256 <setup.exe>
-  [latest.json] --title "Plinth <tag>" --generate-notes`, adding
-  `--prerelease` when the tag contains `-`. Any existing release for the tag is
-  deleted first, so re-running after moving a tag is idempotent;
-- **Refresh the pre-release update feed**: with a feed, `gh release upload
-  update-prerelease latest.json --clobber`, unless the feed already there
-  names a newer version.
+1. **`verify` job** (runs once on `windows-latest`):
+   - **checkout** the repository, install the pinned Rust toolchain from
+     `rust-toolchain.toml` (with both `x86_64-pc-windows-msvc` and
+     `aarch64-pc-windows-msvc` targets), and print `rustc -Vv`;
+   - **Check tag matches workspace version**: `cargo metadata` reads the
+     `plinth-app` version and fails unless `v<version>` equals the tag;
+   - **Test**: `cargo test --workspace --locked`.
+
+2. **`build` matrix** (runs for `x86_64-pc-windows-msvc` / `x64` /
+   `windows-x86_64` and `aarch64-pc-windows-msvc` / `arm64` /
+   `windows-aarch64` on `windows-latest`):
+   - **Build**: `cargo build --release --locked -p plinth-app --target <triple>`
+     with the reproducible `RUSTFLAGS`, building both `plinth.exe` and
+     `plinth-watchdog.exe`;
+   - **Sign binaries with SignPath**: only when `SIGNPATH_API_TOKEN` and
+     `SIGNPATH_ORGANIZATION_ID` are set. Stages `plinth.exe` and
+     `plinth-watchdog.exe`, submits them to SignPath, verifies their
+     Authenticode signatures, and replaces the binaries in
+     `target/<triple>/release`;
+   - **Install cargo-packager**: `cargo install cargo-packager --locked
+     --version 0.11.8`, the CI-only installer tool (not a workspace dependency);
+   - **Build installer**: `cargo packager -p plinth-app --release --target
+     <triple> --formats nsis`, writing `plinth_<version>_x64-setup.exe` or
+     `plinth_<version>_arm64-setup.exe`;
+   - **Sign installer with SignPath**: only when `SIGNPATH_API_TOKEN` and
+     `SIGNPATH_ORGANIZATION_ID` are set. Submits the NSIS installer to SignPath,
+     verifies its Authenticode signature, and replaces the installer before
+     minisign runs;
+   - **Sign installer for the update feed**: only when `PLINTH_MINISIGN_KEY`
+     (or legacy `DESKSPACE_MINISIGN_KEY`) is set. Runs `cargo packager signer
+     sign` on the installer and writes that architecture's feed entry fragment;
+   - **Package**: stages `plinth.exe` and `plinth-watchdog.exe` alongside
+     `LICENSE`, `NOTICE`, and `README.md` into `plinth-<tag>-<triple>/`, zips
+     it, writes a lowercase `.sha256` beside it, and uploads the architecture's
+     release artifacts.
+
+3. **`publish` job** (after both architectures finish):
+   - **Build multi-architecture update feed**: when signed feed fragments are
+     present, merges both `windows-x86_64` and `windows-aarch64` entries into
+     one `latest.json` (failing if either architecture is missing);
+   - **Publish**: `gh release create <tag>` with both installers, both zips,
+     both `.sha256` files, and `latest.json` (when signed), adding
+     `--prerelease` when the tag contains `-`. Any existing release for the
+     tag is deleted first, so re-running after moving a tag is idempotent;
+   - **Refresh the pre-release update feed**: with a feed, `gh release upload
+     update-prerelease latest.json --clobber`, unless the feed already there
+     names a newer version.
 
 ## Recovering from a bad release
 

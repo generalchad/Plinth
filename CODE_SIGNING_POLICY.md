@@ -11,8 +11,8 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 Only official tagged releases built by [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub-hosted runners are signed:
 
-- `plinth.exe` and `plinth-watchdog.exe` (distributed inside both the portable ZIP and the NSIS installer)
-- `plinth_<version>_x64-setup.exe` (the per-user NSIS installer, Authenticode-signed before minisign writes `latest.json`)
+- `plinth.exe` and `plinth-watchdog.exe` for x64 and ARM64 (distributed inside both the portable ZIPs and the NSIS installers)
+- `plinth_<version>_x64-setup.exe` and `plinth_<version>_arm64-setup.exe` (the per-user NSIS installers, Authenticode-signed before minisign writes `latest.json`)
 
 Local developer builds, pull-request builds, nightly builds, and unofficial forks are never signed.
 
@@ -43,6 +43,8 @@ Plinth collects no telemetry and stays offline except for opt-in update checks a
 
 ```powershell
 Get-AuthenticodeSignature .\plinth_<version>_x64-setup.exe | Format-List Status, SignerCertificate
+# or, on Windows on ARM64:
+Get-AuthenticodeSignature .\plinth_<version>_arm64-setup.exe | Format-List Status, SignerCertificate
 ```
 
 ## Reporting issues

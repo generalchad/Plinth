@@ -489,9 +489,8 @@ mod tests {
     fn the_release_workflow_publishes_the_feeds_the_updater_reads() {
         let feed = feed_name();
         assert_eq!(feed, "latest.json");
-        let workflow = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.github/workflows/release.yml");
-        let workflow = std::fs::read_to_string(workflow).unwrap();
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let workflow = std::fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
         assert!(
             workflow.contains(&format!("FEED={feed}")),
             "release.yml must upload `{feed}`"
@@ -499,6 +498,35 @@ mod tests {
         assert!(
             workflow.contains(&format!("$channel = '{PRERELEASE_TAG}'")),
             "release.yml must refresh the `{PRERELEASE_TAG}` release"
+        );
+        let toolchain = std::fs::read_to_string(root.join("rust-toolchain.toml")).unwrap();
+        let ci = std::fs::read_to_string(root.join(".github/workflows/ci.yml")).unwrap();
+        for platform in Platform::ALL {
+            assert!(
+                workflow.contains(platform.feed_key()),
+                "release.yml must publish `{}`",
+                platform.feed_key()
+            );
+            assert!(
+                workflow.contains(platform.target_triple()),
+                "release.yml must build `{}`",
+                platform.target_triple()
+            );
+            assert!(
+                workflow.contains(&format!("nsis_arch: {}", platform.nsis_arch())),
+                "release.yml must package NSIS arch `{}`",
+                platform.nsis_arch()
+            );
+            assert!(
+                toolchain.contains(platform.target_triple()),
+                "rust-toolchain.toml must include `{}`",
+                platform.target_triple()
+            );
+        }
+        assert!(
+            ci.contains(Platform::WindowsAarch64.target_triple()),
+            "ci.yml must cross-check `{}`",
+            Platform::WindowsAarch64.target_triple()
         );
     }
 

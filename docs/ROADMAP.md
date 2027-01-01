@@ -67,23 +67,24 @@ A native, lightweight, offline Windows desktop organizer that:
   are *lenses* in UI/docs and `SpaceSource::Folder` in code.
 
 - **D6. Distribution and updates.**
-  - *Packages & layout:* GitHub Releases ships a per-user `cargo-packager`
-    NSIS installer into `%LocalAppData%\Plinth.App` (kept separate from
-    `%LocalAppData%\Plinth\Plinth\data` and `%AppData%\Plinth\Plinth\config`
-    so uninstall never deletes stored files) plus a portable zip (notify-only
-    updates). Uninstall removes the Run value and desktop verb, and runs
-    silently over legacy DeskSpace v0.4.1 installs.
-  - *Updates:* `cargo-packager-updater` reads minisign-signed `latest.json`
-    assets. Checking is opt-in (off by default, 24 h timer + manual tray
-    entry). "Update / Later / Skip" restarts via normal teardown; failed
-    installs relaunch with the same config without repeating one-shot actions.
-    Optional automatic silent install runs after 10 min idle (never during
-    fullscreen, settings, or rename). Opt-in pre-release channel reads the
-    rolling `update-prerelease` feed; changing channels cancels stale pending
-    work.
-  - *Planned:* separate x64/ARM64 builds and feeds (`F-82`), WiX MSI for
-    machine-wide silent deployment (`F-86`, auto-disabling self-update on
-    read-only install roots), and winget after the first stable release.
+  - *Packages & layout:* GitHub Releases ships per-user `cargo-packager` NSIS
+    installers for both x64 and ARM64 (`F-82`) into `%LocalAppData%\Plinth.App`
+    (kept separate from `%LocalAppData%\Plinth\Plinth\data` and
+    `%AppData%\Plinth\Plinth\config` so uninstall never deletes stored files)
+    plus portable zips (notify-only updates). Uninstall removes the Run value
+    and desktop verb, runs silently over legacy DeskSpace v0.4.1 installs, and
+    the ARM64 installer refuses to install on non-ARM64 Windows.
+  - *Updates:* `cargo-packager-updater` reads minisign-signed multi-architecture
+    `latest.json` assets (`windows-x86_64` and `windows-aarch64`). Checking is
+    opt-in (off by default, 24 h timer + manual tray entry). "Update / Later /
+    Skip" restarts via normal teardown; failed installs relaunch with the same
+    config without repeating one-shot actions. Optional automatic silent
+    install runs after 10 min idle (never during fullscreen, settings, or
+    rename). Opt-in pre-release channel reads the rolling `update-prerelease`
+    feed; changing channels cancels stale pending work.
+  - *Planned:* WiX MSI for machine-wide silent deployment (`F-86`,
+    auto-disabling self-update on read-only install roots) and winget after the
+    first stable release.
   - *Signing:* SignPath Foundation workflow is wired and secret-gated;
     minisign authenticates updates meanwhile.
 
@@ -485,7 +486,7 @@ and section 6).
 title bar style, remaining animations, corner blur beyond 8 px), `M6`
 (overview map, virtual desktops), `M7` (normal-space rules, cross-space
 keyboard nav, accessibility, perf, Epic/GOG collections, verb expansion),
-`M8` (signing, Win11 menu, docs, winget, ARM64, clean-VM dry run), `M9`
+`M8` (signing, Win11 menu, docs, winget, clean-VM & ARM64 checks), `M9`
 (translation, IME), and `M10` (workplace).
 
 **Next priorities:**
@@ -631,16 +632,16 @@ without a mouse.
 
 Goal: signed installer, clean install/update/uninstall, and winget delivery.
 
-Done/built: `cargo-packager` per-user NSIS installer, embedded `.ico` &
-version info, `RELEASING.md` & reproducible release workflow, signed
-auto-update + pre-release channel (`F-45`, `F-97`), and portable mode (`F-93`).
+Done/built: `cargo-packager` per-user NSIS installers, embedded `.ico` &
+version info, `RELEASING.md` & reproducible release workflow for x64 and ARM64
+(`F-82`; ARM64 device/VM check pending), signed multi-architecture auto-update
++ pre-release channel (`F-45`, `F-97`), and portable mode (`F-93`).
 
 Remaining:
 1. Code signing via SignPath Foundation (`R10`).
 2. Windows 11 top-level `IExplorerCommand` context menu (`R11`; needs `R10`).
 3. Clean-VM dry run (`R12`) and user/troubleshooting guide.
 4. winget manifest automation (`R13`) after signed stable release.
-5. ARM64 builds, installer, and feed (`F-82`, `C41`).
 
 Exit criteria: signed installer installs, updates, and uninstalls cleanly on
 fresh Windows 10 and 11 machines.
@@ -775,7 +776,7 @@ section V.
 | F-79 | Mica-style backdrop | M5 | Built (D37; check pending) |
 | F-80 | Icon tint | M5 | Built (D37; check pending) |
 | F-81 | Single-click to open | M3 | Built (D44; check pending) |
-| F-82 | Windows on ARM builds | M8 | Open (D6; C41) |
+| F-82 | Windows on ARM builds | M8 | Built (D6; ARM64 device/VM check pending) |
 | F-83 | Workplace registry policies & ADMX | M10 | Open (D48; C42) |
 | F-84 | Layout templates | M10 | Open (D48; C43) |
 | F-85 | Shared-device cleanup | M10 | Open (D48; C44) |

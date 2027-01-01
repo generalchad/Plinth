@@ -34,6 +34,23 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+  # Verifies the workspace type-checks, lints, and links for Windows on ARM64
+  # on every push and pull request (ROADMAP F-82).
+  arm64:
+    name: ARM64 cross-build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: arm64
+      - name: Clippy (ARM64)
+        run: cargo clippy --workspace --all-targets --target aarch64-pc-windows-msvc --locked -- -D warnings
+      - name: Build binaries (ARM64)
+        run: cargo build --locked -p plinth-app --target aarch64-pc-windows-msvc
+
   # Keeps `rust-version` in Cargo.toml honest: the workspace must still build
   # on the minimum supported Rust, not just the pinned toolchain.
   msrv:

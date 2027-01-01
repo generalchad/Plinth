@@ -5,14 +5,14 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  release:
-    name: build and publish
+  verify:
+    name: verify tag and test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,10 +30,31 @@ jobs:
           }
       - name: Test
         run: cargo test --workspace --locked
+
+  build:
+    name: build (${{ matrix.nsis_arch }})
+    needs: verify
+    runs-on: windows-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            feed_key: windows-x86_64
+            nsis_arch: x64
+          - target: aarch64-pc-windows-msvc
+            feed_key: windows-aarch64
+            nsis_arch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+      - name: Show Rust version
+        run: rustc -Vv
       - name: Build
         env:
           RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=. --remap-path-prefix=C:\Users\runneradmin\.cargo=cargo
-        run: cargo build --release --locked -p plinth-app
+        run: cargo build --release --locked -p plinth-app --target ${{ matrix.target }}
       - name: Check for SignPath configuration
         id: signpath
         shell: pwsh
@@ -46,15 +67,17 @@ jobs:
       - name: Stage unsigned binaries for SignPath
         if: ${{ steps.signpath.outputs.enabled == 'true' }}
         shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           New-Item -ItemType Directory -Force signpath-unsigned-binaries | Out-Null
-          Copy-Item target/release/plinth.exe, target/release/plinth-watchdog.exe -Destination signpath-unsigned-binaries
+          Copy-Item "target/$env:TARGET/release/plinth.exe", "target/$env:TARGET/release/plinth-watchdog.exe" -Destination signpath-unsigned-binaries
       - name: Upload unsigned binaries for SignPath
         id: upload_unsigned_binaries
         if: ${{ steps.signpath.outputs.enabled == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: unsigned-binaries
+          name: unsigned-binaries-${{ matrix.nsis_arch }}
           path: signpath-unsigned-binaries
           retention-days: 1
       - name: Sign binaries with SignPath
@@ -72,6 +95,8 @@ jobs:
       - name: Install and verify signed binaries
         if: ${{ steps.signpath.outputs.enabled == 'true' }}
         shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           $ErrorActionPreference = 'Stop'
           $searchRoot = 'signpath-signed-binaries'
@@ -94,23 +119,26 @@ jobs:
             if ($sig.Status -ne 'Valid') {
               throw "Signature check failed for $($signed.FullName): $($sig.Status)"
             }
-            Copy-Item -Path $signed.FullName -Destination "target/release/$name" -Force
+            Copy-Item -Path $signed.FullName -Destination "target/$env:TARGET/release/$name" -Force
           }
       - name: Install cargo-packager
         run: cargo install cargo-packager --locked --version 0.11.8
       - name: Build installer
         shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          NSIS_ARCH: ${{ matrix.nsis_arch }}
         run: |
-          cargo packager -p plinth-app --release --formats nsis
-          $setup = Get-ChildItem target/release/*-setup.exe | Select-Object -First 1
-          if (-not $setup) { throw "cargo-packager produced no NSIS setup.exe" }
+          cargo packager -p plinth-app --release --target $env:TARGET --formats nsis
+          $setup = Get-ChildItem "target/$env:TARGET/release/*_${env:NSIS_ARCH}-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "cargo-packager produced no *_${env:NSIS_ARCH}-setup.exe under target/$env:TARGET/release" }
           "SETUP=$($setup.FullName)" >> $env:GITHUB_ENV
       - name: Upload unsigned installer for SignPath
         id: upload_unsigned_installer
         if: ${{ steps.signpath.outputs.enabled == 'true' }}
         uses: actions/upload-artifact@v4
         with:
-          name: unsigned-installer
+          name: unsigned-installer-${{ matrix.nsis_arch }}
           path: ${{ env.SETUP }}
           retention-days: 1
       - name: Sign installer with SignPath
@@ -128,6 +156,8 @@ jobs:
       - name: Install and verify signed installer
         if: ${{ steps.signpath.outputs.enabled == 'true' }}
         shell: pwsh
+        env:
+          NSIS_ARCH: ${{ matrix.nsis_arch }}
         run: |
           $ErrorActionPreference = 'Stop'
           $searchRoot = 'signpath-signed-installer'
@@ -140,9 +170,9 @@ jobs:
             }
             $searchRoot = $extractDir
           }
-          $found = @(Get-ChildItem -Path $searchRoot -Filter '*-setup.exe' -File -Recurse)
+          $found = @(Get-ChildItem -Path $searchRoot -Filter "*_${env:NSIS_ARCH}-setup.exe" -File -Recurse)
           if ($found.Count -ne 1) {
-            throw "Expected 1 signed *-setup.exe under $searchRoot, found $($found.Count)"
+            throw "Expected 1 signed *_${env:NSIS_ARCH}-setup.exe under $searchRoot, found $($found.Count)"
           }
           $signed = $found[0]
           $sig = Get-AuthenticodeSignature -FilePath $signed.FullName
@@ -160,53 +190,110 @@ jobs:
         run: |
           $present = if ($env:MINISIGN_KEY) { 'true' } else { 'false' }
           "present=$present" >> $env:GITHUB_OUTPUT
-      # Signs the installer with the minisign key and writes the update feed
-      # (`latest.json`) the in-app updater reads. Skipped until the
-      # PLINTH_MINISIGN_KEY (or legacy DESKSPACE_MINISIGN_KEY) secret exists,
-      # so releases still work without it.
+      # Signs this architecture's installer with the minisign key and writes
+      # its platform entry for the combined `latest.json` feed. Skipped until
+      # the PLINTH_MINISIGN_KEY (or legacy DESKSPACE_MINISIGN_KEY) secret
+      # exists, so releases still work without it.
       # The public half goes in `crates/plinth-update/src/lib.rs`
       # (`UPDATE_PUBKEY`), base64-encoded like the secret.
-      - name: Sign installer and build the update feed
+      - name: Sign installer for the update feed
         if: ${{ steps.signing_key.outputs.present == 'true' }}
         env:
           CARGO_PACKAGER_SIGN_PRIVATE_KEY: ${{ secrets.PLINTH_MINISIGN_KEY || secrets.DESKSPACE_MINISIGN_KEY }}
+          FEED_KEY: ${{ matrix.feed_key }}
         shell: pwsh
         run: |
           cargo packager signer sign "$env:SETUP"
           $signature = (Get-Content "$env:SETUP.sig" -Raw).Trim()
           $name = Split-Path $env:SETUP -Leaf
           $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:GITHUB_REF_NAME/$name"
+          $entry = [ordered]@{
+            platform  = $env:FEED_KEY
+            signature = $signature
+            url       = $url
+            format    = "nsis"
+          }
+          New-Item -ItemType Directory -Force release-assets/feed | Out-Null
+          $entry | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 "release-assets/feed/$env:FEED_KEY.json"
+      - name: Package
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          $name = "plinth-$env:GITHUB_REF_NAME-$env:TARGET"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item "target/$env:TARGET/release/plinth.exe", "target/$env:TARGET/release/plinth-watchdog.exe", LICENSE, NOTICE, README.md -Destination $name
+          New-Item -ItemType Directory -Force release-assets/files | Out-Null
+          $zip = "release-assets/files/$name.zip"
+          Compress-Archive -Path "$name/*" -DestinationPath $zip
+          (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + "  $name.zip" |
+            Out-File -Encoding ascii "$zip.sha256"
+          Copy-Item -Path $env:SETUP -Destination release-assets/files/
+      - name: Upload architecture release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: release-assets
+          retention-days: 1
+
+  publish:
+    name: publish release and feeds
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+      - name: Build multi-architecture update feed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $feedEntries = @(Get-ChildItem -Path release-assets/feed -Filter '*.json' -File -ErrorAction SilentlyContinue)
+          if ($feedEntries.Count -eq 0) {
+            exit 0
+          }
+          $expectedPlatforms = @('windows-x86_64', 'windows-aarch64')
+          $platforms = [ordered]@{}
+          foreach ($key in $expectedPlatforms) {
+            $path = Join-Path 'release-assets/feed' "$key.json"
+            if (-not (Test-Path $path)) {
+              throw "Missing signed feed entry for $key"
+            }
+            $entry = Get-Content $path -Raw | ConvertFrom-Json
+            $platforms[$key] = [ordered]@{
+              signature = $entry.signature
+              url       = $entry.url
+              format    = $entry.format
+            }
+          }
           $feed = [ordered]@{
             version   = $env:GITHUB_REF_NAME
             notes     = "See the release notes on the release page."
             pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-            platforms = [ordered]@{
-              "windows-x86_64" = [ordered]@{
-                signature = $signature
-                url       = $url
-                format    = "nsis"
-              }
-            }
+            platforms = $platforms
           }
           # The name must match `UPDATE_ENDPOINT` in crates/plinth-update/src/lib.rs,
           # and both channels' feeds use it.
           $feed | ConvertTo-Json -Depth 6 | Out-File -Encoding utf8 latest.json
           "FEED=latest.json" >> $env:GITHUB_ENV
-      - name: Package
-        shell: pwsh
-        run: |
-          $name = "plinth-$env:GITHUB_REF_NAME-x86_64-pc-windows-msvc"
-          New-Item -ItemType Directory $name | Out-Null
-          Copy-Item target/release/plinth.exe, target/release/plinth-watchdog.exe, LICENSE, NOTICE, README.md -Destination $name
-          Compress-Archive -Path "$name/*" -DestinationPath "$name.zip"
-          (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" |
-            Out-File -Encoding ascii "$name.zip.sha256"
-          "ASSET=$name" >> $env:GITHUB_ENV
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference = 'Stop'
+          $assets = @(Get-ChildItem -Path release-assets/files -File | Sort-Object Name | Select-Object -ExpandProperty FullName)
+          if ($assets.Count -ne 6) {
+            throw "Expected 6 release files (2 installers, 2 zips, 2 sha256 files), found $($assets.Count)"
+          }
+          if ($env:FEED) { $assets += $env:FEED }
           # A forced tag update re-runs this workflow. Replace any release that
           # already exists for the tag so the publish is idempotent; the assets
           # are rebuilt by the steps above.
@@ -214,10 +301,9 @@ jobs:
           gh release delete $env:GITHUB_REF_NAME --yes 2>$null
           $extra = @()
           if ($env:GITHUB_REF_NAME -match '-') { $extra += '--prerelease' }
-          $assets = @("$env:ASSET.zip", "$env:ASSET.zip.sha256", "$env:SETUP")
-          if ($env:FEED) { $assets += $env:FEED }
           gh release create $env:GITHUB_REF_NAME @assets `
             --title "Plinth $env:GITHUB_REF_NAME" --generate-notes @extra
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
       # The pre-release update channel reads `latest.json` from the
       # `update-prerelease` release (`PRERELEASE_TAG` in
       # crates/plinth-update/src/lib.rs). Every tag, stable or not, replaces
