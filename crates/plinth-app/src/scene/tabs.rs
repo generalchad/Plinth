@@ -18,8 +18,12 @@ const MAX_VERTICAL_TAB_HEIGHT: i32 = 32;
 const MIN_VERTICAL_TAB_HEIGHT: i32 = 20;
 
 /// Tab strip rect in window-local coordinates, or `None` when disabled/folded.
-pub(crate) fn tab_strip_local_rect(space: &Space, folded: bool) -> Option<Rect> {
-    let strip = space.tab_strip_rect_when(folded)?;
+pub(crate) fn tab_strip_local_rect(
+    space: &Space,
+    folded: bool,
+    title_hidden: bool,
+) -> Option<Rect> {
+    let strip = space.tab_strip_rect_when_title(folded, title_hidden)?;
     let origin = space.rect().origin();
     Some(Rect::new(
         strip.x - origin.x,
@@ -195,7 +199,7 @@ pub(crate) fn tab_strip_visual(
     hovered: Option<usize>,
     scale: f32,
 ) -> Option<TabStripVisual> {
-    let strip = tab_strip_local_rect(space, folded)?;
+    let strip = tab_strip_local_rect(space, folded, false)?;
     let orientation = space.tabs().orientation;
     let tabs = tab_strip_tabs(strip, orientation, labels, scale);
     Some(TabStripVisual {
@@ -211,11 +215,12 @@ pub(crate) fn tab_strip_visual(
 pub(crate) fn tab_at(
     space: &Space,
     folded: bool,
+    title_hidden: bool,
     page_count: usize,
     point: Point,
     scale: f32,
 ) -> Option<usize> {
-    let strip = space.tab_strip_rect_when(folded)?;
+    let strip = space.tab_strip_rect_when_title(folded, title_hidden)?;
     TabStripMetrics::new(strip, space.tabs().orientation, page_count, scale).hit(point)
 }
 
@@ -264,11 +269,12 @@ mod tests {
                     strip_origin.x + tab.rect.center().x,
                     strip_origin.y + tab.rect.center().y,
                 );
-                assert_eq!(tab_at(&space, false, 3, desktop_pt, 1.0), Some(idx));
+                assert_eq!(tab_at(&space, false, false, 3, desktop_pt, 1.0), Some(idx));
             }
             assert_eq!(
                 tab_at(
                     &space,
+                    false,
                     false,
                     3,
                     Point::new(110, 50 + plinth_core::space::DEFAULT_TITLE_HEIGHT / 2),
@@ -300,7 +306,7 @@ mod tests {
                                 let pt = Point::new(x, y);
                                 let expected = rects.iter().position(|r| r.contains(pt));
                                 assert_eq!(
-                                    tab_at(&space, false, count, pt, scale),
+                                    tab_at(&space, false, false, count, pt, scale),
                                     expected,
                                     "orientation={orientation:?} scale={scale} count={count} pt={pt:?}"
                                 );
@@ -312,7 +318,7 @@ mod tests {
                                 let pt = Point::new(x, y);
                                 let expected = rects.iter().position(|r| r.contains(pt));
                                 assert_eq!(
-                                    tab_at(&space, false, count, pt, scale),
+                                    tab_at(&space, false, false, count, pt, scale),
                                     expected,
                                     "orientation={orientation:?} scale={scale} count={count} pt={pt:?}"
                                 );

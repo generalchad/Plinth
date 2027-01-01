@@ -122,6 +122,7 @@ impl Frame {
             border: (self.border_width > 0).then_some(BorderStroke { width }),
             highlight: 0.0,
             opacity: 1.0,
+            title_opacity: 1.0,
         }
     }
 

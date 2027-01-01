@@ -38,6 +38,9 @@ pub(crate) struct PaintFrame {
     /// windows; composition spaces apply opacity on their root visual instead
     /// and pass 1.0 here.
     pub opacity: f32,
+    /// Title bar opacity (0.0..=1.0) for `OnHover` smooth title reveal
+    /// (ROADMAP F-28, D64).
+    pub title_opacity: f32,
 }
 
 /// The border a painter draws, in window pixels.

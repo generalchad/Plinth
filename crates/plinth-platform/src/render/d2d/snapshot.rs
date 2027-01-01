@@ -153,6 +153,9 @@ pub(crate) fn render_snapshot(
             .prepare(&scratch.target, frame.backdrop);
     }
     scratch.painter.mask_icons(&scratch.target, prepared);
+    if frame.title_opacity > 0.0 && frame.title_opacity < 0.999 {
+        let _ = scratch.painter.effects.title_layer(&scratch.target);
+    }
 
     let pixel_len = w as usize * h as usize;
     let mut pixels = vec![0u32; pixel_len];
@@ -265,6 +268,7 @@ mod tests {
             border: None,
             highlight: 0.0,
             opacity: 1.0,
+            title_opacity: 1.0,
             screen_origin: Point::new(0, 0),
         };
 

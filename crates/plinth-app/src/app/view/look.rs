@@ -102,6 +102,42 @@ impl App {
             || self.auto_hide.is_menu_open()
     }
 
+    /// Whether `space`'s title bar is forced visible regardless of
+    /// `TitleBarVisibility` (folded, tab-grouped, renaming, filtering, or
+    /// flashing the lock glyph; ROADMAP F-28, D64).
+    pub(in crate::app) fn title_bar_forced(&self, space: &Space) -> bool {
+        self.is_effectively_folded(space.id)
+            || space.tab().is_some()
+            || self.is_renaming_title(space.id)
+            || self.filter.is_open(space.id)
+            || self.is_lock_flashing(space.id)
+    }
+
+    /// Whether `space`'s title bar is collapsed to 0 px right now
+    /// (`TitleBarVisibility::Hidden` while not forced visible).
+    pub(in crate::app) fn title_bar_collapsed(&self, space: &Space) -> bool {
+        space.theme(&self.config.theme).title_bar_visibility
+            == plinth_core::TitleBarVisibility::Hidden
+            && !self.title_bar_forced(space)
+    }
+
+    /// Whether a left press at `point` on empty space inside a `Hidden`-title-bar
+    /// space grabs the space for dragging (top interior margin or `Alt`+drag).
+    pub(in crate::app) fn hidden_title_drag_at(
+        &self,
+        space: &Space,
+        point: plinth_core::Point,
+    ) -> bool {
+        self.title_bar_collapsed(space)
+            && super::super::pointer::hidden_title_drag_grab(
+                space.rect(),
+                self.space_content_rect(space),
+                self.layout_for(space.id).padding,
+                point,
+                plinth_platform::alt_key_down(),
+            )
+    }
+
     /// The item-icon scale of `theme` as a factor, without per-monitor DPI.
     /// When mirroring Explorer's display, the desktop's own 96-DPI icon size
     /// wins, so spaces match Explorer's desktop; otherwise the theme's

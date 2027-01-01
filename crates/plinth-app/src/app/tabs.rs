@@ -238,7 +238,8 @@ impl App {
     pub(super) fn tab_strip_for(&self, id: SpaceId) -> Option<TabStripVisual> {
         let space = self.config.desktop.space(id)?;
         let folded = self.is_effectively_folded(id);
-        let rect = crate::scene::tab_strip_local_rect(space, folded)?;
+        let rect =
+            crate::scene::tab_strip_local_rect(space, folded, self.title_bar_collapsed(space))?;
         let info = self.space_page_info(id)?;
         let orientation = space.tabs().orientation;
         let tabs = info.strip_tabs(rect, orientation, space_dpi(id.0));
@@ -270,6 +271,7 @@ impl App {
         crate::scene::tab_at(
             space,
             self.is_effectively_folded(id),
+            self.title_bar_collapsed(space),
             info.page_count,
             point,
             space_dpi(id.0),

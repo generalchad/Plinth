@@ -378,7 +378,7 @@ blocks, a lock appears briefly beside the title.
 | --- | --- |
 | Click the tray icon | Open Settings. |
 | Right-click the tray icon | Open the tray menu: new spaces and lenses, New collection, Organize desktop, Arrange (snap/auto-arrange/fold/unfold all), Snapshots, Pages, Lock desktop, Pause desktop takeover, Privacy mode, Quick-hide, and Peek. |
-| Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. Shake a title bar side to side to tidy its items. `Ctrl`+click multiple title bars (or marquee whole spaces on the taken-over desktop) to move, lock, fold, or delete them together. |
+| Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. Shake a title bar side to side to tidy its items. When a space's title bar is set to **Hidden**, drag its top interior margin or hold `Alt` and drag empty space to move it. `Ctrl`+click multiple title bars (or marquee whole spaces on the taken-over desktop) to move, lock, fold, or delete them together. |
 | Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
 | Double-click empty desktop | Toggle Quick-hide for spaces and loose desktop icons (or enable auto-hide after idle in **Settings → Plinth → General**). |
 | Double-click a title bar | Fold or unfold the space. |

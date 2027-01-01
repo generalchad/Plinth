@@ -547,6 +547,13 @@ impl Theme {
         self.mode.resolve(system_dark)
     }
 
+    /// Whether this theme changes appearance when the pointer enters/leaves or
+    /// focus changes (hover opacity or hover-only title bar).
+    pub const fn reacts_to_activity(&self) -> bool {
+        self.inactive_opacity < INACTIVE_OPACITY_DEFAULT
+            || matches!(self.title_bar_visibility, TitleBarVisibility::OnHover)
+    }
+
     /// Whether the look has to be drawn again when the wallpaper changes or a
     /// space moves over another part of it.
     pub fn follows_wallpaper(&self) -> bool {

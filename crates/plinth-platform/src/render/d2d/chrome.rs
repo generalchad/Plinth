@@ -734,4 +734,45 @@ impl Painter {
             target.PopAxisAlignedClip();
         }
     }
+
+    /// Paints the full title bar (backdrop + contents) at `frame.title_opacity`,
+    /// skipping it when collapsed (`title_height <= 0`) or fully transparent.
+    ///
+    /// # Safety
+    /// Call between `BeginDraw` and `EndDraw` on `ctx.target`.
+    pub(super) unsafe fn draw_title_bar(
+        &mut self,
+        ctx: DrawContext,
+        prepared: &PreparedScene,
+        frame: super::PaintFrame,
+        whole: windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F,
+        draw_contents: bool,
+    ) {
+        let scene = &prepared.scene;
+        let title_height = scene.title_height as f32;
+        let alpha = frame.title_opacity.clamp(0.0, 1.0);
+        if !scene.chrome || title_height <= 0.0 || alpha <= 0.0 {
+            return;
+        }
+        let width = whole.right - whole.left;
+        let radius = frame.radius as f32;
+        // SAFETY: caller is inside BeginDraw/EndDraw on `ctx.target`.
+        unsafe {
+            if alpha < 0.999
+                && let Some(layer) = self.effects.cached_title_layer()
+            {
+                super::effects::with_layer(ctx.target, &layer, alpha, None, || {
+                    super::title::draw_title_background(ctx, scene, whole, radius, title_height);
+                    if draw_contents {
+                        super::title::draw_title(self, ctx, prepared, width, title_height);
+                    }
+                });
+            } else {
+                super::title::draw_title_background(ctx, scene, whole, radius, title_height);
+                if draw_contents {
+                    super::title::draw_title(self, ctx, prepared, width, title_height);
+                }
+            }
+        }
+    }
 }

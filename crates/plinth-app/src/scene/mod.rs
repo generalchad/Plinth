@@ -183,10 +183,13 @@ pub struct ViewState {
     /// Whether item position changes between scenes should glide smoothly
     /// (ROADMAP F-95).
     pub glide_items: bool,
-    /// Whether the space is currently active for hover opacity (hovered,
-    /// focused, selected, dragging, editing, filtering, highlighted, or menu
-    /// open; ROADMAP F-32, D63).
+    /// Whether the space is currently active for hover opacity and hover-only
+    /// title bars (hovered, focused, selected, dragging, editing, filtering,
+    /// highlighted, or menu open; ROADMAP F-32, D63, F-28, D64).
     pub space_active: bool,
+    /// Whether the title bar is forced visible by an inline title rename
+    /// (ROADMAP F-28, D64).
+    pub title_forced: bool,
 }
 
 /// What a drop on `space` lands in: nothing while the desktop is locked, a
@@ -311,9 +314,22 @@ pub fn space_scene_with_details(
         icon_shade,
     } = look;
     let folded = space.folded() && !view.temp_unfolded;
+    let title_forced = folded
+        || space.tab().is_some()
+        || view.filter_bar.is_some()
+        || view.lock_flash
+        || view.title_forced;
+    let title_hidden =
+        theme.title_bar_visibility == plinth_core::TitleBarVisibility::Hidden && !title_forced;
+    let title_bar_visible = match theme.title_bar_visibility {
+        plinth_core::TitleBarVisibility::Always => true,
+        plinth_core::TitleBarVisibility::OnHover => title_forced || view.space_active,
+        plinth_core::TitleBarVisibility::Hidden => !title_hidden,
+    };
+    let effective_title_height = space.title_height_when(folded, title_hidden);
     let hide_scroll_bars = theme.auto_hide_scroll_bar && !view.hovered_or_focused;
     let bar_width = view.bar_width.unwrap_or(space.rect().width);
-    let raw = space.content_rect_when(folded);
+    let raw = space.content_rect_when_title(folded, title_hidden);
     let origin = space.rect().origin();
     let raw_local = Rect::new(raw.x - origin.x, raw.y - origin.y, raw.width, raw.height);
     let (content_top, content_area) = (raw_local.y, raw_local);
@@ -404,7 +420,7 @@ pub fn space_scene_with_details(
     };
 
     let browsed = !view.subfolder.as_os_str().is_empty();
-    let back = browsed.then(|| back_button_rect(space.title_height));
+    let back = (!title_hidden && browsed).then(|| back_button_rect(space.title_height));
     let bars = if folded || hide_scroll_bars {
         ScrollBars::default()
     } else {
@@ -453,19 +469,25 @@ pub fn space_scene_with_details(
             view.folded_new_count,
         ),
         title_keeps_end: browsed || (folded && view.folded_new_count > 0),
-        hovered_breadcrumb: (browsed && !folded)
+        hovered_breadcrumb: (!title_hidden && browsed && !folded)
             .then_some(view.hovered_breadcrumb)
             .flatten(),
         back_button: back,
-        fold_button: fold_button_for(
-            theme.fold_button,
-            space,
-            bar_width,
-            folded,
-            view.title_hovered,
-            view.fold_button_hovered,
-        ),
-        title_icon: {
+        fold_button: if title_hidden {
+            None
+        } else {
+            fold_button_for(
+                theme.fold_button,
+                space,
+                bar_width,
+                folded,
+                view.title_hovered,
+                view.fold_button_hovered,
+            )
+        },
+        title_icon: if title_hidden {
+            None
+        } else {
             let rect = title_icon_rect_of(space, browsed);
             let folder_image = || {
                 title_icon_request(space, &view.subfolder, view.folder_unavailable).and_then(
@@ -481,7 +503,7 @@ pub fn space_scene_with_details(
                 }
             })
         },
-        title_height: space.title_height,
+        title_height: effective_title_height,
         style: space_style(theme, palette.dark),
         tint,
         title_fill: palette.title_fill,
@@ -584,6 +606,7 @@ pub fn space_scene_with_details(
             theme.inactive_opacity
         },
         opacity_fades: view.highlight_fades,
+        title_bar_visible,
     };
     scene.lock_flash = (view.lock_flash && space.title_height > 0).then(|| {
         lock_flash_rect(
@@ -3207,5 +3230,86 @@ pub(crate) mod tests {
         );
         assert_eq!(active.rest_opacity, 100);
         assert!(!active.opacity_fades);
+    }
+
+    #[test]
+    fn title_bar_visibility_controls_on_hover_and_hidden_scenes() {
+        let mut space = Space::new(SpaceId(1), "Notes", Rect::new(0, 0, 240, 180));
+        space.push_item(Item::new(ItemId(1), "C:/a.txt", ItemFacts::default()));
+        let mut icons = IconCache::new();
+
+        // OnHover reserves title_height and hides title until active or forced.
+        let on_hover = Theme {
+            title_bar_visibility: plinth_core::TitleBarVisibility::OnHover,
+            ..Theme::default()
+        };
+        let idle = space_scene(
+            &space,
+            surface_look(&on_hover, &on_hover.palette(true)),
+            ViewState {
+                space_active: false,
+                ..ViewState::default()
+            },
+            &mut icons,
+        );
+        let active = space_scene(
+            &space,
+            surface_look(&on_hover, &on_hover.palette(true)),
+            ViewState {
+                space_active: true,
+                ..ViewState::default()
+            },
+            &mut icons,
+        );
+        assert_eq!(idle.title_height, space.title_height);
+        assert_eq!(active.title_height, space.title_height);
+        assert!(!idle.title_bar_visible);
+        assert!(active.title_bar_visible);
+        assert_eq!(
+            idle.items[0].rect, active.items[0].rect,
+            "OnHover keeps item positions identical"
+        );
+
+        // Hidden collapses title_height to 0 px and shifts content up by title_height.
+        let hidden_theme = Theme {
+            title_bar_visibility: plinth_core::TitleBarVisibility::Hidden,
+            ..Theme::default()
+        };
+        let hidden = space_scene(
+            &space,
+            surface_look(&hidden_theme, &hidden_theme.palette(true)),
+            ViewState::default(),
+            &mut icons,
+        );
+        assert_eq!(hidden.title_height, 0);
+        assert!(!hidden.title_bar_visible);
+        assert_eq!(hidden.fold_button, None);
+        assert_eq!(
+            hidden.items[0].rect.y,
+            idle.items[0].rect.y - space.title_height
+        );
+
+        // Renaming (title_forced) or folding forces Hidden title bar open.
+        let forced = space_scene(
+            &space,
+            surface_look(&hidden_theme, &hidden_theme.palette(true)),
+            ViewState {
+                title_forced: true,
+                ..ViewState::default()
+            },
+            &mut icons,
+        );
+        assert_eq!(forced.title_height, space.title_height);
+        assert!(forced.title_bar_visible);
+
+        let folded_space = work_space_after(|id| Command::SetFolded { id, folded: true });
+        let folded_hidden = space_scene(
+            &folded_space,
+            surface_look(&hidden_theme, &hidden_theme.palette(true)),
+            ViewState::default(),
+            &mut icons,
+        );
+        assert_eq!(folded_hidden.title_height, folded_space.title_height);
+        assert!(folded_hidden.title_bar_visible);
     }
 }

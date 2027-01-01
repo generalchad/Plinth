@@ -655,7 +655,8 @@ what's new dots (`F-88`), step aside while presenting (`F-89`), theme pairs
 (`F-100`).
 
 Remaining:
-1. Title bar style (`F-28`: hidden/hover-only/always, alignment, size).
+1. Title bar style (`F-28`: `Always`/`OnHover`/`Hidden`, `Left`/`Center`/`Right`
+   alignment, height/style/colors) is built (D64; on-screen check pending).
 2. Remaining animation & visibility work: Hover opacity (`F-32`), GPU flames &
    heat haze (Win11), Smoke (debug-only), and item glide (`F-95`) are built
    (on-screen checks pending).
@@ -803,7 +804,7 @@ section V.
 | F-25 | Icon size | M3 | Done (D9, D52; check pending) |
 | F-26 | Grid density | M3 | Done |
 | F-27 | Label style | M3 | Done |
-| F-28 | Title bar style | M5 | Open (D64) |
+| F-28 | Title bar style | M5 | Built (D64; check pending) |
 | F-29 | Windows accent color | M3 | Done (check pending) |
 | F-30 | Settings and menu theme override | M3 | Done (check pending) |
 | F-31 | Sort items in normal spaces | M3, M4 | Done (check pending) |

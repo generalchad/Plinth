@@ -419,6 +419,7 @@ mod tests {
             glide_items: true,
             rest_opacity: 100,
             opacity_fades: false,
+            title_bar_visible: true,
         }
     }
 

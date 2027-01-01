@@ -85,7 +85,7 @@ impl App {
             SpaceEvent::DragEntered => {
                 if let Surface::Space(id) = surface {
                     let prev = self.pointer.drag_over.replace(id);
-                    if prev != Some(id) && self.theme_for(id).inactive_opacity < 100 {
+                    if prev != Some(id) && self.theme_for(id).reacts_to_activity() {
                         self.refresh_space(ui, id);
                     }
                     if self.is_effectively_folded(id) {
@@ -99,7 +99,7 @@ impl App {
                 if let Surface::Space(id) = surface {
                     if self.pointer.drag_over == Some(id) {
                         self.pointer.drag_over = None;
-                        if self.theme_for(id).inactive_opacity < 100 {
+                        if self.theme_for(id).reacts_to_activity() {
                             self.refresh_space(ui, id);
                         }
                     }

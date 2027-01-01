@@ -326,8 +326,12 @@ pub struct SpaceScene {
     /// Target whole-space opacity in percent (`10..=100`) for hover opacity
     /// (ROADMAP F-32, D63): 100 while hovered/active or when disabled.
     pub rest_opacity: u8,
-    /// Whether hover opacity fades smoothly rather than switching immediately.
+    /// Whether hover opacity and hover-only title bars fade smoothly rather
+    /// than switching immediately.
     pub opacity_fades: bool,
+    /// Whether the title bar is currently shown when `title_height > 0`
+    /// (`false` while an `OnHover` title bar is idle; ROADMAP F-28, D64).
+    pub title_bar_visible: bool,
 }
 
 /// Complete geometry and styling for one painted scroll bar.

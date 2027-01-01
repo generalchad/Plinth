@@ -61,6 +61,28 @@ pub(in crate::app) fn resize_edges_now(
     (edges, (active_x, active_y))
 }
 
+/// Minimum top interior drag strip (in pixels) when a space's title bar is
+/// collapsed to 0 px (`TitleBarVisibility::Hidden`, ROADMAP F-28, D64).
+const HIDDEN_TITLE_DRAG_MARGIN: i32 = 12;
+
+/// Whether a left press at `point` on empty space inside a `Hidden`-title-bar
+/// space starts dragging the space instead of a rubber-band marquee: either
+/// inside the top interior margin (outside resize edges and items) or with
+/// `Alt` held anywhere in the empty content area.
+pub(in crate::app) fn hidden_title_drag_grab(
+    space_rect: Rect,
+    content: Rect,
+    padding: i32,
+    point: Point,
+    alt: bool,
+) -> bool {
+    if alt && content.contains(point) {
+        return true;
+    }
+    let margin = padding.max(HIDDEN_TITLE_DRAG_MARGIN);
+    space_rect.contains(point) && point.y < space_rect.y + margin
+}
+
 /// What a double-click at `point` (desktop coordinates) acts on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum DoubleClickTarget {
@@ -84,5 +106,44 @@ pub(super) fn double_click_target(
     } else {
         space_item_at(space, content, layout, scroll, point)
             .map_or(DoubleClickTarget::Nothing, DoubleClickTarget::Item)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hidden_title_drag_grab_matches_top_margin_and_alt_on_content() {
+        let rect = Rect::new(100, 100, 240, 200);
+        let content = Rect::new(100, 100, 240, 200);
+        assert!(hidden_title_drag_grab(
+            rect,
+            content,
+            10,
+            Point::new(150, 108),
+            false
+        ));
+        assert!(!hidden_title_drag_grab(
+            rect,
+            content,
+            10,
+            Point::new(150, 140),
+            false
+        ));
+        assert!(hidden_title_drag_grab(
+            rect,
+            content,
+            10,
+            Point::new(150, 140),
+            true
+        ));
+        assert!(!hidden_title_drag_grab(
+            rect,
+            content,
+            10,
+            Point::new(50, 140),
+            true
+        ));
     }
 }

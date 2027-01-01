@@ -11,9 +11,9 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C72a`–`C72b` (Title bar visibility & alignment, F-28),
-  `C73a`–`C73b` (Normal-space filters, F-22), `C74a`–`C74b` (Cross-space
-  keyboard nav, F-23), `C75a`–`C75c` (Desktop overview map, F-47) in section C.
+- **Ready features:** `C73a`–`C73b` (Normal-space filters, F-22),
+  `C74a`–`C74b` (Cross-space keyboard nav, F-23), `C75a`–`C75c` (Desktop
+  overview map, F-47) in section C.
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -350,16 +350,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     and update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
-
-### Title bar visibility & alignment (ROADMAP M5, F-28, D64)
-
-- [ ] **C72b (app, platform). OnHover title reveal & Hidden 0 px layout.**
-  Implement `OnHover` reserved-height fade-in (title hidden while idle,
-  revealed on hover/focus/rename/filter/folded/grouped/lock-flash without
-  shifting items) and `Hidden` 0 px collapsed layout when unfolded & ungrouped
-  (space draggable from top interior margin outside items/resize edges and via
-  `Alt`+drag on empty space). Update `CONTEXT.md`, `ROADMAP.md`, `README.md`,
-  and `CHANGELOG.md`. **[needs human]** verify section V row.
 
 ### Include/exclude filters for normal spaces (ROADMAP M7, F-22, D65)
 
@@ -726,6 +716,7 @@ sorting, and double-click folding cleanly.
 | T33 (Heat haze) | On Windows 11 composition spaces at 100 %/150 % and ¼× speed: during Burn, icons and labels shimmer smoothly in a band strongest ~20 px above the glowing edge and completely still past ~60 px (and at rest); verify zero distortion on Windows 10 or with Transparency effects off. |
 | T49 (Item glide, F-95) | Sort a space or lens (Name/Date/Type/Size, ascending/descending), run Arrange (and Shake to tidy), and add/rename/delete files inside a live lens at 100 %/150 % across icon, List, Details, Tiles, and Content views: verify moved items glide smoothly without flicker, added items fade/scale in, deleted items crumple away, hovering or re-sorting mid-glide never snaps or jumps, scrolling/resizing/switching views stays instant, and turning Windows' Animation effects off disables gliding. |
 | C71b (Hover opacity, F-32) | Set **Inactive opacity** (e.g. 40 %) in **Settings → All spaces → Background** (and override on one space) at 100 %/150 %, on Win11 composition and with Transparency effects off: verify unhovered spaces (including blur and shadow) fade smoothly out (~250 ms) and back to 100 % (~150 ms) on hover, focus/click, OLE drag-over, rename, filter bar, or open menu; verify mid-fade hover reversal has no jump, Settings Cancel reverts cleanly, desktop layer is unaffected, and Windows' Animation effects off switches opacity instantaneously. |
+| C72b (Title bar visibility & alignment, F-28) | Under **Settings → Theme & colors → Title bar** (globally and per space, at 100 %/150 %, light & dark): test **Right** title alignment (including browsed lens breadcrumbs and hover underlines); test **On hover** (title bar invisible at rest with no startup flash, items stay fixed, smooth fade in/out on hover, click/focus, drag-over, rename, `Ctrl+F`, fold, tab group, and lock flash; instant with Windows animations off); test **Hidden** (0 px collapsed bar with items/top tabs moving up cleanly, unlocked space draggable via top interior margin or `Alt`+drag on empty content without fighting resize edges/items/marquee, temporarily revealed on fold/tab group/`F2`/`Ctrl+F`/lock flash, and Settings Cancel reverts layout cleanly). |
 
 ### Settings window & packs
 

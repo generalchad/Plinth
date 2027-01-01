@@ -105,6 +105,9 @@ impl App {
             return Some((clipped, TitleAlignment::Left));
         }
         let space = self.config.desktop.space(id)?;
+        if self.title_bar_collapsed(space) {
+            return None;
+        }
         let theme = space.theme(&self.config.theme);
         let bar_width = space.rect().width;
         let title_height = space.title_height;

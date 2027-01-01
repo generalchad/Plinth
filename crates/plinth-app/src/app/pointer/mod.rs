@@ -5,6 +5,7 @@ mod math;
 mod shake;
 mod space_events;
 
+pub(in crate::app) use math::hidden_title_drag_grab;
 use math::{DoubleClickTarget, double_click_target};
 pub(super) use math::{
     alignment_dead_zone, resize_dead_zone, resize_edges_now, right_drag_started,
@@ -236,6 +237,9 @@ impl App {
         let Some(space) = self.config.desktop.space(id) else {
             return false;
         };
+        if self.title_bar_collapsed(space) {
+            return false;
+        }
         let eff_folded = self.is_effectively_folded(id);
         let resize = if eff_folded {
             ResizeEdges::NONE
@@ -287,7 +291,8 @@ impl App {
     fn back_button_clicked(&mut self, ui: &mut Ui, id: SpaceId, point: Point) -> bool {
         let shown = self.is_browsed(id) || self.pointer.back_press == Some(id);
         let on_button = self.config.desktop.space(id).is_some_and(|space| {
-            space.resize_edges_at(point, RESIZE_BORDER) == ResizeEdges::NONE
+            !self.title_bar_collapsed(space)
+                && space.resize_edges_at(point, RESIZE_BORDER) == ResizeEdges::NONE
                 && crate::scene::back_button_at(space, shown, point)
         });
         if !on_button {
@@ -424,6 +429,7 @@ impl App {
                 let eff_folded = self.is_effectively_folded(id);
                 let title_bar = self.effective_title_bar(space);
                 let on_title = title_bar.contains(point);
+                let drag_handle = on_title || self.hidden_title_drag_at(space, point);
                 if !ctrl
                     && eff_folded
                     && space
@@ -463,14 +469,14 @@ impl App {
                         origin: point,
                         active: false,
                     };
-                } else if ctrl && !edges.any() && on_title {
+                } else if ctrl && !edges.any() && drag_handle {
                     self.selection.toggle_space(id);
                     self.refresh_space(ui, id);
                     return;
-                } else if on_title && let Some(drag) = self.multi_space_drag_for(id, point) {
+                } else if drag_handle && let Some(drag) = self.multi_space_drag_for(id, point) {
                     self.pointer.shake.reset();
                     self.pointer.drag = drag;
-                } else if (!space.locked() || self.config.desktop.is_locked()) && on_title {
+                } else if (!space.locked() || self.config.desktop.is_locked()) && drag_handle {
                     // A space locked in place refuses a title drag too, when
                     // the desktop lock is on, so both show the same lock.
                     let grab = Point::new(point.x - space.rect().x, point.y - space.rect().y);

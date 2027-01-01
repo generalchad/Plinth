@@ -269,8 +269,7 @@ impl App {
         if let Some(surface) = self.selection.take() {
             self.refresh_surface(ui, surface);
         } else if let Some(Surface::Space(id)) = focused
-            && (self.theme_for(id).auto_hide_scroll_bar
-                || self.theme_for(id).inactive_opacity < 100)
+            && (self.theme_for(id).auto_hide_scroll_bar || self.theme_for(id).reacts_to_activity())
         {
             self.refresh_surface(ui, Surface::Space(id));
         }

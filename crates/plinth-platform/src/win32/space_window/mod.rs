@@ -148,6 +148,8 @@ pub(super) struct SpaceState {
     highlight: highlight::Highlight,
     /// Whole-space hover opacity and its fade (ROADMAP F-32, D63).
     opacity: opacity::HoverOpacity,
+    /// `OnHover` title-bar reveal opacity and its fade (ROADMAP F-28, D64).
+    title_fade: opacity::TitleBarFade,
     /// The window's visual tree, when composition gives it its blur.
     visuals: Option<SpaceVisuals>,
     /// What of the DWM backing an animation has left in place
@@ -195,6 +197,7 @@ pub(crate) fn create(options: SpaceWindowOptions) -> Result<HWND, PlatformError>
         glide: glide::Glide::new(),
         highlight: highlight::Highlight::new(),
         opacity: opacity::HoverOpacity::new(),
+        title_fade: opacity::TitleBarFade::new(),
         visuals: None,
         backing: Backing::WHOLE,
         shadow: None,

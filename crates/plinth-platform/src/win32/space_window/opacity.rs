@@ -68,6 +68,59 @@ impl HoverOpacity {
     }
 }
 
+/// A space window's `OnHover` title-bar reveal opacity and optional refresh
+/// subscription (ROADMAP F-28, D64).
+pub(super) struct TitleBarFade {
+    fade: OpacityFade,
+    target: bool,
+    frames: Option<frame_clock::Subscription>,
+}
+
+impl TitleBarFade {
+    pub(super) fn new() -> Self {
+        Self {
+            fade: OpacityFade::at_rest(1.0),
+            target: true,
+            frames: None,
+        }
+    }
+
+    /// Current title-bar opacity in `0.0..=1.0`.
+    pub(super) fn level(&self) -> f32 {
+        self.fade.level(space_animation::now())
+    }
+
+    /// Follows `scene.title_bar_visible`. Snaps on the window's very first
+    /// scene so idle `OnHover` spaces never flash their title bars on startup.
+    pub(super) fn follow(&mut self, first: bool, scene: &SpaceScene, window: HWND) {
+        let next = scene.title_bar_visible;
+        if !first && next == self.target {
+            return;
+        }
+        self.target = next;
+        let level = if next { 1.0 } else { 0.0 };
+        let now = space_animation::now();
+        if !first && scene.opacity_fades {
+            self.fade.toward(level, now);
+            if self.frames.is_none() {
+                self.frames = Some(frame_clock::Subscription::new(window));
+            }
+        } else {
+            self.frames = None;
+            self.fade.jump(level);
+        }
+    }
+
+    /// Advances one refresh; returns whether the window must repaint.
+    fn step(&mut self) -> bool {
+        let running = self.frames.is_some();
+        if running && self.fade.is_done(space_animation::now()) {
+            self.frames = None;
+        }
+        running
+    }
+}
+
 /// Applies the current hover opacity to `window`'s composition root (if any)
 /// and updates its drawn shadow alpha. Call outside any `with_state` borrow.
 pub(super) fn apply_visual_and_shadow(window: HWND) {
@@ -87,9 +140,9 @@ pub(super) fn apply_visual_and_shadow(window: HWND) {
     }
 }
 
-/// Steps hover opacity on `messages::FRAME`: updates composition opacity with
-/// zero D2D repaint on Windows 11, or invalidates on accent spaces, and keeps
-/// the shadow alpha synced.
+/// Steps hover opacity and `OnHover` title-bar fades on `messages::FRAME`:
+/// updates composition opacity with zero D2D repaint on Windows 11, invalidates
+/// when accent opacity or title-bar opacity steps, and keeps shadow alpha synced.
 ///
 /// # Safety
 /// As `with_state`.
@@ -97,28 +150,34 @@ pub(crate) unsafe fn on_frame(window: HWND) {
     // SAFETY: caller's contract; borrow ends before invalidating or syncing shadow.
     let stepped = unsafe {
         with_state(window, |state| {
-            let (running, level) = state.opacity.step();
-            if !running {
+            let (opacity_running, level) = state.opacity.step();
+            let title_running = state.title_fade.step();
+            if !opacity_running && !title_running {
                 return None;
             }
-            if let Some(visuals) = &mut state.visuals {
-                if let Err(error) = visuals.set_opacity(level) {
-                    tracing::warn!(%error, "space composition opacity failed");
+            let mut needs_paint = title_running;
+            if opacity_running {
+                if let Some(visuals) = &mut state.visuals {
+                    if let Err(error) = visuals.set_opacity(level) {
+                        tracing::warn!(%error, "space composition opacity failed");
+                    }
+                } else {
+                    needs_paint = true;
                 }
-                Some(false)
-            } else {
-                Some(true)
             }
+            Some((needs_paint, opacity_running))
         })
     }
     .flatten();
-    if let Some(needs_paint) = stepped {
+    if let Some((needs_paint, opacity_running)) = stepped {
         if needs_paint {
             // SAFETY: live window owned by this thread.
             unsafe {
                 let _ = InvalidateRect(Some(window), None, false);
             }
         }
-        sync_shadow(window);
+        if opacity_running {
+            sync_shadow(window);
+        }
     }
 }

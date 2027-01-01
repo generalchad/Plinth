@@ -252,7 +252,10 @@ enum FilterKeyAction {
 impl App {
     /// Content rect for `space` in desktop coordinates.
     pub(super) fn space_content_rect(&self, space: &Space) -> Rect {
-        space.content_rect_when(self.is_effectively_folded(space.id))
+        space.content_rect_when_title(
+            self.is_effectively_folded(space.id),
+            self.title_bar_collapsed(space),
+        )
     }
 
     pub(super) fn title_bar_chrome(&self, id: SpaceId) -> Option<TitleBarChrome> {

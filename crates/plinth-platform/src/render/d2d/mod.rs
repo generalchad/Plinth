@@ -374,6 +374,9 @@ impl Painter {
             } else {
                 None
             };
+        if frame.title_opacity > 0.0 && frame.title_opacity < 0.999 {
+            let _ = self.effects.title_layer(&resources);
+        }
 
         let (target, origin) = self.canvas.begin()?;
         let ctx = DrawContext {
@@ -535,12 +538,7 @@ impl Painter {
             // The title fill is the body's shape cut at the title's
             // bottom edge, so its top corners follow the space's corners.
             let title_height = scene.title_height as f32;
-            if scene.chrome {
-                title::draw_title_background(ctx, scene, whole, radius, title_height);
-                if draw_contents {
-                    title::draw_title(self, ctx, prepared, width, title_height);
-                }
-            }
+            self.draw_title_bar(ctx, prepared, frame, whole, draw_contents);
 
             let (content_left, content_right) = if scene.folded {
                 (0.0, width)
@@ -647,12 +645,14 @@ impl Painter {
                         );
                     }
                     if let Some(text) = &prepared.notice {
+                        let notice_unit =
+                            title_height.max(plinth_core::space::DEFAULT_TITLE_HEIGHT as f32);
                         draw_text(
                             target,
                             brush,
                             text,
                             &ctx.text.placeholder_format,
-                            notice_rect(clip, scene.title_height as f32),
+                            notice_rect(clip, notice_unit),
                             scene.item_text.fade(PLACEHOLDER_ALPHA),
                             scene
                                 .text_shadow
@@ -911,6 +911,7 @@ pub(crate) mod tests {
             glide_items: false,
             rest_opacity: 100,
             opacity_fades: false,
+            title_bar_visible: true,
         };
         PreparedScene::new(scene)
     }
@@ -989,6 +990,7 @@ pub(crate) mod tests {
                 border: None,
                 highlight: 0.0,
                 opacity: 1.0,
+                title_opacity: 1.0,
             };
             let mut painter =
                 Painter::on_surface(&content, &blur_mask, &comp_graphics).expect("surface painter");
@@ -1118,6 +1120,7 @@ pub(crate) mod tests {
             border: None,
             highlight: 0.0,
             opacity: 1.0,
+            title_opacity: 1.0,
         };
         let render = |masked| {
             let scene = SpaceScene {

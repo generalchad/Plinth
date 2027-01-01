@@ -163,6 +163,7 @@ pub fn desktop_layer_scene(
         glide_items: false,
         rest_opacity: 100,
         opacity_fades: false,
+        title_bar_visible: false,
     }
 }
 
@@ -225,12 +226,23 @@ pub fn drag_scene(
     let show_cloud_status = shows_cloud_status(space, view.is_onedrive);
     let (icon_size, overlay_size) = (look.metrics.icon_size, look.theme.overlay_size);
     let icon_shade = look.icon_shade;
-    let view_layout =
-        ViewLayout::for_space(space, ViewMetrics::for_view(space.view(), look.layout))
-            .with_horizontal_scroll_reserve(look.theme.horizontal_scroll_bar_inset());
     let folded = space.folded() && !view.temp_unfolded;
+    let title_forced = folded
+        || space.tab().is_some()
+        || view.filter_bar.is_some()
+        || view.lock_flash
+        || view.title_forced;
+    let title_hidden =
+        look.theme.title_bar_visibility == plinth_core::TitleBarVisibility::Hidden && !title_forced;
+    let raw = space.content_rect_when_title(folded, title_hidden);
+    let view_layout = ViewLayout::new(
+        space.view().mode,
+        raw.size(),
+        space.items().len(),
+        ViewMetrics::for_view(space.view(), look.layout),
+    )
+    .with_horizontal_scroll_reserve(look.theme.horizontal_scroll_bar_inset());
     let mut scene = space_scene(space, look, view, icons);
-    let raw = space.content_rect_when(folded);
     let origin = space.rect().origin();
     let (content_left, content_top) = (raw.x - origin.x, raw.y - origin.y);
     scene.items = ids

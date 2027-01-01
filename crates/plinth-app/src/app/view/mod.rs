@@ -285,6 +285,7 @@ impl App {
                         )
             ),
             space_active: matches!(surface, Surface::Space(id) if self.is_space_active(id)),
+            title_forced: matches!(surface, Surface::Space(id) if self.is_renaming_title(id)),
         }
     }
 

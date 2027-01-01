@@ -265,6 +265,14 @@ Non-obvious rules (variants carry `///` docs):
   spaces smoothly on `frame_clock` (`win32/space_window/opacity.rs`) via
   `SpaceVisuals::set_opacity` on composition spaces and D2D `opacity_layer` on
   accent spaces, syncing `ShadowWindow` alpha in lockstep.
+- `Theme::title_bar_visibility` (`Always` / `OnHover` / `Hidden`, default
+  `Always`, D64) and `TitleAlignment::Right`: `OnHover` reserves
+  `space.title_height` so items stay still while `TitleBarFade` smoothly fades
+  the title bar (`frame.title_opacity` + D2D `title_layer`); `Hidden` collapses
+  unfolded, ungrouped title bars to `0 px` (`content_rect_when_title`), letting
+  unlocked spaces drag from their top interior margin or `Alt`+drag on empty
+  content, while forcing the bar visible during fold, tab group, rename,
+  filter, or lock flash.
 - Legacy serde aliases still load: `Backdrop::Blur` accepts `"mica"`,
   `corner_radius` reads `corners`, `preset` reads `match_explorer`.
 

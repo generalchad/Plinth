@@ -409,7 +409,11 @@ impl App {
 
     pub(super) fn effective_title_bar(&self, space: &Space) -> Rect {
         let visible = self.effective_visible_rect(space);
-        Rect::new(visible.x, visible.y, visible.width, space.title_height)
+        let height = space.title_height_when(
+            self.is_effectively_folded(space.id),
+            self.title_bar_collapsed(space),
+        );
+        Rect::new(visible.x, visible.y, visible.width, height)
     }
 
     pub(super) fn arm_fold_timer(&mut self, ui: &mut Ui, now: Instant) {

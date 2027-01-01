@@ -2,6 +2,10 @@
 //! color and rectangle conversions, and the pixel format every target and
 //! bitmap uses.
 
+use std::mem::ManuallyDrop;
+
+use windows::Win32::Graphics::Direct2D::{D2D1_LAYER_OPTIONS_NONE, D2D1_LAYER_PARAMETERS};
+
 use super::*;
 
 /// 32-bit BGRA with premultiplied alpha: every render target, bitmap, and
@@ -229,6 +233,38 @@ pub(super) fn notice_rect(area: D2D_RECT_F, title_height: f32) -> D2D_RECT_F {
         bar.right,
         bar.bottom,
     )
+}
+
+/// Pushes `layer` with `opacity` and `mask`, runs `draw`, and pops it.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `target`.
+pub(super) unsafe fn with_layer(
+    target: &ID2D1RenderTarget,
+    layer: &ID2D1Layer,
+    opacity: f32,
+    mask: Option<ID2D1Brush>,
+    draw: impl FnOnce(),
+) {
+    let parameters = D2D1_LAYER_PARAMETERS {
+        contentBounds: rect_f(-f32::MAX, -f32::MAX, f32::MAX, f32::MAX),
+        geometricMask: ManuallyDrop::new(None),
+        maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+        maskTransform: Matrix3x2::identity(),
+        opacity,
+        opacityBrush: ManuallyDrop::new(mask),
+        layerOptions: D2D1_LAYER_OPTIONS_NONE,
+    };
+    // SAFETY: the caller is inside BeginDraw/EndDraw; D2D holds its own
+    // reference to the brush while the layer is pushed.
+    unsafe {
+        target.PushLayer(&parameters, layer);
+        draw();
+        target.PopLayer();
+    }
+    // The `ManuallyDrop` fields are not dropped with `parameters`; release
+    // the brush reference this function was given.
+    drop(ManuallyDrop::into_inner(parameters.opacityBrush));
 }
 
 #[cfg(test)]

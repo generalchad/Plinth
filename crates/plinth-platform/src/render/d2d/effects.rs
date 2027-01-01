@@ -3,17 +3,17 @@
 //! Pixelate draws small. Each is made the first time a frame needs it and kept, so a
 //! frame only updates them; they go with the device.
 
-use std::mem::ManuallyDrop;
 use std::ops::Range;
 
 use windows::Win32::Graphics::Direct2D::Common::{D2D_RECT_U, D2D_SIZE_F, D2D1_GRADIENT_STOP};
 use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_BRUSH_PROPERTIES, D2D1_BITMAP_INTERPOLATION_MODE,
     D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_COMPATIBLE_RENDER_TARGET_OPTIONS_NONE,
-    D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LAYER_OPTIONS_NONE, D2D1_LAYER_PARAMETERS,
-    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES, ID2D1BitmapBrush, ID2D1BitmapRenderTarget, ID2D1Brush,
-    ID2D1Layer, ID2D1LinearGradientBrush,
+    D2D1_EXTEND_MODE_CLAMP, D2D1_GAMMA_2_2, D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES,
+    ID2D1BitmapBrush, ID2D1BitmapRenderTarget, ID2D1Brush, ID2D1Layer, ID2D1LinearGradientBrush,
 };
+
+pub(super) use super::geometry::with_layer;
 
 use super::*;
 use crate::render::burn::{self, BurnField};
@@ -229,6 +229,7 @@ impl Painter {
 pub(super) struct Effects {
     layer: Option<ID2D1Layer>,
     opacity_layer: Option<ID2D1Layer>,
+    title_layer: Option<ID2D1Layer>,
     gradient: Option<ID2D1LinearGradientBrush>,
     noise: Option<NoiseMask>,
     burn: Option<BurnMask>,
@@ -294,18 +295,26 @@ impl Effects {
         *self = Self::default();
     }
 
+    /// Returns a cached layer from `slot`, creating it once per target.
+    fn ensure_layer(
+        slot: &mut Option<ID2D1Layer>,
+        target: &ID2D1RenderTarget,
+    ) -> Result<ID2D1Layer, PlatformError> {
+        if let Some(layer) = slot {
+            return Ok(layer.clone());
+        }
+        // SAFETY: a live render target; `None` lets the layer size itself.
+        let layer = unsafe { target.CreateLayer(None)? };
+        *slot = Some(layer.clone());
+        Ok(layer)
+    }
+
     /// The layer every transition draws through.
     pub(super) fn layer(
         &mut self,
         target: &ID2D1RenderTarget,
     ) -> Result<ID2D1Layer, PlatformError> {
-        if let Some(layer) = &self.layer {
-            return Ok(layer.clone());
-        }
-        // SAFETY: a live render target; `None` lets the layer size itself.
-        let layer = unsafe { target.CreateLayer(None)? };
-        self.layer = Some(layer.clone());
-        Ok(layer)
+        Self::ensure_layer(&mut self.layer, target)
     }
 
     /// Separate cached layer for whole-space hover opacity on non-composition
@@ -314,13 +323,20 @@ impl Effects {
         &mut self,
         target: &ID2D1RenderTarget,
     ) -> Result<ID2D1Layer, PlatformError> {
-        if let Some(layer) = &self.opacity_layer {
-            return Ok(layer.clone());
-        }
-        // SAFETY: a live render target; `None` lets the layer size itself.
-        let layer = unsafe { target.CreateLayer(None)? };
-        self.opacity_layer = Some(layer.clone());
-        Ok(layer)
+        Self::ensure_layer(&mut self.opacity_layer, target)
+    }
+
+    /// Separate cached layer for fading an `OnHover` title bar smoothly.
+    pub(super) fn title_layer(
+        &mut self,
+        target: &ID2D1RenderTarget,
+    ) -> Result<ID2D1Layer, PlatformError> {
+        Self::ensure_layer(&mut self.title_layer, target)
+    }
+
+    /// Returns the already-prepared title-bar opacity layer without allocating.
+    pub(super) fn cached_title_layer(&self) -> Option<ID2D1Layer> {
+        self.title_layer.clone()
     }
 
     /// The opacity brush for `mask` over a space of `size`, updated for this
@@ -729,38 +745,6 @@ impl CellMask {
         }
         Ok(())
     }
-}
-
-/// Pushes `layer` with `opacity` and `mask`, runs `draw`, and pops it.
-///
-/// # Safety
-/// Call between `BeginDraw` and `EndDraw` on `target`.
-pub(super) unsafe fn with_layer(
-    target: &ID2D1RenderTarget,
-    layer: &ID2D1Layer,
-    opacity: f32,
-    mask: Option<ID2D1Brush>,
-    draw: impl FnOnce(),
-) {
-    let parameters = D2D1_LAYER_PARAMETERS {
-        contentBounds: rect_f(-f32::MAX, -f32::MAX, f32::MAX, f32::MAX),
-        geometricMask: ManuallyDrop::new(None),
-        maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-        maskTransform: Matrix3x2::identity(),
-        opacity,
-        opacityBrush: ManuallyDrop::new(mask),
-        layerOptions: D2D1_LAYER_OPTIONS_NONE,
-    };
-    // SAFETY: the caller is inside BeginDraw/EndDraw; D2D holds its own
-    // reference to the brush while the layer is pushed.
-    unsafe {
-        target.PushLayer(&parameters, layer);
-        draw();
-        target.PopLayer();
-    }
-    // The `ManuallyDrop` fields are not dropped with `parameters`; release
-    // the brush reference this function was given.
-    drop(ManuallyDrop::into_inner(parameters.opacityBrush));
 }
 
 /// Where a gradient mask's brush starts (hidden) and ends (shown) over a

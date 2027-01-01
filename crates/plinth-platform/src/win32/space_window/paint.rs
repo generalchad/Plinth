@@ -36,6 +36,7 @@ pub(super) unsafe fn paint(window: HWND) {
             } else {
                 state.opacity.level()
             };
+            frame.title_opacity = state.title_fade.level();
             frame.screen_origin = window_screen_origin(window);
             (
                 state.id,
@@ -122,6 +123,7 @@ pub(crate) fn capture_snapshot(window: HWND, rect: Rect) -> Option<Snapshot> {
             let mut frame = state.frame.paint(window_dpi(window));
             frame.highlight = state.highlight.level();
             frame.composed = state.visuals.is_some();
+            frame.title_opacity = state.title_fade.level();
             frame.bake_blur = true;
             frame.screen_origin = rect.origin();
             (state.scene.take(), frame)

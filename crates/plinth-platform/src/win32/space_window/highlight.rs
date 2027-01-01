@@ -72,9 +72,11 @@ pub(crate) unsafe fn store_scene(window: HWND, scene: crate::render::PreparedSce
     // SAFETY: the caller's contract; the borrow does not re-enter.
     let opacity_changed = unsafe {
         with_state(window, |state| {
+            let first = state.scene.is_none();
             let previous = state.scene.as_ref().map(|scene| scene.scene().highlight);
             state.highlight.follow(previous, scene.scene(), window);
             let changed = state.opacity.follow(scene.scene(), window);
+            state.title_fade.follow(first, scene.scene(), window);
             state.glide.clear();
             state.scene = Some(scene);
             state.held_drop = None;
