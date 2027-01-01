@@ -275,6 +275,15 @@ impl App {
                 Surface::Space(id) => self.folded_new_count(id),
                 Surface::Desktop => 0,
             },
+            glide_items: matches!(
+                surface,
+                Surface::Space(id)
+                    if self.animations_play()
+                        && !matches!(
+                            self.pointer.drag,
+                            crate::app::drag::Drag::Resize { id: resizing, .. } if resizing == id
+                        )
+            ),
         }
     }
 

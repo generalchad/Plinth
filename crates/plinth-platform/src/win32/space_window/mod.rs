@@ -13,6 +13,7 @@
 //! (`window_state`) and is freed exactly once, in `WM_NCDESTROY`.
 
 mod frame;
+mod glide;
 mod highlight;
 mod mouse;
 mod paint;
@@ -56,6 +57,7 @@ use crate::win32::{
 
 pub(crate) use frame::resting_frame;
 use frame::{Frame, shadow_alpha, update_region};
+pub(crate) use glide::cancel as cancel_glide;
 pub(crate) use highlight::store_scene;
 use mouse::{
     apply_cursor, on_button_down, on_button_up, on_mouse_leave, on_mouse_move, on_mouse_wheel,
@@ -139,6 +141,8 @@ pub(super) struct SpaceState {
     cursor: CursorShape,
     /// The animation playing on the window, if any (`space_animation`).
     pub(super) animation: Option<Animation>,
+    /// Smooth per-item glide / crumple transitions on sort, Arrange, or lens refresh.
+    glide: glide::Glide,
     /// The settings window's highlight outline and its fade.
     highlight: highlight::Highlight,
     /// The window's visual tree, when composition gives it its blur.
@@ -185,6 +189,7 @@ pub(crate) fn create(options: SpaceWindowOptions) -> Result<HWND, PlatformError>
         tracking_leave: false,
         cursor: CursorShape::Arrow,
         animation: None,
+        glide: glide::Glide::new(),
         highlight: highlight::Highlight::new(),
         visuals: None,
         backing: Backing::WHOLE,
@@ -414,36 +419,7 @@ pub(crate) fn set_scene(hwnd: HWND, scene: SpaceScene) {
         screen_capture::set_excluded(shadow, scene.exclude_capture);
     }
     let prepared = PreparedScene::new(scene);
-    let drop_into = prepared.scene().drop_into;
-    // SAFETY: `hwnd` is a live space window; the borrow does not re-enter.
-    let applied = unsafe {
-        let applied = with_state(hwnd, |state| {
-            // A folding window keeps drawing its unfolded scene until the
-            // fold ends (`Animation::defer`).
-            let prepared = match state.animation.as_mut() {
-                Some(animation) => animation.defer(prepared),
-                None => Some(prepared),
-            };
-            let Some(prepared) = prepared else {
-                state.held_drop = Some(drop_into);
-                return false;
-            };
-            state.held_drop = None;
-            if let Some(painter) = state.painter.as_mut() {
-                painter.retain_icons(prepared.scene());
-            }
-            let previous = state.scene.as_ref().map(|scene| scene.scene().highlight);
-            state.highlight.follow(previous, prepared.scene(), hwnd);
-            state.scene = Some(prepared);
-            true
-        });
-        if applied == Some(true) {
-            space_animation::refresh_overlay(hwnd);
-            let _ = InvalidateRect(Some(hwnd), None, false);
-        }
-        applied
-    };
-    let _ = applied;
+    glide::apply_scene(hwnd, prepared);
 }
 
 /// Sets the pointer shown over the space. The app calls this while handling
@@ -649,6 +625,7 @@ unsafe extern "system" fn wndproc(
             messages::FRAME => {
                 frame_clock::handle(window, || {
                     space_animation::on_frame(window);
+                    glide::on_frame(window);
                     highlight::on_frame(window);
                 });
                 LRESULT(0)

@@ -317,6 +317,12 @@ pub struct SpaceScene {
     pub scroll_bar_v: Option<ScrollBarVisual>,
     /// Styled horizontal scroll bar visual (Details columns or List overflow).
     pub scroll_bar_h: Option<ScrollBarVisual>,
+    /// Current `(scroll, scroll_x)` pixel offsets so item-glide transitions
+    /// suppress gliding during scroll updates (ROADMAP F-95).
+    pub scroll_offset: (i32, i32),
+    /// Whether item position changes between scenes should glide smoothly
+    /// (ROADMAP F-95): enabled on spaces while animations play and not resizing.
+    pub glide_items: bool,
 }
 
 /// Complete geometry and styling for one painted scroll bar.

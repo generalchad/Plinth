@@ -36,16 +36,26 @@ pub(super) unsafe fn paint(window: HWND) {
                 state.id,
                 state.painter.take(),
                 state.scene.take(),
+                state.glide.take_state(),
                 frame,
                 state.animation.as_ref().map(Animation::frame),
             )
         });
-        let Some((id, Some(mut painter), scene, frame, transition)) = checked_out else {
+        let Some((id, Some(mut painter), scene, glide, frame, transition)) = checked_out else {
             let _ = ValidateRect(Some(window), None);
             return;
         };
         let started = Instant::now();
-        let painted = painter.paint(window, scene.as_ref(), frame, transition.as_ref());
+        let glide_now = glide
+            .as_ref()
+            .map(|active| (active, crate::win32::space_animation::now()));
+        let painted = painter.paint(
+            window,
+            scene.as_ref(),
+            frame,
+            transition.as_ref(),
+            glide_now,
+        );
         let elapsed = started.elapsed();
         let mut client = RECT::default();
         if GetClientRect(window, &mut client).is_ok() {
@@ -88,6 +98,7 @@ pub(super) unsafe fn paint(window: HWND) {
             if state.scene.is_none() {
                 state.scene = scene;
             }
+            state.glide.restore(glide);
             if let Some(visuals) = &mut state.visuals
                 && let Err(error) = visuals.mask_blur(masked)
             {

@@ -81,7 +81,7 @@ impl Painter {
                         D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
                         Some(&whole),
                     ),
-                    _ => self.draw_scene(ctx, prepared, frame, size, transition.contents),
+                    _ => self.draw_scene(ctx, prepared, frame, size, transition.contents, None),
                 },
             );
             // Only the band of cells the burn marks is drawn: the rest of
@@ -722,7 +722,7 @@ impl CellMask {
 ///
 /// # Safety
 /// Call between `BeginDraw` and `EndDraw` on `target`.
-unsafe fn with_layer(
+pub(super) unsafe fn with_layer(
     target: &ID2D1RenderTarget,
     layer: &ID2D1Layer,
     opacity: f32,

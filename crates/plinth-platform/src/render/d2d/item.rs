@@ -30,12 +30,12 @@ pub(super) fn grid_label_width(cell_width: f32) -> f32 {
 
 /// One item's strings, as the painter draws them.
 #[derive(Clone, Copy)]
-pub(super) struct ItemText<'a> {
-    pub(super) label: &'a [u16],
+pub(crate) struct ItemText<'a> {
+    pub(crate) label: &'a [u16],
     /// How many lines the label takes in an icon cell: one or two.
-    pub(super) lines: u8,
+    pub(crate) lines: u8,
     /// The Details cells after Name.
-    pub(super) cells: &'a [Vec<u16>],
+    pub(crate) cells: &'a [Vec<u16>],
 }
 /// The focus rectangle's alpha.
 const FOCUS_ALPHA: u8 = 220;

@@ -11,7 +11,7 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** section T's `T49` (item glide).
+- **Ready features:** none open in section T (all built, awaiting human checks in section V).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -386,12 +386,6 @@ with zero paint-path allocations; window orchestration is
     lag/seams, and idle CPU/GPU. Record findings and update D12 (delete example
     if keeping Windows' blur).
 
-- [ ] **T49. Items glide on sort, Arrange, or lens change (ROADMAP F-95;
-  platform, app, render).** **Seniors only.** Transition between two
-  `PreparedScene`s keyed by item id using pure frame math (deleted items
-  crumple away). **[needs human]** check: sort, Arrange, and refresh a lens
-  glide smoothly without flicker.
-
 ## P. Pay down what we found while working
 
 Pin inspection findings with a test first; keep regression tests with fixes.
@@ -661,6 +655,7 @@ sorting, and double-click folding cleanly.
 | T45 (Smoke, debug-only) | Choose Smoke from `--debug`'s Animation settings box (verify Settings leaves it out unless already chosen) and play Startup/Delete across backdrops at 100 %/150 % and ¼× speed: the space sublimates into tinted plumes rising past its frame under other apps (above `--on-top` spaces), title and items fly on the current and land in place with no blink or doubling on show handoff, Detail varies the plumes, mid-play reversal retraces the same wisps, no overlay window lingers after completion/delete/quit, and desktop-hosted spaces smoke without the overlay. |
 | T32 (GPU flames) | On Windows 11 with composition active (100 %/150 % and ¼× speed, all backdrops, multi-space burn): Burn flames render smoothly with soft bloom halo, exact smoke → flames → ash order, live drag/retarget tracking, proper z-order below other apps (and above `--on-top` spaces), and click-through verified by `scripts/zorder.ps1`; verify CPU fallback still renders identically on Windows 10 or with Transparency effects off. |
 | T33 (Heat haze) | On Windows 11 composition spaces at 100 %/150 % and ¼× speed: during Burn, icons and labels shimmer smoothly in a band strongest ~20 px above the glowing edge and completely still past ~60 px (and at rest); verify zero distortion on Windows 10 or with Transparency effects off. |
+| T49 (Item glide, F-95) | Sort a space or lens (Name/Date/Type/Size, ascending/descending), run Arrange (and Shake to tidy), and add/rename/delete files inside a live lens at 100 %/150 % across icon, List, Details, Tiles, and Content views: verify moved items glide smoothly without flicker, added items fade/scale in, deleted items crumple away, hovering or re-sorting mid-glide never snaps or jumps, scrolling/resizing/switching views stays instant, and turning Windows' Animation effects off disables gliding. |
 
 ### Settings window & packs
 

@@ -173,9 +173,14 @@ pub(crate) fn render_snapshot(
             .target
             .PushAxisAlignedClip(&clip, D2D1_ANTIALIAS_MODE_ALIASED);
         scratch.target.Clear(Some(&color_f(Color::TRANSPARENT)));
-        scratch
-            .painter
-            .draw_scene(ctx, prepared, frame, (width as f32, height as f32), true);
+        scratch.painter.draw_scene(
+            ctx,
+            prepared,
+            frame,
+            (width as f32, height as f32),
+            true,
+            None,
+        );
         scratch.target.PopAxisAlignedClip();
         let ended = scratch.target.EndDraw(None, None).is_ok();
         if ended {

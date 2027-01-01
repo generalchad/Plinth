@@ -602,8 +602,8 @@ what's new dots (`F-88`), step aside while presenting (`F-89`), theme pairs
 Remaining:
 1. Hover opacity (`F-32`).
 2. Title bar style (`F-28`: hidden/hover-only/always, alignment, size).
-3. Remaining animation work: item glide (`T49`). GPU flames & heat haze
-   (Win11) and Smoke (debug-only) are built (check pending).
+3. Remaining animation work: GPU flames & heat haze (Win11), Smoke (debug-only),
+   and item glide (`F-95`) are built (on-screen checks pending).
 4. Blurred spaces beyond DWM's 8 px corners (evaluating `T1` composition and
    `T22` own-blur spikes).
 
@@ -815,7 +815,7 @@ section V.
 | F-92 | Undo history menu | M5 | Built (D11; check pending) |
 | F-93 | Portable mode (`plinth.portable`) | M8 | Built (check pending) |
 | F-94 | Spaces per Windows Virtual Desktop | M6 | Deferred (D40; `IVirtualDesktopManager` skips tool windows) |
-| F-95 | Items glide on sort / arrange / refresh | M5 | Open (T49) |
+| F-95 | Items glide on sort / arrange / refresh | M5 | Built (check pending) |
 | F-96 | Shake to tidy | M5 | Built (check pending) |
 | F-97 | Pre-release update channel | M8 | Built (D6; check pending) |
 | F-98 | Hide from screen capture | M5 | Built (D34; check pending) |

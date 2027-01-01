@@ -42,16 +42,18 @@ impl MaskedIcons {
         self.0.clear();
     }
 
-    /// Drops the pictures of icons `scene` no longer shows.
-    pub(super) fn retain(&mut self, scene: &SpaceScene) {
+    /// Drops the pictures of icons `scene` no longer shows, keeping `extra`
+    /// icon ids (such as departing crumpling items during an item glide).
+    pub(super) fn retain(&mut self, scene: &SpaceScene, extra: &[u64]) {
         if self.0.is_empty() {
             return;
         }
         self.0.retain(|id, _| {
-            scene
-                .items
-                .iter()
-                .any(|item| item.icon.as_ref().is_some_and(|icon| icon.id() == *id))
+            extra.contains(id)
+                || scene
+                    .items
+                    .iter()
+                    .any(|item| item.icon.as_ref().is_some_and(|icon| icon.id() == *id))
         });
     }
 }

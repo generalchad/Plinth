@@ -147,6 +147,16 @@ impl PreparedScene {
                 cells,
             })
     }
+
+    /// Pre-encoded strings for the item at `index`, used to snapshot departing
+    /// items during an item glide (`render::glide`) without re-encoding UTF-16.
+    pub(crate) fn item_parts(&self, index: usize) -> (&[u16], u8, &[Vec<u16>]) {
+        (
+            self.labels[index].as_slice(),
+            self.label_lines[index],
+            self.cells[index].as_slice(),
+        )
+    }
 }
 
 /// How many lines each of `scene`'s `labels` takes. Only an icon grid whose

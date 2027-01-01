@@ -104,7 +104,7 @@ pub(crate) fn capture(prepared: &PreparedScene, width: u32, height: u32) -> Opti
                     &rect_f(0.0, items_top, width as f32, content_bottom),
                     D2D1_ANTIALIAS_MODE_ALIASED,
                 );
-                painter.draw_items(ctx, prepared);
+                painter.draw_items(ctx, prepared, None);
                 target.PopAxisAlignedClip();
             }
         }

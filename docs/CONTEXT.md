@@ -508,6 +508,12 @@ visible pages per scope.
   `debug_only` (Smoke) stay out of Settings unless already chosen while
   remaining selectable in `--debug`, and hand their flying title/item sprites
   back to the window without a gap on show completion.
+- Per-item glide (`render/glide.rs`, `render/d2d/glide.rs`,
+  `win32/space_window/glide.rs`, F-95) animates moved items smoothly, scales
+  arriving items in, and crumples deleted items away over 220 ms on sort,
+  Arrange, and lens updates when Windows animations are on (suppressing glide
+  during scrolls, space resizes, drags/marquees, renames, view changes, and on
+  the desktop layer).
 - `ZoomBar` (`win32/zoom_bar.rs`, `render/zoom_bar.rs`) is a topmost
   non-activating pop-up using the active space's theme.
 

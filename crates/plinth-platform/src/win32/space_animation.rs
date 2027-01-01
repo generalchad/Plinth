@@ -30,9 +30,9 @@ use crate::win32::frame_clock;
 use crate::win32::overlay::Overlay;
 use crate::win32::runtime;
 use crate::win32::space_window::{
-    Backing, clear_handoff, current_rect, handoff_or_drop, on_handoff_frame, seat_hidden,
-    set_visual_transform, show, show_backing, store_scene, sync_shadow, uses_composition,
-    with_state,
+    Backing, cancel_glide, clear_handoff, current_rect, handoff_or_drop, on_handoff_frame,
+    seat_hidden, set_visual_transform, show, show_backing, store_scene, sync_shadow,
+    uses_composition, with_state,
 };
 use crate::win32::system::{transparency_enabled, work_area_at};
 
@@ -256,9 +256,7 @@ pub(crate) struct Animation {
 impl Animation {
     pub(crate) fn frame(&self) -> TransitionFrame {
         let mut frame = self.playing.frame;
-        if self.overlay.as_ref().is_some_and(Overlay::hides_contents) {
-            frame.contents = false;
-        }
+        frame.contents = !self.overlay.as_ref().is_some_and(Overlay::hides_contents);
         frame
     }
 
@@ -514,6 +512,7 @@ fn resolve_effect(effect: PlayEffect, composed: bool) -> PlayEffect {
 
 unsafe fn start(window: HWND, mut play: Play, geometry: Geometry, purpose: Purpose<PreparedScene>) {
     clear_handoff(window);
+    cancel_glide(window);
     play.seed = next_seed(now());
     play.effect = resolve_effect(play.effect, uses_composition(window));
     let folded = matches!(purpose, Purpose::Fold { .. }).then_some(geometry.rolled);

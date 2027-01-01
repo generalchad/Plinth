@@ -159,6 +159,8 @@ pub fn desktop_layer_scene(
         },
         scroll_bar_v: None,
         scroll_bar_h: None,
+        scroll_offset: (0, 0),
+        glide_items: false,
     }
 }
 

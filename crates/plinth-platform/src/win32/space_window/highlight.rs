@@ -74,6 +74,7 @@ pub(crate) unsafe fn store_scene(window: HWND, scene: crate::render::PreparedSce
         with_state(window, |state| {
             let previous = state.scene.as_ref().map(|scene| scene.scene().highlight);
             state.highlight.follow(previous, scene.scene(), window);
+            state.glide.clear();
             state.scene = Some(scene);
             state.held_drop = None;
         });

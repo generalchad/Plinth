@@ -24,6 +24,7 @@ mod find_popup;
 mod frame;
 mod frame_spec;
 mod geometry;
+mod glide;
 mod glyph;
 pub(crate) mod gpu_flames;
 mod graphics;
@@ -58,6 +59,7 @@ pub(crate) use find_popup::FindPopupPainter;
 pub(crate) use frame_spec::{BorderStroke, PaintFrame};
 pub(crate) use glyph::rasterize;
 pub(crate) use guides::render_guides;
+pub(crate) use item::ItemText;
 pub(crate) use label_widths::{measure_label_widths, measure_title_width};
 pub(crate) use page_bar::PageBarPainter;
 pub use prepared::PreparedScene;
@@ -130,7 +132,7 @@ use geometry::{
 };
 pub(crate) use graphics::rebuild_text_formats;
 use graphics::{GRAPHICS, Graphics, graphics};
-use item::{ItemText, draw_item, draw_marquee};
+use item::{draw_item, draw_marquee};
 use label_lines::LabelLines;
 use text_formats::TextFormats;
 
@@ -274,20 +276,22 @@ impl Painter {
     }
 
     /// Paints `scene` in response to `WM_PAINT`, through `transition`'s
-    /// frame while one is running (ROADMAP D12).
+    /// frame while one is running (ROADMAP D12) and `glide` while items
+    /// rearrange (ROADMAP F-95).
     pub(crate) fn paint(
         &mut self,
         hwnd: HWND,
         scene: Option<&PreparedScene>,
         frame: PaintFrame,
         transition: Option<&TransitionFrame>,
+        glide: Option<(&crate::render::glide::ItemGlide, std::time::Duration)>,
     ) -> Result<(), PlatformError> {
         let mut ps = PAINTSTRUCT::default();
         // SAFETY: BeginPaint/EndPaint bracket the paint for this window; the
         // render target draws to the same HWND in between.
         unsafe { BeginPaint(hwnd, &mut ps) };
         let result = match scene {
-            Some(scene) => self.render(hwnd, scene, frame, transition),
+            Some(scene) => self.render(hwnd, scene, frame, transition, glide),
             None => Ok(()),
         };
         // SAFETY: matches the BeginPaint above.
@@ -305,8 +309,9 @@ impl Painter {
         prepared: &PreparedScene,
         frame: PaintFrame,
         transition: Option<&TransitionFrame>,
+        glide: Option<(&crate::render::glide::ItemGlide, std::time::Duration)>,
     ) -> Result<(), PlatformError> {
-        match self.draw(hwnd, prepared, frame, transition) {
+        match self.draw(hwnd, prepared, frame, transition, glide) {
             Err(PlatformError::Win32(error)) if is_device_lost(error.code()) => {
                 tracing::debug!("direct2d device lost; recreating on next paint");
                 self.release_device_resources(hwnd);
@@ -322,6 +327,7 @@ impl Painter {
         prepared: &PreparedScene,
         frame: PaintFrame,
         transition: Option<&TransitionFrame>,
+        glide: Option<(&crate::render::glide::ItemGlide, std::time::Duration)>,
     ) -> Result<(), PlatformError> {
         let graphics = graphics()?;
         let (resources, brush) = self.canvas.ensure(&graphics, hwnd)?;
@@ -357,6 +363,12 @@ impl Painter {
             None => None,
         };
 
+        let glide_layer = if transition.is_none() && glide.is_some() {
+            self.effects.layer(&resources).ok()
+        } else {
+            None
+        };
+
         let (target, origin) = self.canvas.begin()?;
         let ctx = DrawContext {
             target: &target,
@@ -371,7 +383,14 @@ impl Painter {
                 Some((transition, resources)) => {
                     self.draw_transition(ctx, prepared, frame, transition, resources, origin)
                 }
-                None => self.draw_scene(ctx, prepared, frame, size, true),
+                None => {
+                    let glide_draw = glide.map(|(glide, now)| glide::GlideDraw {
+                        glide,
+                        now,
+                        layer: glide_layer.as_ref(),
+                    });
+                    self.draw_scene(ctx, prepared, frame, size, true, glide_draw);
+                }
             }
         }
         self.canvas.end()?;
@@ -440,7 +459,7 @@ impl Painter {
             offscreen.BeginDraw();
             offscreen.Clear(Some(&color_f(Color::TRANSPARENT)));
             offscreen.SetTransform(&Matrix3x2::identity());
-            self.draw_scene(ctx, prepared, frame, size, true);
+            self.draw_scene(ctx, prepared, frame, size, true, None);
             offscreen.EndDraw(None, None)?;
             Ok(offscreen.GetBitmap()?)
         }
@@ -469,7 +488,7 @@ impl Painter {
             offscreen.BeginDraw();
             offscreen.Clear(Some(&color_f(Color::TRANSPARENT)));
             offscreen.SetTransform(&Matrix3x2::scale(scale.0, scale.1));
-            self.draw_scene(ctx, prepared, frame, size, true);
+            self.draw_scene(ctx, prepared, frame, size, true, None);
             offscreen.SetTransform(&Matrix3x2::identity());
             offscreen.EndDraw(None, None)?;
             Ok((offscreen.GetBitmap()?, source))
@@ -490,6 +509,7 @@ impl Painter {
         frame: PaintFrame,
         (width, height): (f32, f32),
         draw_contents: bool,
+        glide: Option<glide::GlideDraw<'_>>,
     ) {
         let DrawContext { target, brush, .. } = ctx;
         let scene = &prepared.scene;
@@ -595,7 +615,7 @@ impl Painter {
                         target.PushAxisAlignedClip(col_clip, D2D1_ANTIALIAS_MODE_ALIASED);
                     }
                     if draw_contents {
-                        self.draw_items(ctx, prepared);
+                        self.draw_items(ctx, prepared, glide);
                     }
                     if columns_clip.is_some() {
                         target.PopAxisAlignedClip();
@@ -698,50 +718,6 @@ impl Painter {
         }
     }
 
-    unsafe fn draw_items(&mut self, ctx: DrawContext, prepared: &PreparedScene) {
-        let scene = &prepared.scene;
-        let editing = prepared.edit_item.as_ref().map(|(id, _)| *id);
-        for (item, text) in scene.items.iter().zip(prepared.item_texts()) {
-            if Some(item.id) == editing {
-                continue;
-            }
-            let bitmap = item
-                .icon
-                .as_ref()
-                .and_then(|icon| self.item_bitmap(ctx.target, icon, scene.masked.icons));
-            // SAFETY: caller is inside BeginDraw/EndDraw.
-            unsafe { draw_item(ctx, scene, item, text, bitmap.as_ref(), None) };
-        }
-        // The rename box grows over the items below it, as Explorer's does, so
-        // draw the item being renamed last.
-        let Some((id, buffer)) = &prepared.edit_item else {
-            return;
-        };
-        let Some((item, text)) = scene
-            .items
-            .iter()
-            .zip(prepared.item_texts())
-            .find(|(item, _)| item.id == *id)
-        else {
-            return;
-        };
-        let bitmap = item
-            .icon
-            .as_ref()
-            .and_then(|icon| self.item_bitmap(ctx.target, icon, scene.masked.icons));
-        // SAFETY: caller is inside BeginDraw/EndDraw.
-        unsafe {
-            draw_item(
-                ctx,
-                scene,
-                item,
-                text,
-                bitmap.as_ref(),
-                Some(buffer.as_slice()),
-            )
-        };
-    }
-
     /// `icon` on the GPU, uploaded through `target` the first time.
     pub(super) fn bitmap_for(
         &mut self,
@@ -759,7 +735,13 @@ impl Painter {
     /// Drops cached bitmaps for icons `scene` no longer shows, so the cache
     /// is bounded by what is on screen rather than by everything ever shown.
     pub fn retain_icons(&mut self, scene: &SpaceScene) {
-        self.masked.retain(scene);
+        self.retain_icons_with_extra(scene, &[]);
+    }
+
+    /// Like [`retain_icons`], also keeping `extra` icon ids (such as departing
+    /// items crumpling away during an item glide).
+    pub(crate) fn retain_icons_with_extra(&mut self, scene: &SpaceScene, extra: &[u64]) {
+        self.masked.retain(scene, extra);
         if self.icons.is_empty() {
             return;
         }
@@ -769,11 +751,12 @@ impl Painter {
             .flat_map(|tabs| &tabs.tabs)
             .filter_map(|tab| tab.icon.as_ref()?.image());
         self.icons.retain(|id, _| {
-            scene
-                .title_icon
-                .as_ref()
-                .and_then(|title| title.picture.as_ref()?.image())
-                .is_some_and(|icon| icon.id() == *id)
+            extra.contains(id)
+                || scene
+                    .title_icon
+                    .as_ref()
+                    .and_then(|title| title.picture.as_ref()?.image())
+                    .is_some_and(|icon| icon.id() == *id)
                 || tab_icons.clone().any(|icon| icon.id() == *id)
                 || scene
                     .items
@@ -912,6 +895,8 @@ pub(crate) mod tests {
             },
             scroll_bar_v: None,
             scroll_bar_h: None,
+            scroll_offset: (0, 0),
+            glide_items: false,
         };
         PreparedScene::new(scene)
     }
@@ -992,11 +977,11 @@ pub(crate) mod tests {
             };
             let mut painter =
                 Painter::on_surface(&content, &blur_mask, &comp_graphics).expect("surface painter");
-            let first = painter.draw(window.0, &prepared, frame, None);
+            let first = painter.draw(window.0, &prepared, frame, None, None);
             // Recreate the thread's factories so `focus_stroke` belongs to a
             // different factory than the composition graphics device's.
             release_graphics();
-            let second = painter.draw(window.0, &prepared, frame, None);
+            let second = painter.draw(window.0, &prepared, frame, None, None);
 
             drop(painter);
             drop(content);

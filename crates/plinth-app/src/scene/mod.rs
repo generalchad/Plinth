@@ -180,6 +180,9 @@ pub struct ViewState {
     pub new_item_dots: HashMap<PathBuf, u8>,
     /// Unseen arrived items counted on a folded lens's title (ROADMAP F-88).
     pub folded_new_count: usize,
+    /// Whether item position changes between scenes should glide smoothly
+    /// (ROADMAP F-95).
+    pub glide_items: bool,
 }
 
 /// What a drop on `space` lands in: nothing while the desktop is locked, a
@@ -569,6 +572,8 @@ pub fn space_scene_with_details(
         },
         scroll_bar_v: bars.view.map(|bar| bar.to_visual(origin, palette)),
         scroll_bar_h: bars.columns.map(|bar| bar.to_visual(origin, palette)),
+        scroll_offset: (view.scroll, view.scroll_x),
+        glide_items: view.glide_items,
     };
     scene.lock_flash = (view.lock_flash && space.title_height > 0).then(|| {
         lock_flash_rect(
@@ -3124,5 +3129,37 @@ pub(crate) mod tests {
         assert_eq!(open.title, "Work");
         assert!(!open.title_keeps_end);
         assert_eq!(open.items[0].new_dot_alpha, 180);
+    }
+
+    #[test]
+    fn space_scene_carries_glide_items_and_scroll_offset_while_layer_disables_glide() {
+        let theme = Theme::default();
+        let space = work_space_after(|id| Command::SetFolded { id, folded: false });
+        let built = space_scene(
+            &space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState {
+                scroll: 24,
+                scroll_x: 12,
+                glide_items: true,
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert!(built.glide_items);
+        assert_eq!(built.scroll_offset, (24, 12));
+
+        let layer = desktop_layer_scene(
+            &plinth_core::DesktopLayer::default(),
+            plinth_core::Point::new(0, 0),
+            surface_look(&theme, &theme.palette(true)),
+            ViewState {
+                glide_items: true,
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert!(!layer.glide_items);
+        assert_eq!(layer.scroll_offset, (0, 0));
     }
 }

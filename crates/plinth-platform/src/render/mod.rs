@@ -10,6 +10,7 @@ pub mod dissolve;
 mod effect_sheet;
 pub mod find_popup;
 pub mod flames;
+pub(crate) mod glide;
 pub(crate) mod glyph;
 pub(crate) mod gpu_flames;
 pub mod guides;
