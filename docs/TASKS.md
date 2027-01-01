@@ -370,13 +370,9 @@ Read `ROADMAP.md` M10, D48, and D6 first.
 
 - [ ] **C45. Managed install and the deployment guide (ROADMAP F-86, D6;
   packaging, docs).**
-  - [ ] **C45b (senior, packaging, update).** WiX MSI target via
-    `cargo-packager` for machine-wide silent deployment alongside NSIS (keep
-    install root and user data separate, all-users startup entry, silent
-    switches/exit codes, auto-disable self-update on read-only install root).
-  - [ ] **C45c (junior, docs).** After: C45b. Write `docs/DEPLOYMENT.md`
-    (Intune Win32/MSI, Group Policy/ADMX, templates, cleanup). Update
-    `ROADMAP.md` section 7 and `CHANGELOG.md`.
+  - [ ] **C45c (junior, docs).** Write `docs/DEPLOYMENT.md` (Intune Win32/MSI,
+    Group Policy/ADMX, templates, cleanup). Update `ROADMAP.md` section 7 and
+    `CHANGELOG.md`.
 
 ## T. Animations (ROADMAP D12, D13, F-33)
 
@@ -791,6 +787,7 @@ sorting, and double-click folding cleanly.
 | E5–E7, E10–E12, F-45 auto-install, Update failure | Clean Win10/11 VMs (`R12`): zip includes `plinth-watchdog.exe`, per-user NSIS into `%LocalAppData%\Plinth.App` (no admin prompt), uninstall preserves config/storage, upgrade vX -> vY via tray & automatic 10 min idle install (portable greys auto-install), forced install failure (`TEMP=Z:\none`) relaunches old version with alert & icons intact. |
 | C55 (D6) | GitHub `update-prerelease` feed keeps Latest badge on stable; opt-in toggle switches feeds cleanly; turning off discards pending ready offer and rechecks stable. |
 | C41 (F-82, ARM64) | On a Windows 11 ARM64 device/VM: verify native ARM64 portable ZIP and `arm64-setup.exe` install into `%LocalAppData%\Plinth.App`, watchdog recovery, Debug Diagnostics reporting `aarch64-pc-windows-msvc` / `windows-aarch64`, and in-app update selecting the ARM64 feed; verify `arm64-setup.exe` refuses to install on an x64 PC. |
+| C45 (F-86, MSI) | On a clean Windows 10/11 x64 VM: run `msiexec /i plinth_<ver>_x64_en-US.msi /qn /norestart` (exit 0), verify files in `C:\Program Files\Plinth`, `HKLM\Software\Microsoft\Windows\CurrentVersion\Run\Plinth`, Start Menu shortcut, and no Public Desktop shortcut; verify `STARTWITHWINDOWS=0` omits the Run entry and `DESKTOPSHORTCUT=1` creates the Public Desktop shortcut; sign in as a standard user and verify `Settings → Updates & About` + Debug Diagnostics show `managed/read-only` with self-update disabled; upgrade silently to a newer MSI and uninstall (`msiexec /x ... /qn`) verifying user config/storage under `%AppData%\Plinth` / `%LocalAppData%\Plinth` stay intact. |
 | DeskSpace → Plinth upgrade | Sandbox/spare account: install `deskspace_0.4.1_x64-setup.exe`, enable Start with Windows, run Plinth installer (interactive and `/P /R` with takeover on): DeskSpace uninstalls cleanly, icons restore, config/storage migrate intact. |
 | C52 (F-93) | Empty `plinth.portable` beside `plinth.exe`: config/storage/icons/packs stay local, skips DeskSpace migration, zero Run-key or desktop-verb registry writes. |
 | P49, P50 | Multi-space composition clicks/folds/font Apply never show stale/other-space/blank frames. Cross-space Ctrl/Shift click & independent ticks delete only from the active space. |

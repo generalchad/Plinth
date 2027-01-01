@@ -62,8 +62,8 @@ One-time setup (maintainer, after SignPath Foundation approval):
 1. In the SignPath project, configure two Artifact Configurations:
    - `binaries`: signs `plinth.exe` and `plinth-watchdog.exe` inside the
      uploaded ZIP artifact.
-   - `installer`: signs the `*-setup.exe` installer inside the uploaded ZIP
-     artifact.
+   - `installer`: signs the `*-setup.exe` NSIS installers and the x64
+     `*_x64_*.msi` WiX installer inside the uploaded ZIP artifact.
 2. Add two repository secrets (Settings -> Secrets and variables -> Actions):
    - `SIGNPATH_API_TOKEN`
    - `SIGNPATH_ORGANIZATION_ID`
@@ -110,13 +110,14 @@ Never delete an `icons-*` release: shipped builds download it by its revision.
 7. Watch the workflow: `gh run watch`. When SignPath signing is enabled,
    approve the signing requests (binaries first, then the installer, for both
    x64 and ARM64) in the SignPath dashboard while the workflow waits.
-8. Download the x64 and ARM64 zips and installers
-   (`plinth_<version>_x64-setup.exe` and `plinth_<version>_arm64-setup.exe`)
-   from the release page, check each zip's `.sha256`, verify the Authenticode
-   signatures under Properties > Digital Signatures (or with
-   `Get-AuthenticodeSignature`) when SignPath signing is enabled, and smoke-test
-   the zip with a scratch `--config` and the installer by installing and
-   uninstalling it.
+8. Download the x64 and ARM64 zips, per-user NSIS installers
+   (`plinth_<version>_x64-setup.exe` and `plinth_<version>_arm64-setup.exe`),
+   and (on stable tags) the machine-wide x64 MSI
+   (`plinth_<version>_x64_en-US.msi`) from the release page, check each
+   `.sha256`, verify the Authenticode signatures under Properties > Digital
+   Signatures (or with `Get-AuthenticodeSignature`) when SignPath signing is
+   enabled, and smoke-test the zip with a scratch `--config` and the
+   installers by installing and uninstalling them.
 9. Replace the generated release notes on the GitHub release page with the
    version's `CHANGELOG.md` section.
 
@@ -148,10 +149,14 @@ Never delete an `icons-*` release: shipped builds download it by its revision.
    - **Build installer**: `cargo packager -p plinth-app --release --target
      <triple> --formats nsis`, writing `plinth_<version>_x64-setup.exe` or
      `plinth_<version>_arm64-setup.exe`;
+   - **Build WiX MSI installer** (stable x64 tags only): `cargo packager -p
+     plinth-app --release --target x86_64-pc-windows-msvc --formats wix`,
+     writing `plinth_<version>_x64_en-US.msi` from `packaging/wix/main.wxs`
+     with a matching `.sha256` checksum;
    - **Sign installer with SignPath**: only when `SIGNPATH_API_TOKEN` and
-     `SIGNPATH_ORGANIZATION_ID` are set. Submits the NSIS installer to SignPath,
-     verifies its Authenticode signature, and replaces the installer before
-     minisign runs;
+     `SIGNPATH_ORGANIZATION_ID` are set. Submits each NSIS installer (and the
+     x64 MSI on stable tags) to SignPath, verifies its Authenticode signature,
+     and replaces the installer before minisign runs;
    - **Sign installer for the update feed**: only when `PLINTH_MINISIGN_KEY`
      (or legacy `DESKSPACE_MINISIGN_KEY`) is set. Runs `cargo packager signer
      sign` on the installer and writes that architecture's feed entry fragment;
@@ -164,10 +169,11 @@ Never delete an `icons-*` release: shipped builds download it by its revision.
    - **Build multi-architecture update feed**: when signed feed fragments are
      present, merges both `windows-x86_64` and `windows-aarch64` entries into
      one `latest.json` (failing if either architecture is missing);
-   - **Publish**: `gh release create <tag>` with both installers, both zips,
-     both `.sha256` files, and `latest.json` (when signed), adding
-     `--prerelease` when the tag contains `-`. Any existing release for the
-     tag is deleted first, so re-running after moving a tag is idempotent;
+   - **Publish**: `gh release create <tag>` with both NSIS installers, both
+     zips, both zip `.sha256` files, the x64 MSI and its `.sha256` (on stable
+     tags), and `latest.json` (when signed), adding `--prerelease` when the
+     tag contains `-`. Any existing release for the tag is deleted first, so
+     re-running after moving a tag is idempotent;
    - **Refresh the pre-release update feed**: with a feed, `gh release upload
      update-prerelease latest.json --clobber`, unless the feed already there
      names a newer version.

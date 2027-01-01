@@ -692,19 +692,24 @@ mod tests {
         assert!(!store.allows_lens(Path::new("C:/nowhere/other/../storage/sub")));
     }
 
-    /// ROADMAP D6: the installer's install root (`%LocalAppData%\Plinth.App`)
-    /// must never contain the config or the stored files, or uninstalling would
-    /// delete the user's data.
+    /// ROADMAP D6: neither the per-user NSIS install root
+    /// (`%LocalAppData%\Plinth.App`) nor the machine-wide WiX MSI install root
+    /// (`%ProgramFiles%\Plinth`) may contain the config or stored files, or
+    /// uninstalling would delete the user's data.
     #[test]
     fn user_data_is_outside_the_install_root() {
         let Ok(store) = ConfigStore::discover() else {
             return;
         };
-        let Some(local) = std::env::var_os("LOCALAPPDATA") else {
-            return;
-        };
-        let install_root = PathBuf::from(local).join("Plinth.App");
-        assert!(!is_inside(store.path(), &install_root));
-        assert!(!is_inside(store.storage_dir(), &install_root));
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            let per_user_root = PathBuf::from(local).join("Plinth.App");
+            assert!(!is_inside(store.path(), &per_user_root));
+            assert!(!is_inside(store.storage_dir(), &per_user_root));
+        }
+        if let Some(program_files) = std::env::var_os("ProgramFiles") {
+            let machine_root = PathBuf::from(program_files).join("Plinth");
+            assert!(!is_inside(store.path(), &machine_root));
+            assert!(!is_inside(store.storage_dir(), &machine_root));
+        }
     }
 }

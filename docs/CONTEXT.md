@@ -662,13 +662,20 @@ Moved to `ROADMAP.md` section 7 (kept for stable section numbering).
   `%LocalAppData%\Plinth.App` (separate from `%LocalAppData%\Plinth`),
   silently uninstalls legacy DeskSpace v0.4.1, refuses installing ARM64 builds
   on non-ARM64 hosts (`packaging/nsis/installer.nsi`), and stays unsigned until
-  `R10` SignPath secrets are enabled. Opt-in minisign-signed `latest.json`
-  updater (`plinth-update`, `Platform::feed_key` for `windows-x86_64` and
-  `windows-aarch64`, `Flow::follow`) supports quiet-moment auto-install (10 min
-  idle) and `update-prerelease` channel; failed installs relaunch with
-  `Cli::relaunch_args` without repeating one-shot flags/verbs. Disabled when
-  `UPDATE_PUBKEY` is unset. Reproducible via `--remap-path-prefix` / `/Brepro`.
-  Apache-2.0 (`LICENSE` and `NOTICE` ship in releases).
+  `R10` SignPath secrets are enabled. Stable x64 releases also ship a
+  machine-wide WiX MSI (`packaging/wix/main.wxs`) installing into
+  `%ProgramFiles%\Plinth` with an optional all-users `HKLM` Run entry
+  (`STARTWITHWINDOWS=1`) and opt-in Public Desktop shortcut
+  (`DESKTOPSHORTCUT=0`). `plinth_update::install_kind` (`InstallKind`)
+  automatically disables in-app self-update on machine-wide Program Files and
+  read-only install roots (`InstallKind::ManagedReadOnly`). Opt-in
+  minisign-signed `latest.json` updater (`plinth-update`, `Platform::feed_key`
+  for `windows-x86_64` and `windows-aarch64`, `Flow::follow`) supports
+  quiet-moment auto-install (10 min idle) and `update-prerelease` channel;
+  failed installs relaunch with `Cli::relaunch_args` without repeating
+  one-shot flags/verbs. Disabled when `UPDATE_PUBKEY` is unset. Reproducible
+  via `--remap-path-prefix` / `/Brepro`. Apache-2.0 (`LICENSE` and `NOTICE`
+  ship in releases).
 
 ## 11. Glossary
 

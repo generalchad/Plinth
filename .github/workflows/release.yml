@@ -42,9 +42,14 @@ jobs:
           - target: x86_64-pc-windows-msvc
             feed_key: windows-x86_64
             nsis_arch: x64
+            build_msi: true
+          # cargo-packager 0.11.8 bundles WiX 3.11, which only builds x64/x86
+          # MSIs; ARM64 ships NSIS + portable ZIP (and x64 MSI runs on ARM64
+          # under emulation) until cargo-packager adopts WiX 4+.
           - target: aarch64-pc-windows-msvc
             feed_key: windows-aarch64
             nsis_arch: arm64
+            build_msi: false
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain
@@ -180,6 +185,72 @@ jobs:
             throw "Signature check failed for $($signed.FullName): $($sig.Status)"
           }
           Copy-Item -Path $signed.FullName -Destination $env:SETUP -Force
+      # Machine-wide WiX MSI for enterprise silent deployment (ROADMAP F-86,
+      # D6). WiX requires strictly numeric major.minor.patch[.build] versions,
+      # so pre-release tags containing `-` skip MSI generation.
+      - name: Build WiX MSI installer
+        if: ${{ matrix.build_msi }}
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          NSIS_ARCH: ${{ matrix.nsis_arch }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REF_NAME -match '-') {
+            Write-Host "Skipping WiX MSI for pre-release tag $env:GITHUB_REF_NAME (MSI requires numeric versions)"
+            exit 0
+          }
+          cargo packager -p plinth-app --release --target $env:TARGET --formats wix
+          $msi = Get-ChildItem "target/$env:TARGET/release/*_${env:NSIS_ARCH}_*.msi" | Select-Object -First 1
+          if (-not $msi) { throw "cargo-packager produced no *_${env:NSIS_ARCH}_*.msi under target/$env:TARGET/release" }
+          "MSI=$($msi.FullName)" >> $env:GITHUB_ENV
+      - name: Upload unsigned MSI installer for SignPath
+        id: upload_unsigned_msi
+        if: ${{ steps.signpath.outputs.enabled == 'true' && env.MSI != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-msi-${{ matrix.nsis_arch }}
+          path: ${{ env.MSI }}
+          retention-days: 1
+      - name: Sign MSI installer with SignPath
+        if: ${{ steps.signpath.outputs.enabled == 'true' && env.MSI != '' }}
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'plinth' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIG || 'installer' }}
+          github-artifact-id: ${{ steps.upload_unsigned_msi.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signpath-signed-msi
+      - name: Install and verify signed MSI installer
+        if: ${{ steps.signpath.outputs.enabled == 'true' && env.MSI != '' }}
+        shell: pwsh
+        env:
+          NSIS_ARCH: ${{ matrix.nsis_arch }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $searchRoot = 'signpath-signed-msi'
+          $zips = @(Get-ChildItem -Path $searchRoot -Filter '*.zip' -File -Recurse)
+          if ($zips.Count -gt 0) {
+            $extractDir = Join-Path $searchRoot 'extracted'
+            New-Item -ItemType Directory -Force $extractDir | Out-Null
+            foreach ($zip in $zips) {
+              Expand-Archive -Path $zip.FullName -DestinationPath $extractDir -Force
+            }
+            $searchRoot = $extractDir
+          }
+          $found = @(Get-ChildItem -Path $searchRoot -Filter "*_${env:NSIS_ARCH}_*.msi" -File -Recurse)
+          if ($found.Count -ne 1) {
+            throw "Expected 1 signed *_${env:NSIS_ARCH}_*.msi under $searchRoot, found $($found.Count)"
+          }
+          $signed = $found[0]
+          $sig = Get-AuthenticodeSignature -FilePath $signed.FullName
+          if ($sig.Status -ne 'Valid') {
+            throw "Signature check failed for $($signed.FullName): $($sig.Status)"
+          }
+          Copy-Item -Path $signed.FullName -Destination $env:MSI -Force
       # `secrets` cannot be used in an `if` expression, so this step alone
       # reads the key and reports only whether it exists.
       - name: Check for the signing key
@@ -229,6 +300,13 @@ jobs:
           (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() + "  $name.zip" |
             Out-File -Encoding ascii "$zip.sha256"
           Copy-Item -Path $env:SETUP -Destination release-assets/files/
+          if ($env:MSI) {
+            $msiName = Split-Path $env:MSI -Leaf
+            $msiDest = "release-assets/files/$msiName"
+            Copy-Item -Path $env:MSI -Destination $msiDest
+            (Get-FileHash $msiDest -Algorithm SHA256).Hash.ToLower() + "  $msiName" |
+              Out-File -Encoding ascii "$msiDest.sha256"
+          }
       - name: Upload architecture release assets
         uses: actions/upload-artifact@v4
         with:
@@ -290,8 +368,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $assets = @(Get-ChildItem -Path release-assets/files -File | Sort-Object Name | Select-Object -ExpandProperty FullName)
-          if ($assets.Count -ne 6) {
-            throw "Expected 6 release files (2 installers, 2 zips, 2 sha256 files), found $($assets.Count)"
+          $expectedCount = if ($env:GITHUB_REF_NAME -match '-') { 6 } else { 8 }
+          if ($assets.Count -ne $expectedCount) {
+            throw "Expected $expectedCount release files (2 NSIS installers, 2 zips, 2 zip sha256 files, plus x64 MSI + sha256 on stable tags), found $($assets.Count)"
           }
           if ($env:FEED) { $assets += $env:FEED }
           # A forced tag update re-runs this workflow. Replace any release that

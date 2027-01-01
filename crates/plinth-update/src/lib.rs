@@ -22,6 +22,7 @@
 
 use std::io::Read;
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use cargo_packager_updater::{
@@ -232,19 +233,136 @@ fn check_endpoint(
     }))
 }
 
-/// Whether this executable is the installed build (under
-/// `%LOCALAPPDATA%\Plinth.App`, where `packaging/nsis/installer.nsi` puts
-/// it) rather than a portable copy. Only the installed build can replace
-/// itself; a portable build only points the user at the release page.
-pub fn is_installed() -> bool {
-    let Some(local) = std::env::var_os("LOCALAPPDATA") else {
-        return false;
-    };
-    std::env::current_exe().is_ok_and(|exe| is_installed_at(Path::new(&local), &exe))
+/// How this copy of Plinth is installed, governing whether it can update
+/// itself in place (ROADMAP D6, F-86).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallKind {
+    /// Per-user NSIS installation under `%LOCALAPPDATA%\Plinth.App` whose
+    /// install directory is writable by the current user: supports self-update.
+    PerUser,
+    /// Machine-wide MSI install under Program Files, or any read-only install
+    /// directory: self-update is disabled automatically so updates remain
+    /// under IT management.
+    ManagedReadOnly,
+    /// Portable ZIP or development build outside standard install roots:
+    /// notify-only (points to the release page instead of running an installer).
+    Portable,
 }
 
-fn is_installed_at(local_app_data: &Path, exe: &Path) -> bool {
-    exe.starts_with(local_app_data.join("Plinth.App"))
+impl InstallKind {
+    /// Short human-readable label for Debug Diagnostics.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::PerUser => "per-user",
+            Self::ManagedReadOnly => "managed/read-only",
+            Self::Portable => "portable",
+        }
+    }
+}
+
+/// Process state: cached install classification so Settings repaints and
+/// diagnostics do not probe the install directory repeatedly.
+static INSTALL_KIND: OnceLock<InstallKind> = OnceLock::new();
+
+/// Classifies the running executable's installation mode once per process.
+pub fn install_kind() -> InstallKind {
+    *INSTALL_KIND.get_or_init(|| {
+        let Ok(exe) = std::env::current_exe() else {
+            return InstallKind::Portable;
+        };
+        let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
+        let program_files = std::env::var_os("ProgramFiles").map(std::path::PathBuf::from);
+        let program_files_x86 = std::env::var_os("ProgramFiles(x86)").map(std::path::PathBuf::from);
+        let writable = install_root_is_writable(&exe);
+        classify_install(
+            &exe,
+            local.as_deref(),
+            program_files.as_deref(),
+            program_files_x86.as_deref(),
+            writable,
+        )
+    })
+}
+
+/// Whether this executable is a writable per-user install (under
+/// `%LOCALAPPDATA%\Plinth.App`, where `packaging/nsis/installer.nsi` puts it)
+/// that can replace itself in place. Machine-wide MSI installs under Program
+/// Files, read-only install roots, and portable copies return `false` so
+/// self-update is disabled automatically (ROADMAP D6, F-86).
+pub fn is_installed() -> bool {
+    install_kind() == InstallKind::PerUser
+}
+
+fn classify_install(
+    exe: &Path,
+    local_app_data: Option<&Path>,
+    program_files: Option<&Path>,
+    program_files_x86: Option<&Path>,
+    writable: bool,
+) -> InstallKind {
+    let under_program_files = [program_files, program_files_x86]
+        .into_iter()
+        .flatten()
+        .any(|root| path_starts_with_ci(exe, root));
+    if under_program_files {
+        return InstallKind::ManagedReadOnly;
+    }
+    if !writable {
+        return InstallKind::ManagedReadOnly;
+    }
+    if local_app_data.is_some_and(|local| path_starts_with_ci(exe, &local.join("Plinth.App"))) {
+        InstallKind::PerUser
+    } else {
+        InstallKind::Portable
+    }
+}
+
+/// Case-insensitive path prefix check matching Windows directory semantics.
+fn path_starts_with_ci(path: &Path, base: &Path) -> bool {
+    let mut path_comps = path.components();
+    for base_comp in base.components() {
+        let Some(comp) = path_comps.next() else {
+            return false;
+        };
+        if !comp
+            .as_os_str()
+            .to_string_lossy()
+            .eq_ignore_ascii_case(&base_comp.as_os_str().to_string_lossy())
+        {
+            return false;
+        }
+    }
+    base.components().next().is_some()
+}
+
+/// Checks whether the current user can write to `exe`'s install directory
+/// without replacing any existing file. Returns `false` if `exe` itself is
+/// read-only or its directory rejects file creation (for example, a read-only
+/// share or ACL-protected install root).
+fn install_root_is_writable(exe: &Path) -> bool {
+    if std::fs::metadata(exe).is_ok_and(|meta| meta.permissions().readonly()) {
+        return false;
+    }
+    let Some(dir) = exe.parent() else {
+        return false;
+    };
+    dir_is_writable(dir)
+}
+
+fn dir_is_writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(".plinth-write-probe-{}", std::process::id()));
+    let created = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe);
+    match created {
+        Ok(file) => {
+            drop(file);
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 /// Downloads the update package and verifies its signature. Blocking; call it
@@ -476,13 +594,83 @@ mod tests {
     }
 
     #[test]
-    fn only_a_copy_under_the_install_root_is_installed() {
-        let local = Path::new(r"C:\Users\me\AppData\Local");
-        let at = |exe: &str| is_installed_at(local, Path::new(exe));
-        assert!(at(r"C:\Users\me\AppData\Local\Plinth.App\plinth.exe"));
-        assert!(!at(r"C:\Users\me\AppData\Local\Plinth\plinth.exe"));
-        assert!(!at(r"C:\Users\me\AppData\Local\Plinth.App2\plinth.exe"));
-        assert!(!at(r"D:\Portable\Plinth.App\plinth.exe"));
+    fn only_a_writable_per_user_copy_under_the_install_root_is_self_updatable() {
+        let local = Some(Path::new(r"C:\Users\me\AppData\Local"));
+        let pf = Some(Path::new(r"C:\Program Files"));
+        let pf86 = Some(Path::new(r"C:\Program Files (x86)"));
+        let kind =
+            |exe: &str, writable: bool| classify_install(Path::new(exe), local, pf, pf86, writable);
+
+        assert_eq!(
+            kind(r"C:\Users\me\AppData\Local\Plinth.App\plinth.exe", true),
+            InstallKind::PerUser
+        );
+        assert_eq!(
+            kind(r"c:\users\ME\appdata\local\plinth.app\plinth.exe", true),
+            InstallKind::PerUser
+        );
+        // Read-only per-user install root disables self-update automatically.
+        assert_eq!(
+            kind(r"C:\Users\me\AppData\Local\Plinth.App\plinth.exe", false),
+            InstallKind::ManagedReadOnly
+        );
+        // Machine-wide MSI under Program Files disables self-update even if
+        // the current user has write rights (such as an administrator).
+        assert_eq!(
+            kind(r"C:\Program Files\Plinth\plinth.exe", true),
+            InstallKind::ManagedReadOnly
+        );
+        assert_eq!(
+            kind(r"C:\Program Files\Plinth\plinth.exe", false),
+            InstallKind::ManagedReadOnly
+        );
+        assert_eq!(
+            kind(r"C:\Program Files (x86)\Plinth\plinth.exe", true),
+            InstallKind::ManagedReadOnly
+        );
+        // Portable copies and wrong sibling folders never self-update.
+        assert_eq!(
+            kind(r"C:\Users\me\AppData\Local\Plinth\plinth.exe", true),
+            InstallKind::Portable
+        );
+        assert_eq!(
+            kind(r"C:\Users\me\AppData\Local\Plinth.App2\plinth.exe", true),
+            InstallKind::Portable
+        );
+        assert_eq!(
+            kind(r"D:\Portable\Plinth.App\plinth.exe", true),
+            InstallKind::Portable
+        );
+        assert_eq!(
+            kind(r"\\corp\share\Plinth\plinth.exe", false),
+            InstallKind::ManagedReadOnly
+        );
+
+        assert_eq!(InstallKind::PerUser.label(), "per-user");
+        assert_eq!(InstallKind::ManagedReadOnly.label(), "managed/read-only");
+        assert_eq!(InstallKind::Portable.label(), "portable");
+    }
+
+    #[test]
+    fn install_root_writability_detects_writable_dir_and_readonly_exe() {
+        let dir =
+            std::env::temp_dir().join(format!("plinth-update-writable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("plinth.exe");
+        std::fs::write(&exe, b"bin").unwrap();
+
+        assert!(install_root_is_writable(&exe));
+
+        let orig_perms = std::fs::metadata(&exe).unwrap().permissions();
+        let mut readonly = orig_perms.clone();
+        readonly.set_readonly(true);
+        std::fs::set_permissions(&exe, readonly).unwrap();
+        assert!(!install_root_is_writable(&exe));
+
+        std::fs::set_permissions(&exe, orig_perms).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!dir_is_writable(&dir), "missing directory is not writable");
     }
 
     #[test]
@@ -816,6 +1004,57 @@ mod tests {
         assert!(
             template.contains(r#"$LOCALAPPDATA\${PRODUCTNAME}.App"#),
             "installer.nsi must keep the per-user install root separate from user data"
+        );
+    }
+
+    #[test]
+    fn the_wix_template_configures_machine_wide_silent_install_and_startup() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let template = std::fs::read_to_string(root.join("packaging/wix/main.wxs")).unwrap();
+        let cargo = std::fs::read_to_string(root.join("crates/plinth-app/Cargo.toml")).unwrap();
+        let workflow = std::fs::read_to_string(root.join(".github/workflows/release.yml")).unwrap();
+
+        assert!(
+            template.contains(r#"InstallScope="perMachine""#),
+            "main.wxs must install perMachine for silent enterprise deployment"
+        );
+        assert!(
+            !template.contains(r#"<Property Id="ALLUSERS""#),
+            "InstallScope=\"perMachine\" already emits ALLUSERS=1 in WiX 3"
+        );
+        assert!(
+            template.contains(r#"PlatformProgramFilesFolder = "ProgramFiles64Folder""#),
+            "main.wxs must install under ProgramFiles64Folder, separate from user data"
+        );
+        assert!(
+            !template.contains("LocalAppDataFolder") && !template.contains("AppDataFolder"),
+            "main.wxs must never install into or delete per-user AppData"
+        );
+        assert!(
+            template.contains(r#"Id="PrevInstallDirReg" Root="HKLM""#),
+            "PrevInstallDirReg must read HKLM for SYSTEM-context upgrades"
+        );
+        assert!(
+            template.contains(r#"Id="AllUsersRunEntry""#)
+                && template.contains(r#"<Condition>STARTWITHWINDOWS = 1</Condition>"#)
+                && template.contains(r#"Key="Software\Microsoft\Windows\CurrentVersion\Run""#)
+                && template.contains(r#"Name="Plinth""#),
+            "main.wxs must wire the all-users HKLM Run entry gated by STARTWITHWINDOWS"
+        );
+        assert!(
+            template.contains(r#"<Property Id="DESKTOPSHORTCUT" Value="0" Secure="yes" />"#)
+                && template.contains(r#"<Condition>DESKTOPSHORTCUT = 1</Condition>"#),
+            "main.wxs must gate the desktop shortcut via DESKTOPSHORTCUT"
+        );
+        assert!(
+            cargo.contains("[package.metadata.packager.wix]")
+                && cargo.contains(r#"template = "../../packaging/wix/main.wxs""#)
+                && cargo.contains(r#"icons = ["../../assets/plinth.ico"]"#),
+            "plinth-app/Cargo.toml must configure packager.wix template and icon"
+        );
+        assert!(
+            workflow.contains("--formats wix"),
+            "release.yml must build the WiX MSI target"
         );
     }
 

@@ -31,21 +31,23 @@ tracing-subscriber.workspace = true
 [build-dependencies]
 winresource = "0.1.31"
 
-# Windows installer and uninstaller, built by the CI-only `cargo-packager`
-# tool (ROADMAP D6, F-82). Run from the repository root (pass `--target
+# Windows installers and uninstaller, built by the CI-only `cargo-packager`
+# tool (ROADMAP D6, F-82, F-86). Run from the repository root (pass `--target
 # <triple>` for `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`):
 #   cargo build --release -p plinth-app --target <triple>
 #   cargo packager -p plinth-app --release --target <triple> --formats nsis
+#   cargo packager -p plinth-app --release --target x86_64-pc-windows-msvc --formats wix
 # `binaries` is explicit because the package has two bin targets and neither
 # is named `plinth-app`, so auto-detection would mark both as non-main.
 # cargo-packager changes into this package's directory before packaging, so
-# `resources`, `template`, and `installerIcon` are relative to it.
+# `icons`, `resources`, `template`, and `installerIcon` are relative to it.
 [package.metadata.packager]
 productName = "Plinth"
 identifier = "com.generalchad.plinth"
 publisher = "Timothy W. Brown"
 description = "A free and open-source desktop space organizer for Windows"
 homepage = "https://github.com/generalchad/Plinth"
+icons = ["../../assets/plinth.ico"]
 formats = ["nsis"]
 binaries = [
     { path = "plinth", main = true },
@@ -57,6 +59,9 @@ resources = ["../../LICENSE", "../../NOTICE", "../../README.md"]
 installMode = "currentUser"
 installerIcon = "../../assets/plinth.ico"
 template = "../../packaging/nsis/installer.nsi"
+
+[package.metadata.packager.wix]
+template = "../../packaging/wix/main.wxs"
 
 [lints]
 workspace = true

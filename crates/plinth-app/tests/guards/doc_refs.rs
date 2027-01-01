@@ -76,8 +76,8 @@ const CODE_EXTENSIONS: &[&str] = &[
     "rs", "ps1", "psm1", "psd1", "toml", "yml", "yaml", "nsi", "json",
 ];
 const PATH_EXTENSIONS: &[&str] = &[
-    "rs", "md", "toml", "ps1", "psm1", "psd1", "yml", "yaml", "json", "nsi", "txt", "lock", "ico",
-    "admx", "adml",
+    "rs", "md", "toml", "ps1", "psm1", "psd1", "yml", "yaml", "json", "nsi", "wxs", "txt", "lock",
+    "ico", "admx", "adml",
 ];
 
 #[test]
@@ -271,7 +271,7 @@ fn classify(token: &str) -> Option<Reference<'_>> {
     }
     let first = token.split_whitespace().next()?;
     if is_path_like(first) {
-        let artifact = [".exe", ".zip", ".sha256", ".sig"]
+        let artifact = [".exe", ".zip", ".msi", ".sha256", ".sig"]
             .iter()
             .any(|end| first.ends_with(end));
         return (!artifact).then_some(Reference::Path(first));

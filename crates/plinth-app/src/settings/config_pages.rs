@@ -158,15 +158,23 @@ fn icon_downloads_note() -> &'static str {
 
 fn updates_note() -> &'static str {
     if !plinth_update::is_configured() {
-        "This build cannot check for updates. Download new versions from the releases page."
-    } else if !plinth_update::is_installed() {
-        "The automatic check contacts GitHub about once a day. This portable copy only \
-         tells you about new versions; the installed version can update itself. \
-         Pre-releases try new features first and may have bugs."
-    } else {
-        "The automatic check contacts GitHub about once a day. An automatic update \
-         downloads in the background and installs after you have been away for 10 minutes. \
-         Pre-releases try new features first and may have bugs."
+        return "This build cannot check for updates. Download new versions from the releases page.";
+    }
+    match plinth_update::install_kind() {
+        plinth_update::InstallKind::ManagedReadOnly => {
+            "This installation is managed or read-only, so Plinth does not update itself. \
+             Ask your administrator or install new releases manually."
+        }
+        plinth_update::InstallKind::Portable => {
+            "The automatic check contacts GitHub about once a day. This portable copy only \
+             tells you about new versions; the installed version can update itself. \
+             Pre-releases try new features first and may have bugs."
+        }
+        plinth_update::InstallKind::PerUser => {
+            "The automatic check contacts GitHub about once a day. An automatic update \
+             downloads in the background and installs after you have been away for 10 minutes. \
+             Pre-releases try new features first and may have bugs."
+        }
     }
 }
 
