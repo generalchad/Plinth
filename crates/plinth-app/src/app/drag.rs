@@ -682,9 +682,10 @@ impl App {
         // A drop on a space already finished the open undo entry; a drag out
         // to Explorer is owned by Explorer's undo (ROADMAP D11).
         self.undo.cancel();
-        // The drop target may have moved some files out; drop any item whose
-        // file is gone, wherever it lives, and reconcile the loose layer.
-        self.prune_all_missing(ui);
+        // The drop target may have moved some dragged files out; check only
+        // matching items in normal spaces so lenses and unrelated paths never
+        // stall the UI thread, and reconcile the loose desktop layer.
+        self.prune_missing_paths(ui, &paths);
         self.resync_desktop_layer(ui);
         self.dismiss_peek(ui, super::visibility::PeekDismiss::DragOut);
     }

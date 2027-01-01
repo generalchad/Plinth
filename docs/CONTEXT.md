@@ -533,9 +533,12 @@ visible pages per scope.
 
 ### Desktop shell, watches, icons, DPI, hotkeys
 
-- `folder_watch/` runs one IOCP worker serving every `WatchKey` (including
-  `WatchKey::Store` and `WatchKey::PublicDesktop`). Stale listings drop by
-  folder path. Personal desktop watches feed `DesktopRules` even with
+- `folder_watch/` runs an IOCP worker (`"plinth-folder-watch"`) for local
+  watches and lazily spawns a separate worker (`"plinth-folder-watch-net"`)
+  for UNC paths and mapped network drives (`is_network_path`) with exponential
+  network-retry backoff and bounded shutdown (`DRAIN_MS`), so a dropped share
+  cannot stall local lenses, the desktop watch, or exit. Stale listings drop
+  by folder path. Personal desktop watches feed `DesktopRules` even with
   takeover off (first listing sets baseline). Start-menu changes and
   WinRT `PackageCatalog` Store-package events (`Event::AppsChanged`) refresh
   `Ui::installed_apps` after 5 s (`Timer::AppList`).

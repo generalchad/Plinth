@@ -9,6 +9,12 @@ use windows::Win32::Foundation::LPARAM;
 use windows::Win32::Globalization::{
     CSTR_EQUAL, CompareStringOrdinal, LCMAP_UPPERCASE, LCMapStringEx, LOCALE_NAME_INVARIANT,
 };
+use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+use windows::core::PCWSTR;
+
+/// Win32 `DRIVE_REMOTE` returned by `GetDriveTypeW` for mapped network drives.
+/// https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getdrivetypew
+const DRIVE_REMOTE: u32 = 4;
 
 /// Whether `a` and `b` are the same file name, ignoring case the way Windows
 /// does: `É` matches `é`, but `ß` does not match `SS`, because the comparison
@@ -83,6 +89,24 @@ pub fn is_inside(path: &Path, root: &Path) -> bool {
 pub fn same_volume(a: &Path, b: &Path) -> bool {
     match (a.components().next(), b.components().next()) {
         (Some(Component::Prefix(a)), Some(Component::Prefix(b))) => same_prefix(a.kind(), b.kind()),
+        _ => false,
+    }
+}
+
+/// Whether `path` targets a network share (a UNC path such as
+/// `\\server\share` or a mapped network drive whose `GetDriveTypeW` is
+/// `DRIVE_REMOTE`). Pure kernel/prefix check: never contacts the network.
+pub(crate) fn is_network_path(path: &Path) -> bool {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    match prefix.kind() {
+        Prefix::UNC(_, _) | Prefix::VerbatimUNC(_, _) => true,
+        Prefix::Disk(drive) | Prefix::VerbatimDisk(drive) => {
+            let root = [u16::from(drive), u16::from(b':'), u16::from(b'\\'), 0];
+            // SAFETY: `root` is a NUL-terminated UTF-16 drive root (`X:\`).
+            unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) == DRIVE_REMOTE }
+        }
         _ => false,
     }
 }
@@ -264,5 +288,15 @@ mod tests {
             OsStr::new("Report.txt"),
             OsStr::new("Report.csv")
         ));
+    }
+
+    #[test]
+    fn network_path_detects_unc_and_not_local_or_relative() {
+        assert!(is_network_path(Path::new(r"\\MINAS-MORGUL\Share")));
+        assert!(is_network_path(Path::new(
+            r"\\?\UNC\MINAS-MORGUL\Share\Docs"
+        )));
+        assert!(!is_network_path(&std::env::temp_dir()));
+        assert!(!is_network_path(Path::new("relative/path")));
     }
 }

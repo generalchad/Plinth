@@ -14,9 +14,9 @@ checks still awaiting a person.
 - **Ready features:** `C62c` (Epic/GOG discovery), `C53` (Virtual Desktops
   spike), and section T's `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke),
   and `T49` (item glide).
-- **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P52`
-  (network share hang), `P53` (Settings scope click), `P55` (taskbar menu),
-  `P18` (harness capture), `P38` (off-thread save standby).
+- **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P53`
+  (Settings scope click), `P55` (taskbar menu), `P18` (harness capture), `P38`
+  (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
   `R10`–`R23`), `C32` (deferred until Windows/OneDrive exposes sharing state),
   and `ROADMAP.md` section 8 ideas (`Y4`, `Y8`, `Y14`).
@@ -458,18 +458,6 @@ Tiers: **Juniors/interns** (local, no `unsafe`/threads/hooks/user files) and
 Paths starting with `app/` or `settings/` are relative to
 `crates/plinth-app/src/`.
 
-- [ ] **P52. Stay responsive when a lens's network share drops (fix;
-  thread).** Disconnecting a live share (`\\MINAS-MORGUL\Share`) stalled the
-  app until killed (2026-11-15); opening a dead UNC path blocks the watch
-  worker ~2.7 s per retry (`ERROR_BAD_NETPATH`). Capture live hangs and slow
-  exits separately with `TOOLS.md` section 4's `cdb -pv` recipe (check title
-  icon reads, `ShellExecuteExW`, `item_facts`, `remove_gone`, `drag_item_out`,
-  `FolderWatch::stop` join, `CancelIoEx`/`GetOverlappedResult`, icon worker).
-  Move blocking calls off the UI thread or stop waiting; bring stacks to
-  maintainer if a new thread or design change is needed. **[needs human]**
-  disconnect/reconnect live share while other spaces stay responsive and exit
-  is immediate.
-
 - [ ] **P12. Mask a swallowed Alt combination, if it matters (fix; key hook).**
   After `P12a`. If desktop focus cues show after swallowed Alt+Enter/Left/Up,
   `SendInput` down+up of unassigned `0xE8` (pure helper + test) and verify
@@ -781,6 +769,7 @@ sorting, and double-click folding cleanly.
 | DeskSpace → Plinth upgrade | Sandbox/spare account: install `deskspace_0.4.1_x64-setup.exe`, enable Start with Windows, run Plinth installer (interactive and `/P /R` with takeover on): DeskSpace uninstalls cleanly, icons restore, config/storage migrate intact. |
 | C52 (F-93) | Empty `plinth.portable` beside `plinth.exe`: config/storage/icons/packs stay local, skips DeskSpace migration, zero Run-key or desktop-verb registry writes. |
 | P49, P50 | Multi-space composition clicks/folds/font Apply never show stale/other-space/blank frames. Cross-space Ctrl/Shift click & independent ticks delete only from the active space. |
+| P52 (network share drop) | With a lens pointing at a live UNC share (or mapped network drive) alongside local lenses and normal spaces, disconnect the share (unplug/disable adapter or stop the share): verify other spaces stay responsive (hover tips, drags, menus, local lens updates all remain smooth), opening items/folders never freezes the UI thread, Ctrl+C / tray Exit finishes immediately, and reconnecting the share recovers the lens automatically. |
 | O6, O7, O8, P18b (script) | Run from unsandboxed `pwsh`: `Send-PlinthKey`, `Invoke-PlinthClick`, `Get-PlinthTrayRect`, `Invoke-PlinthDrop`, and `Capture state:` cloak diagnostics in `smoke.ps1` / `shadows.ps1 -Pixels`. |
 
 ## Found while working

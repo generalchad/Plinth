@@ -64,6 +64,9 @@ pub(super) struct Folder {
     /// The last unavailable reason reported for this watch, so a retry that
     /// switches between reasons (say Missing to Network) updates the app.
     pub(super) last_unavailable: Option<UnavailableReason>,
+    /// Consecutive network failures for exponential retry backoff, reset once
+    /// the folder opens and lists again.
+    pub(super) network_failures: u32,
     /// Whether this watched folder sits under a OneDrive account root.
     pub(super) in_onedrive: bool,
 }
@@ -153,20 +156,29 @@ impl Folder {
     /// went. Only a watch that lists its folder follows a rename.
     pub(super) fn moved(&self) -> Option<FolderListing> {
         let watch_path = self.watch_path();
-        if !watch_path.is_dir() {
-            if self.scope != WatchScope::OutsideStore {
-                return Some(FolderListing::Unavailable(reason_for_path(watch_path)));
+        match std::fs::metadata(watch_path) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => {
+                if self.scope != WatchScope::OutsideStore {
+                    return Some(FolderListing::Unavailable(UnavailableReason::Other));
+                }
+                let to = self.followed_move_target(watch_path);
+                return Some(match to {
+                    Some(to) => FolderListing::Moved { to },
+                    None => FolderListing::Unavailable(UnavailableReason::Other),
+                });
             }
-            let to = self
-                .open
-                .as_ref()
-                .and_then(|open| final_path(open.directory).ok())
-                .map(|to| plain_path(&to))
-                .filter(|to| follows_to(watch_path, to, &self.store) && to.is_dir());
-            return Some(match to {
-                Some(to) => FolderListing::Moved { to },
-                None => FolderListing::Unavailable(reason_for_path(watch_path)),
-            });
+            Err(io) => {
+                let reason = reason_for_io_error(&io);
+                if self.scope != WatchScope::OutsideStore || reason == UnavailableReason::Network {
+                    return Some(FolderListing::Unavailable(reason));
+                }
+                let to = self.followed_move_target(watch_path);
+                return Some(match to {
+                    Some(to) => FolderListing::Moved { to },
+                    None => FolderListing::Unavailable(reason),
+                });
+            }
         }
         match self.scope {
             WatchScope::OutsideStore | WatchScope::TreeOutsideStore => {
@@ -182,6 +194,14 @@ impl Folder {
                 .is_some_and(|resolved| !same_folder(&resolved, &self.store))
                 .then_some(FolderListing::Refused),
         }
+    }
+
+    fn followed_move_target(&self, watch_path: &Path) -> Option<PathBuf> {
+        self.open
+            .as_ref()
+            .and_then(|open| final_path(open.directory).ok())
+            .map(|to| plain_path(&to))
+            .filter(|to| follows_to(watch_path, to, &self.store) && to.is_dir())
     }
 
     /// The listing to report for `listing`, preferring a moved root to a
@@ -448,15 +468,11 @@ pub(super) fn reason_for_platform_error(error: &PlatformError) -> UnavailableRea
     }
 }
 
-fn reason_for_path(path: &Path) -> UnavailableReason {
-    match std::fs::metadata(path) {
-        Ok(_) => UnavailableReason::Other,
-        Err(io) => io
-            .raw_os_error()
-            .and_then(|code| u32::try_from(code).ok())
-            .map(classify_win32_error)
-            .unwrap_or(UnavailableReason::Other),
-    }
+fn reason_for_io_error(io: &std::io::Error) -> UnavailableReason {
+    io.raw_os_error()
+        .and_then(|code| u32::try_from(code).ok())
+        .map(classify_win32_error)
+        .unwrap_or(UnavailableReason::Other)
 }
 
 /// Whether a failed wait timed out rather than broke.
@@ -501,6 +517,7 @@ mod tests {
             open: None,
             retry_at: None,
             last_unavailable: None,
+            network_failures: 0,
             in_onedrive: false,
         };
         let moved = folder(&link).moved();
@@ -530,6 +547,7 @@ mod tests {
             open: None,
             retry_at: None,
             last_unavailable: None,
+            network_failures: 0,
             in_onedrive: false,
         };
         assert_eq!(folder.moved(), Some(FolderListing::Refused));

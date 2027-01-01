@@ -1,11 +1,12 @@
 //! The folder-watch worker thread and its completion-port loop.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use plinth_core::UnavailableReason;
-use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 use windows::Win32::System::IO::{GetQueuedCompletionStatus, OVERLAPPED};
 use windows::Win32::System::Threading::INFINITE;
@@ -20,10 +21,121 @@ use super::{
 use crate::error::PlatformError;
 use crate::input::FolderListing;
 
+/// Upper bound on exponential backoff for repeated network-share failures so a
+/// disconnected UNC path is not hammered every few seconds.
+const MAX_NETWORK_RETRY_MS: u64 = if cfg!(test) { 800 } else { 60_000 };
+
+/// An owned I/O completion port shared between `FolderWatch` and its worker so
+/// detaching a worker blocked in a dead SMB call never closes the handle out
+/// from under it.
+pub(super) struct CompletionPort(HANDLE);
+
+// SAFETY: an I/O completion port handle is explicitly thread-safe for
+// concurrent `PostQueuedCompletionStatus` / `GetQueuedCompletionStatus` calls;
+// `CloseHandle` runs once when the final `Arc<CompletionPort>` drops.
+unsafe impl Send for CompletionPort {}
+// SAFETY: same as `Send`.
+unsafe impl Sync for CompletionPort {}
+
+impl CompletionPort {
+    pub(super) fn new(handle: HANDLE) -> Self {
+        Self(handle)
+    }
+
+    pub(super) fn handle(&self) -> HANDLE {
+        self.0
+    }
+}
+
+impl Drop for CompletionPort {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` was created by `CreateIoCompletionPort` and is
+        // closed exactly once when both `FolderWatch` and its worker are done.
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+/// Coordinates clean shutdown between `FolderWatch::stop` and a worker thread
+/// so `stop` joins promptly on local watches and bounds its wait if the worker
+/// is stuck in a dead SMB syscall.
+pub(super) struct StopSignal {
+    stopping: AtomicBool,
+    exited: Mutex<bool>,
+    exited_cv: Condvar,
+}
+
+impl StopSignal {
+    pub(super) fn new() -> Self {
+        Self {
+            stopping: AtomicBool::new(false),
+            exited: Mutex::new(false),
+            exited_cv: Condvar::new(),
+        }
+    }
+
+    pub(super) fn request(&self) {
+        self.stopping.store(true, Ordering::Release);
+    }
+
+    pub(super) fn is_stopping(&self) -> bool {
+        self.stopping.load(Ordering::Acquire)
+    }
+
+    pub(super) fn mark_exited(&self) {
+        let mut exited = self.exited.lock().unwrap_or_else(PoisonError::into_inner);
+        *exited = true;
+        self.exited_cv.notify_all();
+    }
+
+    /// Waits up to `timeout` for the worker to exit. Returns `true` if exited.
+    pub(super) fn wait_exited(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut exited = self.exited.lock().unwrap_or_else(PoisonError::into_inner);
+        while !*exited {
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                return false;
+            };
+            let (guard, result) = self
+                .exited_cv
+                .wait_timeout(exited, remaining)
+                .unwrap_or_else(PoisonError::into_inner);
+            exited = guard;
+            if result.timed_out() {
+                return *exited;
+            }
+        }
+        true
+    }
+}
+
+struct ExitGuard(Arc<StopSignal>);
+
+impl Drop for ExitGuard {
+    fn drop(&mut self) {
+        self.0.mark_exited();
+    }
+}
+
+/// Retry delay after a failed open/list. Non-network failures keep the flat
+/// `RETRY_MS`; consecutive `UnavailableReason::Network` failures back off
+/// exponentially up to `MAX_NETWORK_RETRY_MS`.
+pub(super) fn retry_delay_ms(reason: Option<UnavailableReason>, network_failures: u32) -> u64 {
+    if reason != Some(UnavailableReason::Network) {
+        return RETRY_MS;
+    }
+    let shift = network_failures.saturating_sub(1).min(4);
+    RETRY_MS
+        .saturating_mul(1u64 << shift)
+        .min(MAX_NETWORK_RETRY_MS)
+}
+
 /// The worker: one completion port for every folder, a debounce clock per
 /// folder, and a retry clock for folders that are missing.
 pub(super) struct Worker {
-    pub(super) port: HANDLE,
+    pub(super) port: Arc<CompletionPort>,
+    pub(super) stop: Arc<StopSignal>,
     pub(super) target: HWND,
     pub(super) message: u32,
     pub(super) additions: Arc<Mutex<HashMap<usize, PendingWatch>>>,
@@ -44,6 +156,7 @@ pub(super) struct Worker {
 
 impl Worker {
     pub(super) fn run(mut self) -> Result<(), PlatformError> {
+        let _exit_guard = ExitGuard(Arc::clone(&self.stop));
         // SAFETY: this worker enters its own single-threaded apartment for
         // `SHGetPropertyStoreFromParsingName` when resolving OneDrive folder
         // states, matching the icon worker.
@@ -55,6 +168,9 @@ impl Worker {
 
     fn watch(&mut self) -> Result<(), PlatformError> {
         loop {
+            if self.stop.is_stopping() {
+                return Ok(());
+            }
             let now = millis(self.start);
             let timeout = self
                 .bursts
@@ -64,17 +180,21 @@ impl Worker {
             let mut transferred = 0u32;
             let mut key = 0usize;
             let mut overlapped: *mut OVERLAPPED = std::ptr::null_mut();
-            // SAFETY: `port` is live for the whole loop; the worker never
-            // dereferences the returned `overlapped` pointer.
+            // SAFETY: `port` is owned by `Arc<CompletionPort>` for the whole
+            // loop; the worker never dereferences the returned `overlapped`
+            // pointer.
             let waited = unsafe {
                 GetQueuedCompletionStatus(
-                    self.port,
+                    self.port.handle(),
                     &mut transferred,
                     &mut key,
                     &mut overlapped,
                     timeout,
                 )
             };
+            if self.stop.is_stopping() {
+                return Ok(());
+            }
             let now = millis(self.start);
             match waited {
                 Ok(()) if key == ADD_KEY => self.add(transferred as usize),
@@ -126,12 +246,13 @@ impl Worker {
             open: None,
             retry_at: None,
             last_unavailable: None,
+            network_failures: 0,
             in_onedrive: false,
         };
         let now = millis(self.start);
         let read_key = self.next_read_key;
         self.next_read_key += 1;
-        let listing = match folder.open(self.port, read_key) {
+        let listing = match folder.open(self.port.handle(), read_key) {
             Ok(()) => {
                 self.by_read.insert(read_key, slot);
                 let listing = folder.list();
@@ -155,7 +276,7 @@ impl Worker {
             }
         };
         let listed = matches!(listing, FolderListing::Listed(_));
-        folder.retry_at = (!listed).then_some(now + RETRY_MS);
+        schedule_retry(&mut folder, &listing, now);
         self.folders.insert(slot, folder);
         if !listed {
             // A listing that failed leaves the old handle watching a folder
@@ -267,7 +388,7 @@ impl Worker {
                 .unwrap_or(FolderListing::Unavailable(reason));
             self.close_open(slot);
             if let Some(folder) = self.folders.get_mut(&slot) {
-                folder.retry_at = Some(now_ms + RETRY_MS);
+                schedule_retry(folder, &listing, now_ms);
             }
             self.bursts.remove(slot);
             self.publish(slot, listing);
@@ -279,13 +400,16 @@ impl Worker {
     /// Lists every folder whose burst is due and posts the result.
     fn post_due(&mut self, now_ms: u64) {
         for slot in self.bursts.take_due(now_ms) {
+            if self.stop.is_stopping() {
+                return;
+            }
             let Some(folder) = self.folders.get_mut(&slot) else {
                 continue;
             };
             let listing = folder.list();
             let listing = folder.prefer_moved(listing);
             let listed = matches!(listing, FolderListing::Listed(_));
-            folder.retry_at = (!listed).then_some(now_ms + RETRY_MS);
+            schedule_retry(folder, &listing, now_ms);
             if !listed {
                 self.close_open(slot);
             }
@@ -303,6 +427,9 @@ impl Worker {
             .map(|(slot, _)| *slot)
             .collect();
         for slot in due {
+            if self.stop.is_stopping() {
+                return;
+            }
             let needs_open = self
                 .folders
                 .get(&slot)
@@ -312,7 +439,7 @@ impl Worker {
                 let read_key = self.next_read_key;
                 self.next_read_key += 1;
                 let result = match self.folders.get_mut(&slot) {
-                    Some(folder) => folder.open(self.port, read_key),
+                    Some(folder) => folder.open(self.port.handle(), read_key),
                     None => continue,
                 };
                 match result {
@@ -327,7 +454,7 @@ impl Worker {
                                 path = %folder.path.display(),
                                 "folder is still refused"
                             );
-                            folder.retry_at = Some(now_ms + RETRY_MS);
+                            schedule_retry(folder, &FolderListing::Refused, now_ms);
                         }
                         if changed {
                             self.publish(slot, FolderListing::Refused);
@@ -347,7 +474,7 @@ impl Worker {
                                 path = %folder.path.display(),
                                 "folder is still unavailable"
                             );
-                            folder.retry_at = Some(now_ms + RETRY_MS);
+                            schedule_retry(folder, &FolderListing::Unavailable(reason), now_ms);
                         }
                         if changed {
                             self.publish(slot, FolderListing::Unavailable(reason));
@@ -365,25 +492,15 @@ impl Worker {
                 };
                 let listing = folder.list();
                 let listing = folder.prefer_moved(listing);
+                schedule_retry(folder, &listing, now_ms);
                 match listing {
-                    FolderListing::Listed(list) => {
-                        folder.retry_at = None;
-                        Some(FolderListing::Listed(list))
-                    }
-                    listing @ FolderListing::Moved { .. } => {
-                        folder.retry_at = Some(now_ms + RETRY_MS);
-                        Some(listing)
-                    }
-                    FolderListing::Unavailable(reason) => {
-                        folder.retry_at = Some(now_ms + RETRY_MS);
-                        (folder.last_unavailable != Some(reason))
-                            .then_some(FolderListing::Unavailable(reason))
-                    }
-                    FolderListing::Refused => {
-                        folder.retry_at = Some(now_ms + RETRY_MS);
-                        (folder.last_unavailable != Some(UnavailableReason::Other))
-                            .then_some(FolderListing::Refused)
-                    }
+                    FolderListing::Listed(list) => Some(FolderListing::Listed(list)),
+                    listing @ FolderListing::Moved { .. } => Some(listing),
+                    FolderListing::Unavailable(reason) => (folder.last_unavailable != Some(reason))
+                        .then_some(FolderListing::Unavailable(reason)),
+                    FolderListing::Refused => (folder.last_unavailable
+                        != Some(UnavailableReason::Other))
+                    .then_some(FolderListing::Refused),
                 }
             };
             match recovered {
@@ -427,12 +544,21 @@ impl Worker {
             return;
         }
         self.next_check = now_ms + CHECK_MS;
-        let gone: Vec<(usize, FolderListing)> = self
+        let open_slots: Vec<usize> = self
             .folders
             .iter()
             .filter(|(_, folder)| folder.open.is_some())
-            .filter_map(|(slot, folder)| folder.moved().map(|listing| (*slot, listing)))
+            .map(|(slot, _)| *slot)
             .collect();
+        let mut gone = Vec::new();
+        for slot in open_slots {
+            if self.stop.is_stopping() {
+                return;
+            }
+            if let Some(listing) = self.folders.get(&slot).and_then(Folder::moved) {
+                gone.push((slot, listing));
+            }
+        }
         for (slot, listing) in gone {
             let path = self
                 .folders
@@ -443,7 +569,7 @@ impl Worker {
             }
             self.close_open(slot);
             if let Some(folder) = self.folders.get_mut(&slot) {
-                folder.retry_at = Some(now_ms + RETRY_MS);
+                schedule_retry(folder, &listing, now_ms);
             }
             self.bursts.remove(slot);
             self.publish(slot, listing);
@@ -506,11 +632,11 @@ impl Worker {
             let mut transferred = 0u32;
             let mut key = 0usize;
             let mut overlapped: *mut OVERLAPPED = std::ptr::null_mut();
-            // SAFETY: `port` is live until `FolderWatch::stop` closes it after
-            // this thread ends; the returned `overlapped` is not dereferenced.
+            // SAFETY: `port` is owned by `Arc<CompletionPort>` for the worker's
+            // lifetime; the returned `overlapped` is not dereferenced.
             let waited = unsafe {
                 GetQueuedCompletionStatus(
-                    self.port,
+                    self.port.handle(),
                     &mut transferred,
                     &mut key,
                     &mut overlapped,
@@ -531,6 +657,29 @@ impl Worker {
             for (_, read) in self.canceled.drain() {
                 std::mem::forget(read);
             }
+        }
+    }
+}
+
+/// Updates `folder.retry_at` and `folder.network_failures` from `listing`.
+fn schedule_retry(folder: &mut Folder, listing: &FolderListing, now_ms: u64) {
+    match listing {
+        FolderListing::Listed(_) => {
+            folder.network_failures = 0;
+            folder.retry_at = None;
+        }
+        FolderListing::Unavailable(UnavailableReason::Network) => {
+            folder.network_failures = folder.network_failures.saturating_add(1);
+            let delay = retry_delay_ms(Some(UnavailableReason::Network), folder.network_failures);
+            folder.retry_at = Some(now_ms + delay);
+        }
+        FolderListing::Unavailable(reason) => {
+            folder.network_failures = 0;
+            folder.retry_at = Some(now_ms + retry_delay_ms(Some(*reason), 0));
+        }
+        FolderListing::Moved { .. } | FolderListing::Refused => {
+            folder.network_failures = 0;
+            folder.retry_at = Some(now_ms + RETRY_MS);
         }
     }
 }

@@ -216,6 +216,10 @@ impl App {
         // the shell, never into the store or the lens's item list. Dropping on
         // a browsed lens breadcrumb targets that ancestor folder (ROADMAP F-75, D43).
         if let Some(folder) = self.lens_drop_folder_at(target, at) {
+            if self.unavailable_lenses.contains_key(&target) {
+                tracing::warn!(folder = %folder.display(), "lens folder is unavailable; drop ignored");
+                return;
+            }
             self.drop_into_lens(ui, folder, paths, action);
             return;
         }

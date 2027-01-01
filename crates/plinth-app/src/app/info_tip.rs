@@ -1,5 +1,6 @@
 //! `App` info tips: the delayed item tooltip.
 
+use plinth_core::ItemKind;
 use plinth_core::geometry::Point;
 use plinth_platform::Ui;
 
@@ -64,8 +65,11 @@ impl App {
             return;
         };
         let path = entry.path.clone();
+        let is_folder = entry.kind == ItemKind::Folder;
+        let size = entry.size;
+        let modified = entry.modified;
         let cell = self.surface_cell(surface, entry);
-        ui.show_info_tip(&path, Point::new(cell.x, cell.y));
+        ui.show_info_tip(&path, is_folder, size, modified, Point::new(cell.x, cell.y));
     }
 
     /// Hides any info tip and cancels its delay, for example when a click or

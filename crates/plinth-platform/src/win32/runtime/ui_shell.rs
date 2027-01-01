@@ -6,6 +6,10 @@ use crate::win32::file_op::OnCollision;
 use crate::win32::press_trace;
 use crate::win32::review_dialog::{self, ReviewPictures, ReviewText};
 use plinth_core::review::Review;
+use windows::Win32::System::Com::{
+    COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+};
+use windows::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
 
 impl Ui {
     /// Shows `review` in the review window and returns it as the user left it
@@ -29,12 +33,37 @@ impl Ui {
         unsafe { review_dialog::show(owner, text, review, pictures, dark) }
     }
 
-    /// Opens `path` with its default verb, as a double-click in Explorer does.
+    /// Opens `path` with its default verb off the UI thread, so a dead network
+    /// share cannot stall the message loop. Foreground rights are granted here
+    /// while handling the click or key before handing off to the worker.
     pub fn open_path(&mut self, path: &Path) {
-        let owner = with_runtime(|runtime| runtime.controller);
-        match shell_items::open(owner, path) {
-            Ok(()) => tracing::debug!(path = %path.display(), "opened item"),
-            Err(error) => tracing::warn!(%error, path = %path.display(), "could not open item"),
+        let path = path.to_path_buf();
+        // SAFETY: passes this process's foreground right to the launched app
+        // while handling the user's click/key on the UI thread.
+        unsafe {
+            let _ = AllowSetForegroundWindow(ASFW_ANY);
+        }
+        let spawned = std::thread::Builder::new()
+            .name("plinth-open".into())
+            .spawn(move || {
+                // SAFETY: Microsoft Learn recommends STA + `COINIT_DISABLE_OLE1DDE`
+                // before `ShellExecuteExW`, balanced with `CoUninitialize` on Ok.
+                let com = unsafe {
+                    CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)
+                };
+                match shell_items::open(None, &path) {
+                    Ok(()) => tracing::debug!(path = %path.display(), "opened item"),
+                    Err(error) => {
+                        tracing::warn!(%error, path = %path.display(), "could not open item");
+                    }
+                }
+                if com.is_ok() {
+                    // SAFETY: matches the `CoInitializeEx` call above on this thread.
+                    unsafe { CoUninitialize() };
+                }
+            });
+        if let Err(error) = spawned {
+            tracing::warn!(%error, "could not spawn worker to open item");
         }
     }
 
@@ -214,10 +243,18 @@ impl Ui {
         file_op::restore_recycled(owner, original, since)
     }
 
-    /// Shows Explorer's info tip for `path` near `at` (desktop coordinates).
-    /// Reused across hovers; call `hide_info_tip` when the pointer leaves.
-    pub fn show_info_tip(&mut self, path: &Path, at: Point) {
-        let text = info_tip::describe(path);
+    /// Shows Explorer's info tip for an item near `at` (desktop coordinates),
+    /// using the already-known `is_folder`, `size`, and `modified` facts so
+    /// hovering never blocks on disk or a disconnected network share.
+    pub fn show_info_tip(
+        &mut self,
+        path: &Path,
+        is_folder: bool,
+        size: Option<u64>,
+        modified: Option<u64>,
+        at: Point,
+    ) {
+        let text = info_tip::describe_item(path, is_folder, size, modified);
         self.show_text_tip(&text, at);
     }
 

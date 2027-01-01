@@ -33,6 +33,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- **Responsive lenses and immediate exit when a network share drops:** isolated UNC and mapped-drive folder watches onto a lazy network worker (`plinth-folder-watch-net`) with exponential retry backoff and bounded shutdown (`FolderWatch::stop`), eliminated redundant SMB stats in `Folder::moved`, moved `ShellExecuteExW` (`Ui::open_path`) off the UI thread, made hover info tips (`info_tip::describe_item`) pure with zero disk/network IO, skipped lenses and unrelated spaces in post-drag missing-file pruning, and guarded uncached network drag-image icons.
 - Space animations now pace at the full refresh rate of high-refresh displays (120/144/240 Hz) instead of falling back to 16 ms sleeps on sub-4 ms composition waits, and Magic lamp clears only vacated row spans and renders scanlines in fixed-point integer math for smoother high-refresh motion.
 - Magic lamp animations no longer flicker at handoff, notch title-bar bottom corners while attached, lose Acrylic/Blur wallpaper blur during travel, or shimmer as narrowed lines shrink, and upload only the changed bounding rectangle each frame.
 - Explorer's compressed/encrypted filename color and protected OS file

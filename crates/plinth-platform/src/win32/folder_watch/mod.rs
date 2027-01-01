@@ -20,10 +20,10 @@ use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use plinth_core::{ItemId, LensBuilder, LensRules};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, INVALID_HANDLE_VALUE};
+use windows::Win32::Foundation::{HWND, INVALID_HANDLE_VALUE};
 use windows::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE, FILE_NOTIFY_CHANGE_ATTRIBUTES, FILE_NOTIFY_CHANGE_DIR_NAME,
     FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE,
@@ -31,10 +31,11 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::IO::{CreateIoCompletionPort, PostQueuedCompletionStatus};
 
 use timing::Bursts;
-use worker::Worker;
+use worker::{CompletionPort, StopSignal, Worker};
 
 use crate::error::PlatformError;
 use crate::input::{FolderListing, WatchKey};
+use crate::win32::names::is_network_path;
 
 /// How long a change waits for the burst to settle before the app is woken.
 /// Long enough to fold a multi-file copy into one wake, short enough that the
@@ -139,10 +140,11 @@ struct LensUpdate {
     items: Vec<(PathBuf, ItemId, Option<u64>)>,
 }
 
-/// The watches and the worker that serves them. Dropping it stops the worker
-/// and joins it.
-pub(crate) struct FolderWatch {
-    port: HANDLE,
+/// One worker thread and its completion port, shared queues, and bounded
+/// shutdown signal.
+struct WatchChannel {
+    port: Arc<CompletionPort>,
+    stop: Arc<StopSignal>,
     thread: Option<JoinHandle<()>>,
     /// The paths and listings for add packets the worker has not handled yet,
     /// by slot.
@@ -152,57 +154,33 @@ pub(crate) struct FolderWatch {
     /// Listings the UI stopped watching and handed to the worker, so a big
     /// lens's list is freed on the watch thread, not the UI thread.
     retired: Arc<Mutex<HashMap<usize, SharedListing>>>,
-    /// The slot and path behind each app-level key.
-    active: HashMap<WatchKey, ActiveWatch>,
-    /// The app-level key behind each slot, to decode a posted change.
-    slots: HashMap<usize, WatchKey>,
-    /// The listing slot the worker fills before posting a change.
-    listings: HashMap<usize, SharedListing>,
-    next_slot: usize,
-    port_closed: bool,
 }
 
-/// A watch the UI has added but the worker has not opened yet.
-struct PendingWatch {
-    path: PathBuf,
-    store: PathBuf,
-    scope: WatchScope,
-    root: Option<PathBuf>,
-    listing: SharedListing,
-    builder: Option<LensBuilder>,
-}
-
-/// One key's watch, as the UI thread remembers it.
-struct ActiveWatch {
-    slot: usize,
-    path: PathBuf,
-    /// The rules last sent to the worker, so unchanged ones build nothing.
-    /// `None` for a watch that builds no list.
-    rules: Option<LensRules>,
-}
-
-impl FolderWatch {
-    /// Starts the worker that serves every folder watch. Each change posts
-    /// `message` with the folder's slot in `wParam` to `target`.
-    pub(crate) fn start(target: HWND, message: u32) -> Result<Self, PlatformError> {
-        // SAFETY: creates a completion port with no file handle; it is closed
-        // in `stop`, after the worker that waits on it has finished.
-        let port = unsafe { CreateIoCompletionPort(INVALID_HANDLE_VALUE, None, 0, 0) }?;
+impl WatchChannel {
+    fn start(name: &str, target: HWND, message: u32) -> Result<Self, PlatformError> {
+        // SAFETY: creates a completion port with no file handle; wrapped in
+        // `Arc<CompletionPort>` so it closes once when both sides drop.
+        let port = Arc::new(CompletionPort::new(unsafe {
+            CreateIoCompletionPort(INVALID_HANDLE_VALUE, None, 0, 0)
+        }?));
+        let stop = Arc::new(StopSignal::new());
         let additions = Arc::new(Mutex::new(HashMap::new()));
-        let pending = Arc::clone(&additions);
         let updates = Arc::new(Mutex::new(HashMap::new()));
-        let pending_updates = Arc::clone(&updates);
         let retired = Arc::new(Mutex::new(HashMap::new()));
+        let worker_port = Arc::clone(&port);
+        let worker_stop = Arc::clone(&stop);
+        let pending = Arc::clone(&additions);
+        let pending_updates = Arc::clone(&updates);
         let worker_retired = Arc::clone(&retired);
-        // A raw `HWND`/`HANDLE` is not `Send`, so carry them as `isize` and
-        // rebuild them on the worker, which only ever posts to the window.
+        // A raw `HWND` is not `Send`, so carry it as `isize` and rebuild it on
+        // the worker, which only ever posts to the window.
         let target_raw = target.0 as isize;
-        let port_raw = port.0 as isize;
-        let spawned = std::thread::Builder::new()
-            .name("plinth-folder-watch".into())
+        let thread = std::thread::Builder::new()
+            .name(name.into())
             .spawn(move || {
                 let worker = Worker {
-                    port: HANDLE(port_raw as *mut c_void),
+                    port: worker_port,
+                    stop: worker_stop,
                     target: HWND(target_raw as *mut c_void),
                     message,
                     additions: pending,
@@ -219,26 +197,122 @@ impl FolderWatch {
                 if let Err(error) = worker.run() {
                     tracing::debug!(%error, "folder watch stopped");
                 }
-            });
-        match spawned {
-            Ok(thread) => Ok(Self {
-                port,
-                thread: Some(thread),
-                additions,
-                updates,
-                retired,
-                active: HashMap::new(),
-                slots: HashMap::new(),
-                listings: HashMap::new(),
-                next_slot: FIRST_SLOT,
-                port_closed: false,
-            }),
+            })?;
+        Ok(Self {
+            port,
+            stop,
+            thread: Some(thread),
+            additions,
+            updates,
+            retired,
+        })
+    }
+
+    /// Posts a control packet. The slot travels in the packet's byte count,
+    /// because the packet itself carries only numbers.
+    fn post(&self, key: usize, slot: usize) -> windows::core::Result<()> {
+        // SAFETY: `port` is live until the final `Arc<CompletionPort>` drops;
+        // the packet carries no pointer.
+        unsafe { PostQueuedCompletionStatus(self.port.handle(), slot as u32, key, None) }
+    }
+
+    /// Requests shutdown and waits up to `timeout` before detaching. A local
+    /// worker finishes in under a millisecond and joins cleanly; a worker
+    /// wedged in a dead SMB call is detached so exit never hangs.
+    fn stop_within(&mut self, timeout: Duration) {
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        self.stop.request();
+        let _ = self.post(STOP_KEY, 0);
+        if self.stop.wait_exited(timeout) {
+            let _ = thread.join();
+        } else {
+            tracing::warn!(
+                timeout_ms = timeout.as_millis(),
+                "folder watch worker did not finish in time; detaching on exit"
+            );
+        }
+    }
+}
+
+/// The watches and the workers that serve them. Local folders stay on the main
+/// worker (`plinth-folder-watch`), while UNC paths and mapped network drives
+/// lazily share a separate worker (`plinth-folder-watch-net`) so a dropped
+/// network share cannot stall local lenses or the desktop watch. Dropping
+/// `FolderWatch` stops every worker with a bounded wait.
+pub(crate) struct FolderWatch {
+    target: HWND,
+    message: u32,
+    local: WatchChannel,
+    network: Option<WatchChannel>,
+    /// The slot and path behind each app-level key.
+    active: HashMap<WatchKey, ActiveWatch>,
+    /// The app-level key behind each slot, to decode a posted change.
+    slots: HashMap<usize, WatchKey>,
+    /// The listing slot the worker fills before posting a change.
+    listings: HashMap<usize, SharedListing>,
+    next_slot: usize,
+}
+
+/// A watch the UI has added but the worker has not opened yet.
+struct PendingWatch {
+    path: PathBuf,
+    store: PathBuf,
+    scope: WatchScope,
+    root: Option<PathBuf>,
+    listing: SharedListing,
+    builder: Option<LensBuilder>,
+}
+
+/// One key's watch, as the UI thread remembers it.
+struct ActiveWatch {
+    slot: usize,
+    path: PathBuf,
+    /// Whether this watch runs on the isolated network worker.
+    network: bool,
+    /// The rules last sent to the worker, so unchanged ones build nothing.
+    /// `None` for a watch that builds no list.
+    rules: Option<LensRules>,
+}
+
+impl FolderWatch {
+    /// Starts the local watch worker. Each change posts `message` with the
+    /// folder's slot in `wParam` to `target`.
+    pub(crate) fn start(target: HWND, message: u32) -> Result<Self, PlatformError> {
+        let local = WatchChannel::start("plinth-folder-watch", target, message)?;
+        Ok(Self {
+            target,
+            message,
+            local,
+            network: None,
+            active: HashMap::new(),
+            slots: HashMap::new(),
+            listings: HashMap::new(),
+            next_slot: FIRST_SLOT,
+        })
+    }
+
+    fn channel_for(&self, network: bool) -> &WatchChannel {
+        if network {
+            self.network.as_ref().unwrap_or(&self.local)
+        } else {
+            &self.local
+        }
+    }
+
+    fn ensure_network_channel(&mut self) -> bool {
+        if self.network.is_some() {
+            return true;
+        }
+        match WatchChannel::start("plinth-folder-watch-net", self.target, self.message) {
+            Ok(channel) => {
+                self.network = Some(channel);
+                true
+            }
             Err(error) => {
-                // SAFETY: `port` was created above and no worker uses it yet.
-                unsafe {
-                    let _ = CloseHandle(port);
-                }
-                Err(error.into())
+                tracing::warn!(%error, "could not start network folder watch worker; sharing local worker");
+                false
             }
         }
     }
@@ -285,17 +359,22 @@ impl FolderWatch {
         let slot = self.next_slot;
         self.next_slot += 1;
         let listing: SharedListing = Arc::new(Mutex::new(None));
+        let wants_network = is_network_path(path) || root.as_deref().is_some_and(is_network_path);
+        let network = wants_network && self.ensure_network_channel();
         self.active.insert(
             key,
             ActiveWatch {
                 slot,
                 path: path.to_path_buf(),
+                network,
                 rules: builder.as_ref().map(|builder| builder.rules().clone()),
             },
         );
         self.slots.insert(slot, key);
         self.listings.insert(slot, Arc::clone(&listing));
-        self.additions
+        let channel = self.channel_for(network);
+        channel
+            .additions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(
@@ -309,8 +388,8 @@ impl FolderWatch {
                     builder,
                 },
             );
-        if let Err(error) = self.post(ADD_KEY, slot) {
-            self.forget(key, slot);
+        if let Err(error) = channel.post(ADD_KEY, slot) {
+            self.forget(key, slot, network);
             return Err(error.into());
         }
         Ok(())
@@ -326,8 +405,8 @@ impl FolderWatch {
             return;
         }
         active.rules = Some(rules.clone());
-        let slot = active.slot;
-        self.send_update(slot, |update| update.rules = Some(rules));
+        let (slot, network) = (active.slot, active.network);
+        self.send_update(slot, network, |update| update.rules = Some(rules));
     }
 
     /// Tells `key`'s worker that item `id` now has `path`, so the next listing
@@ -340,21 +419,23 @@ impl FolderWatch {
         modified: Option<u64>,
     ) {
         if let Some(active) = self.active.get(&key) {
-            self.send_update(active.slot, |update| {
+            self.send_update(active.slot, active.network, |update| {
                 update.items.push((path, id, modified));
             });
         }
     }
 
-    fn send_update(&self, slot: usize, change: impl FnOnce(&mut LensUpdate)) {
+    fn send_update(&self, slot: usize, network: bool, change: impl FnOnce(&mut LensUpdate)) {
+        let channel = self.channel_for(network);
         change(
-            self.updates
+            channel
+                .updates
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .entry(slot)
                 .or_default(),
         );
-        if let Err(error) = self.post(UPDATE_KEY, slot) {
+        if let Err(error) = channel.post(UPDATE_KEY, slot) {
             tracing::warn!(%error, "could not update a lens's watch");
         }
     }
@@ -365,12 +446,18 @@ impl FolderWatch {
             return;
         };
         self.slots.remove(&active.slot);
-        retire_listing(&mut self.listings, &self.retired, active.slot);
-        self.updates
+        let channel = if active.network {
+            self.network.as_ref().unwrap_or(&self.local)
+        } else {
+            &self.local
+        };
+        retire_listing(&mut self.listings, &channel.retired, active.slot);
+        channel
+            .updates
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&active.slot);
-        if let Err(error) = self.post(REMOVE_KEY, active.slot) {
+        if let Err(error) = channel.post(REMOVE_KEY, active.slot) {
             tracing::warn!(%error, "could not remove a folder watch");
         }
     }
@@ -404,44 +491,23 @@ impl FolderWatch {
     }
 
     /// Forgets an add that never reached the worker.
-    fn forget(&mut self, key: WatchKey, slot: usize) {
+    fn forget(&mut self, key: WatchKey, slot: usize, network: bool) {
         self.active.remove(&key);
         self.slots.remove(&slot);
         self.listings.remove(&slot);
-        self.additions
+        self.channel_for(network)
+            .additions
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .remove(&slot);
     }
 
-    /// Posts a control packet. The slot travels in the packet's byte count,
-    /// because the packet itself carries only numbers.
-    fn post(&self, key: usize, slot: usize) -> windows::core::Result<()> {
-        // SAFETY: the port is live until `stop` closes it, after the worker has
-        // finished; the packet carries no pointer.
-        unsafe { PostQueuedCompletionStatus(self.port, slot as u32, key, None) }
-    }
-
-    /// Stops the worker and waits for it to finish. Idempotent.
+    /// Stops every active worker with a bounded wait. Idempotent.
     pub(crate) fn stop(&mut self) {
-        if let Some(thread) = self.thread.take() {
-            if self.post(STOP_KEY, 0).is_err() {
-                // Closing the port makes the worker's wait fail, so `join`
-                // returns even when the stop packet could not be queued.
-                // SAFETY: the worker is the only other user of the port.
-                unsafe {
-                    let _ = CloseHandle(self.port);
-                }
-                self.port_closed = true;
-            }
-            let _ = thread.join();
-        }
-        if !self.port_closed {
-            // SAFETY: closed once, after the worker that waited on it finished.
-            unsafe {
-                let _ = CloseHandle(self.port);
-            }
-            self.port_closed = true;
+        let timeout = Duration::from_millis(DRAIN_MS);
+        self.local.stop_within(timeout);
+        if let Some(network) = &mut self.network {
+            network.stop_within(timeout);
         }
     }
 }
@@ -474,6 +540,56 @@ mod tests {
         let retired = Mutex::new(HashMap::new());
         retire_listing(&mut listings, &retired, 9);
         assert!(retired.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn stop_signal_bounds_wait_for_a_blocked_worker_and_returns_immediately_once_exited() {
+        let signal = StopSignal::new();
+        signal.request();
+        assert!(signal.is_stopping());
+        let start = Instant::now();
+        assert!(!signal.wait_exited(Duration::from_millis(25)));
+        assert!(start.elapsed() < Duration::from_secs(1));
+
+        signal.mark_exited();
+        assert!(signal.wait_exited(Duration::from_millis(25)));
+    }
+
+    #[test]
+    fn network_retry_delay_backs_off_exponentially_to_cap_while_missing_stays_flat() {
+        use plinth_core::UnavailableReason;
+        assert_eq!(
+            worker::retry_delay_ms(Some(UnavailableReason::Missing), 5),
+            RETRY_MS
+        );
+        assert_eq!(
+            worker::retry_delay_ms(Some(UnavailableReason::Other), 5),
+            RETRY_MS
+        );
+        let first = worker::retry_delay_ms(Some(UnavailableReason::Network), 1);
+        let second = worker::retry_delay_ms(Some(UnavailableReason::Network), 2);
+        let third = worker::retry_delay_ms(Some(UnavailableReason::Network), 3);
+        let capped = worker::retry_delay_ms(Some(UnavailableReason::Network), 20);
+        assert_eq!(first, RETRY_MS);
+        assert!(second >= first && third >= second && capped >= third);
+    }
+
+    #[test]
+    fn local_watches_never_spawn_a_network_worker_until_a_network_path_is_watched() {
+        let folder = scratch_folder("local-only");
+        let path = folder.clone();
+        let finished = finishes(move || {
+            let mut watch = FolderWatch::start(HWND::default(), 0).unwrap();
+            assert!(watch.network.is_none());
+            watch
+                .watch(WatchKey::Desktop, &path, &no_store(), None, None)
+                .unwrap();
+            assert!(watch.network.is_none(), "local watch stays on main worker");
+            assert!(first_listing(&watch, FIRST_SLOT).is_some());
+            watch.stop();
+        });
+        let _ = std::fs::remove_dir_all(&folder);
+        assert!(finished);
     }
 
     /// A store path no test folder is inside.

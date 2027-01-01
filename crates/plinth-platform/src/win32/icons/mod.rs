@@ -311,6 +311,11 @@ impl IconCache {
                 return Some(icon.clone());
             }
         }
+        if crate::win32::names::is_network_path(path) {
+            // Never block the UI thread extracting an uncached shell icon from
+            // a network share; fall back to the generic icon for the drag image.
+            return self.generic_icon(GenericIcon::File, size);
+        }
         let key = (
             path.to_path_buf(),
             size,

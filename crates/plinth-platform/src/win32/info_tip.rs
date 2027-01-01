@@ -11,16 +11,14 @@
 
 use std::ffi::OsStr;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, RECT, SYSTEMTIME, WPARAM};
-use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_NORMAL, FileTimeToLocalFileTime};
+use windows::Win32::Storage::FileSystem::FileTimeToLocalFileTime;
 use windows::Win32::System::Time::FileTimeToSystemTime;
 use windows::Win32::UI::Controls::{
     TOOLTIPS_CLASSW, TTF_ABSOLUTE, TTF_TRACK, TTM_ADDTOOLW, TTM_SETMAXTIPWIDTH, TTM_TRACKACTIVATE,
     TTM_TRACKPOSITION, TTM_UPDATETIPTEXTW, TTS_ALWAYSTIP, TTS_NOPREFIX, TTTOOLINFOW,
 };
-use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_TYPENAME, SHGetFileInfoW};
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, CreateWindowExW, DestroyWindow, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SWP_SHOWWINDOW, SendMessageW, SetWindowPos, WINDOW_STYLE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
@@ -30,6 +28,7 @@ use windows::core::{PCWSTR, PWSTR};
 
 use crate::error::PlatformError;
 use crate::win32::dark_mode::{self, ControlTheme};
+use crate::win32::desktop_items;
 use crate::win32::system::wide;
 
 /// A tooltip window reused for every info tip.
@@ -164,63 +163,40 @@ fn pack_point(x: i32, y: i32) -> isize {
     ((x as isize) & 0xFFFF) | (((y as isize) & 0xFFFF) << 16)
 }
 
-/// Explorer's info-tip text for `path`: the file name, its type, its size, and
-/// its modification date, each on its own line.
-pub(crate) fn describe(path: &Path) -> String {
+/// Explorer's info-tip text for an item: its name, shell type name (from
+/// extension/attributes via `desktop_items::type_name`, never touching disk or
+/// the network), and the already-read `size` and `modified` timestamp from the
+/// model, each on its own line.
+pub(crate) fn describe_item(
+    path: &Path,
+    is_folder: bool,
+    size: Option<u64>,
+    modified: Option<u64>,
+) -> String {
     let mut lines = Vec::new();
     if let Some(name) = path.file_name().and_then(OsStr::to_str) {
         lines.push(name.to_string());
     }
-    if let Some(kind) = type_name(path) {
+    if let Some(kind) = desktop_items::type_name(path, is_folder) {
         lines.push(kind);
     }
-    if let Ok(metadata) = std::fs::metadata(path) {
-        if metadata.is_file() {
-            lines.push(format_size(metadata.len()));
-        }
-        if let Ok(modified) = metadata.modified()
-            && let Some(when) = format_modified(modified)
-        {
-            lines.push(format!("Date modified: {when}"));
-        }
+    if !is_folder && let Some(bytes) = size {
+        lines.push(format_size(bytes));
+    }
+    if let Some(seconds) = modified
+        && let Some(when) = format_modified_unix(seconds)
+    {
+        lines.push(format!("Date modified: {when}"));
     }
     lines.join("\r\n")
 }
 
-/// The shell's type name for a path (for example "Text Document"), which
-/// matches what Explorer shows in an info tip.
-fn type_name(path: &Path) -> Option<String> {
-    let wide = wide(&path.to_string_lossy());
-    let mut info = SHFILEINFOW::default();
-    // SAFETY: `wide` is NUL-terminated and `info` is a valid out-structure of
-    // the size passed.
-    let result = unsafe {
-        SHGetFileInfoW(
-            PCWSTR(wide.as_ptr()),
-            FILE_ATTRIBUTE_NORMAL,
-            Some(&mut info),
-            std::mem::size_of::<SHFILEINFOW>() as u32,
-            SHGFI_TYPENAME,
-        )
-    };
-    if result == 0 {
-        return None;
-    }
-    let end = info
-        .szTypeName
-        .iter()
-        .position(|&unit| unit == 0)
-        .unwrap_or(info.szTypeName.len());
-    (end > 0).then(|| String::from_utf16_lossy(&info.szTypeName[..end]))
-}
-
-/// Formats `modified` as local time, using the same `YYYY-MM-DD HH:MM` shape on
-/// every machine so the tip is unambiguous.
-fn format_modified(modified: SystemTime) -> Option<String> {
-    let seconds = modified.duration_since(UNIX_EPOCH).ok()?.as_secs();
+/// Formats `seconds` since the Unix epoch as local time, using the same
+/// `YYYY-MM-DD HH:MM` shape on every machine so the tip is unambiguous.
+fn format_modified_unix(seconds: u64) -> Option<String> {
     // 100-nanosecond intervals between 1601-01-01 and 1970-01-01.
     const EPOCH_OFFSET: u64 = 11_644_473_600;
-    let filetime = (seconds + EPOCH_OFFSET) * 10_000_000;
+    let filetime = seconds.checked_add(EPOCH_OFFSET)?.checked_mul(10_000_000)?;
     let utc = FILETIME {
         dwLowDateTime: filetime as u32,
         dwHighDateTime: (filetime >> 32) as u32,
@@ -279,8 +255,19 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_path_still_describes_its_name() {
-        let text = describe(Path::new("C:/definitely/missing/report.txt"));
-        assert_eq!(text.lines().next(), Some("report.txt"));
+    fn a_missing_or_network_path_describes_purely_without_touching_disk() {
+        let text = describe_item(
+            Path::new(r"\\offline-host\share\report.txt"),
+            false,
+            Some(2048),
+            Some(1_700_000_000),
+        );
+        let lines: Vec<_> = text.split("\r\n").collect();
+        assert_eq!(lines.first().copied(), Some("report.txt"));
+        assert!(lines.contains(&"2.0 KB"), "{lines:?}");
+        assert!(
+            lines.iter().any(|line| line.starts_with("Date modified: ")),
+            "{lines:?}"
+        );
     }
 }
