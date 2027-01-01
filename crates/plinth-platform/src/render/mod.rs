@@ -13,6 +13,7 @@ pub mod flames;
 pub(crate) mod glyph;
 pub(crate) mod gpu_flames;
 pub mod guides;
+pub(crate) mod haze;
 pub(crate) mod highlight;
 pub(crate) mod icon_tint;
 pub(crate) mod lamp;

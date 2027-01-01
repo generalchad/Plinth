@@ -376,6 +376,10 @@ impl BurnField {
         self.dpi
     }
 
+    pub(crate) fn units_per_cell(&self) -> f32 {
+        self.units_per_cell
+    }
+
     pub(crate) fn seed(&self) -> u32 {
         self.seed
     }

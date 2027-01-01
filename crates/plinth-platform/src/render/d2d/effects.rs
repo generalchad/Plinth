@@ -61,18 +61,26 @@ impl Painter {
                 || match (
                     &resources.pixelated,
                     &resources.snapshot,
+                    &resources.haze,
                     transition.content,
                 ) {
-                    (Some((bitmap, source)), _, _) => target.DrawBitmap(
+                    (Some((bitmap, source)), _, _, _) => target.DrawBitmap(
                         bitmap,
                         Some(&whole),
                         1.0,
                         D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                         Some(source),
                     ),
-                    (_, Some(bitmap), Content::Strips { .. }) => {
+                    (_, Some(bitmap), _, Content::Strips { .. }) => {
                         self.draw_scroll_strips(ctx, bitmap, size, transition.content)
                     }
+                    (_, _, Some(bitmap), _) => target.DrawBitmap(
+                        bitmap,
+                        Some(&whole),
+                        1.0,
+                        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                        Some(&whole),
+                    ),
                     _ => self.draw_scene(ctx, prepared, frame, size, transition.contents),
                 },
             );
@@ -171,6 +179,25 @@ impl Painter {
         }
     }
 
+    /// Draws Burn's heat-haze displaced snapshot on composition spaces.
+    pub(super) fn burn_haze_bitmap(
+        &mut self,
+        window: DrawContext,
+        prepared: &PreparedScene,
+        frame: PaintFrame,
+        mask: Mask,
+        size: (f32, f32),
+    ) -> Result<Option<ID2D1Bitmap>, PlatformError> {
+        let Mask::Burn { gone, .. } = mask else {
+            return Ok(None);
+        };
+        if !frame.composed || crate::render::haze::envelope(gone) <= 0.0 {
+            return Ok(None);
+        }
+        let snap = self.draw_snapshot(window, prepared, frame, size)?;
+        self.effects.burn_haze(window.target, &snap, mask, size)
+    }
+
     /// Draws how much of the blur `transition`'s frame leaves: the
     /// space's whole rect through the same opacity and mask as its contents.
     /// Pixelate's blocks are not drawn; the blur only fades with them.
@@ -208,6 +235,7 @@ pub(super) struct Effects {
     noise: Option<NoiseMask>,
     burn: Option<BurnMask>,
     smoke: Option<SmokeMask>,
+    haze: Option<haze::HeatHaze>,
     pixels: Option<PixelTarget>,
 }
 
@@ -373,6 +401,36 @@ impl Effects {
         let burn = self.burn.as_ref()?;
         let (source, band) = marks_band(burn.field.grid(), burn.marked_rows.clone(), size)?;
         Some((burn.marks.bitmap.clone(), source, band))
+    }
+
+    /// Displaces `snapshot` with Burn's heat haze (`CLSID_D2D1DisplacementMap`)
+    /// on composition spaces. Call after `mask_brush` for the same frame.
+    pub(super) fn burn_haze(
+        &mut self,
+        target: &ID2D1RenderTarget,
+        snapshot: &ID2D1Bitmap,
+        mask: Mask,
+        size: (f32, f32),
+    ) -> Result<Option<ID2D1Bitmap>, PlatformError> {
+        let Mask::Burn { gone, time, .. } = mask else {
+            return Ok(None);
+        };
+        let Some(burn) = &self.burn else {
+            return Ok(None);
+        };
+        let front = burn.field.front(gone);
+        haze::HeatHaze::apply(
+            &mut self.haze,
+            target,
+            snapshot,
+            haze::HazeFrame {
+                field: &burn.field,
+                front,
+                gone,
+                time,
+                size,
+            },
+        )
     }
 
     fn burn(

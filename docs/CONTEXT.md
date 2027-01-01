@@ -500,7 +500,9 @@ visible pages per scope.
   the GPU (`win32/gpu_flame_overlay.rs`, `render/d2d/gpu_flames.rs`) onto a
   click-through `OverlayVisuals` surface (smoke → additive Direct2D teardrop
   tongues with seeded 256×256 scrolling noise, `CLSID_D2D1TableTransfer` fire ramp, and
-  Gaussian bloom → ash), falling back to CPU `win32/flame_overlay.rs` on
+  Gaussian bloom → ash), and applies a `CLSID_D2D1DisplacementMap` heat-haze
+  pass (`render/haze.rs`, `render/d2d/haze.rs`) peaking 20 px above the burning
+  edge and fading past 60 px, falling back to CPU `win32/flame_overlay.rs` on
   Windows 10 and accent spaces. Magic lamp starts its clock after snapshot prep
   and keeps the space/overlay handoff overlap-free. Experimental effects marked
   `debug_only` (Smoke) stay out of Settings unless already chosen while

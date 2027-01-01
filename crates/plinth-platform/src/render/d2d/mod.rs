@@ -28,6 +28,7 @@ mod glyph;
 pub(crate) mod gpu_flames;
 mod graphics;
 mod guides;
+mod haze;
 mod item;
 mod label_lines;
 mod label_widths;
@@ -210,6 +211,8 @@ struct FrameResources {
     pixelated: Option<(ID2D1Bitmap, D2D_RECT_F)>,
     /// Full-size snapshot of the space for strip-deformed effects (Scroll).
     snapshot: Option<ID2D1Bitmap>,
+    /// Burn's displaced snapshot on composition spaces (heat haze).
+    haze: Option<ID2D1Bitmap>,
     /// Burn's glow, char, and scorch, laid over the contents: the bitmap,
     /// the part of it to draw, and where that goes on the space.
     burn_marks: Option<(ID2D1Bitmap, D2D_RECT_F, D2D_RECT_F)>,
@@ -402,14 +405,17 @@ impl Painter {
             ),
             Content::Whole | Content::Lit { .. } => (None, None),
         };
+        let mask = self
+            .effects
+            .mask_brush(window.target, transition.mask, size)?;
+        let haze = self.burn_haze_bitmap(window, prepared, frame, transition.mask, size)?;
         Ok(FrameResources {
             size,
             layer: self.effects.layer(window.target)?,
-            mask: self
-                .effects
-                .mask_brush(window.target, transition.mask, size)?,
+            mask,
             pixelated,
             snapshot,
+            haze,
             burn_marks: self.effects.burn_marks(transition.mask, size),
         })
     }

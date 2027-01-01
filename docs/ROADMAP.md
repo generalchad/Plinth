@@ -148,7 +148,9 @@ A native, lightweight, offline Windows desktop organizer that:
   the GPU onto a click-through `WS_EX_LAYERED | WS_EX_TRANSPARENT |
   WS_EX_NOREDIRECTIONBITMAP` composition overlay (verified click-through via
   `WindowFromPoint` on Win11) in smoke → flames (+ sparks + 6×scale 60%
-  Gaussian bloom) → ash order, keeping the CPU `LayeredOverlay` fallback on
+  Gaussian bloom) → ash order and applies a `CLSID_D2D1DisplacementMap` heat
+  haze over burning space contents (peaking 20 px above the burning edge, gone
+  past 60 px, scale 4×scale px), keeping the CPU `LayeredOverlay` fallback on
   Windows 10 and accent spaces.
 
 - **D13. Graceful startup and exit.** Startup plays Startup's In staggered;
@@ -600,8 +602,8 @@ what's new dots (`F-88`), step aside while presenting (`F-89`), theme pairs
 Remaining:
 1. Hover opacity (`F-32`).
 2. Title bar style (`F-28`: hidden/hover-only/always, alignment, size).
-3. Remaining animation work: heat haze (`T33`) and item glide (`T49`). GPU
-   flames (Win11) and Smoke (debug-only) are built (check pending).
+3. Remaining animation work: item glide (`T49`). GPU flames & heat haze
+   (Win11) and Smoke (debug-only) are built (check pending).
 4. Blurred spaces beyond DWM's 8 px corners (evaluating `T1` composition and
    `T22` own-blur spikes).
 
