@@ -118,6 +118,8 @@ impl Ui {
     /// Shows `entries` followed by Explorer's desktop background menu (View,
     /// Sort by, Refresh, New, ...), for a right-click on an empty spot of the
     /// desktop layer. Blocks like `item_menu`, with the same id limit.
+    /// Refuses to open if `at` falls inside any taskbar rectangle and
+    /// re-anchors the desktop layer below the taskbar.
     pub fn desktop_menu(
         &mut self,
         entries: &[MenuEntry],
@@ -125,7 +127,19 @@ impl Ui {
         locked: bool,
     ) -> Option<ItemMenuChoice> {
         let owner = with_runtime(|runtime| runtime.controller)?;
-        press_trace::log_desktop_menu(at, desktop_layer_window());
+        let layer = desktop_layer_window();
+        if let Some(taskbar) = press_trace::taskbar_at(at, layer) {
+            tracing::debug!(
+                x = at.x,
+                y = at.y,
+                taskbar = %taskbar.class,
+                above_layer = ?taskbar.above_layer,
+                "refusing desktop menu over taskbar and re-anchoring"
+            );
+            space_window::reanchor_desktop_stack();
+            return None;
+        }
+        press_trace::log_desktop_menu(at, layer);
         shell_items::track_desktop_menu(owner, entries, at, locked)
     }
 

@@ -10,6 +10,8 @@ pub(super) struct TopWindow {
     pub(super) topmost: bool,
     pub(super) visible: bool,
     pub(super) owned_overlay: bool,
+    /// `Shell_TrayWnd` or `Shell_SecondaryTrayWnd`.
+    pub(super) taskbar: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,9 +62,15 @@ pub(super) fn should_shield_for_show_desktop(
 }
 
 /// The lowest-in-z-order visible topmost window in the topmost band outside
-/// `stack` and its owned overlays (typically `Shell_TrayWnd`), so shielded
-/// spaces sit beneath taskbars and never below hidden non-band windows.
+/// `stack` and its owned overlays (typically `Shell_TrayWnd` or
+/// `Shell_SecondaryTrayWnd`), so shielded spaces and the desktop layer sit
+/// beneath every taskbar. Returns `None` when any visible taskbar is currently
+/// non-topmost (for example behind a fullscreen app or during a shell
+/// transition), refusing to promote the stack above that taskbar.
 pub(super) fn lowest_topmost_outside(z_order: &[TopWindow], stack: &[HWND]) -> Option<HWND> {
+    if z_order.iter().any(|w| w.visible && w.taskbar && !w.topmost) {
+        return None;
+    }
     z_order
         .iter()
         .take_while(|w| w.topmost)
@@ -185,6 +193,17 @@ mod tests {
             topmost,
             visible,
             owned_overlay,
+            taskbar: false,
+        }
+    }
+
+    fn taskbar_row(id: usize, topmost: bool, visible: bool) -> TopWindow {
+        TopWindow {
+            hwnd: window(id),
+            topmost,
+            visible,
+            owned_overlay: false,
+            taskbar: true,
         }
     }
 
@@ -465,6 +484,28 @@ mod tests {
 
         let no_topmost = [row(1, true, true, false), row(200, false, true, false)];
         assert_eq!(lowest_topmost_outside(&no_topmost, &stack), None);
+
+        // Dual monitors: if a secondary taskbar temporarily dropped out of
+        // WS_EX_TOPMOST (e.g. fullscreen/shell transition), refuse to shield
+        // so the desktop layer can never rise above that taskbar.
+        let secondary_non_topmost = [
+            taskbar_row(100, true, true),
+            row(200, false, true, false),
+            taskbar_row(101, false, true),
+            row(1, false, true, false),
+        ];
+        assert_eq!(lowest_topmost_outside(&secondary_non_topmost, &stack), None);
+
+        // An invisible non-topmost taskbar does not block shielding.
+        let hidden_taskbar = [
+            taskbar_row(100, true, true),
+            taskbar_row(101, false, false),
+            row(200, false, true, false),
+        ];
+        assert_eq!(
+            lowest_topmost_outside(&hidden_taskbar, &stack),
+            Some(window(100))
+        );
     }
 
     #[test]

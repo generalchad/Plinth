@@ -20,6 +20,13 @@ fn taskbar_under(taskbars: &[TaskbarRow], point: Point) -> Option<&TaskbarRow> {
     taskbars.iter().find(|taskbar| taskbar.rect.contains(point))
 }
 
+/// The live taskbar covering `point` (screen coordinates), if any, together
+/// with whether it sits above `layer`.
+pub(crate) fn taskbar_at(point: Point, layer: Option<HWND>) -> Option<TaskbarRow> {
+    let rows = taskbars(layer);
+    taskbar_under(&rows, point).cloned()
+}
+
 /// The window a click at `point` (screen coordinates) would reach, ignoring
 /// any capture.
 /// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-windowfrompoint

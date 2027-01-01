@@ -186,8 +186,9 @@ fn press_is_ours(this_process: u32, under_process: Option<u32>) -> bool {
 
 /// Checks whether a press on `window` at `lparam` (client coordinates) landed
 /// over this process rather than another program's window reached through a
-/// mouse capture. Logs a foreign press before the caller releases the capture.
-unsafe fn is_over_our_process(window: HWND, lparam: LPARAM) -> bool {
+/// mouse capture, and returns the screen point. Logs a foreign press before
+/// the caller releases the capture.
+unsafe fn screen_point_if_ours(window: HWND, lparam: LPARAM) -> Option<Point> {
     let mut point = [POINT {
         x: loword(lparam.0),
         y: hiword(lparam.0),
@@ -204,16 +205,30 @@ unsafe fn is_over_our_process(window: HWND, lparam: LPARAM) -> bool {
     if !ours && let Some(under) = under {
         press_trace::log_foreign_press(window, screen, under);
     }
-    ours
+    ours.then_some(screen)
 }
 
 pub(super) unsafe fn on_button_down(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) {
     let Modifiers { ctrl, shift } = modifiers(wparam);
     // SAFETY: `window` is a live space window. ReleaseCapture is last when a
-    // foreign press is dropped, because its synchronous WM_CAPTURECHANGED
-    // dispatches to the app.
+    // foreign or taskbar-covered press is dropped, because its synchronous
+    // WM_CAPTURECHANGED dispatches to the app.
     unsafe {
-        if !is_over_our_process(window, lparam) {
+        let Some(screen) = screen_point_if_ours(window, lparam) else {
+            let _ = ReleaseCapture();
+            return;
+        };
+        if crate::win32::runtime::desktop_layer_window() == Some(window)
+            && let Some(taskbar) = press_trace::taskbar_at(screen, Some(window))
+        {
+            tracing::debug!(
+                x = screen.x,
+                y = screen.y,
+                taskbar = %taskbar.class,
+                above_layer = ?taskbar.above_layer,
+                "dropping desktop-layer press over taskbar and re-anchoring"
+            );
+            super::reanchor_desktop_stack();
             let _ = ReleaseCapture();
             return;
         }

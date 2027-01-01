@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
     BeginDeferWindowPos, DeferWindowPos, EndDeferWindowPos, GW_HWNDNEXT, GW_HWNDPREV, GW_OWNER,
-    GWL_EXSTYLE, GetTopWindow, GetWindow, GetWindowLongW, HWND_BOTTOM, HWND_NOTOPMOST, HWND_TOP,
-    HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
-    ShowWindow, WINDOW_EX_STYLE, WINDOWPOS, WS_EX_TOPMOST,
+    GWL_EXSTYLE, GetClassNameW, GetTopWindow, GetWindow, GetWindowLongW, HWND_BOTTOM,
+    HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSENDCHANGING, SWP_NOSIZE, SWP_NOZORDER,
+    SetWindowPos, ShowWindow, WINDOW_EX_STYLE, WINDOWPOS, WS_EX_TOPMOST,
 };
 
 use crate::win32::shadow_window::ShadowWindow;
@@ -386,25 +386,37 @@ fn reanchor_against_desktop(desktop: HWND, spaces: &[HWND], layer: Option<HWND>,
             && desktop_shell::is_desktop_window(desktop)
             && keep_above_desktop(&z_order, &stack, desktop, focused, shield_active);
         if showing || (preflight && should_shield_for_show_desktop(&z_order, &stack, desktop)) {
-            if !shield_active {
-                apply_shield(&stack, lowest_topmost_outside(&z_order, &stack));
-                SHIELD.with_borrow_mut(|slot| {
-                    *slot = Some(Shield {
-                        windows: pairs,
-                        started: (!(showing && focused)).then(Instant::now),
-                    })
-                });
-                if showing && !focused {
-                    crate::win32::desktop_watch::schedule_reanchor();
-                }
-            } else {
-                SHIELD.with_borrow_mut(|slot| {
-                    if let Some(s) = slot {
-                        s.started = None;
+            if let Some(anchor) = lowest_topmost_outside(&z_order, &stack) {
+                if !shield_active {
+                    apply_shield(&stack, Some(anchor));
+                    SHIELD.with_borrow_mut(|slot| {
+                        *slot = Some(Shield {
+                            windows: pairs,
+                            started: (!(showing && focused)).then(Instant::now),
+                        })
+                    });
+                    if showing && !focused {
+                        crate::win32::desktop_watch::schedule_reanchor();
                     }
-                });
+                } else {
+                    SHIELD.with_borrow_mut(|slot| {
+                        if let Some(s) = slot {
+                            s.started = None;
+                        }
+                    });
+                }
+                return;
             }
-            return;
+            // No safe topmost anchor (for example a secondary taskbar is
+            // currently non-topmost): drop any active shield so the desktop
+            // layer never sits above a taskbar, then seat in the normal band.
+            if let Some(shield) = SHIELD.with_borrow_mut(Option::take) {
+                let still_topmost = collect_still_topmost(&shield);
+                demote_windows(&still_topmost);
+                let z_order = enumerate_top_windows(&visible_spaces);
+                reanchor_stack(&visible_spaces, &stack, desktop, &z_order);
+                return;
+            }
         }
         if let Some(expired) = SHIELD.with_borrow(|s| {
             s.as_ref()
@@ -519,16 +531,33 @@ unsafe fn enumerate_top_windows(pinned_spaces: &[HWND]) -> Vec<TopWindow> {
             let style = WINDOW_EX_STYLE(GetWindowLongW(hwnd, GWL_EXSTYLE) as u32);
             let owner = GetWindow(hwnd, GW_OWNER).ok();
             let owned_overlay = owner.is_some_and(|owner| pinned_spaces.contains(&owner));
+            let visible = IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool();
+            let taskbar = visible && is_taskbar_class(hwnd);
             list.push(TopWindow {
                 hwnd,
                 topmost: style.contains(WS_EX_TOPMOST),
-                visible: IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool(),
+                visible,
                 owned_overlay,
+                taskbar,
             });
             current = GetWindow(hwnd, GW_HWNDNEXT).ok();
         }
     }
     list
+}
+
+/// Whether `hwnd` is a primary (`Shell_TrayWnd`) or secondary
+/// (`Shell_SecondaryTrayWnd`) Explorer taskbar.
+unsafe fn is_taskbar_class(hwnd: HWND) -> bool {
+    let mut class = [0u16; 32];
+    // SAFETY: reads `hwnd`'s class name into a stack buffer sized for the call.
+    let len = unsafe { GetClassNameW(hwnd, &mut class) }.max(0) as usize;
+    let name = &class[..len];
+    // SAFETY: both `w!` literals are static NUL-terminated UTF-16 slices.
+    unsafe {
+        name == windows::core::w!("Shell_TrayWnd").as_wide()
+            || name == windows::core::w!("Shell_SecondaryTrayWnd").as_wide()
+    }
 }
 
 /// Moves `stack` (top-to-bottom) atomically so its top window sits directly

@@ -14,8 +14,8 @@ checks still awaiting a person.
 - **Ready features:** `C62c` (Epic/GOG discovery), `C53` (Virtual Desktops
   spike), and section T's `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke),
   and `T49` (item glide).
-- **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P55`
-  (taskbar menu), `P18` (harness capture), `P38` (off-thread save standby).
+- **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
+  (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
   `R10`–`R23`), `C32` (deferred until Windows/OneDrive exposes sharing state),
   and `ROADMAP.md` section 8 ideas (`Y4`, `Y8`, `Y14`).
@@ -481,16 +481,6 @@ Paths starting with `app/` or `settings/` are relative to
   bounded `flush_save_on_close` and error event) only if network-redirected
   AppData reports show >250 ms saves.
 
-- [ ] **P55. A right-click on the taskbar sometimes opens the desktop menu
-  (fix; z-order).** Seen intermittently on Win11 dual 100 % monitors with
-  takeover on. `win32/press_trace.rs` logs `"opening the desktop menu"` and
-  foreign-capture lines, and `on_button_down` drops/releases stale capture.
-  Reproduce with `-Verbosity 1` and run `scripts/zorder.ps1` right after.
-  - [ ] **P55c. If the layer was above the taskbar.** Fix what raised it (or
-    refuse desktop menu inside `taskbar_under`). Delete if capture fix solved
-    it. **[needs human]** repeated taskbar right-clicks after Win+D,
-    fullscreen, and closing menus always open taskbar menu.
-
 ## D. Reserved (strong model or maintainer; do not start)
 
 Each needs maintainer/design work first (`R`-numbered to stay distinct from
@@ -763,6 +753,7 @@ sorting, and double-click folding cleanly.
 | C52 (F-93) | Empty `plinth.portable` beside `plinth.exe`: config/storage/icons/packs stay local, skips DeskSpace migration, zero Run-key or desktop-verb registry writes. |
 | P49, P50 | Multi-space composition clicks/folds/font Apply never show stale/other-space/blank frames. Cross-space Ctrl/Shift click & independent ticks delete only from the active space. |
 | P52 (network share drop) | With a lens pointing at a live UNC share (or mapped network drive) alongside local lenses and normal spaces, disconnect the share (unplug/disable adapter or stop the share): verify other spaces stay responsive (hover tips, drags, menus, local lens updates all remain smooth), opening items/folders never freezes the UI thread, Ctrl+C / tray Exit finishes immediately, and reconnecting the share recovers the lens automatically. |
+| P55 (taskbar right-click) | On Windows 11 dual monitors with takeover on: repeatedly right-click both primary and secondary taskbars after `Win+D`, exiting a fullscreen app/video, and closing space/desktop menus; verify the Windows taskbar menu always opens and Plinth's desktop menu never opens over a taskbar. |
 | O6, O7, O8, P18b (script) | Run from unsandboxed `pwsh`: `Send-PlinthKey`, `Invoke-PlinthClick`, `Get-PlinthTrayRect`, `Invoke-PlinthDrop`, and `Capture state:` cloak diagnostics in `smoke.ps1` / `shadows.ps1 -Pixels`. |
 
 ## Found while working
