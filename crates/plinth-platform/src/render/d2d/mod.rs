@@ -368,6 +368,12 @@ impl Painter {
         } else {
             None
         };
+        let rest_opacity_layer =
+            if transition.is_none() && !frame.composed && !frame.opaque && frame.opacity < 0.999 {
+                self.effects.opacity_layer(&resources).ok()
+            } else {
+                None
+            };
 
         let (target, origin) = self.canvas.begin()?;
         let ctx = DrawContext {
@@ -389,7 +395,13 @@ impl Painter {
                         now,
                         layer: glide_layer.as_ref(),
                     });
-                    self.draw_scene(ctx, prepared, frame, size, true, glide_draw);
+                    if let Some(layer) = rest_opacity_layer.as_ref() {
+                        effects::with_layer(&target, layer, frame.opacity, None, || {
+                            self.draw_scene(ctx, prepared, frame, size, true, glide_draw);
+                        });
+                    } else {
+                        self.draw_scene(ctx, prepared, frame, size, true, glide_draw);
+                    }
                 }
             }
         }
@@ -897,6 +909,8 @@ pub(crate) mod tests {
             scroll_bar_h: None,
             scroll_offset: (0, 0),
             glide_items: false,
+            rest_opacity: 100,
+            opacity_fades: false,
         };
         PreparedScene::new(scene)
     }
@@ -974,6 +988,7 @@ pub(crate) mod tests {
                 outline_radius: 8.0,
                 border: None,
                 highlight: 0.0,
+                opacity: 1.0,
             };
             let mut painter =
                 Painter::on_surface(&content, &blur_mask, &comp_graphics).expect("surface painter");
@@ -1102,6 +1117,7 @@ pub(crate) mod tests {
             outline_radius: 0.0,
             border: None,
             highlight: 0.0,
+            opacity: 1.0,
         };
         let render = |masked| {
             let scene = SpaceScene {

@@ -161,6 +161,8 @@ pub fn desktop_layer_scene(
         scroll_bar_h: None,
         scroll_offset: (0, 0),
         glide_items: false,
+        rest_opacity: 100,
+        opacity_fades: false,
     }
 }
 

@@ -181,6 +181,8 @@ pub(crate) struct SpaceVisuals {
     material_shown: bool,
     /// What the backdrop shows now, from the three above (`blur_shows`).
     shows: BlurShows,
+    /// Last opacity applied to `root` so steady frames skip redundant COM calls.
+    opacity: f32,
     surface: CompositionDrawingSurface,
     /// Where the painter draws how much of the blur shows.
     blur_mask: CompositionDrawingSurface,
@@ -258,6 +260,7 @@ impl SpaceVisuals {
             material_shown: true,
             // A new sprite is visible, and its brush is the whole blur.
             shows: BlurShows::Whole,
+            opacity: 1.0,
             surface,
             blur_mask,
             graphics,
@@ -333,6 +336,18 @@ impl SpaceVisuals {
         );
         self.root.SetSize(size)?;
         self.corners.SetSize(size)?;
+        Ok(())
+    }
+
+    /// Sets the root visual's whole-space opacity (`0.0..=1.0`), skipping the
+    /// COM call when unchanged.
+    pub(crate) fn set_opacity(&mut self, opacity: f32) -> Result<(), PlatformError> {
+        let clamped = opacity.clamp(0.0, 1.0);
+        if (self.opacity - clamped).abs() < 1e-4 {
+            return Ok(());
+        }
+        self.root.SetOpacity(clamped)?;
+        self.opacity = clamped;
         Ok(())
     }
 

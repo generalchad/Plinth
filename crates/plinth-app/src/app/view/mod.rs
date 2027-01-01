@@ -284,6 +284,7 @@ impl App {
                             crate::app::drag::Drag::Resize { id: resizing, .. } if resizing == id
                         )
             ),
+            space_active: matches!(surface, Surface::Space(id) if self.is_space_active(id)),
         }
     }
 

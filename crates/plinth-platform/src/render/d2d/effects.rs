@@ -53,12 +53,9 @@ impl Painter {
                 origin.Y + offset.y as f32,
             ));
             let mask = resources.mask.clone();
-            with_layer(
-                target,
-                &resources.layer,
-                transition.opacity,
-                mask,
-                || match (
+            let opacity = transition.opacity * frame.opacity;
+            with_layer(target, &resources.layer, opacity, mask, || {
+                match (
                     &resources.pixelated,
                     &resources.snapshot,
                     &resources.haze,
@@ -82,8 +79,8 @@ impl Painter {
                         Some(&whole),
                     ),
                     _ => self.draw_scene(ctx, prepared, frame, size, transition.contents, None),
-                },
-            );
+                }
+            });
             // Only the band of cells the burn marks is drawn: the rest of
             // the bitmap is clear, and drawing all of it every frame was a
             // large part of Burn's paint.
@@ -91,7 +88,7 @@ impl Painter {
                 target.DrawBitmap(
                     marks,
                     Some(band),
-                    transition.opacity,
+                    opacity,
                     D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
                     Some(source),
                 );
@@ -231,6 +228,7 @@ impl Painter {
 #[derive(Default)]
 pub(super) struct Effects {
     layer: Option<ID2D1Layer>,
+    opacity_layer: Option<ID2D1Layer>,
     gradient: Option<ID2D1LinearGradientBrush>,
     noise: Option<NoiseMask>,
     burn: Option<BurnMask>,
@@ -307,6 +305,21 @@ impl Effects {
         // SAFETY: a live render target; `None` lets the layer size itself.
         let layer = unsafe { target.CreateLayer(None)? };
         self.layer = Some(layer.clone());
+        Ok(layer)
+    }
+
+    /// Separate cached layer for whole-space hover opacity on non-composition
+    /// windows so it never collides with item-glide's layer.
+    pub(super) fn opacity_layer(
+        &mut self,
+        target: &ID2D1RenderTarget,
+    ) -> Result<ID2D1Layer, PlatformError> {
+        if let Some(layer) = &self.opacity_layer {
+            return Ok(layer.clone());
+        }
+        // SAFETY: a live render target; `None` lets the layer size itself.
+        let layer = unsafe { target.CreateLayer(None)? };
+        self.opacity_layer = Some(layer.clone());
         Ok(layer)
     }
 

@@ -214,8 +214,9 @@ impl App {
             return;
         }
         for id in [left, over].into_iter().flatten() {
+            let theme = self.theme_for(id);
             if self.selection.surface != Some(Surface::Space(id))
-                && self.theme_for(id).auto_hide_scroll_bar
+                && (theme.auto_hide_scroll_bar || theme.inactive_opacity < 100)
             {
                 self.refresh_space(ui, id);
             }
@@ -449,7 +450,8 @@ impl App {
         if let Surface::Space(id) = surface {
             if self.pointer.over == Some(id) {
                 self.pointer.over = None;
-                repaint |= self.theme_for(id).auto_hide_scroll_bar;
+                let theme = self.theme_for(id);
+                repaint |= theme.auto_hide_scroll_bar || theme.inactive_opacity < 100;
             }
             if self.filter.clear_hover_for(id) {
                 repaint = true;

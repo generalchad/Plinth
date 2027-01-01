@@ -34,6 +34,10 @@ pub(crate) struct PaintFrame {
     /// The settings window's highlight outline's level, 0 (off) to 1 (full).
     /// The space window fills it from its own fade.
     pub highlight: f32,
+    /// Whole-space hover opacity (0.1..=1.0) applied by D2D on non-composition
+    /// windows; composition spaces apply opacity on their root visual instead
+    /// and pass 1.0 here.
+    pub opacity: f32,
 }
 
 /// The border a painter draws, in window pixels.

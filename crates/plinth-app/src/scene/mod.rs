@@ -183,6 +183,10 @@ pub struct ViewState {
     /// Whether item position changes between scenes should glide smoothly
     /// (ROADMAP F-95).
     pub glide_items: bool,
+    /// Whether the space is currently active for hover opacity (hovered,
+    /// focused, selected, dragging, editing, filtering, highlighted, or menu
+    /// open; ROADMAP F-32, D63).
+    pub space_active: bool,
 }
 
 /// What a drop on `space` lands in: nothing while the desktop is locked, a
@@ -574,6 +578,12 @@ pub fn space_scene_with_details(
         scroll_bar_h: bars.columns.map(|bar| bar.to_visual(origin, palette)),
         scroll_offset: (view.scroll, view.scroll_x),
         glide_items: view.glide_items,
+        rest_opacity: if view.space_active {
+            100
+        } else {
+            theme.inactive_opacity
+        },
+        opacity_fades: view.highlight_fades,
     };
     scene.lock_flash = (view.lock_flash && space.title_height > 0).then(|| {
         lock_flash_rect(
@@ -3161,5 +3171,41 @@ pub(crate) mod tests {
         );
         assert!(!layer.glide_items);
         assert_eq!(layer.scroll_offset, (0, 0));
+        assert_eq!(layer.rest_opacity, 100);
+        assert!(!layer.opacity_fades);
+    }
+
+    #[test]
+    fn rest_opacity_follows_inactive_opacity_until_space_is_active() {
+        let theme = Theme {
+            inactive_opacity: 45,
+            ..Theme::default()
+        };
+        let space = work_space_after(|id| Command::SetFolded { id, folded: false });
+        let idle = space_scene(
+            &space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState {
+                space_active: false,
+                highlight_fades: true,
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert_eq!(idle.rest_opacity, 45);
+        assert!(idle.opacity_fades);
+
+        let active = space_scene(
+            &space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState {
+                space_active: true,
+                highlight_fades: false,
+                ..ViewState::default()
+            },
+            &mut IconCache::new(),
+        );
+        assert_eq!(active.rest_opacity, 100);
+        assert!(!active.opacity_fades);
     }
 }

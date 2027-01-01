@@ -31,6 +31,11 @@ pub(super) unsafe fn paint(window: HWND) {
             let mut frame = state.frame.paint(window_dpi(window));
             frame.highlight = state.highlight.level();
             frame.composed = state.visuals.is_some();
+            frame.opacity = if frame.composed {
+                1.0
+            } else {
+                state.opacity.level()
+            };
             frame.screen_origin = window_screen_origin(window);
             (
                 state.id,

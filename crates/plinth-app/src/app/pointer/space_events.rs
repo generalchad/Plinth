@@ -83,16 +83,26 @@ impl App {
             SpaceEvent::BackButton => self.on_back_button(ui, surface),
             SpaceEvent::MouseLeave => self.on_pointer_leave(ui, surface),
             SpaceEvent::DragEntered => {
-                if let Surface::Space(id) = surface
-                    && self.is_effectively_folded(id)
-                {
-                    let now = Instant::now();
-                    self.fold.schedule_drag_open(id, now);
-                    self.arm_fold_timer(ui, now);
+                if let Surface::Space(id) = surface {
+                    let prev = self.pointer.drag_over.replace(id);
+                    if prev != Some(id) && self.theme_for(id).inactive_opacity < 100 {
+                        self.refresh_space(ui, id);
+                    }
+                    if self.is_effectively_folded(id) {
+                        let now = Instant::now();
+                        self.fold.schedule_drag_open(id, now);
+                        self.arm_fold_timer(ui, now);
+                    }
                 }
             }
             SpaceEvent::DragLeft => {
                 if let Surface::Space(id) = surface {
+                    if self.pointer.drag_over == Some(id) {
+                        self.pointer.drag_over = None;
+                        if self.theme_for(id).inactive_opacity < 100 {
+                            self.refresh_space(ui, id);
+                        }
+                    }
                     let now = Instant::now();
                     self.fold.cancel_drag_open(id);
                     if self.fold.is_temp_unfolded(id) {
@@ -110,8 +120,16 @@ impl App {
                 y,
                 paths,
                 action,
-            } => self.on_files_dropped(ui, surface, Point::new(x, y), paths, action),
+            } => {
+                if matches!(surface, Surface::Space(id) if self.pointer.drag_over == Some(id)) {
+                    self.pointer.drag_over = None;
+                }
+                self.on_files_dropped(ui, surface, Point::new(x, y), paths, action);
+            }
             SpaceEvent::ShellItemsDropped { x, y, items } => {
+                if matches!(surface, Surface::Space(id) if self.pointer.drag_over == Some(id)) {
+                    self.pointer.drag_over = None;
+                }
                 self.on_shell_items_dropped(ui, surface, Point::new(x, y), items);
             }
             SpaceEvent::DpiChanged { .. } => {

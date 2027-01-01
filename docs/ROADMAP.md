@@ -655,11 +655,11 @@ what's new dots (`F-88`), step aside while presenting (`F-89`), theme pairs
 (`F-100`).
 
 Remaining:
-1. Hover opacity (`F-32`).
-2. Title bar style (`F-28`: hidden/hover-only/always, alignment, size).
-3. Remaining animation work: GPU flames & heat haze (Win11), Smoke (debug-only),
-   and item glide (`F-95`) are built (on-screen checks pending).
-4. Blurred spaces beyond DWM's 8 px corners (evaluating `T1` composition and
+1. Title bar style (`F-28`: hidden/hover-only/always, alignment, size).
+2. Remaining animation & visibility work: Hover opacity (`F-32`), GPU flames &
+   heat haze (Win11), Smoke (debug-only), and item glide (`F-95`) are built
+   (on-screen checks pending).
+3. Blurred spaces beyond DWM's 8 px corners (evaluating `T1` composition and
    `T22` own-blur spikes).
 
 Exit criteria: hide-all and peek are instant and reversible; fold policy is
@@ -807,7 +807,7 @@ section V.
 | F-29 | Windows accent color | M3 | Done (check pending) |
 | F-30 | Settings and menu theme override | M3 | Done (check pending) |
 | F-31 | Sort items in normal spaces | M3, M4 | Done (check pending) |
-| F-32 | Hover opacity | M5 | Open (D63) |
+| F-32 | Hover opacity | M5 | Built (D63; check pending) |
 | F-33 | Animations | M5 | Built (D12, D13; checks pending) |
 | F-34 | Start with Windows | M3, M8 | Done (check pending) |
 | F-35 | Snap to other spaces | M6 | Built (D21; check pending) |

@@ -102,6 +102,29 @@ pub(super) enum Drag {
     },
 }
 
+impl Drag {
+    /// Whether this in-progress drag belongs to space `id`.
+    pub(super) fn touches_space(&self, id: SpaceId) -> bool {
+        match self {
+            Self::Space { id: target, .. }
+            | Self::Tab { id: target, .. }
+            | Self::Resize { id: target, .. }
+            | Self::Scroll { id: target, .. } => *target == id,
+            Self::Spaces { ids, .. } => ids.contains(&id),
+            Self::Item { surface, .. } | Self::Marquee { surface, .. } => {
+                *surface == Surface::Space(id)
+            }
+            Self::ColumnResize(resize) => resize.space() == id,
+            Self::HeaderPress(press) => press.space() == id,
+            Self::Refused {
+                at: LockedAt::Space(target),
+                ..
+            } => *target == id,
+            Self::None | Self::Refused { .. } => false,
+        }
+    }
+}
+
 impl App {
     pub(super) fn drag_to(&mut self, ui: &mut Ui, point: Point) -> bool {
         match &self.pointer.drag {

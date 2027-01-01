@@ -417,6 +417,8 @@ mod tests {
             scroll_bar_h: None,
             scroll_offset: (0, 0),
             glide_items: true,
+            rest_opacity: 100,
+            opacity_fades: false,
         }
     }
 

@@ -11,10 +11,9 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C71b` (Hover opacity, F-32), `C72a`–`C72b`
-  (Title bar visibility & alignment, F-28), `C73a`–`C73b` (Normal-space
-  filters, F-22), `C74a`–`C74b` (Cross-space keyboard nav, F-23), `C75a`–`C75c`
-  (Desktop overview map, F-47) in section C.
+- **Ready features:** `C72a`–`C72b` (Title bar visibility & alignment, F-28),
+  `C73a`–`C73b` (Normal-space filters, F-22), `C74a`–`C74b` (Cross-space
+  keyboard nav, F-23), `C75a`–`C75c` (Desktop overview map, F-47) in section C.
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -351,17 +350,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     and update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
-
-### Hover opacity (ROADMAP M5, F-32, D63)
-
-- [ ] **C71b (platform, app). Smooth whole-space hover opacity.**
-  Add `SpaceScene::rest_opacity` / `opacity_fades` and per-window `frame_clock`
-  opacity fade (~150 ms in / ~250 ms out, instant with animations off). Apply
-  via `ContainerVisual::SetOpacity` + `ShadowWindow` alpha on Win11 composition
-  and D2D `ID2D1Layer` + `ShadowWindow` alpha on accent/hosted fallback. Keep at
-  100 % while hovered, focused/selected, highlighted in Settings, dragging,
-  renaming, filtering, or holding a menu. Update `CONTEXT.md`, `ROADMAP.md`,
-  `README.md`, and `CHANGELOG.md`. **[needs human]** verify section V row.
 
 ### Title bar visibility & alignment (ROADMAP M5, F-28, D64)
 
@@ -743,6 +731,7 @@ sorting, and double-click folding cleanly.
 | T32 (GPU flames) | On Windows 11 with composition active (100 %/150 % and ¼× speed, all backdrops, multi-space burn): Burn flames render smoothly with soft bloom halo, exact smoke → flames → ash order, live drag/retarget tracking, proper z-order below other apps (and above `--on-top` spaces), and click-through verified by `scripts/zorder.ps1`; verify CPU fallback still renders identically on Windows 10 or with Transparency effects off. |
 | T33 (Heat haze) | On Windows 11 composition spaces at 100 %/150 % and ¼× speed: during Burn, icons and labels shimmer smoothly in a band strongest ~20 px above the glowing edge and completely still past ~60 px (and at rest); verify zero distortion on Windows 10 or with Transparency effects off. |
 | T49 (Item glide, F-95) | Sort a space or lens (Name/Date/Type/Size, ascending/descending), run Arrange (and Shake to tidy), and add/rename/delete files inside a live lens at 100 %/150 % across icon, List, Details, Tiles, and Content views: verify moved items glide smoothly without flicker, added items fade/scale in, deleted items crumple away, hovering or re-sorting mid-glide never snaps or jumps, scrolling/resizing/switching views stays instant, and turning Windows' Animation effects off disables gliding. |
+| C71b (Hover opacity, F-32) | Set **Inactive opacity** (e.g. 40 %) in **Settings → All spaces → Background** (and override on one space) at 100 %/150 %, on Win11 composition and with Transparency effects off: verify unhovered spaces (including blur and shadow) fade smoothly out (~250 ms) and back to 100 % (~150 ms) on hover, focus/click, OLE drag-over, rename, filter bar, or open menu; verify mid-fade hover reversal has no jump, Settings Cancel reverts cleanly, desktop layer is unaffected, and Windows' Animation effects off switches opacity instantaneously. |
 
 ### Settings window & packs
 

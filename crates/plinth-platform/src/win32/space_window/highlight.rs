@@ -70,14 +70,19 @@ impl Highlight {
 /// re-enter.
 pub(crate) unsafe fn store_scene(window: HWND, scene: crate::render::PreparedScene) {
     // SAFETY: the caller's contract; the borrow does not re-enter.
-    unsafe {
+    let opacity_changed = unsafe {
         with_state(window, |state| {
             let previous = state.scene.as_ref().map(|scene| scene.scene().highlight);
             state.highlight.follow(previous, scene.scene(), window);
+            let changed = state.opacity.follow(scene.scene(), window);
             state.glide.clear();
             state.scene = Some(scene);
             state.held_drop = None;
-        });
+            changed
+        })
+    };
+    if opacity_changed == Some(true) {
+        super::opacity::apply_visual_and_shadow(window);
     }
 }
 

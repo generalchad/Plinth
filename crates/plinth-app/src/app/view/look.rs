@@ -88,6 +88,20 @@ impl App {
         self.config.theme.ui_mode.resolve(self.system.dark())
     }
 
+    /// Whether space `id` should render at full 100 % opacity under hover
+    /// opacity (ROADMAP F-32, D63).
+    pub(in crate::app) fn is_space_active(&self, id: SpaceId) -> bool {
+        self.pointer.over == Some(id)
+            || self.pointer.drag_over == Some(id)
+            || self.selection.surface == Some(Surface::Space(id))
+            || self.selection.is_space_selected(id)
+            || self.settings_ui.highlighted() == Some(id)
+            || self.edit.surface() == Some(Surface::Space(id))
+            || self.filter.focused_space() == Some(id)
+            || self.pointer.drag.touches_space(id)
+            || self.auto_hide.is_menu_open()
+    }
+
     /// The item-icon scale of `theme` as a factor, without per-monitor DPI.
     /// When mirroring Explorer's display, the desktop's own 96-DPI icon size
     /// wins, so spaces match Explorer's desktop; otherwise the theme's

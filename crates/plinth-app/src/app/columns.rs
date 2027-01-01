@@ -73,6 +73,12 @@ pub(super) struct HeaderPress {
     drop: Option<usize>,
 }
 
+impl HeaderPress {
+    pub(super) fn space(&self) -> SpaceId {
+        self.id
+    }
+}
+
 /// What releasing a header press does.
 #[derive(Debug, PartialEq, Eq)]
 enum HeaderRelease {
@@ -131,6 +137,10 @@ pub(super) struct ColumnResize {
 }
 
 impl ColumnResize {
+    pub(super) fn space(&self) -> SpaceId {
+        self.id
+    }
+
     /// The drag that `divider` starts in `view`, drawn as `columns`. `None`
     /// when the view and the drawn columns no longer agree.
     fn new(

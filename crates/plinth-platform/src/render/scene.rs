@@ -323,6 +323,11 @@ pub struct SpaceScene {
     /// Whether item position changes between scenes should glide smoothly
     /// (ROADMAP F-95): enabled on spaces while animations play and not resizing.
     pub glide_items: bool,
+    /// Target whole-space opacity in percent (`10..=100`) for hover opacity
+    /// (ROADMAP F-32, D63): 100 while hovered/active or when disabled.
+    pub rest_opacity: u8,
+    /// Whether hover opacity fades smoothly rather than switching immediately.
+    pub opacity_fades: bool,
 }
 
 /// Complete geometry and styling for one painted scroll bar.

@@ -98,8 +98,10 @@ pub(super) struct PointerState {
     /// the drag threshold to become a lasso selection (ROADMAP D27).
     pub(super) right_lasso: Option<(Point, bool)>,
     /// The space the pointer is over, which shows its scroll bar while it
-    /// auto-hides.
+    /// auto-hides and lifts hover opacity to 100 %.
     pub(super) over: Option<SpaceId>,
+    /// The space an external OLE drag is currently hovering over.
+    pub(super) drag_over: Option<SpaceId>,
     pub(super) hovered: Option<(Surface, ItemId)>,
     /// The status-bar view button the pointer is over, and its surface.
     pub(super) status_hover: Option<(Surface, usize)>,

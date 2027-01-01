@@ -264,6 +264,7 @@ mod tests {
             outline_radius: 8.0,
             border: None,
             highlight: 0.0,
+            opacity: 1.0,
             screen_origin: Point::new(0, 0),
         };
 

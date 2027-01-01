@@ -261,6 +261,10 @@ Non-obvious rules (variants carry `///` docs):
 - `Theme::tint_from_wallpaper` feeds `Theme::tinted` before palette lookup;
   `IconTint` / `IconShade` shades non-thumbnail item icons in
   `render/icon_tint.rs` (desktop layer untinted, D37).
+- `Theme::inactive_opacity` (`10..=100%`, default `100`, D63) dims unhovered
+  spaces smoothly on `frame_clock` (`win32/space_window/opacity.rs`) via
+  `SpaceVisuals::set_opacity` on composition spaces and D2D `opacity_layer` on
+  accent spaces, syncing `ShadowWindow` alpha in lockstep.
 - Legacy serde aliases still load: `Backdrop::Blur` accepts `"mica"`,
   `corner_radius` reads `corners`, `preset` reads `match_explorer`.
 

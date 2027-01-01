@@ -105,7 +105,7 @@ pub(super) fn apply_scene(window: HWND, prepared: PreparedScene) {
             };
             let Some(prepared) = prepared else {
                 state.held_drop = Some(drop_into);
-                return false;
+                return (false, false);
             };
             state.held_drop = None;
             let animating = state.animation.is_some();
@@ -118,11 +118,15 @@ pub(super) fn apply_scene(window: HWND, prepared: PreparedScene) {
             }
             let previous = state.scene.as_ref().map(|scene| scene.scene().highlight);
             state.highlight.follow(previous, prepared.scene(), window);
+            let opacity_changed = state.opacity.follow(prepared.scene(), window);
             state.scene = Some(prepared);
-            true
+            (true, opacity_changed)
         })
     };
-    if applied == Some(true) {
+    if let Some((true, opacity_changed)) = applied {
+        if opacity_changed {
+            super::opacity::apply_visual_and_shadow(window);
+        }
         space_animation::refresh_overlay(window);
         // SAFETY: `window` is live; invalidating sends no synchronous messages.
         unsafe {

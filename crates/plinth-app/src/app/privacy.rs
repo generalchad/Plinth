@@ -202,6 +202,17 @@ impl App {
         self.fold.set_menu_open(open);
         self.privacy.menu_open = open;
         self.auto_hide.set_menu_open(open);
+        let dimmed_spaces: Vec<SpaceId> = self
+            .config
+            .desktop
+            .spaces()
+            .iter()
+            .filter(|s| !s.is_hidden_tab() && s.theme(&self.config.theme).inactive_opacity < 100)
+            .map(|s| s.id)
+            .collect();
+        for id in dimmed_spaces {
+            self.refresh_space(ui, id);
+        }
         if !open {
             let now = Instant::now();
             self.auto_hide.touch(now);

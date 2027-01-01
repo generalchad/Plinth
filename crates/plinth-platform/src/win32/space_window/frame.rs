@@ -121,6 +121,7 @@ impl Frame {
             outline_radius: self.outline_radius(scale),
             border: (self.border_width > 0).then_some(BorderStroke { width }),
             highlight: 0.0,
+            opacity: 1.0,
         }
     }
 

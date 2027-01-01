@@ -22,6 +22,7 @@ pub(crate) mod lamp_raster;
 pub(crate) mod lamp_spans;
 pub(crate) mod math;
 pub mod noise;
+pub(crate) mod opacity;
 pub mod page_bar;
 pub(crate) mod privacy;
 pub mod scene;

@@ -16,6 +16,7 @@ mod frame;
 mod glide;
 mod highlight;
 mod mouse;
+mod opacity;
 mod paint;
 mod zorder;
 mod zorder_plan;
@@ -145,6 +146,8 @@ pub(super) struct SpaceState {
     glide: glide::Glide,
     /// The settings window's highlight outline and its fade.
     highlight: highlight::Highlight,
+    /// Whole-space hover opacity and its fade (ROADMAP F-32, D63).
+    opacity: opacity::HoverOpacity,
     /// The window's visual tree, when composition gives it its blur.
     visuals: Option<SpaceVisuals>,
     /// What of the DWM backing an animation has left in place
@@ -191,6 +194,7 @@ pub(crate) fn create(options: SpaceWindowOptions) -> Result<HWND, PlatformError>
         animation: None,
         glide: glide::Glide::new(),
         highlight: highlight::Highlight::new(),
+        opacity: opacity::HoverOpacity::new(),
         visuals: None,
         backing: Backing::WHOLE,
         shadow: None,
@@ -482,7 +486,8 @@ pub(crate) fn sync_shadow(hwnd: HWND) {
             let strength = state
                 .animation
                 .as_ref()
-                .map_or(1.0, |animation| animation.frame().shadow_strength());
+                .map_or(1.0, |animation| animation.frame().shadow_strength())
+                * state.opacity.level();
             Some((look, opacity, strength))
         })
     }
@@ -627,6 +632,7 @@ unsafe extern "system" fn wndproc(
                     space_animation::on_frame(window);
                     glide::on_frame(window);
                     highlight::on_frame(window);
+                    opacity::on_frame(window);
                 });
                 LRESULT(0)
             }
