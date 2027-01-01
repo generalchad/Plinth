@@ -25,7 +25,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use cargo_packager_updater::{
-    Config, Update, WindowsConfig, WindowsUpdateInstallMode, check_update, semver::Version,
+    Config, Update, UpdaterBuilder, WindowsConfig, WindowsUpdateInstallMode, semver::Version,
 };
 use thiserror::Error;
 
@@ -105,6 +105,56 @@ impl InstallMode {
     }
 }
 
+/// Release platform Plinth builds and publishes update feeds for (ROADMAP
+/// F-82, D6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Platform {
+    WindowsX86_64,
+    WindowsAarch64,
+}
+
+impl Platform {
+    /// Every supported Windows release platform, in feed order.
+    pub const ALL: [Self; 2] = [Self::WindowsX86_64, Self::WindowsAarch64];
+
+    /// The running build's platform, or `None` on an unsupported target.
+    pub const fn current() -> Option<Self> {
+        if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+            Some(Self::WindowsX86_64)
+        } else if cfg!(all(target_os = "windows", target_arch = "aarch64")) {
+            Some(Self::WindowsAarch64)
+        } else {
+            None
+        }
+    }
+
+    /// The `platforms` map key in `latest.json` (`<os>-<arch>`), matching
+    /// `cargo-packager-updater`.
+    pub const fn feed_key(self) -> &'static str {
+        match self {
+            Self::WindowsX86_64 => "windows-x86_64",
+            Self::WindowsAarch64 => "windows-aarch64",
+        }
+    }
+
+    /// The Rust target triple used to compile and name portable archives.
+    pub const fn target_triple(self) -> &'static str {
+        match self {
+            Self::WindowsX86_64 => "x86_64-pc-windows-msvc",
+            Self::WindowsAarch64 => "aarch64-pc-windows-msvc",
+        }
+    }
+
+    /// The NSIS installer architecture suffix (`plinth_<version>_<arch>-setup.exe`
+    /// and `ARCH` in `packaging/nsis/installer.nsi`).
+    pub const fn nsis_arch(self) -> &'static str {
+        match self {
+            Self::WindowsX86_64 => "x64",
+            Self::WindowsAarch64 => "arm64",
+        }
+    }
+}
+
 /// Which releases a check offers (ROADMAP D6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Channel {
@@ -133,7 +183,7 @@ fn feed_name() -> &'static str {
 /// update controls when it cannot, rather than offering a check that always
 /// fails.
 pub fn is_configured() -> bool {
-    require_key(UPDATE_PUBKEY).is_ok()
+    require_key(UPDATE_PUBKEY).is_ok() && Platform::current().is_some()
 }
 
 fn require_key(pubkey: &str) -> Result<(), UpdateError> {
@@ -149,16 +199,28 @@ fn require_key(pubkey: &str) -> Result<(), UpdateError> {
 pub fn check(channel: Channel) -> Result<Option<Available>, UpdateError> {
     require_key(UPDATE_PUBKEY)?;
     let current = parse(env!("CARGO_PKG_VERSION"))?;
-    let endpoint = channel
-        .endpoint()
-        .parse()
-        .map_err(|_| UpdateError::NotConfigured)?;
+    let platform = Platform::current().ok_or(cargo_packager_updater::Error::UnsupportedArch)?;
+    check_endpoint(&channel.endpoint(), current, UPDATE_PUBKEY, platform)
+}
+
+fn check_endpoint(
+    endpoint: &str,
+    current: Version,
+    pubkey: &str,
+    platform: Platform,
+) -> Result<Option<Available>, UpdateError> {
+    require_key(pubkey)?;
+    let endpoint = endpoint.parse().map_err(|_| UpdateError::NotConfigured)?;
     let config = Config {
         endpoints: vec![endpoint],
-        pubkey: UPDATE_PUBKEY.to_string(),
+        pubkey: pubkey.to_string(),
         ..Config::default()
     };
-    let Some(update) = check_update(current, config)? else {
+    let updater = UpdaterBuilder::new(current, config)
+        .target(platform.feed_key())
+        .timeout(FETCH_TIMEOUT)
+        .build()?;
+    let Some(update) = updater.check()? else {
         return Ok(None);
     };
     let version = update.version.trim_start_matches('v').to_string();
@@ -525,6 +587,208 @@ mod tests {
             ));
         }
         require_key(SIGNER).unwrap();
+    }
+
+    /// Answers `requests` HTTP calls on loopback by matching each request path
+    /// against the routes built for its `http://127.0.0.1:<port>` base URL,
+    /// returning 404 for unexpected paths.
+    fn serve_routes(
+        requests: usize,
+        make_routes: impl FnOnce(&str) -> Vec<(String, Vec<u8>)>,
+    ) -> (String, std::sync::mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let base = format!("http://{address}");
+        let routes = make_routes(&base);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for _ in 0..requests {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut first = String::new();
+                let _ = reader.read_line(&mut first);
+                let path = first
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or_default()
+                    .to_string();
+                let mut line = String::new();
+                while reader
+                    .read_line(&mut line)
+                    .is_ok_and(|n| n > 0 && line != "\r\n")
+                {
+                    line.clear();
+                }
+                let _ = tx.send(path.clone());
+                let body = routes
+                    .iter()
+                    .find(|(route, _)| *route == path)
+                    .map(|(_, reply)| reply.clone())
+                    .unwrap_or_else(|| response("404 Not Found", "Content-Length: 0\r\n", b""));
+                let _ = stream.write_all(&body);
+            }
+        });
+        (base, rx)
+    }
+
+    fn feed_json(version: &str, entries: &[(Platform, &str, &str)]) -> Vec<u8> {
+        let platforms: Vec<String> = entries
+            .iter()
+            .map(|(platform, url, signature)| {
+                format!(
+                    r#""{}":{{"signature":"{}","url":"{}","format":"nsis"}}"#,
+                    platform.feed_key(),
+                    signature.trim(),
+                    url,
+                )
+            })
+            .collect();
+        format!(
+            r#"{{"version":"{version}","notes":"Release notes","pub_date":"2026-12-31T00:00:00Z","platforms":{{{}}}}}"#,
+            platforms.join(",")
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn current_platform_matches_updater_target() {
+        let current = Platform::current().expect("Windows build must map to a Platform");
+        assert_eq!(
+            Some(current.feed_key()),
+            cargo_packager_updater::target().as_deref()
+        );
+    }
+
+    #[test]
+    fn supported_platforms_cover_x64_and_arm64() {
+        assert_eq!(
+            Platform::ALL,
+            [Platform::WindowsX86_64, Platform::WindowsAarch64]
+        );
+        assert_eq!(Platform::WindowsX86_64.feed_key(), "windows-x86_64");
+        assert_eq!(Platform::WindowsAarch64.feed_key(), "windows-aarch64");
+        assert_eq!(
+            Platform::WindowsX86_64.target_triple(),
+            "x86_64-pc-windows-msvc"
+        );
+        assert_eq!(
+            Platform::WindowsAarch64.target_triple(),
+            "aarch64-pc-windows-msvc"
+        );
+        assert_eq!(Platform::WindowsX86_64.nsis_arch(), "x64");
+        assert_eq!(Platform::WindowsAarch64.nsis_arch(), "arm64");
+    }
+
+    #[test]
+    fn check_endpoint_selects_the_entry_for_each_architecture_and_verifies_downloads() {
+        let x64_path = "/plinth_9.0.0_x64-setup.exe";
+        let arm64_path = "/plinth_9.0.0_arm64-setup.exe";
+        // 2 architectures x (feed + download) + 1 up-to-date check = 5 requests.
+        let (base, rx) = serve_routes(5, |base| {
+            let feed = feed_json(
+                "v9.0.0",
+                &[
+                    (
+                        Platform::WindowsX86_64,
+                        &format!("{base}{x64_path}"),
+                        SIGNATURE,
+                    ),
+                    (
+                        Platform::WindowsAarch64,
+                        &format!("{base}{arm64_path}"),
+                        SIGNATURE,
+                    ),
+                ],
+            );
+            vec![
+                ("/latest.json".to_string(), ok(&feed)),
+                (x64_path.to_string(), ok(SIGNED)),
+                (arm64_path.to_string(), ok(SIGNED)),
+            ]
+        });
+
+        let feed_url = format!("{base}/latest.json");
+        for (platform, expected_path) in [
+            (Platform::WindowsX86_64, x64_path),
+            (Platform::WindowsAarch64, arm64_path),
+        ] {
+            let available = check_endpoint(&feed_url, Version::new(0, 5, 1), SIGNER, platform)
+                .unwrap()
+                .expect("9.0.0 is newer than 0.5.1");
+            assert_eq!(available.version, "9.0.0");
+            assert_eq!(available.notes, "Release notes");
+            assert_eq!(available.page_url, format!("{RELEASES_URL}/tag/v9.0.0"));
+            let package = download(&available).unwrap();
+            assert_eq!(package.version, "9.0.0");
+            assert_eq!(package.bytes, SIGNED);
+            assert_eq!(rx.recv().unwrap(), "/latest.json");
+            assert_eq!(rx.recv().unwrap(), expected_path);
+        }
+
+        let up_to_date = check_endpoint(
+            &feed_url,
+            Version::new(9, 0, 0),
+            SIGNER,
+            Platform::WindowsAarch64,
+        )
+        .unwrap();
+        assert!(up_to_date.is_none());
+        assert_eq!(rx.recv().unwrap(), "/latest.json");
+    }
+
+    #[test]
+    fn check_endpoint_reports_missing_architecture_in_feed() {
+        let feed = feed_json(
+            "v9.0.0",
+            &[(
+                Platform::WindowsX86_64,
+                "https://example.invalid/plinth_9.0.0_x64-setup.exe",
+                SIGNATURE,
+            )],
+        );
+        let (base, _rx) = serve_routes(1, |_| vec![("/latest.json".to_string(), ok(&feed))]);
+        let error = check_endpoint(
+            &format!("{base}/latest.json"),
+            Version::new(0, 5, 1),
+            SIGNER,
+            Platform::WindowsAarch64,
+        )
+        .err()
+        .expect("missing windows-aarch64 must fail");
+        assert!(
+            matches!(
+                error,
+                UpdateError::Check(cargo_packager_updater::Error::TargetNotFound(ref key))
+                    if key == Platform::WindowsAarch64.feed_key()
+            ),
+            "unexpected error: {error:?}"
+        );
+    }
+
+    #[test]
+    fn the_nsis_template_handles_every_supported_platform() {
+        let template = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packaging/nsis/installer.nsi");
+        let template = std::fs::read_to_string(template).unwrap();
+        for platform in Platform::ALL {
+            let arch = platform.nsis_arch();
+            assert!(
+                template.contains(&format!("\"${{ARCH}}\" == \"{arch}\"")),
+                "installer.nsi must handle ARCH == {arch}"
+            );
+        }
+        assert!(
+            template.contains("${OrIf} ${IsNativeARM64}"),
+            "installer.nsi must select 64-bit views on native ARM64 hosts"
+        );
+        assert!(
+            template.contains("${IfNot} ${IsNativeARM64}"),
+            "installer.nsi must refuse installing ARM64 binaries on non-ARM64 hosts"
+        );
+        assert!(
+            template.contains(r#"$LOCALAPPDATA\${PRODUCTNAME}.App"#),
+            "installer.nsi must keep the per-user install root separate from user data"
+        );
     }
 
     #[test]

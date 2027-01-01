@@ -32,9 +32,10 @@ tracing-subscriber.workspace = true
 winresource = "0.1.31"
 
 # Windows installer and uninstaller, built by the CI-only `cargo-packager`
-# tool (ROADMAP D6). Run from the repository root:
-#   cargo build --release -p plinth-app
-#   cargo packager -p plinth-app --release --formats nsis
+# tool (ROADMAP D6, F-82). Run from the repository root (pass `--target
+# <triple>` for `x86_64-pc-windows-msvc` or `aarch64-pc-windows-msvc`):
+#   cargo build --release -p plinth-app --target <triple>
+#   cargo packager -p plinth-app --release --target <triple> --formats nsis
 # `binaries` is explicit because the package has two bin targets and neither
 # is named `plinth-app`, so auto-detection would mark both as non-main.
 # cargo-packager changes into this package's directory before packaging, so

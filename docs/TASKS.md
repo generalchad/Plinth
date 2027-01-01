@@ -357,14 +357,11 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 ### Windows on ARM (ROADMAP F-82, D6)
 
 - [ ] **C41. ARM64 builds (release, maintainer).**
-  - [ ] **C41b (senior, config, update).** Support architecture-keyed feeds
-    (`windows-x86_64`, `windows-aarch64`) in `plinth-update` and release
-    metadata; check x64 assumptions in watchdog and `packaging/nsis/installer.nsi`.
-  - [ ] **C41c (senior, ci, release).** After: C41b. Add
-    `aarch64-pc-windows-msvc` to `rust-toolchain.toml`, cross-build checks in
-    `.github/workflows/ci.yml`, and publish x64 + ARM64 installers, zips, and
-    feeds in `.github/workflows/release.yml`. Update `RELEASING.md`,
-    `ROADMAP.md` section 7, and `CHANGELOG.md`.
+  - [ ] **C41c (senior, ci, release).** Add `aarch64-pc-windows-msvc` to
+    `rust-toolchain.toml`, cross-build checks in `.github/workflows/ci.yml`,
+    and publish x64 + ARM64 installers, zips, and feeds in
+    `.github/workflows/release.yml`. Update `RELEASING.md`, `ROADMAP.md`
+    section 7, and `CHANGELOG.md`.
 
 ### Virtual Desktops (ROADMAP F-94, D40)
 

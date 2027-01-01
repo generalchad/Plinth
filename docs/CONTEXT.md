@@ -623,9 +623,11 @@ Moved to `ROADMAP.md` section 7 (kept for stable section numbering).
   `IExplorerCommand` handler in a signed MSIX sparse package (`TASKS.md` R11).
 - **Packaging, signing, auto-update:** per-user NSIS into
   `%LocalAppData%\Plinth.App` (separate from `%LocalAppData%\Plinth`),
-  silently uninstalls legacy DeskSpace v0.4.1, unsigned until `R10` SignPath
-  secrets are enabled. Opt-in minisign-signed `latest.json` updater
-  (`plinth-update`, `Flow::follow`) supports quiet-moment auto-install (10 min
+  silently uninstalls legacy DeskSpace v0.4.1, refuses installing ARM64 builds
+  on non-ARM64 hosts (`packaging/nsis/installer.nsi`), and stays unsigned until
+  `R10` SignPath secrets are enabled. Opt-in minisign-signed `latest.json`
+  updater (`plinth-update`, `Platform::feed_key` for `windows-x86_64` and
+  `windows-aarch64`, `Flow::follow`) supports quiet-moment auto-install (10 min
   idle) and `update-prerelease` channel; failed installs relaunch with
   `Cli::relaunch_args` without repeating one-shot flags/verbs. Disabled when
   `UPDATE_PUBKEY` is unset. Reproducible via `--remap-path-prefix` / `/Brepro`.

@@ -5,14 +5,16 @@
 ; rendered by cargo-packager through Handlebars. Keep it in step with the
 ; pinned cargo-packager version when that dependency is bumped.
 ;
-; Three Plinth edits are marked `; Plinth:` below:
+; Four Plinth edits are marked `; Plinth:` below:
 ;   1. install into `%LocalAppData%\Plinth.App`, a sibling of the user's
 ;      data at `%LocalAppData%\Plinth` (see ROADMAP D6),
 ;   2. on uninstall, remove the per-user Run value and the desktop
 ;      "Show spaces" verb the app writes (F-34; `win32/autostart.rs` and
-;      `win32/desktop_entry.rs`), and
+;      `win32/desktop_entry.rs`),
 ;   3. on install, silently uninstall DeskSpace, this app's name through
-;      v0.4.1, so an update from it leaves one app installed, not two.
+;      v0.4.1, so an update from it leaves one app installed, not two, and
+;   4. on ARM64 builds, use 64-bit views on native ARM64 hosts and refuse
+;      installing ARM64 binaries on non-ARM64 machines (ROADMAP F-82).
 
 ; Set the compression algorithm.
 !if "{{compression}}" == ""
@@ -380,7 +382,10 @@ FunctionEnd
     SetShellVarContext all
   !endif
 
+  ; Plinth: select the 64-bit registry view on native ARM64 hosts too
+  ; (ROADMAP F-82).
   ${If} ${RunningX64}
+  ${OrIf} ${IsNativeARM64}
     !if "${ARCH}" == "x64"
       SetRegView 64
     !else if "${ARCH}" == "arm64"
@@ -393,6 +398,18 @@ FunctionEnd
 
 Var PassiveMode
 Function .onInit
+  ; Plinth: refuse to install the ARM64 build on non-ARM64 Windows (x64
+  ; Windows cannot run native ARM64 binaries, whereas ARM64 Windows can
+  ; run x64 builds under emulation; ROADMAP F-82).
+  !if "${ARCH}" == "arm64"
+    ${IfNot} ${IsNativeARM64}
+      IfSilent arm64_mismatch_abort 0
+        MessageBox MB_ICONSTOP "This ${PRODUCTNAME} installer is for Windows on ARM64 and cannot run on this PC. Download the x64 installer instead."
+      arm64_mismatch_abort:
+      Abort
+    ${EndIf}
+  !endif
+
   ${GetOptions} $CMDLINE "/P" $PassiveMode
   IfErrors +2 0
     StrCpy $PassiveMode 1
@@ -406,7 +423,9 @@ Function .onInit
   ${If} $INSTDIR == ""
     ; Set default install location
     !if "${INSTALLMODE}" == "perMachine"
+      ; Plinth: use `$PROGRAMFILES64` on native ARM64 hosts too (ROADMAP F-82).
       ${If} ${RunningX64}
+      ${OrIf} ${IsNativeARM64}
         !if "${ARCH}" == "x64"
           StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
         !else if "${ARCH}" == "arm64"

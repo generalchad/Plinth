@@ -14,18 +14,20 @@ const REPORT_LINES: usize = 200;
 const BYTES_PER_MB: f64 = 1024.0 * 1024.0;
 
 impl App {
-    /// The version, the build profile, and the executable.
+    /// The version, target architecture, build profile, and executable.
     pub(super) fn build_text(&self) -> String {
         let profile = if cfg!(debug_assertions) {
             "debug"
         } else {
             "release"
         };
+        let target = plinth_update::Platform::current()
+            .map_or("unknown", plinth_update::Platform::target_triple);
         let exe = std::env::current_exe()
             .map(|path| path.display().to_string())
             .unwrap_or_else(|error| format!("unknown ({error})"));
         format!(
-            "Plinth {} ({profile} build)\n{exe}",
+            "Plinth {} ({target}, {profile} build)\n{exe}",
             env!("CARGO_PKG_VERSION")
         )
     }
@@ -66,8 +68,10 @@ impl App {
     /// Whether updates can be checked and installed, and what is waiting.
     pub(super) fn updates_text(&self) -> String {
         let yes_no = |value: bool| if value { "yes" } else { "no" };
+        let feed_platform = plinth_update::Platform::current()
+            .map_or("unsupported", plinth_update::Platform::feed_key);
         format!(
-            "Update feed configured: {}\nInstalled copy: {}\nReady to install: {}",
+            "Update feed configured: {}\nFeed platform: {feed_platform}\nInstalled copy: {}\nReady to install: {}",
             yes_no(plinth_update::is_configured()),
             yes_no(plinth_update::is_installed()),
             self.update.ready_version().unwrap_or("none"),
