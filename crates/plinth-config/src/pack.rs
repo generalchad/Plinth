@@ -33,6 +33,8 @@ pub enum PackKind {
     Snapshot,
     /// Colour-only subset of a space look (`ColorSchemeFile`, ROADMAP D46).
     Colors,
+    /// A custom animation recipe (`EffectFile`, ROADMAP D12, D46).
+    Effect,
 }
 
 impl PackKind {
@@ -43,6 +45,7 @@ impl PackKind {
             Self::Settings => "settings backup",
             Self::Snapshot => "snapshot",
             Self::Colors => "color scheme",
+            Self::Effect => "effect",
         }
     }
 
@@ -54,6 +57,7 @@ impl PackKind {
             Self::Settings => "backups",
             Self::Snapshot => "snapshots",
             Self::Colors => "colors",
+            Self::Effect => "effects",
         }
     }
 
@@ -64,6 +68,7 @@ impl PackKind {
             Self::Settings => ".plinth-settings.toml",
             Self::Snapshot => ".plinth-snapshot.toml",
             Self::Colors => ".plinth-colors.toml",
+            Self::Effect => ".plinth-effect.toml",
         }
     }
 
@@ -73,6 +78,7 @@ impl PackKind {
             Self::Settings => ".deskspace-settings.toml",
             Self::Snapshot => ".deskspace-snapshot.toml",
             Self::Colors => ".deskspace-colors.toml",
+            Self::Effect => ".deskspace-effect.toml",
         }
     }
 
@@ -83,7 +89,7 @@ impl PackKind {
     /// and a store manifest, so it gets 1 MiB (ROADMAP D39).
     pub fn max_bytes(self) -> u64 {
         match self {
-            Self::Theme | Self::Colors => 64 * 1024,
+            Self::Theme | Self::Colors | Self::Effect => 64 * 1024,
             Self::Settings => 256 * 1024,
             Self::Snapshot => 1024 * 1024,
         }

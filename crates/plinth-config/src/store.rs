@@ -365,7 +365,7 @@ mod tests {
     fn missing_file_loads_defaults_without_backup() {
         let dir = tempfile::tempdir().unwrap();
         let store = ConfigStore::with_path(dir.path().join("plinth.toml"));
-        use plinth_core::animation::{Effect, Kind};
+        use plinth_core::animation::{Effect, Kind, ResolvedEffect};
 
         assert!(store.load_profile().unwrap().is_none());
         let fresh = store.load_or_default().unwrap();
@@ -379,9 +379,15 @@ mod tests {
         );
         assert!(fresh.theme.auto_hide_scroll_bar && window.new_space_fold.compact);
         for kind in [Kind::Startup, Kind::Delete] {
-            assert_eq!(window.animations.resolve(kind).effect, Effect::Fade);
+            assert_eq!(
+                window.animations.resolve(kind).effect,
+                ResolvedEffect::Builtin(Effect::Fade)
+            );
         }
-        assert_eq!(window.animations.resolve(Kind::Fold).effect, Effect::Roll);
+        assert_eq!(
+            window.animations.resolve(Kind::Fold).effect,
+            ResolvedEffect::Builtin(Effect::Roll)
+        );
         assert!(backups_in(dir.path()).is_empty());
         store.save(&fresh).unwrap();
         assert_eq!(store.load_profile().unwrap(), Some(fresh));
@@ -536,6 +542,7 @@ mod tests {
             PackKind::Settings,
             PackKind::Snapshot,
             PackKind::Colors,
+            PackKind::Effect,
         ] {
             assert_eq!(store.pack_dir(kind), dir.path().join(kind.folder()));
         }

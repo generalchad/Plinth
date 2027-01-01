@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 use plinth_core::animation::{
-    AutoEdge, DETAIL_RANGE, Edge, Effect, MaskMotion, Recipe, RectMotion,
+    AutoEdge, DETAIL_RANGE, Edge, Effect, MaskMotion, PlayEffect, Recipe, RectMotion,
 };
 use plinth_core::geometry::{Point, Rect, Size};
 
@@ -29,9 +29,9 @@ pub enum Way {
 }
 
 /// What the app asks a window to play.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Play {
-    pub effect: Effect,
+    pub effect: PlayEffect,
     pub way: Way,
     pub duration: Duration,
     /// How long to hold the first frame before starting (startup's stagger).
@@ -47,7 +47,7 @@ impl Play {
     /// Nothing to animate: the change happens at once.
     pub fn instant(way: Way) -> Self {
         Self {
-            effect: Effect::None,
+            effect: PlayEffect::Builtin(Effect::None),
             way,
             duration: Duration::ZERO,
             delay: Duration::ZERO,
@@ -59,14 +59,14 @@ impl Play {
 
     /// The side this play moves toward or sweeps from, for a window at
     /// `rect` on `work_area`: its own edge, or for Automatic the one its
-    /// effect's row names (`EffectSpec::auto_edge`).
+    /// effect's row names (`EffectSpec::auto_edge` or `Recipe::auto_edge`).
     pub fn side(&self, rect: Rect, work_area: Rect) -> Side {
         match self.edge {
             Edge::Top => Side::Top,
             Edge::Bottom => Side::Bottom,
             Edge::Left => Side::Left,
             Edge::Right => Side::Right,
-            Edge::Auto => match self.effect.spec().auto_edge {
+            Edge::Auto => match self.effect.auto_edge() {
                 AutoEdge::Top => Side::Top,
                 AutoEdge::Nearest => nearest_side(rect, work_area),
             },
@@ -361,7 +361,7 @@ impl Transition {
 
     /// The linear progress at `now`, 0 to 1.
     fn u(&self, now: Duration) -> f32 {
-        if self.play.effect == Effect::None || self.play.duration.is_zero() {
+        if self.play.effect.is_none() || self.play.duration.is_zero() {
             return self.end_u();
         }
         let moving = now.saturating_sub(self.start.max(self.anchor));
@@ -403,7 +403,7 @@ impl Transition {
 
     pub fn frame(&self, now: Duration) -> TransitionFrame {
         let u = self.u(now);
-        let shown = self.play.effect.spec().pace.curve.apply(u);
+        let shown = self.play.effect.pace().curve.apply(u);
         frame(&self.play, &self.geometry, shown, now.as_secs_f32())
     }
 }
@@ -430,11 +430,14 @@ fn frame(play: &Play, geometry: &Geometry, shown: f32, time: f32) -> TransitionF
         clipped: false,
         transform: None,
     };
-    if let Some(recipe) = play.effect.spec().recipe {
+    if let Some(recipe) = play.effect.recipe() {
         return frame_from_recipe(&recipe, play, geometry, shown, whole);
     }
+    let PlayEffect::Builtin(effect) = play.effect else {
+        unreachable!("custom effects always carry a recipe")
+    };
     let gone = 1.0 - shown;
-    match play.effect {
+    match effect {
         Effect::None => TransitionFrame {
             opacity: if shown > 0.0 { 1.0 } else { 0.0 },
             ..whole
@@ -702,7 +705,7 @@ mod tests {
 
     fn play(effect: Effect, way: Way) -> Play {
         Play {
-            effect,
+            effect: PlayEffect::Builtin(effect),
             way,
             duration: ms(200),
             delay: Duration::ZERO,
@@ -1268,7 +1271,7 @@ mod tests {
         shown: f32,
         whole: TransitionFrame,
     ) -> Option<TransitionFrame> {
-        match play.effect {
+        match play.effect.builtin()? {
             Effect::Roll => {
                 let rect = geometry.rolled.lerp(geometry.rect, shown);
                 Some(TransitionFrame {
@@ -1411,5 +1414,109 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn custom_recipe_plays_in_out_and_reverses_mid_flight() {
+        use plinth_core::animation::{Curve, Pace, Ramp};
+
+        let sweep = Recipe {
+            rect: RectMotion::Rest,
+            opacity: Ramp {
+                from: 0.0,
+                to: 1.0,
+                start: 0.0,
+                end: 0.25,
+                curve: Curve::Linear,
+            },
+            mask: MaskMotion::Gradient { feather: 0.3 },
+            pixelate: Some(Ramp {
+                from: 1.0,
+                to: 0.0,
+                start: 0.0,
+                end: 0.85,
+                curve: Curve::Smooth,
+            }),
+        };
+        let play = Play {
+            effect: PlayEffect::Custom {
+                recipe: sweep,
+                pace: Pace {
+                    stretch_percent: 120,
+                    curve: Curve::Smooth,
+                },
+            },
+            way: Way::In,
+            duration: ms(200),
+            delay: Duration::ZERO,
+            detail: 6,
+            edge: Edge::Auto,
+            seed: 0,
+        };
+        let geo = geometry_for(&play);
+        let mut transition = Transition::new(play, geo, Duration::ZERO);
+        assert!(is_gone(&transition.frame(ms(0))));
+        let mid = transition.frame(ms(100));
+        assert!(matches!(
+            mid.mask,
+            Mask::Gradient {
+                side: Side::Top,
+                ..
+            }
+        ));
+        assert!(block(mid) > 1);
+        assert!(is_whole(&transition.frame(ms(200))));
+
+        transition.reverse(ms(100));
+        assert_eq!(transition.frame(ms(100)), mid);
+        assert!(is_gone(&transition.frame(ms(200))));
+    }
+
+    #[test]
+    fn custom_roll_recipe_folds_cleanly_to_title_bar_and_fly_uses_nearest_edge() {
+        use plinth_core::animation::{Curve, Pace};
+
+        let bouncy_roll = Play {
+            effect: PlayEffect::Custom {
+                recipe: Recipe {
+                    rect: RectMotion::Roll,
+                    ..Recipe::default()
+                },
+                pace: Pace {
+                    stretch_percent: 160,
+                    curve: Curve::Bounce,
+                },
+            },
+            way: Way::Out,
+            duration: ms(200),
+            delay: Duration::ZERO,
+            detail: 5,
+            edge: Edge::Auto,
+            seed: 0,
+        };
+        let unfolded = Rect::new(300, 100, 240, 160);
+        let title = Rect::new(300, 100, 240, 28);
+        let geo = Geometry::for_fold(unfolded, title, work_area(), 96);
+        let mut fold = Transition::new(bouncy_roll, geo, Duration::ZERO);
+        assert_eq!(fold.frame(ms(0)).rect, unfolded);
+        let mid = fold.frame(ms(90));
+        fold.reverse(ms(90));
+        assert_eq!(fold.frame(ms(90)), mid);
+        let out = Transition::new(bouncy_roll, geo, Duration::ZERO);
+        assert_eq!(out.frame(ms(200)).rect, title);
+        assert!(!is_gone(&out.frame(ms(200))));
+
+        let custom_fly = Play {
+            effect: PlayEffect::Custom {
+                recipe: Recipe {
+                    rect: RectMotion::Fly,
+                    ..Recipe::default()
+                },
+                pace: Pace::default(),
+            },
+            ..bouncy_roll
+        };
+        let near_right = Rect::new(1600, 400, 240, 160);
+        assert_eq!(custom_fly.side(near_right, work_area()), Side::Right);
     }
 }

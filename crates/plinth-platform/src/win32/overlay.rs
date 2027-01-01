@@ -63,7 +63,7 @@ impl Overlay {
         play: &Play,
         folded: Option<Rect>,
     ) -> Option<Self> {
-        match kind_for(play.effect)? {
+        match play.effect.builtin().and_then(kind_for)? {
             OverlayKind::Flames => FlameOverlay::create(owner, rect, dpi, play.detail, play.seed)
                 .map(Box::new)
                 .map(Self::Flames),

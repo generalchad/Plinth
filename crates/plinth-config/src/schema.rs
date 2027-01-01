@@ -1002,7 +1002,7 @@ mod tests {
         "#;
         let mut parsed: Config = toml::from_str(text).unwrap();
         parsed.migrate();
-        let animations = parsed.window.animations;
+        let animations = &parsed.window.animations;
         assert_eq!(
             animations.startup_exit.effect,
             EffectChoice::Effect(Effect::Roll)

@@ -151,7 +151,7 @@ impl Space {
             view: self.view.clone(),
             tabs: self.tabs.clone(),
             fold: self.fold,
-            animations: self.animations,
+            animations: self.animations.clone(),
             folder: self.folder_view().cloned(),
             privacy: self.privacy,
             exclude_capture: self.exclude_capture,

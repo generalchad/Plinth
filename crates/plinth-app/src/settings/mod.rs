@@ -353,10 +353,10 @@ pub fn build_form(
             Page::Pages => desktop_pages::page(config, session, &env),
             Page::Animations => {
                 let own = space.and_then(Space::animations);
-                let mut shown = own.unwrap_or(config.window.animations);
+                let mut shown = own.unwrap_or(&config.window.animations).clone();
                 shown.startup = config.window.animations.startup;
                 shown.stagger_ms = config.window.animations.stagger_ms;
-                let mut page = animations_page(&shown, &env);
+                let mut page = animations_page(&shown, &session.effects, &env);
                 if space.is_some() {
                     for item in &mut page.fields {
                         if item.id != field::ANIMATIONS_OPEN_WINDOWS
@@ -1787,6 +1787,80 @@ mod tests {
             &animation_form(&config, true),
             field::ANIM_STAGGER
         ));
+    }
+
+    #[test]
+    fn effect_packs_appear_on_the_animations_page_and_drive_option_greying() {
+        use plinth_config::{EffectFile, EffectPack};
+        use plinth_core::animation::{MaskMotion, Ramp, Recipe, RectMotion};
+
+        let sweep = EffectPack {
+            file_name: "pixel-sweep.plinth-effect.toml".into(),
+            file: EffectFile::new(
+                "Pixel sweep",
+                Recipe {
+                    mask: MaskMotion::Gradient { feather: 0.3 },
+                    pixelate: Some(Ramp::default()),
+                    ..Recipe::default()
+                },
+            ),
+        };
+        let bouncy = EffectPack {
+            file_name: "bouncy-roll.plinth-effect.toml".into(),
+            file: EffectFile::new(
+                "Bouncy roll",
+                Recipe {
+                    rect: RectMotion::Roll,
+                    ..Recipe::default()
+                },
+            ),
+        };
+
+        let (mut config, mut session) = setup();
+        session.effects = vec![bouncy, sweep];
+
+        let built = form(&config, &session);
+        let FieldKind::Choice {
+            options: startup_options,
+            ..
+        } = &built.field(field::ANIM_STARTUP_EFFECT).unwrap().kind
+        else {
+            panic!("startup effect is a choice");
+        };
+        let sweep_index = startup_options
+            .iter()
+            .position(|label| label == "Pixel sweep")
+            .expect("Startup offers Pixel sweep");
+        assert!(startup_options.iter().any(|label| label == "Bouncy roll"));
+
+        let FieldKind::Choice {
+            options: fold_options,
+            ..
+        } = &built.field(field::ANIM_FOLD_EFFECT).unwrap().kind
+        else {
+            panic!("fold effect is a choice");
+        };
+        assert!(fold_options.iter().any(|label| label == "Bouncy roll"));
+        assert!(!fold_options.iter().any(|label| label == "Pixel sweep"));
+
+        assert_eq!(
+            apply_field(
+                &mut config,
+                &mut session,
+                field::ANIM_STARTUP_EFFECT,
+                FieldValue::Choice(sweep_index),
+                true,
+            ),
+            FieldEffect::Pending
+        );
+        assert_eq!(
+            config.window.animations.startup_exit.effect,
+            EffectChoice::File("pixel-sweep.plinth-effect.toml".into())
+        );
+
+        let after = form(&config, &session);
+        assert!(enabled(&after, field::ANIM_STARTUP_DETAIL));
+        assert!(enabled(&after, field::ANIM_STARTUP_DIRECTION));
     }
 
     #[test]

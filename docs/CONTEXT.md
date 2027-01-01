@@ -261,11 +261,14 @@ Non-obvious rules (variants carry `///` docs):
 - Legacy serde aliases still load: `Backdrop::Blur` accepts `"mica"`,
   `corner_radius` reads `corners`, `preset` reads `match_explorer`.
 
-### Animations (`animation.rs`)
+### Animations (`animation.rs`, `animation/recipe.rs`)
 
 `EFFECTS` and `KINDS` drive everything (D12): each effect row declares its
-options, automatic edge, and `Pace` (duration stretch + `Curve`); each kind
-row declares `Offers`, "same as" fallback, and startup controls. `clamped`
+options, automatic edge, `Pace` (duration stretch + `Curve`), and optional
+declarative `Recipe`; each kind row declares `Offers`, "same as" fallback, and
+startup controls. `EffectChoice::File` stores a `.plinth-effect.toml` file name
+played as `PlayEffect::Custom { recipe, pace }` (falling back to `Fade`, or
+`Roll` on Fold, with a warning if missing or not Roll-compatible). `clamped`
 replaces unknown/disallowed effects with the kind's default.
 
 ### Typography and language (`typography.rs`, `text.rs`)
@@ -303,10 +306,14 @@ Schema lives in `schema.rs` (`Config { version, desktop, theme, window }`).
   newer-version, and `--reset` loads write timestamped `*.bak` copies first
   (aborting startup if backup fails).
 - **Packs (`pack.rs`, D46):** `PackHeader { format, name, author }` +
-  `PackKind` (`themes`, `colors`, `backups`, `snapshots` via
+  `PackKind` (`themes`, `colors`, `effects`, `backups`, `snapshots` via
   `ensure_pack_dir`). Size-capped before parsing, names truncated to 100
   chars, atomic saves, newer `format` warns.
   - `ColorSchemeFile` (`.plinth-colors.toml`): colors only.
+  - `EffectFile` (`.plinth-effect.toml`, D12): `PackHeader` + `Pace` +
+    declarative `Recipe`, loaded as `EffectPack` from `effects/` (64 KiB cap;
+    examples in `assets/effects/`). Stored by file name and excluded from Fold
+    unless `Recipe::is_fold_compatible`.
   - `ThemeFile` (`.plinth-theme.toml`, D55): `SpaceLook` + optional
     `animations`/`ThemeDefaults`. `ThemeFile::builtins()` lists ahead of user
     files; `resolve_in` matches built-in names, stems, or paths. `ThemePair`

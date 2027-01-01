@@ -11,7 +11,7 @@ pub(super) use apply_cancel::{ApplyHost, PostApply};
 
 use std::path::PathBuf;
 
-use plinth_config::{ConfigStore, PackKind, ThemeFile, WindowSettings};
+use plinth_config::{ConfigStore, EffectFile, PackKind, ThemeFile, WindowSettings};
 use plinth_core::geometry::Point;
 use plinth_core::{Command, ItemKind, Space, SpaceId, UnavailableReason};
 use plinth_platform::{
@@ -252,14 +252,17 @@ impl App {
         page: Option<Page>,
     ) {
         self.load_installed_fonts(ui);
+        self.effect_packs = EffectFile::list(&self.store.pack_dir(PackKind::Effect));
         let config = &self.config;
         let fonts = self.fonts.installed();
+        let effects = self.effect_packs.clone();
         let session = self.settings_ui.session.get_or_insert_with(|| {
             let mut session = Session::new(config);
             session.themes = Self::theme_list(&self.store);
             session.fonts = fonts.to_vec();
             session
         });
+        session.effects = effects;
         if let Some(id) = scope {
             let scope = Scope::Space(id);
             session.select_scope(scope, scope.kind(config));
@@ -280,14 +283,17 @@ impl App {
     /// open.
     pub(in crate::app) fn open_app_settings_page(&mut self, ui: &mut Ui, page: Page) {
         self.load_installed_fonts(ui);
+        self.effect_packs = EffectFile::list(&self.store.pack_dir(PackKind::Effect));
         let config = &self.config;
         let fonts = self.fonts.installed();
+        let effects = self.effect_packs.clone();
         let session = self.settings_ui.session.get_or_insert_with(|| {
             let mut session = Session::new(config);
             session.themes = Self::theme_list(&self.store);
             session.fonts = fonts.to_vec();
             session
         });
+        session.effects = effects;
         session.select_scope(Scope::App, settings::ScopeKind::App);
         session.select_page(page);
         self.clear_highlight(ui);

@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use plinth_config::{Config, ThemeFile};
+use plinth_config::{Config, EffectFile, ThemeFile};
 use plinth_core::{
     Command, Extensions, ItemFacts, Point, Rect, Size, SortKey, SortRule, SpaceIcon, SpaceLook,
     SpaceView, Thumbnails, ViewMode,
@@ -173,6 +173,30 @@ fn every_word_in_the_full_reference_theme_loads_as_its_fields_default() {
         std::fs::write(&probe_path, toml::to_string(&probe).unwrap()).unwrap();
         ThemeFile::load(&probe_path).unwrap_or_else(|error| {
             panic!("word {index} made the theme file fail to load: {error}")
+        });
+    }
+}
+
+#[test]
+fn every_word_in_the_full_reference_effect_loads_as_its_fields_default() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/packs/effects/full.plinth-effect.toml");
+    let base: toml::Value = toml::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let words = string_count(&base);
+    assert!(words >= 5, "the reference effect should hold enum words");
+    let dir = tempfile::tempdir().unwrap();
+    let probe_path = dir.path().join("probe.plinth-effect.toml");
+
+    for index in 0..words {
+        let mut probe = base.clone();
+        let mut target = index;
+        assert!(
+            replace_nth(&mut probe, &mut target),
+            "word {index} is not a string"
+        );
+        std::fs::write(&probe_path, toml::to_string(&probe).unwrap()).unwrap();
+        EffectFile::load(&probe_path).unwrap_or_else(|error| {
+            panic!("word {index} made the effect file fail to load: {error}")
         });
     }
 }

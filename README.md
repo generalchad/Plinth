@@ -195,8 +195,11 @@ Pick how spaces appear and disappear, how a deleted space leaves, and how a spac
 folds. Set each in **Settings → All spaces → Animations**, with its own duration.
 To change the effects for one space or lens, select it and choose
 **Animations → Customize**. **Follow All spaces** restores the shared effects.
-Folding offers Roll, Scroll, and Magic lamp. When Windows' **Animation effects**
-setting is off, Plinth does not animate.
+Folding offers Roll, Scroll, and Magic lamp. You can also drop declarative
+`.plinth-effect.toml` effect packs into the `effects` folder beside your
+settings file (see the examples in `assets/effects/`): compatible packs appear
+in the Effect lists, and Roll-compatible packs can also be used for Fold. When
+Windows' **Animation effects** setting is off, Plinth does not animate.
 
 <table>
   <tr>

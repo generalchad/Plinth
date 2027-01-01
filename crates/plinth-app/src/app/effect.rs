@@ -19,7 +19,7 @@ use super::{App, Preview, Surface, Timer};
 use crate::settings::Resized;
 
 /// One thing an event asks the shell to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Effect {
     /// Repaint the spaces and the desktop layer a command changed.
     Refresh(Touched),

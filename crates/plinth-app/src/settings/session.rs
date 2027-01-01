@@ -101,7 +101,7 @@ impl SpaceSnapshot {
 /// Edits in progress while the settings window is open. Plinth's and All
 /// spaces' edits are applied to the live config immediately for preview, and
 /// space edits are dispatched at once; `saved_*` is what Cancel restores.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Session {
     pub saved_theme: Theme,
     pub saved_window: WindowSettings,
@@ -118,6 +118,9 @@ pub struct Session {
     /// The theme files found in the themes folder when the window opened,
     /// for the theme page's list.
     pub themes: Vec<ThemeFile>,
+    /// Loaded `.plinth-effect.toml` packs from the effects folder, for the
+    /// Animations page's Effect dropdowns.
+    pub effects: Vec<plinth_config::EffectPack>,
     /// Every installed font family, sorted, read when the window opened, for
     /// the Fonts page's family lists.
     pub fonts: Vec<String>,
@@ -192,6 +195,7 @@ impl Session {
             rule_editor: Default::default(),
             page_editor: Default::default(),
             themes: Vec::new(),
+            effects: Vec::new(),
             fonts: Vec::new(),
             glyphs: BTreeMap::new(),
             lens_icons: BTreeMap::new(),

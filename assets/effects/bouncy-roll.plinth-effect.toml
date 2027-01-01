@@ -1,0 +1,10 @@
+format = 1
+name = "Bouncy roll"
+author = "Plinth"
+
+[pace]
+stretch_percent = 160
+curve = "bounce"
+
+[recipe]
+rect = "roll"

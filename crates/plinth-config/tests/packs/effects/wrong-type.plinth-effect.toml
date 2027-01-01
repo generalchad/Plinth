@@ -1,0 +1,5 @@
+format = 1
+name = "Wrong type"
+
+[pace]
+stretch_percent = "fast"

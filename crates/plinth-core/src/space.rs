@@ -463,7 +463,7 @@ impl Space {
             icon: self.icon.clone(),
             folded: self.folded,
             fold: self.fold,
-            animations: self.animations,
+            animations: self.animations.clone(),
             custom: self.custom,
             look: self.look.clone(),
             legacy_opacity: self.legacy_opacity,
@@ -508,8 +508,8 @@ impl Space {
         self.folded
     }
 
-    pub fn animations(&self) -> Option<Animations> {
-        self.animations
+    pub fn animations(&self) -> Option<&Animations> {
+        self.animations.as_ref()
     }
 
     pub fn fold(&self) -> Option<FoldSettings> {

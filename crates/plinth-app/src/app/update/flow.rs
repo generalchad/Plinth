@@ -79,7 +79,7 @@ impl Preferences {
 }
 
 /// One thing an update event asks `App` to do.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum Step<R, P> {
     Run(Effect),
     /// Check the channel's feed on a worker thread, for this request.

@@ -8,6 +8,7 @@
 //! debug window has no number fields; a value between presets is listed as
 //! it is.
 
+use plinth_config::EffectPack;
 use plinth_core::animation::{
     Animations, DETAIL_RANGE, EffectChoice, EffectOption, Kind, STAGGER_MS_RANGE, StartupOrder,
 };
@@ -94,7 +95,11 @@ struct AnimationRow {
 }
 
 /// `kind`'s settings as the box's rows, in `Setting::ALL` order.
-fn animation_rows(animations: &Animations, kind: Kind) -> Vec<AnimationRow> {
+fn animation_rows(
+    animations: &Animations,
+    effects: &[EffectPack],
+    kind: Kind,
+) -> Vec<AnimationRow> {
     let page = AnimationCard::of(kind);
     let spec = kind.spec();
     let settings = animations.get(kind);
@@ -104,7 +109,14 @@ fn animation_rows(animations: &Animations, kind: Kind) -> Vec<AnimationRow> {
     let live = |setting: Setting| {
         spec.options.iter().any(|option| {
             Setting::of_option(*option) == setting
-                && matches!(settings.effect, EffectChoice::Effect(effect) if effect.uses(*option))
+                && match &settings.effect {
+                    EffectChoice::Effect(effect) => effect.uses(*option),
+                    EffectChoice::File(file) => effects
+                        .iter()
+                        .find(|pack| pack.matches_file(file))
+                        .is_some_and(|pack| pack.file.recipe.uses(*option)),
+                    EffectChoice::SameAs(_) | EffectChoice::Unknown => false,
+                }
         })
     };
     Setting::ALL
@@ -112,20 +124,20 @@ fn animation_rows(animations: &Animations, kind: Kind) -> Vec<AnimationRow> {
         .map(|setting| {
             let (field, (options, selected), enabled) = match setting {
                 Setting::Effect => {
-                    let choices = page.choices();
+                    let choices = page.choices(effects, Some(&settings.effect));
                     let options = choices
                         .iter()
                         .enumerate()
                         .map(|(index, choice)| {
                             (
-                                AnimationCard::choice_label(*choice),
+                                page.choice_label(choice, effects),
                                 FieldValue::Choice(index),
                             )
                         })
                         .collect();
                     let selected = choices
                         .iter()
-                        .position(|choice| *choice == settings.effect)
+                        .position(|choice| choice.matches(&settings.effect))
                         .unwrap_or(0);
                     (page.effect, (options, selected), true)
                 }
@@ -217,19 +229,23 @@ fn milliseconds(presets: &[u16], current: u16) -> (Vec<(String, FieldValue)>, us
 impl App {
     /// The Animation settings box, showing the kind chosen in Kind.
     pub(super) fn animation_setting_controls(&self) -> Vec<DebugControl> {
-        animation_rows(&self.config.window.animations, self.chosen_kind())
-            .into_iter()
-            .map(|row| DebugControl {
-                id: row.setting.id(),
-                label: row.setting.label().to_string(),
-                kind: DebugControlKind::Choice {
-                    options: row.options.into_iter().map(|(label, _)| label).collect(),
-                    selected: row.selected,
-                    enabled: row.enabled,
-                },
-                group: Some(GROUP.to_string()),
-            })
-            .collect()
+        animation_rows(
+            &self.config.window.animations,
+            &self.effect_packs,
+            self.chosen_kind(),
+        )
+        .into_iter()
+        .map(|row| DebugControl {
+            id: row.setting.id(),
+            label: row.setting.label().to_string(),
+            kind: DebugControlKind::Choice {
+                options: row.options.into_iter().map(|(label, _)| label).collect(),
+                selected: row.selected,
+                enabled: row.enabled,
+            },
+            group: Some(GROUP.to_string()),
+        })
+        .collect()
     }
 
     /// Handles a choice on control `id` if it is an animation setting, for
@@ -240,15 +256,16 @@ impl App {
             return;
         };
         let kind = self.chosen_kind();
-        let rows = animation_rows(&self.config.window.animations, kind);
+        let rows = animation_rows(&self.config.window.animations, &self.effect_packs, kind);
         let Some(row) = rows.iter().find(|row| row.setting == setting) else {
             return;
         };
         let Some((label, value)) = row.options.get(index).filter(|_| row.enabled) else {
             return;
         };
+        let effects = &self.effect_packs;
         let edit = |animations: &mut Animations| {
-            settings::apply_animation_edit(animations, row.field, value.clone())
+            settings::apply_animation_edit(animations, effects, row.field, value.clone())
         };
         if !edit(&mut self.config.window.animations) {
             return;
@@ -280,7 +297,7 @@ mod tests {
     }
 
     fn enabled(animations: &Animations, kind: Kind) -> Vec<&'static str> {
-        animation_rows(animations, kind)
+        animation_rows(animations, &[], kind)
             .iter()
             .filter(|row| row.enabled)
             .map(|row| row.setting.label())
@@ -291,7 +308,7 @@ mod tests {
     fn every_kind_shows_the_same_rows() {
         let animations = Animations::default();
         for spec in KINDS {
-            let settings: Vec<Setting> = animation_rows(&animations, spec.kind)
+            let settings: Vec<Setting> = animation_rows(&animations, &[], spec.kind)
                 .iter()
                 .map(|row| row.setting)
                 .collect();
@@ -322,12 +339,12 @@ mod tests {
     fn every_option_is_an_edit_the_settings_accept() {
         let animations = Animations::default();
         for spec in KINDS {
-            for row in animation_rows(&animations, spec.kind) {
+            for row in animation_rows(&animations, &[], spec.kind) {
                 assert!(row.selected < row.options.len(), "{:?}", row.setting);
                 for (label, value) in &row.options {
-                    let mut edited = animations;
+                    let mut edited = animations.clone();
                     assert!(
-                        settings::apply_animation_edit(&mut edited, row.field, value.clone()),
+                        settings::apply_animation_edit(&mut edited, &[], row.field, value.clone()),
                         "{:?} {:?} {label}",
                         spec.kind,
                         row.setting
@@ -340,7 +357,7 @@ mod tests {
     #[test]
     fn a_row_edits_the_shown_kind_and_selects_the_choice() {
         let mut animations = Animations::default();
-        let rows = animation_rows(&animations, Kind::Fold);
+        let rows = animation_rows(&animations, &[], Kind::Fold);
         let effect = row(&rows, Setting::Effect);
         let none = effect
             .options
@@ -349,6 +366,7 @@ mod tests {
             .expect("None is offered");
         settings::apply_animation_edit(
             &mut animations,
+            &[],
             effect.field,
             effect.options[none].1.clone(),
         );
@@ -361,7 +379,7 @@ mod tests {
             EffectChoice::Effect(Effect::None),
             "the other kinds are untouched"
         );
-        let again = animation_rows(&animations, Kind::Fold);
+        let again = animation_rows(&animations, &[], Kind::Fold);
         assert_eq!(row(&again, Setting::Effect).selected, none);
     }
 
@@ -385,5 +403,51 @@ mod tests {
             .max()
             .unwrap_or(0);
         assert!(highest < ANIMATION_ID_BASE);
+    }
+
+    #[test]
+    fn debug_rows_offer_compatible_effect_packs_and_enable_their_options() {
+        use plinth_config::{EffectFile, EffectPack};
+        use plinth_core::animation::{MaskMotion, Ramp, Recipe, RectMotion};
+
+        let packs = [
+            EffectPack {
+                file_name: "pixel-sweep.plinth-effect.toml".into(),
+                file: EffectFile::new(
+                    "Pixel sweep",
+                    Recipe {
+                        mask: MaskMotion::Gradient { feather: 0.3 },
+                        pixelate: Some(Ramp::default()),
+                        ..Recipe::default()
+                    },
+                ),
+            },
+            EffectPack {
+                file_name: "bouncy-roll.plinth-effect.toml".into(),
+                file: EffectFile::new(
+                    "Bouncy roll",
+                    Recipe {
+                        rect: RectMotion::Roll,
+                        ..Recipe::default()
+                    },
+                ),
+            },
+        ];
+
+        let mut animations = Animations::default();
+        animations.startup_exit.effect =
+            EffectChoice::File("pixel-sweep.plinth-effect.toml".into());
+        let startup_rows = animation_rows(&animations, &packs, Kind::Startup);
+        assert!(row(&startup_rows, Setting::Detail).enabled);
+        assert!(row(&startup_rows, Setting::Direction).enabled);
+
+        let fold_rows = animation_rows(&animations, &packs, Kind::Fold);
+        let fold_labels: Vec<&str> = row(&fold_rows, Setting::Effect)
+            .options
+            .iter()
+            .map(|(label, _)| label.as_str())
+            .collect();
+        assert!(fold_labels.contains(&"Bouncy roll"));
+        assert!(!fold_labels.contains(&"Pixel sweep"));
     }
 }

@@ -16,7 +16,7 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
-use plinth_core::animation::Effect;
+use plinth_core::animation::{Effect, PlayEffect};
 use plinth_core::geometry::{Point, Rect};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{InvalidateRect, RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow};
@@ -273,7 +273,7 @@ pub(super) fn now() -> Duration {
 }
 
 fn is_instant(play: Play) -> bool {
-    play.effect == Effect::None || play.duration.is_zero()
+    play.effect.is_none() || play.duration.is_zero()
 }
 
 /// Runs `f` on `window`'s running animation, if it has one.
@@ -509,9 +509,9 @@ fn next_seed(now: Duration) -> u32 {
     count ^ nanos ^ ((now.as_nanos() >> 32) as u32)
 }
 
-fn resolve_effect(effect: Effect, composed: bool) -> Effect {
-    if effect == Effect::BlackHole && !composed {
-        Effect::Fade
+fn resolve_effect(effect: PlayEffect, composed: bool) -> PlayEffect {
+    if effect == PlayEffect::Builtin(Effect::BlackHole) && !composed {
+        PlayEffect::Builtin(Effect::Fade)
     } else {
         effect
     }
@@ -815,7 +815,7 @@ mod tests {
 
     fn play(way: Way) -> Play {
         Play {
-            effect: Effect::Fade,
+            effect: PlayEffect::Builtin(Effect::Fade),
             way,
             duration: ms(200),
             delay: Duration::ZERO,
@@ -833,7 +833,7 @@ mod tests {
 
     fn folding(way: Way) -> Playing<Scene> {
         let play = Play {
-            effect: Effect::Roll,
+            effect: PlayEffect::Builtin(Effect::Roll),
             ..play(way)
         };
         let geometry = Geometry::for_fold(SPACE, TITLE, WORK_AREA, 96);
@@ -965,8 +965,26 @@ mod tests {
 
     #[test]
     fn black_hole_falls_back_to_fade_without_composition() {
-        assert_eq!(resolve_effect(Effect::BlackHole, true), Effect::BlackHole);
-        assert_eq!(resolve_effect(Effect::BlackHole, false), Effect::Fade);
-        assert_eq!(resolve_effect(Effect::Fade, false), Effect::Fade);
+        assert_eq!(
+            resolve_effect(PlayEffect::Builtin(Effect::BlackHole), true),
+            PlayEffect::Builtin(Effect::BlackHole)
+        );
+        assert_eq!(
+            resolve_effect(PlayEffect::Builtin(Effect::BlackHole), false),
+            PlayEffect::Builtin(Effect::Fade)
+        );
+        assert_eq!(
+            resolve_effect(PlayEffect::Builtin(Effect::Fade), false),
+            PlayEffect::Builtin(Effect::Fade)
+        );
+        let custom = PlayEffect::Custom {
+            recipe: plinth_core::animation::Recipe::default(),
+            pace: plinth_core::animation::Pace::default(),
+        };
+        assert_eq!(resolve_effect(custom, false), custom);
+        assert!(!is_instant(Play {
+            effect: custom,
+            ..play(Way::In)
+        }));
     }
 }

@@ -1,0 +1,31 @@
+format = 1
+name = "This name is deliberately far longer than one hundred characters so the pack loader clamps it cleanly down to its limit"
+author = "This author is also far longer than one hundred characters so the pack loader cuts it down without splitting text"
+unknown_top_level = true
+
+[pace]
+stretch_percent = 9999
+curve = "not_a_real_curve"
+unknown_pace = 1
+
+[recipe]
+rect = "not_a_real_rect"
+unknown_recipe = "ignored"
+
+[recipe.opacity]
+from = -5.0
+to = 9.0
+start = 0.9
+end = 0.2
+curve = "not_a_real_ramp_curve"
+
+[recipe.mask]
+kind = "not_a_real_mask"
+radius = 0.5
+
+[recipe.pixelate]
+from = 42.0
+to = -3.0
+start = -1.0
+end = 7.0
+curve = "unknown_curve"

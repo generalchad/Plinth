@@ -1,0 +1,10 @@
+format = 99
+name = "Future format"
+future_option = "ignored"
+
+[pace]
+stretch_percent = 125
+curve = "smooth"
+
+[recipe]
+rect = "roll"

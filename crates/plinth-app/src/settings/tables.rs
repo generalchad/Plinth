@@ -680,22 +680,59 @@ impl AnimationCard {
     }
 
     /// The choices the Effect dropdown lists, in order: "Same as" first when
-    /// the kind can follow another, then its effects.
-    pub fn choices(self) -> Vec<EffectChoice> {
+    /// the kind can follow another, then its built-in effects, then compatible
+    /// loaded `.plinth-effect.toml` packs, and finally `current` if it names a
+    /// missing or incompatible file so the dropdown still represents it.
+    pub fn choices(
+        self,
+        effects: &[plinth_config::EffectPack],
+        current: Option<&EffectChoice>,
+    ) -> Vec<EffectChoice> {
         let spec = self.kind.spec();
-        spec.follows
+        let mut list: Vec<EffectChoice> = spec
+            .follows
             .map(EffectChoice::SameAs)
             .into_iter()
             .chain(spec.offers.effects().map(EffectChoice::Effect))
-            .collect()
+            .chain(
+                effects
+                    .iter()
+                    .filter(|pack| self.kind != Kind::Fold || pack.file.recipe.is_fold_compatible())
+                    .map(|pack| EffectChoice::File(pack.file_name.clone())),
+            )
+            .collect();
+        if let Some(choice @ EffectChoice::File(_)) = current
+            && !list.iter().any(|existing| existing.matches(choice))
+        {
+            list.push(choice.clone());
+        }
+        list
     }
 
-    pub fn choice_label(choice: EffectChoice) -> String {
+    pub fn choice_label(
+        self,
+        choice: &EffectChoice,
+        effects: &[plinth_config::EffectPack],
+    ) -> String {
         match choice {
-            EffectChoice::Effect(effect) => EFFECT_LABELS[index_of(&EFFECT_LABELS, effect)]
+            EffectChoice::Effect(effect) => EFFECT_LABELS[index_of(&EFFECT_LABELS, *effect)]
                 .1
                 .to_string(),
-            EffectChoice::SameAs(kind) => format!("Same as {}", AnimationCard::of(kind).name),
+            EffectChoice::SameAs(kind) => format!("Same as {}", AnimationCard::of(*kind).name),
+            EffectChoice::File(file_name) => {
+                match effects.iter().find(|pack| pack.matches_file(file_name)) {
+                    Some(pack)
+                        if self.kind != Kind::Fold || pack.file.recipe.is_fold_compatible() =>
+                    {
+                        pack.name().to_owned()
+                    }
+                    Some(pack) => format!("{} (not for fold)", pack.name()),
+                    None => format!(
+                        "{} (missing)",
+                        plinth_config::PackKind::Effect.name_from_path(Path::new(file_name))
+                    ),
+                }
+            }
             EffectChoice::Unknown => String::new(),
         }
     }
@@ -867,17 +904,71 @@ mod tests {
 
     #[test]
     fn delete_offers_same_as_startup_first() {
-        let choices = AnimationCard::of(Kind::Delete).choices();
+        let card = AnimationCard::of(Kind::Delete);
+        let choices = card.choices(&[], None);
         assert_eq!(choices[0], EffectChoice::SameAs(Kind::Startup));
-        assert_eq!(AnimationCard::choice_label(choices[0]), "Same as startup");
+        assert_eq!(card.choice_label(&choices[0], &[]), "Same as startup");
         assert_eq!(
-            AnimationCard::of(Kind::Fold).choices(),
+            AnimationCard::of(Kind::Fold).choices(&[], None),
             [
                 EffectChoice::Effect(AnimationEffect::None),
                 EffectChoice::Effect(AnimationEffect::Roll),
                 EffectChoice::Effect(AnimationEffect::Scroll),
                 EffectChoice::Effect(AnimationEffect::MagicLamp),
             ]
+        );
+    }
+
+    #[test]
+    fn fold_offers_only_roll_compatible_effect_packs() {
+        use plinth_config::{EffectFile, EffectPack};
+        use plinth_core::animation::{MaskMotion, Recipe, RectMotion};
+
+        let packs = [
+            EffectPack {
+                file_name: "sweep.plinth-effect.toml".into(),
+                file: EffectFile::new(
+                    "Sweep",
+                    Recipe {
+                        mask: MaskMotion::Gradient { feather: 0.3 },
+                        ..Recipe::default()
+                    },
+                ),
+            },
+            EffectPack {
+                file_name: "bouncy.plinth-effect.toml".into(),
+                file: EffectFile::new(
+                    "Bouncy roll",
+                    Recipe {
+                        rect: RectMotion::Roll,
+                        ..Recipe::default()
+                    },
+                ),
+            },
+        ];
+
+        let startup = AnimationCard::of(Kind::Startup);
+        let startup_choices = startup.choices(&packs, None);
+        assert!(startup_choices.contains(&EffectChoice::File("sweep.plinth-effect.toml".into())));
+        assert!(startup_choices.contains(&EffectChoice::File("bouncy.plinth-effect.toml".into())));
+
+        let fold = AnimationCard::of(Kind::Fold);
+        let fold_choices = fold.choices(&packs, None);
+        assert!(!fold_choices.contains(&EffectChoice::File("sweep.plinth-effect.toml".into())));
+        assert!(fold_choices.contains(&EffectChoice::File("bouncy.plinth-effect.toml".into())));
+        assert_eq!(
+            fold.choice_label(
+                &EffectChoice::File("bouncy.plinth-effect.toml".into()),
+                &packs
+            ),
+            "Bouncy roll"
+        );
+        assert_eq!(
+            startup.choice_label(
+                &EffectChoice::File("gone.plinth-effect.toml".into()),
+                &packs
+            ),
+            "gone (missing)"
         );
     }
 

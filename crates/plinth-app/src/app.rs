@@ -262,6 +262,8 @@ pub struct App {
     /// Slow motion and ignoring Windows' animation switch, set only from the
     /// debug window; the default changes nothing.
     animation_tweak: AnimationTweak,
+    /// Loaded `.plinth-effect.toml` packs from the `effects` folder (D12).
+    effect_packs: Vec<plinth_config::EffectPack>,
     /// Session-only undo and redo stacks (ROADMAP D11).
     undo: UndoStack,
     /// The type scale last handed to the platform (`app/fonts.rs`).
@@ -283,6 +285,8 @@ impl App {
             tracing::warn!(%error, "could not resolve the user's profile folder");
             PathBuf::new()
         });
+        let effect_packs =
+            plinth_config::EffectFile::list(&store.pack_dir(plinth_config::PackKind::Effect));
         Self {
             config,
             profile,
@@ -334,6 +338,7 @@ impl App {
             space_icons: SpaceIcons::default(),
             debug: None,
             animation_tweak: AnimationTweak::default(),
+            effect_packs,
             undo: UndoStack::default(),
             fonts: fonts::Fonts::default(),
             app_icon: AppIcon::Default,

@@ -363,6 +363,10 @@ impl App {
     /// again; one already open keeps what it has.
     pub(super) fn open_debug(&mut self, ui: &mut Ui) {
         self.load_installed_fonts(ui);
+        self.effect_packs =
+            plinth_config::EffectFile::list(&self.store.pack_dir(plinth_config::PackKind::Effect));
+        self.effect_packs =
+            plinth_config::EffectFile::list(&self.store.pack_dir(plinth_config::PackKind::Effect));
         let panel = self.debug_panel(ui);
         let Some(tools) = self.debug.as_mut() else {
             return;

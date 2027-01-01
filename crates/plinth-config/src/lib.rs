@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod color_scheme_file;
+pub mod effect_file;
 pub mod error;
 pub mod icons;
 mod migrate_legacy;
@@ -12,6 +13,7 @@ pub mod store;
 pub mod theme_file;
 
 pub use color_scheme_file::ColorSchemeFile;
+pub use effect_file::{EffectFile, EffectPack};
 pub use error::ConfigError;
 pub use icons::{ICON_SETS, IconSetSpec, IconStore, default_set, icon_set};
 pub use pack::{PackHeader, PackKind};

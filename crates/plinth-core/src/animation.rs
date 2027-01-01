@@ -6,6 +6,13 @@
 //! `EFFECTS` says which options each effect uses, and `KINDS` says which
 //! effects and options each kind offers.
 
+mod recipe;
+
+pub use recipe::{
+    GRADIENT_FEATHER_DEFAULT, GRADIENT_FEATHER_RANGE, MaskMotion, PlayEffect, Ramp, Recipe,
+    RectMotion,
+};
+
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -135,12 +142,20 @@ impl Curve {
 
 /// How long an effect plays relative to the chosen duration, and the curve
 /// its progress follows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Pace {
     /// How long it plays, in percent of the chosen duration, so an effect
     /// that needs more time takes it without a special case.
     pub stretch_percent: u16,
+    #[serde(deserialize_with = "known_or_default")]
     pub curve: Curve,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        PACE_NORMAL
+    }
 }
 
 pub const PACE_NORMAL: Pace = Pace {
@@ -155,102 +170,15 @@ impl Pace {
     pub fn stretch(self, duration: Duration) -> Duration {
         duration * u32::from(self.stretch_percent) / 100
     }
-}
 
-/// How a recipe moves or crops the space's window rectangle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RectMotion {
-    /// The window stays at its full rect.
-    #[default]
-    Rest,
-    /// Interpolates between the rolled/folded rect and the full rect.
-    Roll,
-    /// Travels from beyond the chosen monitor work-area edge, clipped to it.
-    Fly,
-}
-
-/// How a recipe masks the space's pixels across the transition.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum MaskMotion {
-    #[default]
-    None,
-    /// Soft alpha edge sweeping across from the chosen side.
-    Gradient { feather: f32 },
-}
-
-/// A value that interpolates from `from` to `to` across the shown-progress
-/// window `start..=end` using `curve`.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Ramp {
-    pub from: f32,
-    pub to: f32,
-    pub start: f32,
-    pub end: f32,
-    #[serde(deserialize_with = "known_or_default")]
-    pub curve: Curve,
-}
-
-impl Default for Ramp {
-    fn default() -> Self {
-        Self::constant(1.0)
-    }
-}
-
-impl Ramp {
-    const fn new(from: f32, to: f32, start: f32, end: f32, curve: Curve) -> Self {
+    pub fn clamped(self) -> Self {
         Self {
-            from,
-            to,
-            start,
-            end,
-            curve,
+            stretch_percent: self
+                .stretch_percent
+                .clamp(PACE_STRETCH_RANGE.0, PACE_STRETCH_RANGE.1),
+            curve: self.curve,
         }
     }
-
-    const fn constant(value: f32) -> Self {
-        Self::new(value, value, 0.0, 1.0, Curve::Linear)
-    }
-
-    /// Evaluates the ramp at shown progress `progress` (`0.0` gone, `1.0` whole).
-    pub fn eval(self, progress: f32) -> f32 {
-        let local = if self.end <= self.start {
-            if progress >= self.end { 1.0 } else { 0.0 }
-        } else {
-            ((progress - self.start) / (self.end - self.start)).clamp(0.0, 1.0)
-        };
-        let eased = self.curve.apply(local);
-        self.from + (self.to - self.from) * eased
-    }
-}
-
-/// A declarative transition recipe describing rect motion, opacity, mask, and
-/// optional pixelation strength (scaled by `Detail`).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Recipe {
-    #[serde(deserialize_with = "known_or_default")]
-    pub rect: RectMotion,
-    pub opacity: Ramp,
-    pub mask: MaskMotion,
-    pub pixelate: Option<Ramp>,
-}
-
-impl Default for Recipe {
-    fn default() -> Self {
-        Self::REST
-    }
-}
-
-impl Recipe {
-    const REST: Self = Self {
-        rect: RectMotion::Rest,
-        opacity: Ramp::constant(1.0),
-        mask: MaskMotion::None,
-        pixelate: None,
-    };
 }
 
 /// One row of `EFFECTS`.
@@ -393,7 +321,7 @@ pub enum Kind {
 }
 
 /// One row of `KINDS`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KindSpec {
     pub kind: Kind,
     /// The name in "same as" choices in the config file. Never change one:
@@ -482,29 +410,72 @@ impl Kind {
             .expect("every kind has a KINDS row")
     }
 
-    fn offers(self, choice: EffectChoice) -> bool {
+    fn offers(self, choice: &EffectChoice) -> bool {
         let spec = self.spec();
         match choice {
-            EffectChoice::Effect(effect) => spec.offers.contains(effect),
-            EffectChoice::SameAs(kind) => spec.follows == Some(kind),
+            EffectChoice::Effect(effect) => spec.offers.contains(*effect),
+            EffectChoice::SameAs(kind) => spec.follows == Some(*kind),
+            EffectChoice::File(file) => is_safe_effect_file_name(file),
             EffectChoice::Unknown => false,
         }
     }
 }
 
 const SAME_AS_PREFIX: &str = "same_as_";
+/// File-name suffix that identifies an effect pack stored in a kind's settings.
+pub const EFFECT_FILE_EXTENSION: &str = ".plinth-effect.toml";
+const MAX_EFFECT_FILE_NAME_CHARS: usize = 200;
 
-/// What a kind plays: an effect of its own, or whatever another kind plays.
-/// Stored as a string (`"fade"`, `"same_as_startup"`); a name this version
-/// does not know, from a newer one, loads as the kind's default.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// Whether `name` is a safe bare `.plinth-effect.toml` file name directly
+/// inside the `effects` folder (no separators, drive letters, `..`, or control
+/// characters).
+pub fn is_safe_effect_file_name(name: &str) -> bool {
+    let trimmed = name.trim();
+    if trimmed.is_empty()
+        || trimmed != name
+        || name.chars().count() > MAX_EFFECT_FILE_NAME_CHARS
+        || name.contains("..")
+        || name
+            .chars()
+            .any(|c| matches!(c, '/' | '\\' | ':' | '\0') || c.is_control())
+    {
+        return false;
+    }
+    let Some(end) = name.len().checked_sub(EFFECT_FILE_EXTENSION.len()) else {
+        return false;
+    };
+    let Some(tail) = name.get(end..) else {
+        return false;
+    };
+    let stem = name[..end].trim();
+    tail.eq_ignore_ascii_case(EFFECT_FILE_EXTENSION) && !stem.is_empty() && stem != "."
+}
+
+/// What a kind plays: a built-in effect, another kind's effect, or a
+/// `.plinth-effect.toml` file name inside the `effects` pack folder (ROADMAP
+/// D12). Stored as a string (`"fade"`, `"same_as_startup"`, or
+/// `"glide-fade.plinth-effect.toml"`); an unrecognized name loads as the kind's
+/// default.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum EffectChoice {
     Effect(Effect),
     SameAs(Kind),
+    File(String),
     /// A stored name this version does not know; `Animations::clamped`
     /// replaces it with the kind's default.
     Unknown,
+}
+
+impl EffectChoice {
+    /// Whether `self` and `other` select the same choice (file names match
+    /// without ASCII case, matching Windows).
+    pub fn matches(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::File(a), Self::File(b)) => a.eq_ignore_ascii_case(b),
+            _ => self == other,
+        }
+    }
 }
 
 impl From<String> for EffectChoice {
@@ -515,7 +486,13 @@ impl From<String> for EffectChoice {
                 .find(|spec| spec.key == kind)
                 .map_or(Self::Unknown, |spec| Self::SameAs(spec.kind));
         }
-        Effect::from_key(&key).map_or(Self::Unknown, Self::Effect)
+        if let Some(effect) = Effect::from_key(&key) {
+            return Self::Effect(effect);
+        }
+        if is_safe_effect_file_name(&key) {
+            return Self::File(key);
+        }
+        Self::Unknown
     }
 }
 
@@ -524,6 +501,7 @@ impl From<EffectChoice> for String {
         match choice {
             EffectChoice::Effect(effect) => effect.spec().key.to_string(),
             EffectChoice::SameAs(kind) => format!("{SAME_AS_PREFIX}{}", kind.spec().key),
+            EffectChoice::File(file) => file,
             // Never stored: loading replaces it.
             EffectChoice::Unknown => Effect::None.spec().key.to_string(),
         }
@@ -566,7 +544,7 @@ pub const STAGGER_MS_RANGE: (u16, u16) = (10, 500);
 pub const STAGGER_MS_DEFAULT: u16 = 50;
 
 /// One kind's settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AnimationSettings {
     pub effect: EffectChoice,
@@ -581,7 +559,7 @@ pub struct AnimationSettings {
 impl AnimationSettings {
     fn default_for(kind: Kind) -> Self {
         Self {
-            effect: kind.spec().default,
+            effect: kind.spec().default.clone(),
             duration_ms: DURATION_MS_DEFAULT,
             detail: DETAIL_DEFAULT,
             direction: Edge::Auto,
@@ -589,10 +567,10 @@ impl AnimationSettings {
     }
 
     fn clamped(self, kind: Kind) -> Self {
-        let effect = if kind.offers(self.effect) {
+        let effect = if kind.offers(&self.effect) {
             self.effect
         } else {
-            kind.spec().default
+            kind.spec().default.clone()
         };
         Self {
             effect,
@@ -611,18 +589,39 @@ impl Default for AnimationSettings {
     }
 }
 
+/// What a kind resolves to after following "same as": a built-in effect or an
+/// effect pack file name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ResolvedEffect {
+    Builtin(Effect),
+    File(String),
+}
+
+impl ResolvedEffect {
+    pub fn is_none(&self) -> bool {
+        matches!(self, Self::Builtin(Effect::None))
+    }
+
+    pub fn builtin(&self) -> Option<Effect> {
+        match self {
+            Self::Builtin(effect) => Some(*effect),
+            Self::File(_) => None,
+        }
+    }
+}
+
 /// What a kind plays once "same as" is followed: always an effect of its
 /// own, with the options that go with it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
-    pub effect: Effect,
+    pub effect: ResolvedEffect,
     pub duration_ms: u16,
     pub detail: u8,
     pub direction: Edge,
 }
 
 /// Every kind's settings, and the startup order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Animations {
     /// Startup's settings. Read from `hide_show` too, the key before Hide
@@ -670,14 +669,17 @@ impl Animations {
     /// and direction, but keeps this kind's own duration.
     pub fn resolve(&self, kind: Kind) -> Resolved {
         let own = self.get(kind);
-        let source = match own.effect {
-            EffectChoice::SameAs(other) if other != kind => self.get(other),
+        let source = match &own.effect {
+            EffectChoice::SameAs(other) if *other != kind => self.get(*other),
             _ => own,
         };
-        let effect = match source.effect {
-            EffectChoice::Effect(effect) => effect,
+        let effect = match &source.effect {
+            EffectChoice::Effect(effect) => ResolvedEffect::Builtin(*effect),
+            EffectChoice::File(file) => ResolvedEffect::File(file.clone()),
             // A chain or a stray value: `clamped` rules both out on load.
-            EffectChoice::SameAs(_) | EffectChoice::Unknown => Effect::None,
+            EffectChoice::SameAs(_) | EffectChoice::Unknown => {
+                ResolvedEffect::Builtin(Effect::None)
+            }
         };
         Resolved {
             effect,
@@ -690,14 +692,15 @@ impl Animations {
     /// The settings with every value in range and every kind's effect one it
     /// offers, so a hand-edited or newer file loads.
     pub fn clamped(self) -> Self {
-        let mut out = self;
-        for spec in KINDS {
-            *out.get_mut(spec.kind) = self.get(spec.kind).clamped(spec.kind);
+        Self {
+            startup_exit: self.startup_exit.clamped(Kind::Startup),
+            delete: self.delete.clamped(Kind::Delete),
+            fold: self.fold.clamped(Kind::Fold),
+            startup: self.startup,
+            stagger_ms: self
+                .stagger_ms
+                .clamp(STAGGER_MS_RANGE.0, STAGGER_MS_RANGE.1),
         }
-        out.stagger_ms = self
-            .stagger_ms
-            .clamp(STAGGER_MS_RANGE.0, STAGGER_MS_RANGE.1);
-        out
     }
 }
 
@@ -794,19 +797,25 @@ mod tests {
             let spec = kind.spec();
             assert_eq!(KINDS.iter().filter(|row| row.kind == kind).count(), 1);
             assert!(spec.offers.contains(Effect::None), "{kind:?}");
-            assert!(kind.offers(spec.default), "{kind:?}");
+            assert!(kind.offers(&spec.default), "{kind:?}");
         }
     }
 
     #[test]
     fn defaults_are_d12s() {
         let animations = Animations::default();
-        assert_eq!(animations.resolve(Kind::Startup).effect, Effect::Roll);
+        assert_eq!(
+            animations.resolve(Kind::Startup).effect,
+            ResolvedEffect::Builtin(Effect::Roll)
+        );
         assert_eq!(
             animations.delete.effect,
             EffectChoice::SameAs(Kind::Startup)
         );
-        assert_eq!(animations.resolve(Kind::Fold).effect, Effect::Roll);
+        assert_eq!(
+            animations.resolve(Kind::Fold).effect,
+            ResolvedEffect::Builtin(Effect::Roll)
+        );
         assert_eq!(animations.startup, StartupOrder::OneAfterAnother);
         assert_eq!(animations.stagger_ms, 50);
         for spec in KINDS {
@@ -827,7 +836,7 @@ mod tests {
         };
         animations.delete.duration_ms = 600;
         let delete = animations.resolve(Kind::Delete);
-        assert_eq!(delete.effect, Effect::Pixelate);
+        assert_eq!(delete.effect, ResolvedEffect::Builtin(Effect::Pixelate));
         assert_eq!((delete.detail, delete.direction), (9, Edge::Left));
         assert_eq!(delete.duration_ms, 600);
     }
@@ -837,8 +846,9 @@ mod tests {
         for choice in [
             EffectChoice::Effect(Effect::Crt),
             EffectChoice::SameAs(Kind::Startup),
+            EffectChoice::File("pixel-sweep.plinth-effect.toml".to_owned()),
         ] {
-            assert_eq!(EffectChoice::from(String::from(choice)), choice);
+            assert_eq!(EffectChoice::from(String::from(choice.clone())), choice);
         }
         assert_eq!(
             String::from(EffectChoice::SameAs(Kind::Startup)),
@@ -852,6 +862,22 @@ mod tests {
             EffectChoice::from("same_as_nothing".to_string()),
             EffectChoice::Unknown
         );
+        for unsafe_name in [
+            ".plinth-effect.toml",
+            "../evil.plinth-effect.toml",
+            r"sub\evil.plinth-effect.toml",
+            "sub/evil.plinth-effect.toml",
+            "C:evil.plinth-effect.toml",
+            "a..b.plinth-effect.toml",
+            " leading.plinth-effect.toml",
+            "bad\0.plinth-effect.toml",
+        ] {
+            assert_eq!(
+                EffectChoice::from(unsafe_name.to_string()),
+                EffectChoice::Unknown,
+                "{unsafe_name:?}"
+            );
+        }
     }
 
     #[test]
@@ -1012,5 +1038,74 @@ mod tests {
         let decoded: Recipe = toml::from_str(&encoded).expect("deserialize recipe");
         assert_eq!(decoded, recipe);
         assert_eq!(toml::from_str::<Recipe>("").unwrap(), Recipe::default());
+    }
+
+    #[test]
+    fn recipe_clamping_options_and_fold_compatibility_behave() {
+        let hostile = Recipe {
+            rect: RectMotion::Rest,
+            opacity: Ramp::new(-2.0, f32::NAN, 0.9, 0.2, Curve::Linear),
+            mask: MaskMotion::Gradient { feather: 99.0 },
+            pixelate: Some(Ramp::new(f32::INFINITY, f32::NAN, -1.0, 4.0, Curve::Smooth)),
+        }
+        .clamped();
+        assert_eq!(hostile.opacity.from, 0.0);
+        assert_eq!(hostile.opacity.to, 1.0);
+        assert_eq!((hostile.opacity.start, hostile.opacity.end), (0.9, 0.9));
+        assert_eq!(
+            hostile.mask,
+            MaskMotion::Gradient {
+                feather: GRADIENT_FEATHER_RANGE.1
+            }
+        );
+        let pix = hostile.pixelate.unwrap();
+        assert_eq!((pix.from, pix.to, pix.start, pix.end), (1.0, 0.0, 0.0, 1.0));
+        assert!(hostile.uses(Detail));
+        assert!(hostile.uses(Direction));
+        assert!(!hostile.is_fold_compatible());
+
+        let unknown_mask: Recipe =
+            toml::from_str("[mask]\nkind = \"spotlight\"\nradius = 0.5\n").unwrap();
+        assert_eq!(unknown_mask.mask, MaskMotion::None);
+        assert!(toml::from_str::<Recipe>("[mask]\nkind = 42\n").is_err());
+
+        for spec in EFFECTS {
+            let Some(recipe) = spec.recipe else {
+                continue;
+            };
+            assert_eq!(recipe.auto_edge(), spec.auto_edge, "{:?}", spec.effect);
+            assert_eq!(
+                recipe.uses(Detail),
+                spec.effect.uses(Detail),
+                "{:?}",
+                spec.effect
+            );
+            assert_eq!(
+                recipe.uses(Direction),
+                spec.effect.uses(Direction),
+                "{:?}",
+                spec.effect
+            );
+            assert_eq!(
+                recipe.is_fold_compatible(),
+                spec.effect == Effect::Roll,
+                "{:?}",
+                spec.effect
+            );
+        }
+
+        let pace = Pace {
+            stretch_percent: 999,
+            curve: Curve::Bounce,
+        }
+        .clamped();
+        assert_eq!(pace.stretch_percent, PACE_STRETCH_RANGE.1);
+
+        let mut anims = Animations::default();
+        anims.startup_exit.effect = EffectChoice::File("sweep.plinth-effect.toml".into());
+        assert_eq!(
+            anims.resolve(Kind::Delete).effect,
+            ResolvedEffect::File("sweep.plinth-effect.toml".into())
+        );
     }
 }

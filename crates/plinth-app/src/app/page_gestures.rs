@@ -119,7 +119,7 @@ pub(super) fn page_transition_plays(
         PageTransition::Fly => (AnimationEffect::Fly, Edge::Left, Edge::Right),
     };
     let in_play = Play {
-        effect,
+        effect: plinth_core::animation::PlayEffect::Builtin(effect),
         way: Way::In,
         duration,
         delay: Duration::ZERO,
@@ -128,7 +128,7 @@ pub(super) fn page_transition_plays(
         seed: 0,
     };
     let out_play = Play {
-        effect,
+        effect: plinth_core::animation::PlayEffect::Builtin(effect),
         way: Way::Out,
         duration,
         delay: Duration::ZERO,
@@ -287,18 +287,20 @@ mod tests {
 
     #[test]
     fn page_transition_plays_handles_instant_fade_fly_and_system_switch() {
+        use plinth_core::animation::PlayEffect;
+
         let normal = AnimationTweak::default();
         let (in_p, out_p) = page_transition_plays(PageTransition::Instant, true, normal, 1);
-        assert_eq!(in_p.effect, AnimationEffect::None);
-        assert_eq!(out_p.effect, AnimationEffect::None);
+        assert_eq!(in_p.effect, PlayEffect::Builtin(AnimationEffect::None));
+        assert_eq!(out_p.effect, PlayEffect::Builtin(AnimationEffect::None));
 
         let (in_p, out_p) = page_transition_plays(PageTransition::Fly, false, normal, 1);
-        assert_eq!(in_p.effect, AnimationEffect::None);
-        assert_eq!(out_p.effect, AnimationEffect::None);
+        assert_eq!(in_p.effect, PlayEffect::Builtin(AnimationEffect::None));
+        assert_eq!(out_p.effect, PlayEffect::Builtin(AnimationEffect::None));
 
         let (in_p, out_p) = page_transition_plays(PageTransition::Fade, true, normal, 1);
-        assert_eq!(in_p.effect, AnimationEffect::Fade);
-        assert_eq!(out_p.effect, AnimationEffect::Fade);
+        assert_eq!(in_p.effect, PlayEffect::Builtin(AnimationEffect::Fade));
+        assert_eq!(out_p.effect, PlayEffect::Builtin(AnimationEffect::Fade));
         assert_eq!(in_p.way, Way::In);
         assert_eq!(out_p.way, Way::Out);
 

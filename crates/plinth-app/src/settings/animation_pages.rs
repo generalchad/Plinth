@@ -1,5 +1,8 @@
 //! The Animations settings page and the startup animation rows.
 
+use plinth_config::EffectPack;
+use plinth_core::animation::ResolvedEffect;
+
 use super::ids::field;
 use super::setting::{Control, Env, Setting};
 use super::tables::{ANIMATION_CARDS, AnimationCard, STARTUP_ORDERS};
@@ -17,7 +20,11 @@ const ANIMATIONS_OFF_NOTE: &str = "Windows' \u{201c}Animation effects\u{201d} is
 /// D12) in `ANIMATION_CARDS` order. Each shows the options its kind offers,
 /// greyed while the chosen effect does not use them, and every choice is
 /// greyed while Windows' switch is off.
-pub(super) fn animations_page(animations: &Animations, env: &Env) -> SettingsPage {
+pub(super) fn animations_page(
+    animations: &Animations,
+    effects: &[EffectPack],
+    env: &Env,
+) -> SettingsPage {
     let note = if env.system_animations {
         ANIMATIONS_ON_NOTE
     } else {
@@ -33,7 +40,7 @@ pub(super) fn animations_page(animations: &Animations, env: &Env) -> SettingsPag
         ),
     ];
     for card in &ANIMATION_CARDS {
-        fields.extend(animation_card(card, animations, env));
+        fields.extend(animation_card(card, animations, effects, env));
     }
     SettingsPage {
         title: "Animations".into(),
@@ -41,26 +48,41 @@ pub(super) fn animations_page(animations: &Animations, env: &Env) -> SettingsPag
     }
 }
 
-fn animation_card(card: &AnimationCard, animations: &Animations, env: &Env) -> Vec<Field> {
+fn animation_card(
+    card: &AnimationCard,
+    animations: &Animations,
+    effects: &[EffectPack],
+    env: &Env,
+) -> Vec<Field> {
     let system_on = env.system_animations;
     let spec = card.kind.spec();
     let settings = animations.get(card.kind);
     let resolved = animations.resolve(card.kind);
-    let animates = system_on && resolved.effect != AnimationEffect::None;
+    let animates = system_on && !resolved.effect.is_none();
     // A kind that follows another shows that kind's options, greyed: they are
     // edited on its card.
-    let own = matches!(settings.effect, EffectChoice::Effect(_));
-    let option_enabled = |option| animates && own && resolved.effect.uses(option);
+    let own = matches!(
+        settings.effect,
+        EffectChoice::Effect(_) | EffectChoice::File(_)
+    );
+    let effect_uses = |option| match &resolved.effect {
+        ResolvedEffect::Builtin(effect) => effect.uses(option),
+        ResolvedEffect::File(file) => effects
+            .iter()
+            .find(|pack| pack.matches_file(file))
+            .is_some_and(|pack| pack.file.recipe.uses(option)),
+    };
+    let option_enabled = |option| animates && own && effect_uses(option);
 
-    let choices = card.choices();
+    let choices = card.choices(effects, Some(&settings.effect));
     let choice_labels: Vec<String> = choices
         .iter()
-        .map(|choice| AnimationCard::choice_label(*choice))
+        .map(|choice| card.choice_label(choice, effects))
         .collect();
     let choice_refs: Vec<&str> = choice_labels.iter().map(String::as_str).collect();
     let selected = choices
         .iter()
-        .position(|choice| *choice == settings.effect)
+        .position(|choice| choice.matches(&settings.effect))
         .unwrap_or(0);
 
     let mut fields = vec![
@@ -120,7 +142,7 @@ pub(super) const ANIMATION_SETTINGS: &[Setting<Animations>] = &[STARTUP_ORDER, S
 /// Whether the startup animation plays: Windows animates, and its effect,
 /// its own or the one it follows, is not None.
 fn startup_animates(animations: &Animations, env: &Env) -> bool {
-    env.system_animations && animations.resolve(Kind::Startup).effect != AnimationEffect::None
+    env.system_animations && !animations.resolve(Kind::Startup).effect.is_none()
 }
 
 const STARTUP_ORDER: Setting<Animations> = Setting {

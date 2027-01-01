@@ -37,7 +37,7 @@ struct PersistedSpace<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fold: Option<FoldSettings>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    animations: Option<Animations>,
+    animations: Option<&'a Animations>,
     custom: bool,
     title_height: i32,
     user_sized: bool,
@@ -85,7 +85,7 @@ impl Serialize for Space {
             locked: self.locked,
             folded: self.folded,
             fold: self.fold,
-            animations: self.animations,
+            animations: self.animations.as_ref(),
             custom: self.custom,
             title_height: self.title_height,
             user_sized: self.user_sized,

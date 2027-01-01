@@ -13,8 +13,7 @@ checks still awaiting a person.
   (idle wake-ups), and `L1` (logged drag formats).
 - **Ready features:** `C62c` (Epic/GOG discovery), `C41` (ARM64), `C53`
   (Virtual Desktops spike), `C42`–`C45` (Workplace `M10`), and section T's
-  `T32`–`T33` (GPU flames/heat haze), `T40` (effect packs), `T45` (Smoke),
-  and `T49` (item glide).
+  `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke), and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P52`
   (network share hang), `P53` (Settings scope click), `P55` (taskbar menu),
   `P18` (harness capture), `P38` (off-thread save standby).
@@ -117,7 +116,7 @@ Paths are under `crates/`.
 | `WM_APP` message ids | `plinth-platform/src/win32/messages.rs` |
 | Keys (spaces are never focused) | `plinth-platform/src/win32/keyboard.rs` (`fn watched_key`), `win32/key_codes.rs`, `win32/key_char.rs`, `win32/key_modes.rs`, `win32/key_modifiers.rs`, `win32/hook_thread.rs` |
 | Space window procedure, DWM, shadow window | `plinth-platform/src/win32/space_window/` (`mod.rs`, `zorder.rs`, `zorder_plan.rs`, `mouse.rs`, `frame.rs`, `paint.rs`), `dwm.rs`, `shadow_window.rs`, `render/shadow.rs`, `win32/press_trace.rs` |
-| Animation effects | `plinth-core/src/animation.rs`, `plinth-platform/src/render/transition.rs`, `render/d2d/`, `win32/space_animation.rs`, `win32/overlay.rs`, `win32/layered_overlay.rs` |
+| Animation effects | `plinth-core/src/animation.rs`, `plinth-core/src/animation/recipe.rs`, `plinth-config/src/effect_file.rs`, `plinth-platform/src/render/transition.rs`, `render/d2d/`, `win32/space_animation.rs`, `win32/overlay.rs`, `win32/layered_overlay.rs` |
 | Drawing | `plinth-platform/src/render/scene.rs`, `render/guides.rs` (`GuidesVisual`), `render/d2d/` (`mod.rs` `Painter`, `chrome.rs`, `effects.rs`, `prepared.rs` `PreparedScene`, `drag_image.rs`, `guides.rs`) |
 | Live measuring guides overlay | `plinth-platform/src/win32/guide_overlay.rs`, `render/guides.rs`, `render/d2d/guides.rs` |
 | Zoom pop-up window and layout | `plinth-platform/src/win32/zoom_bar.rs`, `render/zoom_bar.rs`, `render/d2d/zoom_bar.rs` |
@@ -481,12 +480,6 @@ with zero paint-path allocations; window orchestration is
   `CLSID_D2D1DisplacementMap` using scrolling noise, strongest `HAZE_PX` (20)
   above the burning edge and gone past 60 px (scale 4×scale px).
 
-- [ ] **T40. Effects from files.** (D12) Load
-  `.plinth-effect.toml` packs (`PackHeader` + `Recipe`), stored by file name
-  (falling back to `Fade` with warning if missing), excluded from Fold unless
-  Roll-compatible, plus 1–2 example files. **[needs human]** check: in, out,
-  and mid-play reversal.
-
 - [ ] **T49. Items glide on sort, Arrange, or lens change (ROADMAP F-95;
   platform, app, render).** **Seniors only.** Transition between two
   `PreparedScene`s keyed by item id using pure frame math (deleted items
@@ -787,6 +780,7 @@ sorting, and double-click folding cleanly.
 | T14 (Black hole), Flames follow, Frame clock | Black hole spirals into center disk with no ghost shadow (Fade fallback on Win10/accent). Burn flames follow live move/resize. Smooth at 60/144 Hz & mixed refresh, idle frame clock thread quiet, lock/unlock mid-animation recovers. |
 | T12, T13, Flat material, P51, Blank startup | Composition log & parity (Win10/transparency-off keep accent fallback, idle GPU unchanged); no dark box/outline flash while fading; no new D2D errors (`-v`); 10× startups with `--debug` + Roll stagger never leave blank blur-only space. |
 | T17–T48, B54 (Burn) | Burn on Startup/Delete (all backdrops, 100 %/150 %/200 %): uneven Dijkstra spread + holes, turbulent flames (under other apps unless `--on-top`), glowing curling char edge, flickering paper light, flaring sparks, tumbling ash, leaning smoke plume, soft halo, Detail/seed variation, reversible edge, 0.5 s pace at 250 ms, no leftover window/pixels, multi-space burn stays synchronized. |
+| T40 (Effect packs) | Copy `assets/effects/pixel-sweep.plinth-effect.toml` and `assets/effects/bouncy-roll.plinth-effect.toml` into the profile's `effects` folder: both appear in Startup/Delete (and Debug), only `Bouncy roll` appears in Fold, Detail/Direction enable as used, each plays in, plays out, and reverses mid-play cleanly at 100 %/150 % and ¼× speed; deleting a selected file logs a warning and falls back to Fade (or Roll on Fold). |
 
 ### Settings window & packs
 

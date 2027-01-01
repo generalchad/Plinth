@@ -366,7 +366,10 @@ impl Desktop {
         for space in &mut self.spaces {
             space.look = space.look.take().map(SpaceLook::clamped);
             space.fold = space.fold.map(crate::fold::FoldSettings::clamped);
-            space.animations = space.animations.map(crate::animation::Animations::clamped);
+            space.animations = space
+                .animations
+                .take()
+                .map(crate::animation::Animations::clamped);
         }
     }
 

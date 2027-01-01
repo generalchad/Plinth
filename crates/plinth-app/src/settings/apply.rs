@@ -113,7 +113,8 @@ pub fn apply_field(
             // Animations play only on what comes next, so every edit waits
             // for Apply.
             (id, value) => {
-                if apply_animation_edit(&mut config.window.animations, id, value) {
+                if apply_animation_edit(&mut config.window.animations, &session.effects, id, value)
+                {
                     FieldEffect::Pending
                 } else {
                     FieldEffect::None
@@ -168,14 +169,20 @@ pub fn apply_shadow_edit(theme: &mut Theme, id: u32, value: FieldValue) -> bool 
 /// Applies an edit to an animation field: a kind's page, or the startup
 /// order and delay. Returns whether `id` and `value` were one. The settings
 /// window and the debug window (ROADMAP D14) both edit through it.
-pub fn apply_animation_edit(animations: &mut Animations, id: u32, value: FieldValue) -> bool {
+pub fn apply_animation_edit(
+    animations: &mut Animations,
+    effects: &[plinth_config::EffectPack],
+    id: u32,
+    value: FieldValue,
+) -> bool {
     if let Some(row) = setting::find(ANIMATION_SETTINGS, id) {
         // Applying reads nothing from Windows.
         return row
             .apply(animations, &value, &setting::Env::default())
             .is_some();
     }
-    animation_card_of(id).is_some_and(|page| apply_animation_field(animations, page, id, value))
+    animation_card_of(id)
+        .is_some_and(|page| apply_animation_field(animations, effects, page, id, value))
 }
 
 /// The animation page that owns field `id`, if any.
@@ -192,6 +199,7 @@ fn clamp_u16(value: i32, range: (u16, u16)) -> u16 {
 /// An edit on an animation page. Returns whether it was one.
 fn apply_animation_field(
     animations: &mut Animations,
+    effects: &[plinth_config::EffectPack],
     page: &AnimationCard,
     id: u32,
     value: FieldValue,
@@ -199,8 +207,8 @@ fn apply_animation_field(
     let settings = animations.get_mut(page.kind);
     match value {
         FieldValue::Choice(index) if id == page.effect => {
-            if let Some(choice) = page.choices().get(index) {
-                settings.effect = *choice;
+            if let Some(choice) = page.choices(effects, Some(&settings.effect)).get(index) {
+                settings.effect = choice.clone();
             }
         }
         FieldValue::Choice(index) if id == page.direction => {
@@ -334,9 +342,9 @@ pub fn space_edit(
         return Some(edit);
     }
     if let Some(space) = scope_space(config, session)
-        && let Some(mut animations) = space.animations()
+        && let Some(mut animations) = space.animations().cloned()
         && animation_card_of(id).is_some()
-        && apply_animation_edit(&mut animations, id, value.clone())
+        && apply_animation_edit(&mut animations, &session.effects, id, value.clone())
     {
         session.dirty = true;
         return Some((
@@ -434,7 +442,7 @@ pub fn toggle_override(config: &Config, session: &mut Session) -> Option<Command
             animations: space
                 .animations()
                 .is_none()
-                .then_some(config.window.animations),
+                .then(|| config.window.animations.clone()),
         },
         page if Page::LOOK.contains(&page) => {
             return customize_space(config, session, !space.custom());
@@ -517,8 +525,8 @@ pub fn apply_theme_file(
     theme: &plinth_config::ThemeFile,
 ) {
     apply_global_theme(config, session, &theme.look);
-    if let Some(animations) = theme.animations {
-        config.window.animations = animations.clamped();
+    if let Some(animations) = &theme.animations {
+        config.window.animations = animations.clone().clamped();
     }
     if let Some(defaults) = &theme.defaults {
         if let Some(sb) = defaults.space_status_bar {
@@ -866,7 +874,7 @@ mod tests {
             edit(field::ANIM_STAGGER, FieldValue::Slider(100)),
             FieldEffect::Pending
         );
-        let animations = config.window.animations;
+        let animations = &config.window.animations;
         assert_eq!(
             animations.delete.effect,
             EffectChoice::Effect(AnimationEffect::Roll)

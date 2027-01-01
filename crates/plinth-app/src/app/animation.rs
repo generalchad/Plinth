@@ -4,7 +4,10 @@
 use std::num::NonZeroU32;
 use std::time::Duration;
 
-use plinth_core::animation::{Animations, Kind, StartupOrder};
+use plinth_config::EffectPack;
+use plinth_core::animation::{
+    Animations, Effect as AnimationEffect, Kind, PlayEffect, ResolvedEffect, StartupOrder,
+};
 use plinth_core::{Rect, SpaceId};
 use plinth_platform::{Play, Ui, Way};
 
@@ -88,6 +91,7 @@ impl App {
     pub(super) fn play(&self, kind: Kind, way: Way) -> Play {
         play_for(
             &self.committed_window().animations,
+            &self.effect_packs,
             self.system.animations(),
             self.animation_tweak,
             kind,
@@ -102,7 +106,7 @@ impl App {
             .session()
             .and_then(|session| session.saved(id))
         {
-            Some(saved) => saved.animations,
+            Some(saved) => saved.animations.as_ref(),
             None => self
                 .config
                 .desktop
@@ -111,7 +115,8 @@ impl App {
         };
         match own {
             Some(settings) => play_for(
-                &settings,
+                settings,
+                &self.effect_packs,
                 self.system.animations(),
                 self.animation_tweak,
                 kind,
@@ -255,12 +260,56 @@ fn exit_delays(
     staggered(ids, order, stagger)
 }
 
+/// Resolves `resolved` against `effects`, falling back to `Fade` (or `Roll`
+/// when `kind` does not offer `Fade`, such as `Fold`) with a warning when a
+/// stored file is missing or incompatible with `kind`.
+fn resolve_play_effect(
+    kind: Kind,
+    resolved: &ResolvedEffect,
+    effects: &[EffectPack],
+) -> PlayEffect {
+    match resolved {
+        ResolvedEffect::Builtin(effect) => PlayEffect::Builtin(*effect),
+        ResolvedEffect::File(file_name) => {
+            let fallback = if kind.spec().offers.contains(AnimationEffect::Fade) {
+                AnimationEffect::Fade
+            } else {
+                AnimationEffect::Roll
+            };
+            match effects.iter().find(|pack| pack.matches_file(file_name)) {
+                Some(pack) if kind != Kind::Fold || pack.file.recipe.is_fold_compatible() => {
+                    pack.play_effect()
+                }
+                Some(_) => {
+                    tracing::warn!(
+                        file = %file_name,
+                        kind = kind.spec().key,
+                        fallback = fallback.spec().key,
+                        "effect pack is not Roll-compatible for Fold; falling back"
+                    );
+                    PlayEffect::Builtin(fallback)
+                }
+                None => {
+                    tracing::warn!(
+                        file = %file_name,
+                        kind = kind.spec().key,
+                        fallback = fallback.spec().key,
+                        "effect pack is missing; falling back"
+                    );
+                    PlayEffect::Builtin(fallback)
+                }
+            }
+        }
+    }
+}
+
 /// The `Play` for `kind` going `way`: what the settings say, at the pace the
-/// effect's row sets, or nothing at all while Windows' "Animation effects" is
-/// off (`system_on`), unless the debug `tweak` ignores that switch; its speed
-/// stretches the duration.
+/// effect's row (or pack) sets, or nothing at all while Windows' "Animation
+/// effects" is off (`system_on`), unless the debug `tweak` ignores that
+/// switch; its speed stretches the duration.
 fn play_for(
     animations: &Animations,
+    effects: &[EffectPack],
     system_on: bool,
     tweak: AnimationTweak,
     kind: Kind,
@@ -270,11 +319,12 @@ fn play_for(
         return Play::instant(way);
     }
     let resolved = animations.resolve(kind);
+    let effect = resolve_play_effect(kind, &resolved.effect, effects);
     let chosen = Duration::from_millis(resolved.duration_ms.into());
     Play {
-        effect: resolved.effect,
+        effect,
         way,
-        duration: tweak.slow(resolved.effect.spec().pace.stretch(chosen)),
+        duration: tweak.slow(effect.pace().stretch(chosen)),
         delay: Duration::ZERO,
         detail: resolved.detail,
         edge: resolved.direction,
@@ -312,7 +362,7 @@ mod tests {
             let mut animations = Animations::default();
             animations.startup_exit.effect = EffectChoice::Effect(effect);
             animations.startup_exit.duration_ms = 250;
-            play_for(&animations, true, normal, Kind::Startup, Way::In).duration
+            play_for(&animations, &[], true, normal, Kind::Startup, Way::In).duration
         };
         assert_eq!(duration_of(Effect::Roll), Duration::from_millis(250));
         assert_eq!(duration_of(Effect::Burn), Duration::from_millis(500));
@@ -326,8 +376,8 @@ mod tests {
         animations.startup_exit.duration_ms = 400;
         animations.startup_exit.direction = Edge::Left;
         let normal = AnimationTweak::default();
-        let play = play_for(&animations, true, normal, Kind::Startup, Way::Out);
-        assert_eq!(play.effect, Effect::Fly);
+        let play = play_for(&animations, &[], true, normal, Kind::Startup, Way::Out);
+        assert_eq!(play.effect, PlayEffect::Builtin(Effect::Fly));
         assert_eq!(play.way, Way::Out);
         assert_eq!(play.duration, Duration::from_millis(400));
         assert_eq!(play.edge, Edge::Left);
@@ -341,12 +391,13 @@ mod tests {
         animations.delete.duration_ms = 600;
         let play = play_for(
             &animations,
+            &[],
             true,
             AnimationTweak::default(),
             Kind::Delete,
             Way::Out,
         );
-        assert_eq!(play.effect, Effect::Crt);
+        assert_eq!(play.effect, PlayEffect::Builtin(Effect::Crt));
         assert_eq!(play.duration, Duration::from_millis(600));
     }
 
@@ -414,6 +465,7 @@ mod tests {
         animations.startup_exit.duration_ms = 1000;
         let play = play_for(
             &animations,
+            &[],
             true,
             AnimationTweak::default(),
             Kind::Startup,
@@ -492,6 +544,7 @@ mod tests {
         let normal = AnimationTweak::default();
         let play = play_for(
             &Animations::default(),
+            &[],
             false,
             normal,
             Kind::Startup,
@@ -509,7 +562,7 @@ mod tests {
             speed: NonZeroU32::new(4).unwrap(),
             ignore_windows: false,
         };
-        let play = play_for(&animations, true, quarter, Kind::Startup, Way::In);
+        let play = play_for(&animations, &[], true, quarter, Kind::Startup, Way::In);
         assert_eq!(play.duration, Duration::from_millis(1200));
         assert_eq!(
             quarter.slow(Duration::from_millis(50)),
@@ -525,8 +578,8 @@ mod tests {
             ignore_windows: true,
             ..AnimationTweak::default()
         };
-        let play = play_for(&animations, false, ignore, Kind::Startup, Way::In);
-        assert_eq!(play.effect, Effect::Fly);
+        let play = play_for(&animations, &[], false, ignore, Kind::Startup, Way::In);
+        assert_eq!(play.effect, PlayEffect::Builtin(Effect::Fly));
         assert!(!play.duration.is_zero());
     }
 
@@ -535,6 +588,7 @@ mod tests {
         let animations = Animations::default();
         let tweaked = play_for(
             &animations,
+            &[],
             true,
             AnimationTweak::default(),
             Kind::Startup,
@@ -548,5 +602,89 @@ mod tests {
             AnimationTweak::default().slow(Duration::from_millis(70)),
             Duration::from_millis(70)
         );
+    }
+
+    #[test]
+    fn effect_packs_play_inherit_across_same_as_and_fall_back_when_missing_or_incompatible() {
+        use plinth_config::EffectFile;
+        use plinth_core::animation::{Curve, MaskMotion, Pace, Recipe, RectMotion};
+
+        let mut sweep = EffectFile::new(
+            "Sweep",
+            Recipe {
+                mask: MaskMotion::Gradient { feather: 0.3 },
+                ..Recipe::default()
+            },
+        );
+        sweep.pace = Pace {
+            stretch_percent: 150,
+            curve: Curve::Kindle,
+        };
+        let mut bouncy = EffectFile::new(
+            "Bouncy roll",
+            Recipe {
+                rect: RectMotion::Roll,
+                ..Recipe::default()
+            },
+        );
+        bouncy.pace = Pace {
+            stretch_percent: 160,
+            curve: Curve::Bounce,
+        };
+        let packs = [
+            EffectPack {
+                file_name: "sweep.plinth-effect.toml".into(),
+                file: sweep.clone(),
+            },
+            EffectPack {
+                file_name: "bouncy.plinth-effect.toml".into(),
+                file: bouncy.clone(),
+            },
+        ];
+
+        let mut animations = Animations::default();
+        animations.startup_exit.effect = EffectChoice::File("SWEEP.PLINTH-EFFECT.TOML".into());
+        animations.startup_exit.duration_ms = 200;
+        animations.delete.duration_ms = 400;
+        animations.fold.effect = EffectChoice::File("bouncy.plinth-effect.toml".into());
+        animations.fold.duration_ms = 250;
+
+        let normal = AnimationTweak::default();
+        let startup = play_for(&animations, &packs, true, normal, Kind::Startup, Way::In);
+        assert_eq!(
+            startup.effect,
+            PlayEffect::Custom {
+                recipe: sweep.recipe,
+                pace: sweep.pace,
+            }
+        );
+        assert_eq!(startup.duration, Duration::from_millis(300));
+
+        // Delete follows Startup's file effect at Delete's own duration.
+        let delete = play_for(&animations, &packs, true, normal, Kind::Delete, Way::Out);
+        assert_eq!(delete.effect, startup.effect);
+        assert_eq!(delete.duration, Duration::from_millis(600));
+
+        // Fold plays a Roll-compatible effect pack.
+        let fold = play_for(&animations, &packs, true, normal, Kind::Fold, Way::Out);
+        assert_eq!(
+            fold.effect,
+            PlayEffect::Custom {
+                recipe: bouncy.recipe,
+                pace: bouncy.pace,
+            }
+        );
+        assert_eq!(fold.duration, Duration::from_millis(400));
+
+        // Missing file falls back to Fade on Startup/Delete and Roll on Fold.
+        let missing_startup = play_for(&animations, &[], true, normal, Kind::Startup, Way::In);
+        assert_eq!(missing_startup.effect, PlayEffect::Builtin(Effect::Fade));
+        let missing_fold = play_for(&animations, &[], true, normal, Kind::Fold, Way::Out);
+        assert_eq!(missing_fold.effect, PlayEffect::Builtin(Effect::Roll));
+
+        // Non-Roll-compatible pack assigned to Fold falls back to Roll.
+        animations.fold.effect = EffectChoice::File("sweep.plinth-effect.toml".into());
+        let bad_fold = play_for(&animations, &packs, true, normal, Kind::Fold, Way::Out);
+        assert_eq!(bad_fold.effect, PlayEffect::Builtin(Effect::Roll));
     }
 }

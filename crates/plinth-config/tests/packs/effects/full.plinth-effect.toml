@@ -1,0 +1,28 @@
+format = 1
+name = "Reference full"
+author = "Plinth contributors"
+
+[pace]
+stretch_percent = 140
+curve = "kindle"
+
+[recipe]
+rect = "fly"
+
+[recipe.opacity]
+from = 0.0
+to = 1.0
+start = 0.1
+end = 0.8
+curve = "smooth"
+
+[recipe.mask]
+kind = "gradient"
+feather = 0.35
+
+[recipe.pixelate]
+from = 1.0
+to = 0.0
+start = 0.0
+end = 0.9
+curve = "linear"
