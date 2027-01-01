@@ -551,8 +551,8 @@ A native, lightweight, offline Windows desktop organizer that:
 
 ## 4. Where we are
 
-**Current release:** `v0.5.1` (2026-12-27; see [CHANGELOG.md](../CHANGELOG.md)
-and section 6).
+**Current release:** `v0.5.1` (2026-12-27; pre-release `v0.6.0-rc.1`,
+2027-01-01; see [CHANGELOG.md](../CHANGELOG.md) and section 6).
 
 **Completed milestones:** `M0` (foundations), `M1` (renderer & Win11 look),
 `M2` (desktop items, takeover, stored-file watch), `M4` (lenses), and `M10`
@@ -767,8 +767,9 @@ policy locks, and cleans shared desktops with report and undo.
 | `v0.3` (`v0.3.0`–`v0.3.2`) | Lenses | `M4` lenses, undo (`D11`), drawn shadows (`D15`), theme files (`F-58`), space icons (`D16`), Settings polish (`D26`), signed update feed (`D6`), Win+D/Peek fixes. |
 | `v0.4` (`v0.4.0`–`v0.4.2`) | Flow & themes | Tabs & filter tabs, guides, thumbnails, per-space zoom, Peek, `Ctrl+F` filter, OneDrive status, smart lenses, Magic lamp/Black hole, Quick-hide, Fold modes, Mica/Acrylic, Privacy/capture exclusion, verbs, backup/reset, shortcuts-first spaces, pre-release feed, Plinth rename, takeover default, `D55` OS-era/modern themes. |
 | `v0.5` (`v0.5.0`–`v0.5.1`) | Rooms | Multi-monitor (`F-19`), snapshots (`F-20`), live store watch (`F-105`), desktop lock (`F-106`), double-click Quick-hide (`F-10`), presenting auto-hide (`F-89`), Settings search/resize, welcome (`F-104`), new-item dots (`F-88`), auto rules (`F-21`), Undo menu (`F-92`), Organize desktop (`F-103`), New collection (`F-107`), app suggestions (`F-108`), icon/wallpaper tint (`F-80`, `F-91`), shorter menu (`D59`), auto-size in every view (`D61`). |
-| `v1.0` | Release readiness | `M8` (signed installer, Win11 menu if needed, winget, ARM64, docs). |
-| Unassigned | Extensions | `M9` (Translation; extraction can land anytime), `M10` (Workplace). |
+| `v0.6` (`v0.6.0-rc.1`) | Workplace & reach | `M10` workplace (registry policies + ADMX/ADML `F-83`, layout templates `F-84`, shared-device cleanup `F-85`, machine-wide x64 WiX MSI `F-86`), Windows on ARM64 (`F-82`), Desktop overview map (`F-47`), cross-space keyboard nav (`F-23`), normal-space filters (`F-22`), multi-page layouts (`F-12`), right-drag lasso (`F-69`), Find anything (`F-87`), clickable lens breadcrumbs, multi-space drag (`F-74`), theme pairs (`F-90`) & colour schemes, single-click (`F-81`), portable mode (`F-93`), title bar visibility (`F-28`), hover opacity (`F-32`), item glide (`F-95`), GPU Burn flames/heat haze, custom `.plinth-effect.toml` packs, Epic/GOG collections (`F-107`). |
+| `v1.0` | Release readiness | `M8` (signed installer, Win11 menu if needed, winget, clean-VM & ARM64 checks, docs). |
+| Unassigned | Extensions | `M9` (Translation; extraction can land anytime). |
 
 ## 7. Feature index
 

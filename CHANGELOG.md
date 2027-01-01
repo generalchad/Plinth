@@ -7,6 +7,15 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+## [0.6.0-rc.1] - 2027-01-01
+
+### Known issues
+
+- The builds are not code-signed yet (SignPath Foundation application pending),
+  so Windows SmartScreen warns before the first run.
+- Pre-release tags omit the machine-wide x64 WiX MSI (WiX requires strictly
+  numeric versions); the MSI ships on stable `v0.6.0`.
+
 ### Added
 
 - **Interactive Desktop overview map (`F-47`):** open a native topmost Direct2D overview of all connected monitors (in true virtual-desktop layout, plus a **Parked** tray for disconnected-monitor spaces) from the tray menu (**Desktop overview…**), the space `Plinth` submenu, or a configurable **Desktop overview** global hotkey under **Settings → Plinth → Hotkeys**. Click per-monitor page pills to switch desktop pages live, click (or navigate with `Arrows`/`Tab` + `Enter`) any miniature space to reveal, unfold, and focus it, or drag an unlocked miniature space within or across monitors in a single **Undo** (respecting desktop, space, and template locks); press `Esc` or click outside to close.
@@ -21,11 +30,22 @@ Notable changes to Plinth, newest first. The format follows
 - **Managed machine-wide WiX MSI and deployment guide:** stable x64 releases now publish a machine-wide WiX MSI (`plinth_<version>_x64_en-US.msi` + `.sha256`, `packaging/wix/main.wxs`) installing into `C:\Program Files\Plinth` (separate from per-user config and storage) with an optional all-users `HKLM` startup entry (`STARTWITHWINDOWS=1`) and opt-in Public Desktop shortcut (`DESKTOPSHORTCUT=0`). Running from Program Files or any read-only install directory automatically disables in-app self-updates (`InstallKind::ManagedReadOnly`). Administrator setup for Intune, Group Policy/ADMX, layout templates, and shared-device cleanup is documented in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 - **Shared-device desktop cleanup (`--verb clean-desktop`):** administrators and shared-workstation deployments can now configure automatic logon/start, age-threshold (`older_than_days`), or scripted `--verb clean-desktop` cleanup (in `plinth.toml` or `.plinth-layout.toml` templates) routing loose desktop files to a clash-numbered archive folder (with known-folder tokens), an existing space or lens, or the Recycle Bin only when workplace policy `AllowCleanupRecycleBin = 1` is active (never permanently deleting). Supports `dry_run` preview reports, mandatory automatic pre-run layout snapshots, single-step **Undo**, and per-file log entries.
 - **Workplace layout templates (`.plinth-layout.toml`):** administrators and scripts can now export and deploy portable desktop layouts with known-folder tokens (`{Documents}`, `{Downloads}`, `{OneDrive}`, `%USERPROFILE%`, and standard user folders), optional global theme and consolidation rules, `Locked`/`Flexible`/`Unlocked` space enforcement modes, automatic application on first run, revision change, or every start, read-only UNC share loading with last-good local cache fallback, and `--verb apply-layout <file>` / `--verb export-layout <file>`.
-- **Workplace policies and ADMX/ADML templates:** administrators can now manage Plinth via `HKLM\SOFTWARE\Policies\Plinth` (winning over `HKCU`), overlaid at runtime without modifying the user's `plinth.toml` and reloaded live on Group Policy updates (`WM_SETTINGCHANGE` `"Policy"`). Supported policies govern desktop takeover, Start with Windows, update checks/auto-install/pre-release channel, space icon downloads, desktop rules, disabling Settings, locking spaces and layout at the command layer, layout templates (`LayoutTemplatePath` / `LayoutTemplateMode`), and upcoming shared-device cleanup options. Locked Settings rows are greyed with `"Set by your organization"`, and Group Policy templates ship in `packaging/policy/Plinth.admx` and `packaging/policy/en-US/Plinth.adml`.
+- **Workplace policies and ADMX/ADML templates:** administrators can now manage Plinth via `HKLM\SOFTWARE\Policies\Plinth` (winning over `HKCU`), overlaid at runtime without modifying the user's `plinth.toml` and reloaded live on Group Policy updates (`WM_SETTINGCHANGE` `"Policy"`). Supported policies govern desktop takeover, Start with Windows, update checks/auto-install/pre-release channel, space icon downloads, desktop rules, disabling Settings, locking spaces and layout at the command layer, layout templates (`LayoutTemplatePath` / `LayoutTemplateMode`), and shared-device cleanup options. Locked Settings rows are greyed with `"Set by your organization"`, and Group Policy templates ship in `packaging/policy/Plinth.admx` and `packaging/policy/en-US/Plinth.adml`.
 - **Windows on ARM64 builds:** tagged releases now publish native Windows on ARM64 (`aarch64-pc-windows-msvc`) installers (`arm64-setup.exe`) and portable ZIPs alongside x64, with multi-architecture `latest.json` update feeds (`windows-x86_64` and `windows-aarch64`), ARM64 host guards in the NSIS installer, target/feed readouts in Debug Diagnostics, and CI ARM64 cross-build checks.
 - **Draw a space with a right-drag lasso:** right-drag on empty desktop space (with takeover on or off) to draw a rectangle and open **New space here**, **New lens here…**, or (when icons were enclosed) **New space with these N items** at that exact spot, fitted to the grid and undoable in one step.
 - **Multi-page desktop layouts:** create named pages per monitor (for example Work, Gaming, and Media) in **Settings → Plinth → Pages**, move spaces via **Position → Page** or **Settings → This space → View → Desktop page**, and pin spaces across all pages with **Pin to all pages**. Switch pages from the floating bottom-center switcher bar, the tray **Pages** submenu, configurable next/previous page hotkeys, or optional empty-desktop swipe/tilt gestures, with **Instant**, **Fade**, or **Fly** transitions and full **Undo** / snapshot support. No files move on disk when switching pages.
 - **Custom animation effect packs (`.plinth-effect.toml`):** place declarative effect recipe files in the `effects` folder beside `plinth.toml` to select them alongside built-in effects in **Settings → Animations** (and in `--debug`), stored by file name with automatic fallback to **Fade** (or **Roll** for Fold) if a file is removed. Roll-compatible recipes also appear in **Fold**; example files ship in `assets/effects/`.
+- **Find anything:** bind a global hotkey in **Settings → Plinth → Hotkeys** to open a search pop-up over any app and filter items across all spaces, inactive tabs, folded spaces, and loaded lenses. Press `Enter` (or click) to open the selected item, or `Shift+Enter` (or `Shift`+click) to reveal, scroll to, and select it.
+- **Clickable lens breadcrumbs:** while browsing subfolders inside a lens (`Title › Sub › Sub2`), hover any ancestor segment (or the leading `…` when truncated) for an underline and hand cursor, click to jump straight to that folder, or drop files onto a segment to move or copy them there.
+- **Select and move several spaces:** `Ctrl`+click space title bars (or drag a marquee around whole spaces on the taken-over desktop) to select several spaces with an accent outline. Drag them together with snapping, measuring guides, and work-area clamping as one **Undo** step, or right-click to batch **Lock**, **Fold**, or **Delete** them together.
+- **Light and dark theme pairs** in **Settings → Theme & colors** (All spaces and per space): choose optional **Light theme** and **Dark theme** entries to switch automatically when Windows changes between light and dark mode.
+- **Save colors…** and **Load colors…** in **Settings → Theme & colors** save and load colour schemes (`.plinth-colors.toml`) that change only a space's colours without touching layout, backdrop, or chrome.
+- **Single-click to open** (**Settings → Plinth → General → Open items with**): defaults to **Match Explorer**, following Windows' "Single-click to open an item" option, with overrides for **Single-click** and **Double-click**. In single-click mode, hovering selects an item after Windows' hover delay, underlines its label, and shows a hand cursor while preserving dragging, Ctrl/Shift selection, marquee, and rename on both spaces and the desktop layer.
+- **Portable mode:** placing a `plinth.portable` marker file beside `plinth.exe` keeps configuration, storage, icons, and packs beside the executable, skips DeskSpace AppData migration, and writes no Run-key or desktop-menu registry entries.
+- **Use Win+Space for Peek** in **Settings → Plinth → Hotkeys** (off by default). Turning it on lets `Win+Space` toggle Peek from anywhere, overriding Windows' input language switcher while Plinth is running.
+- **Shake to tidy:** shake an unlocked, unfolded space left and right by its title bar while dragging to arrange its items onto the grid as one **Undo** step.
+- **Compact** and **Spacious** item presets in **Settings → All spaces → Icons & labels** (and per space). Choosing either applies built-in icon size, spacing, and padding values and greys those sliders; switching to **Custom** seeds them from the active preset.
+- **Auto-hide after idle** in **Settings → Plinth → General → Visibility** (off by default). When set above 0 seconds, Plinth automatically Quick-hides spaces (except those marked **Keep visible in Quick-hide**) and loose desktop icons after that long without desktop or space activity.
 - Lenses show indexed folder sizes in Details, Tiles, and Content when
   Everything 1.5 is running. Unknown sizes stay blank, including the
   Size line in Content.
@@ -61,28 +81,6 @@ Notable changes to Plinth, newest first. The format follows
   first run.
 
 ### Added
-
-- **Find anything:** bind a global hotkey in **Settings → Plinth → Hotkeys** to open a search pop-up over any app and filter items across all spaces, inactive tabs, folded spaces, and loaded lenses. Press `Enter` (or click) to open the selected item, or `Shift+Enter` (or `Shift`+click) to reveal, scroll to, and select it.
-
-- **Clickable lens breadcrumbs:** while browsing subfolders inside a lens (`Title › Sub › Sub2`), hover any ancestor segment (or the leading `…` when truncated) for an underline and hand cursor, click to jump straight to that folder, or drop files onto a segment to move or copy them there.
-
-- **Select and move several spaces:** `Ctrl`+click space title bars (or drag a marquee around whole spaces on the taken-over desktop) to select several spaces with an accent outline. Drag them together with snapping, measuring guides, and work-area clamping as one **Undo** step, or right-click to batch **Lock**, **Fold**, or **Delete** them together.
-
-- **Light and dark theme pairs** in **Settings → Theme & colors** (All spaces and per space): choose optional **Light theme** and **Dark theme** entries to switch automatically when Windows changes between light and dark mode.
-
-- **Save colors…** and **Load colors…** in **Settings → Theme & colors** save and load colour schemes (`.plinth-colors.toml`) that change only a space's colours without touching layout, backdrop, or chrome.
-
-- **Single-click to open** (**Settings → Plinth → General → Open items with**): defaults to **Match Explorer**, following Windows' "Single-click to open an item" option, with overrides for **Single-click** and **Double-click**. In single-click mode, hovering selects an item after Windows' hover delay, underlines its label, and shows a hand cursor while preserving dragging, Ctrl/Shift selection, marquee, and rename on both spaces and the desktop layer.
-
-- **Portable mode:** placing a `plinth.portable` marker file beside `plinth.exe` keeps configuration, storage, icons, and packs beside the executable, skips DeskSpace AppData migration, and writes no Run-key or desktop-menu registry entries.
-
-- **Use Win+Space for Peek** in **Settings → Plinth → Hotkeys** (off by default). Turning it on lets `Win+Space` toggle Peek from anywhere, overriding Windows' input language switcher while Plinth is running.
-
-- **Shake to tidy:** shake an unlocked, unfolded space left and right by its title bar while dragging to arrange its items onto the grid as one **Undo** step.
-
-- **Compact** and **Spacious** item presets in **Settings → All spaces → Icons & labels** (and per space). Choosing either applies built-in icon size, spacing, and padding values and greys those sliders; switching to **Custom** seeds them from the active preset.
-
-- **Auto-hide after idle** in **Settings → Plinth → General → Visibility** (off by default). When set above 0 seconds, Plinth automatically Quick-hides spaces (except those marked **Keep visible in Quick-hide**) and loose desktop icons after that long without desktop or space activity.
 
 - Lenses now highlight newly arrived files with a small dot that fades away once you see them. When a lens is folded, hidden, or masked, its folded title shows how many new items arrived (for example `Downloads · 3 new`).
 
@@ -916,7 +914,8 @@ The first public release (preceded by `0.2.0-alpha.1` the same day).
   settings window with live preview.
 - A portable zip and an NSIS installer.
 
-[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/generalchad/Plinth/compare/v0.6.0-rc.1...HEAD
+[0.6.0-rc.1]: https://github.com/generalchad/Plinth/compare/v0.5.1...v0.6.0-rc.1
 [0.5.1]: https://github.com/generalchad/Plinth/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/generalchad/Plinth/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/generalchad/Plinth/compare/v0.4.1...v0.4.2
