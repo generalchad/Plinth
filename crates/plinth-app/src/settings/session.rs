@@ -68,6 +68,11 @@ impl SpaceSnapshot {
                 title,
                 text: saved.title,
             });
+        } else {
+            commands.push(Command::SetSpaceFilter {
+                id,
+                filter: saved.filter,
+            });
         }
         commands.extend([
             Command::SetSpacePrivacy {

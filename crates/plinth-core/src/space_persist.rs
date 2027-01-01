@@ -10,7 +10,7 @@ use crate::id::{PageId, SpaceId};
 use crate::item::Item;
 use crate::layout::GridSpec;
 use crate::monitor::MonitorId;
-use crate::source::SpaceSource;
+use crate::source::{ItemFilter, SpaceSource};
 use crate::space::{Space, SpaceLook, default_opacity};
 use crate::tabs::{TabMembership, TabSettings};
 use crate::theme::Theme;
@@ -73,6 +73,8 @@ struct PersistedSpace<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<&'a SpaceSource>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    filter: Option<&'a ItemFilter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     items: Option<&'a [Item]>,
 }
 
@@ -103,6 +105,7 @@ impl Serialize for Space {
             tab: self.tab,
             look: self.look.as_ref(),
             source: (!self.source.is_items()).then_some(&self.source),
+            filter: (!self.is_lens() && !self.filter.is_empty()).then_some(&self.filter),
             items: (!self.is_lens()).then_some(self.items.as_slice()),
         }
         .serialize(serializer)

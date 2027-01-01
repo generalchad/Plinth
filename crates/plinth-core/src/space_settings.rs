@@ -4,7 +4,7 @@
 use crate::animation::Animations;
 use crate::fold::FoldSettings;
 use crate::sort::SortRule;
-use crate::source::{FolderView, SpaceSource};
+use crate::source::{FolderView, ItemFilter, SpaceSource};
 use crate::space::{Space, SpaceLook};
 use crate::tabs::TabSettings;
 use crate::view::{ColumnSpec, SpaceView};
@@ -23,6 +23,8 @@ pub struct SpaceSettings {
     pub animations: Option<Animations>,
     /// A lens's folder view; `None` for a normal space.
     pub folder: Option<FolderView>,
+    /// A normal space's non-destructive include/exclude filter (ROADMAP F-22, D65).
+    pub filter: ItemFilter,
     /// The space's own Privacy mode (D34).
     pub privacy: bool,
     /// Whether the space is kept out of screen captures (D34).
@@ -52,9 +54,13 @@ impl SpaceSettings {
         take_fields!(
             SpaceSettings {
                 custom, look, fold, animations, privacy, exclude_capture, never_hide, pinned;
-                title, view, tabs, folder,
+                title, view, tabs, folder, filter,
             },
             self, from, to
+        );
+        take_fields!(
+            ItemFilter { include, exclude; },
+            self.filter, &from.filter, &to.filter
         );
         take_fields!(
             TabSettings { enabled, size, orientation, paginate; },
@@ -153,6 +159,7 @@ impl Space {
             fold: self.fold,
             animations: self.animations.clone(),
             folder: self.folder_view().cloned(),
+            filter: self.filter.clone(),
             privacy: self.privacy,
             exclude_capture: self.exclude_capture,
             never_hide: self.never_hide,
@@ -177,6 +184,7 @@ impl Space {
             fold,
             animations,
             folder,
+            filter,
             privacy,
             exclude_capture,
             never_hide,
@@ -191,6 +199,9 @@ impl Space {
         self.animations = animations;
         if let (SpaceSource::Folder(own), Some(folder)) = (&mut self.source, folder) {
             *own = folder;
+        }
+        if !self.is_lens() {
+            self.filter = filter.clamped();
         }
         self.privacy = privacy;
         self.exclude_capture = exclude_capture;

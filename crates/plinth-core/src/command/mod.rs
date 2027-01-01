@@ -26,7 +26,7 @@ use crate::id::{ItemId, PageId, SpaceId};
 use crate::item::{Item, ItemFacts};
 use crate::layout::{GridSpec, arrange_space, clamp_to_bounds, position_items};
 use crate::sort::SortRule;
-use crate::source::{FolderView, LensTitle};
+use crate::source::{FolderView, ItemFilter, LensTitle};
 use crate::space::{ResizeEdges, Space, SpaceLook};
 use crate::space_settings::SpaceSettings;
 use crate::tabs::TabSettings;
@@ -98,6 +98,12 @@ pub enum Command {
     SetSpaceView {
         id: SpaceId,
         view: SpaceView,
+    },
+    /// Replaces a normal space's non-destructive include/exclude filter
+    /// (ROADMAP F-22, D65), clamping patterns on apply. Rejected on lenses.
+    SetSpaceFilter {
+        id: SpaceId,
+        filter: ItemFilter,
     },
     /// Configures a space's per-space tab strip chrome (D45), clamping `size`
     /// inside `TAB_SIZE_RANGE`.
@@ -480,6 +486,7 @@ impl Desktop {
             Command::SetSpaceView { id, view } => {
                 self.apply_set_space_view(id, view, layout, bounds)
             }
+            Command::SetSpaceFilter { id, filter } => self.apply_set_space_filter(id, filter),
             Command::SetSpaceTabs { id, tabs } => self.apply_set_space_tabs(id, tabs),
             Command::SetSpacePage { id, page } => self.apply_set_space_page(id, page),
             Command::SetSpaceIcon { id, icon } => self.apply_set_space_icon(id, icon),
@@ -4387,6 +4394,76 @@ mod tests {
                     delta: Point::new(10, 10),
                 },
                 work
+            ),
+            CommandOutcome::NotFound
+        );
+    }
+
+    #[test]
+    fn set_space_filter_clamps_bumps_revision_and_rejects_lenses() {
+        let mut desktop = Desktop::new();
+        let bounds = Rect::new(0, 0, 1920, 1080);
+        let space_id = desktop.add_space("Docs", Rect::new(0, 0, 240, 180));
+        let rev_before = desktop.space(space_id).unwrap().items_revision();
+
+        let cmd = Command::SetSpaceFilter {
+            id: space_id,
+            filter: ItemFilter {
+                include: vec!["  *.pdf  ".into(), "".into(), "*.pdf".into()],
+                exclude: vec!["*draft*".into()],
+            },
+        };
+        assert!(!cmd.arranges());
+        assert!(!cmd.refused_by_policy_lock());
+        assert!(cmd.mutates_items());
+        assert_eq!(desktop.touched_by(&cmd).spaces, vec![space_id]);
+        assert_eq!(desktop.apply(cmd, bounds), CommandOutcome::Applied);
+
+        let space = desktop.space(space_id).unwrap();
+        assert_eq!(space.item_filter().include, vec!["*.pdf"]);
+        assert_eq!(space.item_filter().exclude, vec!["*draft*"]);
+        assert_ne!(space.items_revision(), rev_before);
+
+        // Lenses reject normal-space filters.
+        let lens_id = desktop.next_space_id();
+        assert!(
+            desktop
+                .apply(
+                    Command::CreateLens {
+                        title: "Downloads".into(),
+                        at: Point::new(260, 0),
+                        size: Size::new(240, 180),
+                        folder: FolderView {
+                            path: "C:/Downloads".into(),
+                            ..FolderView::default()
+                        },
+                        locked: false,
+                        view: SpaceView::default(),
+                    },
+                    bounds,
+                )
+                .is_applied()
+        );
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceFilter {
+                    id: lens_id,
+                    filter: ItemFilter {
+                        include: vec!["*.png".into()],
+                        exclude: Vec::new(),
+                    },
+                },
+                bounds,
+            ),
+            CommandOutcome::Rejected
+        );
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpaceFilter {
+                    id: SpaceId(999),
+                    filter: ItemFilter::default(),
+                },
+                bounds,
             ),
             CommandOutcome::NotFound
         );

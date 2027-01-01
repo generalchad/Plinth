@@ -481,10 +481,12 @@ impl Desktop {
         }
     }
 
-    /// Clamps every space's view settings (`SpaceView::clamped`) on load.
+    /// Clamps every space's view settings (`SpaceView::clamped`) and
+    /// normal-space item filter (`ItemFilter::clamped`) on load.
     pub fn clamp_space_views(&mut self) {
         for space in &mut self.spaces {
             space.view = std::mem::take(&mut space.view).clamped();
+            space.filter = std::mem::take(&mut space.filter).clamped();
         }
     }
 

@@ -91,8 +91,8 @@ pub use snapshot::{
 };
 pub use sort::SortRule;
 pub use source::{
-    FolderEntry, FolderView, LensTitle, MODIFIED_WINDOW_STEP_SECS, SpaceSource, UnavailableReason,
-    lens_title,
+    FolderEntry, FolderView, ItemFilter, LensTitle, MODIFIED_WINDOW_STEP_SECS, SpaceSource,
+    UnavailableReason, lens_title,
 };
 pub use space::{ResizeEdges, Space, SpaceLook};
 pub use space_look::ThemePair;

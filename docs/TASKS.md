@@ -353,13 +353,8 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 
 ### Include/exclude filters for normal spaces (ROADMAP M7, F-22, D65)
 
-- [ ] **C73a (core, config). Normal-space `ItemFilter` and command.** Add
-  `ItemFilter { include, exclude }` on `Space` (non-destructive, reusing
-  `clamp_patterns` and `wildcard::matches`, matching displayed label or
-  filename case-insensitively with zero IO), `Command::SetSpaceFilter`, and
-  serde/command/matcher unit tests.
-- [ ] **C73b (app, settings). Wire normal-space filter projection and UI.** After:
-  C73a. Compose `ItemFilter` with `FilterProjection`, `Grouping`, `ViewLayout`,
+- [ ] **C73b (app, settings). Wire normal-space filter projection and UI.**
+  Compose `ItemFilter` with `FilterProjection`, `Grouping`, `ViewLayout`,
   and inline `Ctrl+F` (hiding unmatched items from hit-testing/selection/Delete
   while keeping managed-store files intact), add a **Filter** card (`Show only`
   / `Hide`) to a normal space's **Items** page (keeping the Items preview

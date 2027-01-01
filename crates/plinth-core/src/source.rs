@@ -107,6 +107,54 @@ pub struct FolderView {
     pub modified_within_days: u32,
 }
 
+/// Non-destructive include/exclude wildcard filter for a normal space
+/// (ROADMAP F-22, D65). Stored files stay untouched; unmatched items are
+/// hidden from the rendered view, hit-testing, selection, and Delete.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ItemFilter {
+    /// "Show only": `*`/`?` patterns an item's displayed label or filename
+    /// must match when non-empty. Capped by `clamped`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub include: Vec<String>,
+    /// "Hide": `*`/`?` patterns that hide matching items (takes precedence
+    /// over `include`). Capped by `clamped`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
+}
+
+impl ItemFilter {
+    /// Whether neither list holds any pattern.
+    pub fn is_empty(&self) -> bool {
+        self.include.is_empty() && self.exclude.is_empty()
+    }
+
+    /// Caps pattern count and length identically to `FolderView::clamped`.
+    pub fn clamped(mut self) -> Self {
+        self.include = clamp_patterns(self.include);
+        self.exclude = clamp_patterns(self.exclude);
+        self
+    }
+
+    /// Whether an item with displayed `label` and filesystem `file_name`
+    /// passes this filter. Case-insensitive linear `*`/`?` matching with zero
+    /// IO: any `exclude` match hides the item; otherwise a non-empty `include`
+    /// list requires at least one match against either `label` or `file_name`.
+    /// Applies to files and folders alike.
+    pub fn matches_item(&self, label: &str, file_name: &str) -> bool {
+        let hit = |patterns: &[String]| {
+            patterns.iter().any(|pattern| {
+                crate::wildcard::matches(pattern, label)
+                    || (!file_name.is_empty() && crate::wildcard::matches(pattern, file_name))
+            })
+        };
+        if hit(&self.exclude) {
+            return false;
+        }
+        self.include.is_empty() || hit(&self.include)
+    }
+}
+
 /// The most patterns each filter list keeps.
 pub const MAX_PATTERNS: usize = 32;
 /// The longest pattern kept, in characters: a Windows path's classic limit,
@@ -486,5 +534,39 @@ mod tests {
             "Network location not available"
         );
         assert_eq!(UnavailableReason::Other.message(), "Folder not available");
+    }
+
+    #[test]
+    fn item_filter_matches_label_or_filename_case_insensitively_and_clamps() {
+        let empty = ItemFilter::default();
+        assert!(empty.is_empty());
+        assert!(empty.matches_item("Notes", "notes.lnk"));
+
+        let filter = ItemFilter {
+            include: vec!["*.pdf".into(), "Work*".into()],
+            exclude: vec!["*draft*".into()],
+        };
+        assert!(!filter.is_empty());
+        assert!(filter.matches_item("Budget", "budget.PDF"));
+        assert!(filter.matches_item("Work Notes", "item.lnk"));
+        assert!(!filter.matches_item("Work Draft", "item.lnk"));
+        assert!(!filter.matches_item("Budget", "budget_draft.pdf"));
+        assert!(!filter.matches_item("Music", "music.mp3"));
+
+        let dirty = ItemFilter {
+            include: (0..MAX_PATTERNS + 10)
+                .map(|i| format!("  p{i}  "))
+                .chain(["   ".into(), "p0".into()])
+                .collect(),
+            exclude: vec!["x".repeat(MAX_PATTERN_LEN + 20)],
+        }
+        .clamped();
+        assert_eq!(dirty.include.len(), MAX_PATTERNS);
+        assert_eq!(dirty.include[0], "p0");
+        assert_eq!(dirty.exclude[0].len(), MAX_PATTERN_LEN);
+
+        let encoded = toml::to_string(&filter).unwrap();
+        let decoded: ItemFilter = toml::from_str(&encoded).unwrap();
+        assert_eq!(decoded, filter);
     }
 }

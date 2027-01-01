@@ -16,7 +16,7 @@ use crate::layout::{
     resize_rect, resolve_collisions_pinned, rows_width, snap_rect, whole_rows_in,
 };
 use crate::sort::SortRule;
-use crate::source::{LensTitle, SpaceSource};
+use crate::source::{ItemFilter, LensTitle, SpaceSource};
 use crate::space::{ResizeEdges, Space, SpaceLook};
 use crate::space_settings::SpaceSettings;
 use crate::tabs::TabSettings;
@@ -145,6 +145,20 @@ impl Desktop {
                 space.view.sort.sort_items(&mut space.items);
                 position_items(space, layout);
             }
+            CommandOutcome::Applied
+        })
+    }
+
+    pub(super) fn apply_set_space_filter(
+        &mut self,
+        id: SpaceId,
+        filter: ItemFilter,
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            if space.is_lens() {
+                return CommandOutcome::Rejected;
+            }
+            space.filter = filter.clamped();
             CommandOutcome::Applied
         })
     }

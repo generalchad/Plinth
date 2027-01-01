@@ -8,7 +8,7 @@ use crate::id::{ItemId, PageId, SpaceId};
 use crate::item::Item;
 use crate::layout::GridSpec;
 use crate::monitor::MonitorId;
-use crate::source::SpaceSource;
+use crate::source::{ItemFilter, SpaceSource};
 pub use crate::space_look::SpaceLook;
 use crate::tabs::{TabMembership, TabSettings};
 use crate::theme::{Color, Theme};
@@ -54,6 +54,10 @@ pub struct Space {
     /// A lens's items are a live cache and are never written to the config.
     #[serde(default)]
     pub(crate) source: SpaceSource,
+    /// Non-destructive include/exclude filter for a normal space (ROADMAP F-22,
+    /// D65). Unused on lenses, whose filters live on `FolderView`.
+    #[serde(default, skip_serializing_if = "ItemFilter::is_empty")]
+    pub(crate) filter: ItemFilter,
     /// How the space lays its items out (D17). Views are not part of the look,
     /// so a normal space and a lens share this.
     #[serde(default)]
@@ -197,6 +201,7 @@ impl Space {
             title: title.into(),
             rect,
             source: SpaceSource::Items,
+            filter: ItemFilter::default(),
             view: SpaceView::default(),
             tabs: TabSettings::default(),
             current_page: 0,
@@ -307,6 +312,11 @@ impl Space {
         &self.source
     }
 
+    /// Non-destructive include/exclude filter for a normal space (ROADMAP F-22, D65).
+    pub fn item_filter(&self) -> &ItemFilter {
+        &self.filter
+    }
+
     /// How the space lays its items out (D17).
     pub fn view(&self) -> &SpaceView {
         &self.view
@@ -349,6 +359,7 @@ impl Space {
             title,
             rect,
             source,
+            filter,
             view,
             tabs,
             current_page,
@@ -382,6 +393,7 @@ impl Space {
             title: other_title,
             rect: other_rect,
             source: other_source,
+            filter: other_filter,
             view: other_view,
             tabs: other_tabs,
             current_page: other_current_page,
@@ -414,6 +426,7 @@ impl Space {
             && title == other_title
             && rect == other_rect
             && source == other_source
+            && filter == other_filter
             && view == other_view
             && tabs == other_tabs
             && current_page == other_current_page
@@ -454,6 +467,7 @@ impl Space {
             title: self.title.clone(),
             rect: self.rect,
             source: self.source.clone(),
+            filter: self.filter.clone(),
             view: self.view.clone(),
             tabs: self.tabs.clone(),
             current_page: self.current_page,

@@ -50,6 +50,7 @@ impl Command {
             | Self::DeleteSpace { .. }
             | Self::RenameSpace { .. }
             | Self::SetSpaceView { .. }
+            | Self::SetSpaceFilter { .. }
             | Self::SetSpaceTabs { .. }
             | Self::SetSpacePage { .. }
             | Self::SetSpaceIcon { .. }
@@ -106,6 +107,7 @@ impl Command {
             | Self::SetLensView { .. }
             | Self::SyncLens { .. }
             | Self::SetSpaceView { .. }
+            | Self::SetSpaceFilter { .. }
             | Self::SetSpaceTabs { .. }
             | Self::SetSpacePage { .. }
             | Self::SetSpaceIcon { .. }
@@ -166,6 +168,7 @@ impl Command {
             Self::CreateSpace { .. }
             | Self::CreateLens { .. }
             | Self::SetSpaceView { .. }
+            | Self::SetSpaceFilter { .. }
             | Self::SortSpace { .. }
             | Self::RestoreSpaces { .. }
             | Self::SetLensFolder { .. }
@@ -258,7 +261,8 @@ impl Desktop {
             // membership in both Locked and Flexible modes.
             Command::DeleteSpace { id }
             | Command::SetLensFolder { id, .. }
-            | Command::SetLensView { id, .. } => is_managed(*id),
+            | Command::SetLensView { id, .. }
+            | Command::SetSpaceFilter { id, .. } => is_managed(*id),
             Command::AddItem { space, .. } => is_managed(*space),
             Command::RemoveItem { id }
             | Command::RenameItem { id, .. }
