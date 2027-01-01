@@ -614,8 +614,9 @@ here:
   `App::organize_desktop` stops if snapshot fails, moves via
   `storage::move_exact`, records `FileChange::Filed`, and stops cross-drive
   moves after first cross-drive failure. `App::new_collection` uses
-  `Ui::installed_apps` + `steam_games` (`SteamGame::if_present`), `SpaceFit`
-  (`OfferedView`), and `FolderPeek` for `StandardFolder` lenses.
+  `Ui::installed_apps` + `store_games` (`StoreGame::if_present`, covering
+  Steam, Epic Games Store `.item` manifests, and GOG registry entries),
+  `SpaceFit` (`OfferedView`), and `FolderPeek` for `StandardFolder` lenses.
   `Timer::AppSuggestions` waits for rename/drag end once per empty space.
 - **Presets & Peek (D32):** `OPACITY_PRESETS`, `ICON_SIZE_PRESETS`,
   `VIEW_PRESETS`, `SORT_MENU_IDS`, `NEW_SHORTCUT_ENTRIES` live in `app/ids.rs`;

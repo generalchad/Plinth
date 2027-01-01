@@ -1085,6 +1085,7 @@ mod tests {
                     name: "Docs".to_string(),
                     target: ShortcutTarget::Url("https://example.com".to_string()),
                     arguments: String::new(),
+                    working_dir: None,
                     icon_file: None,
                 })],
             ),

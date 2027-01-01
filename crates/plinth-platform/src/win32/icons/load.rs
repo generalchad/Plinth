@@ -230,16 +230,17 @@ fn load_classic_icon(path: &Path) -> Option<Icon> {
     }
 }
 
-/// The image nearest `size` in an `.ico` file, drawn at that size. Reading the
-/// file takes a fraction of the time the shell needs to find its icon.
+/// The image nearest `size` in an `.ico` file, or an `.exe` / `.dll`'s
+/// embedded icon when `LoadImageW` cannot read it directly. Reading an `.ico`
+/// directly takes a fraction of the time the shell needs to find its icon.
 /// https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-loadimagew
 pub(crate) fn icon_file_image(path: &Path, size: u32) -> Option<Icon> {
     let wide = shell_path(path);
     // SAFETY: `wide` is NUL-terminated and outlives the call. The icon is ours
     // and destroyed after its pixels are copied out.
-    unsafe {
+    let direct = unsafe {
         let side = size as i32;
-        let handle = LoadImageW(
+        LoadImageW(
             None,
             PCWSTR(wide.as_ptr()),
             IMAGE_ICON,
@@ -247,12 +248,21 @@ pub(crate) fn icon_file_image(path: &Path, size: u32) -> Option<Icon> {
             side,
             LR_LOADFROMFILE,
         )
-        .ok()?;
-        let handle = HICON(handle.0);
-        let icon = decode_icon(handle);
-        let _ = DestroyIcon(handle);
-        icon
+        .ok()
+        .and_then(|handle| {
+            let handle = HICON(handle.0);
+            let icon = decode_icon(handle);
+            let _ = DestroyIcon(handle);
+            icon
+        })
+    };
+    if direct.is_some() {
+        return direct;
     }
+    if !path.is_file() {
+        return None;
+    }
+    load_base_icon(path, size).or_else(|| load_classic_icon(path))
 }
 
 fn load_base_icon(path: &Path, size: u32) -> Option<Icon> {
@@ -709,6 +719,24 @@ mod tests {
             "right of clamped badge stays base"
         );
         assert_eq!(px(11, 5), [10, 20, 30, 255]);
+    }
+
+    #[test]
+    fn icon_file_image_extracts_embedded_executable_icons_and_skips_missing() {
+        // SAFETY: `SHCreateItemFromParsingName` uses COM on this thread.
+        let _ = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+            )
+        };
+        let notepad = std::env::var_os("SystemRoot")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"))
+            .join(r"System32\notepad.exe");
+        let icon = icon_file_image(&notepad, 48).expect("notepad.exe has an icon");
+        assert!(icon.width() > 0 && icon.height() > 0);
+        assert!(icon_file_image(Path::new(r"C:\nowhere\plinth_missing.exe"), 48).is_none());
     }
 
     #[test]

@@ -51,9 +51,13 @@ pub fn create_shortcut(item: &ShellItem, path: &Path) -> Result<(), PlatformErro
 pub fn create_custom_shortcut(shortcut: &CustomShortcut, path: &Path) -> Result<(), PlatformError> {
     let icon_file = shortcut.icon_file.as_deref();
     match &shortcut.target {
-        ShortcutTarget::Path(target) => {
-            create_path_shortcut(target, &shortcut.arguments, icon_file, path)
-        }
+        ShortcutTarget::Path(target) => create_path_shortcut(
+            target,
+            &shortcut.arguments,
+            shortcut.working_dir.as_deref(),
+            icon_file,
+            path,
+        ),
         ShortcutTarget::Url(url) => {
             let text = internet_shortcut(url, icon_file);
             std::fs::write(path, profile_bytes(&text)).map_err(PlatformError::from)
@@ -64,14 +68,15 @@ pub fn create_custom_shortcut(shortcut: &CustomShortcut, path: &Path) -> Result<
 fn create_path_shortcut(
     target: &Path,
     arguments: &str,
+    working_dir: Option<&Path>,
     icon_file: Option<&Path>,
     path: &Path,
 ) -> Result<(), PlatformError> {
     let target_text = wide(&target.to_string_lossy());
     let arguments = wide(arguments.trim());
-    let folder = target
-        .parent()
-        .filter(|_| target.is_file())
+    let folder = working_dir
+        .filter(|dir| dir.is_dir())
+        .or_else(|| target.parent().filter(|_| target.is_file()))
         .map(|folder| wide(&folder.to_string_lossy()));
     let icon_file = icon_file.map(|file| wide(&file.to_string_lossy()));
     // SAFETY: OLE is initialized on this thread; every string is
@@ -265,6 +270,7 @@ mod tests {
             target: ShortcutTarget::Path(target.clone()),
             arguments: String::new(),
             name: "Target".to_owned(),
+            working_dir: None,
             icon_file: None,
         };
         create_custom_shortcut(&shortcut, &temp).unwrap();
@@ -356,6 +362,7 @@ mod tests {
                     target,
                     arguments: String::new(),
                     name: name.to_owned(),
+                    working_dir: None,
                     icon_file: Some(icon_file.clone()),
                 };
                 create_custom_shortcut(&shortcut, &path).unwrap();

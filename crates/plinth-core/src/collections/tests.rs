@@ -499,6 +499,38 @@ fn a_named_space_is_filled_where_it_is() {
 }
 
 #[test]
+fn epic_and_gog_store_games_report_their_store_and_deduplicate_against_start_menu() {
+    let apps = [
+        app(
+            "The Witcher 3",
+            r"D:\GOG Games\Witcher 3\bin\x64\witcher3.exe",
+        ),
+        app("The Witcher 3", "goggalaxy://rungame/1207664643"),
+        app("Cyberpunk 2077", "goggalaxy://rungame/1423049311"),
+        app(
+            "Hades",
+            "com.epicgames.launcher://apps/min%3Aitem%3AMin?action=launch&silent=true",
+        ),
+    ];
+    let review = review_of("Games", apps);
+    assert_eq!(selected(&review), [2, 3, 0]);
+    let rows = review.rows();
+    let details: Vec<(&str, &str)> = rows
+        .iter()
+        .filter(|row| !row.heading)
+        .map(|row| (row.text.as_str(), row.detail.as_str()))
+        .collect();
+    assert_eq!(
+        details,
+        [
+            ("Cyberpunk 2077", "GOG"),
+            ("Hades", "Epic Games"),
+            ("The Witcher 3", "GOG"),
+        ]
+    );
+}
+
+#[test]
 fn a_title_that_asks_for_no_installed_app_finds_nothing() {
     assert!(title_asks_for_apps("Games"));
     assert!(!title_asks_for_apps("New space"));

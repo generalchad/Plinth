@@ -11,9 +11,8 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C62c` (Epic/GOG discovery), `C53` (Virtual Desktops
-  spike), and section T's `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke),
-  and `T49` (item glide).
+- **Ready features:** `C53` (Virtual Desktops spike), and section T's
+  `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke), and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -58,7 +57,7 @@ Paths are under `crates/`.
 | Rules that sort desktop files by type, name, or age | `plinth-core/src/consolidate.rs` (`ConsolidateRule`, `evaluate_rules`) |
 | The desktop cleanup: what moves where | `plinth-core/src/cleanup.rs` (`CleanupPlan`, `CleanupReview`) |
 | Collections: app kinds and user folders | `plinth-core/src/collections.rs` (`COLLECTIONS`), `collections/folders.rs` (`StandardFolder`), `collections/review.rs` (`CollectionReview`, `SuggestionReview`), `collections/known.rs`, `collections/known/`, `collections/titles.rs` |
-| Finding a collection's apps, opening its space, preview, suggestions | `plinth-app/src/app/collections.rs` and `collections/picture.rs`, `Ui::installed_apps`, `plinth-platform/src/win32/steam.rs` |
+| Finding a collection's apps, opening its space, preview, suggestions | `plinth-app/src/app/collections.rs` and `collections/picture.rs`, `Ui::installed_apps`, `plinth-platform/src/win32/{game_stores,steam,epic,gog}.rs` |
 | Carrying out cleanup, report, and review desktop | `plinth-app/src/app/organize/` (`mod.rs`, `stage.rs`) |
 | The review window | `plinth-core/src/review/` (`Review`, `ReviewChoices`, `ReviewLayout`), drawn by `win32/review_dialog/` and `render/d2d/desktop_preview.rs` |
 | Item ordering, both kinds | `plinth-core/src/sort.rs` (`SortRule`) |
@@ -333,12 +332,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     result here.
 
 ## C. Features (ROADMAP M2, M3, M5-M7, M10)
-
-### Collections (M7, F-107, D58)
-
-- [ ] **C62c. Find Epic and GOG games as `win32/steam.rs` finds Steam's
-  (platform, app).** Epic keeps a manifest per game and GOG a registry key.
-  Verify both formats on a machine that has them and record the source.
 
 ### OneDrive status parity in lenses (ROADMAP M4, F-73, D49)
 
@@ -727,7 +720,7 @@ sorting, and double-click folding cleanly.
 | C28 (F-12, D40) | Multi-monitor named pages (`Work`/`Gaming`), move space between pages + `Pin to all pages`, floating switcher bar (arrows/pills/wheel), tray/hotkeys, optional swipe/tilt gesture, `Instant`/`Fade`/`Fly` transitions, Undo page delete, restart persistence. |
 | C29c, C29d (F-21, D41) | Rules Settings page (add/reorder/edit/delete/missing target/Cancel). Disposable desktop (takeover on/off): existing files untouched; new files route by ext/glob/age (moves into lens, shortcuts into space), skip partial/locked downloads, manual review + snapshot + Undo/Redo. |
 | C61e, C61f (D54, F-103) | `Organize desktop…` review (light/dark, 100 %/150 %, negative monitor coords, live layout previews, clash leaves file loose, Cancel leaves no folder, one Undo/Redo, cross-drive cancel leaves original). First-run offer once only for >10 eligible files (No default; never repeats). |
-| C62a, C62b, C62d, C65, C66, C68, C69 (D58, D62) | `New collection…` three-pane window: themes/broad-first/installed-only, Steam games once with icons, per-collection checked persistence + live preview (scaling large sets, icon tint), default views (`Games`=List, others=icons), Shelf/Sidebar/Grid fit vs Spotlight large, `Folders` theme (real-file lens preview, no OneDrive hydration, existing-lens note, moved Downloads). |
+| C62a, C62b, C62d, C65, C66, C68, C69 (D58, D62) | `New collection…` three-pane window: themes/broad-first/installed-only, Steam/Epic/GOG games once with icons (on a PC with Epic Games Launcher `.item` manifests and GOG / GOG Galaxy titles installed, verify Epic `.url` shortcuts launch via Epic, GOG `.lnk` shortcuts launch with arguments/working dir and show `goggame-<id>.ico` or `.exe` icon, DLC/Unreal Engine are excluded, and Start menu twins are not duplicated), per-collection checked persistence + live preview (scaling large sets, icon tint), default views (`Games`=List, others=icons), Shelf/Sidebar/Grid fit vs Spotlight large, `Folders` theme (real-file lens preview, no OneDrive hydration, existing-lens note, moved Downloads). |
 | C64 (D60, F-108) | `Suggest apps for a new space` (off by default): asks once on first telling title of empty session-created space (never `Projects`, drops, lenses, or locked), no layout tabs, live size preview, one Undo; note misses for `collections/titles.rs`. |
 
 ### Debug window & scripting verbs

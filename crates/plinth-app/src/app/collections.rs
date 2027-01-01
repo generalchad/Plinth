@@ -1,8 +1,8 @@
 //! "New collection" (ROADMAP F-107, D58): finds the installed apps of every
-//! kind in the Start menu's list and the user's Steam libraries, shows them by
-//! collection in the review window, and opens a space with a shortcut to each
-//! one the user kept. It offers the user's own folders too, each as a lens
-//! (D62).
+//! kind in the Start menu's list and the user's Steam, Epic, and GOG
+//! libraries, shows them by collection in the review window, and opens a space
+//! with a shortcut to each one the user kept. It offers the user's own folders
+//! too, each as a lens (D62).
 //! The apps and files themselves are never touched. App suggestions (F-108,
 //! D60) do the same for a new space once its title says what it is for.
 
@@ -19,8 +19,8 @@ use plinth_core::geometry::{Point, Rect};
 use plinth_core::review::{Contents, OpenedSpace, Placed, Review, SpaceFit, counted};
 use plinth_core::{Command, ItemFacts, Space, SpaceId, ViewMode};
 use plinth_platform::{
-    CustomShortcut, Icon, InstalledApp, ReviewPictures, ReviewText, ShortcutTarget, SteamGame, Ui,
-    monitor_dpi_at, scale_for, standard_folder, steam_games, work_area_at,
+    CustomShortcut, Icon, InstalledApp, ReviewPictures, ReviewText, StoreGame, Ui, monitor_dpi_at,
+    scale_for, standard_folder, store_games, work_area_at,
 };
 
 use super::App;
@@ -62,7 +62,7 @@ impl AppSuggestions {
 /// An installed app, by where Plinth found it.
 enum FoundApp<'a> {
     StartMenu(&'a InstalledApp),
-    Steam(&'a SteamGame),
+    Store(&'a StoreGame),
 }
 
 impl FoundApp<'_> {
@@ -73,10 +73,10 @@ impl FoundApp<'_> {
                 id: &app.id,
                 target: &app.target,
             },
-            Self::Steam(game) => AppFacts {
+            Self::Store(game) => AppFacts {
                 name: &game.name,
                 id: "",
-                target: &game.link,
+                target: &game.identity,
             },
         }
     }
@@ -84,17 +84,18 @@ impl FoundApp<'_> {
     fn icon(&self) -> Option<Icon> {
         match self {
             Self::StartMenu(app) => app.icon.clone(),
-            Self::Steam(game) => game.icon(),
+            Self::Store(game) => game.icon(),
         }
     }
 
     fn source(&self) -> ShortcutSource {
         match self {
             Self::StartMenu(app) => ShortcutSource::Shell(app.item.clone()),
-            Self::Steam(game) => ShortcutSource::Custom(CustomShortcut {
-                target: ShortcutTarget::Url(game.link.clone()),
-                arguments: String::new(),
+            Self::Store(game) => ShortcutSource::Custom(CustomShortcut {
+                target: game.target.clone(),
+                arguments: game.arguments.clone(),
                 name: game.name.clone(),
+                working_dir: game.working_dir.clone(),
                 icon_file: game.icon_file.clone(),
             }),
         }
@@ -104,15 +105,15 @@ impl FoundApp<'_> {
 /// The installed apps, listed for a review.
 struct Installed {
     listed: Arc<Vec<InstalledApp>>,
-    games: Vec<SteamGame>,
+    games: Vec<StoreGame>,
 }
 
 impl Installed {
     fn list(ui: &mut Ui) -> Self {
-        let games = steam_games().into_iter();
+        let games = store_games().into_iter();
         Self {
             listed: ui.installed_apps(),
-            games: games.filter_map(SteamGame::if_present).collect(),
+            games: games.filter_map(StoreGame::if_present).collect(),
         }
     }
 
@@ -149,9 +150,9 @@ fn report_missing(ui: &mut Ui, title: &str, chosen: usize, made: usize) {
 }
 
 /// The Start menu's entry comes first, so it stands for a game both list.
-fn found_apps<'a>(listed: &'a [InstalledApp], games: &'a [SteamGame]) -> Vec<FoundApp<'a>> {
+fn found_apps<'a>(listed: &'a [InstalledApp], games: &'a [StoreGame]) -> Vec<FoundApp<'a>> {
     let listed = listed.iter().map(FoundApp::StartMenu);
-    listed.chain(games.iter().map(FoundApp::Steam)).collect()
+    listed.chain(games.iter().map(FoundApp::Store)).collect()
 }
 
 impl App {
@@ -546,13 +547,16 @@ mod tests {
     ];
 
     fn shortcut(name: &str) -> ShortcutSource {
-        let game = SteamGame {
+        let game = StoreGame {
             name: name.to_owned(),
-            link: "steam://rungameid/1".into(),
+            identity: "steam://rungameid/1".into(),
+            target: plinth_platform::ShortcutTarget::Url("steam://rungameid/1".into()),
+            arguments: String::new(),
+            working_dir: None,
             icon_file: None,
             folder: None,
         };
-        FoundApp::Steam(&game).source()
+        FoundApp::Store(&game).source()
     }
 
     #[test]

@@ -369,6 +369,7 @@ unsafe fn on_create(window: HWND) {
                 target,
                 arguments: arguments.trim().to_string(),
                 name,
+                working_dir: None,
                 icon_file: None,
             });
         });

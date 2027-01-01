@@ -340,12 +340,18 @@ impl AppFacts<'_> {
     /// Where it starts from, for the review.
     fn detail(&self) -> String {
         match self.target.split_once("://") {
-            Some((store, _)) if store.eq_ignore_ascii_case("steam") => "Steam".to_owned(),
+            Some((store, _)) if store.eq_ignore_ascii_case("steam") => return "Steam".to_owned(),
             Some((store, _)) if store.eq_ignore_ascii_case("com.epicgames.launcher") => {
-                "Epic Games".to_owned()
+                return "Epic Games".to_owned();
             }
-            _ => self.target.to_owned(),
+            Some((store, _)) if store.eq_ignore_ascii_case("goggalaxy") => return "GOG".to_owned(),
+            _ => {}
         }
+        let path = self.target.to_lowercase().replace('/', "\\");
+        if path.contains(r"\gog games\") || path.contains(r"\gog galaxy\games\") {
+            return "GOG".to_owned();
+        }
+        self.target.to_owned()
     }
 }
 

@@ -32,12 +32,13 @@ use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::System::Time::FileTimeToSystemTime;
 use windows::Win32::UI::Shell::{
     FOLDERID_CommonStartMenu, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads,
-    FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_PublicDesktop,
-    FOLDERID_StartMenu, FOLDERID_Videos, IFolderView, IShellFolder, IShellItem, KF_FLAG_DEFAULT,
-    SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT, SHCNE_CREATE, SHCNE_DELETE, SHCNF_FLUSHNOWAIT,
-    SHCNF_PATHW, SHChangeNotify, SHCreateItemFromParsingName, SHCreateItemWithParent, SHFILEINFOW,
-    SHGFI_TYPENAME, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW, SHGetKnownFolderPath,
-    SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW, StrFormatByteSizeEx,
+    FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_ProgramData,
+    FOLDERID_PublicDesktop, FOLDERID_StartMenu, FOLDERID_Videos, IFolderView, IShellFolder,
+    IShellItem, KF_FLAG_DEFAULT, SFBS_FLAGS_ROUND_TO_NEAREST_DISPLAYED_DIGIT, SHCNE_CREATE,
+    SHCNE_DELETE, SHCNF_FLUSHNOWAIT, SHCNF_PATHW, SHChangeNotify, SHCreateItemFromParsingName,
+    SHCreateItemWithParent, SHFILEINFOW, SHGFI_TYPENAME, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW,
+    SHGetKnownFolderPath, SIGDN_FILESYSPATH, SIGDN_NORMALDISPLAY, SVGIO_ALLVIEW,
+    StrFormatByteSizeEx,
 };
 use windows::core::{GUID, Interface, PCWSTR};
 
@@ -647,6 +648,11 @@ pub fn public_start_menu_directory() -> Result<PathBuf, PlatformError> {
 /// The current user's profile folder (`C:\Users\me`).
 pub fn profile_directory() -> Result<PathBuf, PlatformError> {
     known_folder(&FOLDERID_Profile, "profile path")
+}
+
+/// The shared application-data folder (`C:\ProgramData`).
+pub(crate) fn program_data_directory() -> Result<PathBuf, PlatformError> {
+    known_folder(&FOLDERID_ProgramData, "program data path")
 }
 
 /// One of the user's own folders: the shell's current location, wherever the

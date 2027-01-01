@@ -68,6 +68,7 @@ pub use win32::drag_image::DragImage;
 pub use win32::file_move::move_no_replace;
 pub use win32::file_op::OnCollision;
 pub use win32::folder_peek::FolderPeek;
+pub use win32::game_stores::{StoreGame, store_games};
 pub use win32::glyphs::GlyphCache;
 pub use win32::hotkey::{Hotkey, HotkeySpec, hotkey_id, parse as parse_hotkey};
 pub use win32::icons::{IconCache, IconUser, ThumbnailMode};
@@ -81,7 +82,6 @@ pub use win32::shell_items::{DragEffect, DragResult, ItemMenuChoice};
 pub use win32::shortcuts::{
     create_custom_shortcut, create_shortcut, link_target, resolve_path, shell_item_at,
 };
-pub use win32::steam::{SteamGame, steam_games};
 pub use win32::system::{
     alt_key_down, cursor_pos, drag_threshold, idle_time, selection_modifier_down,
     system_accent_color, system_animations, system_hover_time_ms, system_uses_dark_mode,

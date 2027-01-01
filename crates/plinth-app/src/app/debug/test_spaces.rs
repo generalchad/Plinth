@@ -128,6 +128,7 @@ impl TestShortcut {
         Some(ShortcutSource::Custom(CustomShortcut {
             target,
             arguments: self.arguments.to_string(),
+            working_dir: None,
             icon_file: None,
             name: self.name.to_string(),
         }))

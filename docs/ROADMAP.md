@@ -434,9 +434,9 @@ A native, lightweight, offline Windows desktop organizer that:
 
 - **D58. Collections.** **New collection…** opens a three-pane review window
   grouped by theme (`COLLECTIONS`), showing only installed apps (Start menu
-  plus Steam registry; offline tables only). Creates shortcuts only in one
-  undo, sized to its shortcuts (except Spotlight), using each theme's default
-  view (games in List, others in icons).
+  plus Steam, Epic Games Store, and GOG; offline tables only). Creates shortcuts
+  only in one undo, sized to its shortcuts (except Spotlight), using each
+  theme's default view (games in List, others in icons).
 
 - **D59. Shorter space menu.** Top level focuses on the clicked space (Undo/Redo,
   Fold/Rename/Filter/Fit, lens actions + New shortcut, View/Sort/Group/Appearance/
@@ -488,9 +488,8 @@ and section 6).
 **Active tracks:** `M3` (remaining tray/Send-to items), `M5` (hover opacity,
 title bar style, remaining animations, corner blur beyond 8 px), `M6`
 (overview map, virtual desktops), `M7` (normal-space rules, cross-space
-keyboard nav, accessibility, perf, Epic/GOG collections, verb expansion),
-`M8` (signing, Win11 menu, docs, winget, clean-VM & ARM64 checks), and `M9`
-(translation, IME).
+keyboard nav, accessibility, perf, verb expansion), `M8` (signing, Win11 menu,
+docs, winget, clean-VM & ARM64 checks), and `M9` (translation, IME).
 
 **Next priorities:**
 1. On-screen verification in `TASKS.md` section V and clean-VM checks (`O12`,
@@ -616,8 +615,8 @@ overhead.
 
 Built: auto-consolidate rules & manual review (`F-21`, `D41`), scripting verbs
 (`F-59`, `D46`), inline filter bar (`F-71`, `D33`), Find anything (`F-87`),
-auto desktop cleanup (`F-103`, `D54`), collections + Steam + Folders (`F-107`
-partial, `D58`, `D62`), and app suggestions (`F-108`, `D60`).
+auto desktop cleanup (`F-103`, `D54`), collections + Steam/Epic/GOG + Folders
+(`F-107`, `D58`, `D62`), and app suggestions (`F-108`, `D60`).
 
 Remaining:
 1. Include/exclude filters for normal spaces (`F-22`).
@@ -625,8 +624,7 @@ Remaining:
 3. Accessibility: keyboard focus (Settings header & Shortcuts preview built, check pending), screen-reader providers
    (`R22`), and high-contrast/text-size support (`R23`).
 4. Performance measurements and follow-ups (`B49`, `O11`).
-5. Epic and GOG game discovery for Collections (`C62c`).
-6. Out-of-process verb review before adding new callers (`R16`).
+5. Out-of-process verb review before adding new callers (`R16`).
 
 Exit criteria: new icons file themselves by rule, and core workflows work
 without a mouse.
@@ -810,7 +808,7 @@ section V.
 | F-104 | Welcome and starter layout | M3 | Built (D56; check pending) |
 | F-105 | Refresh stored items on external change | M2 | Built (D3; check pending) |
 | F-106 | Desktop lock | M3 | Built (D57; checks pending) |
-| F-107 | Collections (apps, Steam, Folders) | M7 | Partial (D58, D62; Epic/GOG C62c open; checks pending) |
+| F-107 | Collections (apps, Steam/Epic/GOG, Folders) | M7 | Built (D58, D62; checks pending) |
 | F-108 | App suggestions for new spaces | M7 | Built (D60; check pending) |
 
 ## 8. Open questions

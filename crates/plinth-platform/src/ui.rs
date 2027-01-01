@@ -76,6 +76,9 @@ pub struct CustomShortcut {
     pub target: ShortcutTarget,
     pub arguments: String,
     pub name: String,
+    /// Optional working directory for a program shortcut; defaults to the
+    /// target's parent folder when `None`.
+    pub working_dir: Option<std::path::PathBuf>,
     /// The file it takes its icon from; the target's own icon when `None`.
     pub icon_file: Option<std::path::PathBuf>,
 }
