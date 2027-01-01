@@ -117,6 +117,18 @@ fn is_animation_change(wparam: WPARAM) -> bool {
     wparam.0 == SPI_SETCLIENTAREAANIMATION.0 as usize
 }
 
+/// Whether a WM_SETTINGCHANGE reports a Group Policy refresh (`"Policy"`).
+/// https://learn.microsoft.com/en-us/previous-versions/windows/desktop/policy/handling-policy-changes-in-an-application
+unsafe fn is_policy_change(lparam: LPARAM) -> bool {
+    if lparam.0 == 0 {
+        return false;
+    }
+    // SAFETY: for WM_SETTINGCHANGE a non-null lParam is a NUL-terminated
+    // wide string naming the changed area.
+    let area = unsafe { PCWSTR(lparam.0 as *const u16).to_string() };
+    area.is_ok_and(|area| area.eq_ignore_ascii_case("Policy"))
+}
+
 /// Whether a WM_SETTINGCHANGE reports a desktop wallpaper change.
 unsafe fn is_wallpaper_change(wparam: WPARAM, lparam: LPARAM) -> bool {
     // SAFETY: caller's contract on `lparam` from WM_SETTINGCHANGE.
@@ -328,6 +340,8 @@ unsafe extern "system" fn wndproc(
                     wallpaper::invalidate();
                     runtime::dispatch(Event::WallpaperChanged);
                     wallpaper::prewarm();
+                } else if is_policy_change(lparam) {
+                    runtime::dispatch(Event::PolicyChanged);
                 }
                 DefWindowProcW(window, message, wparam, lparam)
             }
@@ -458,6 +472,20 @@ mod tests {
         assert!(!is_resume_broadcast(PBT_APMPOWERSTATUSCHANGE as usize));
         assert!(!is_resume_broadcast(0));
         assert!(!is_resume_broadcast(0xFFFF));
+    }
+
+    #[test]
+    fn only_policy_setting_changes_trigger_policy_reload() {
+        let policy = wide("Policy");
+        let lower = wide("policy");
+        let other = wide("ImmersiveColorSet");
+        // SAFETY: each slice is NUL-terminated UTF-16 alive across the call.
+        unsafe {
+            assert!(is_policy_change(LPARAM(policy.as_ptr() as isize)));
+            assert!(is_policy_change(LPARAM(lower.as_ptr() as isize)));
+            assert!(!is_policy_change(LPARAM(other.as_ptr() as isize)));
+            assert!(!is_policy_change(LPARAM(0)));
+        }
     }
 
     #[test]

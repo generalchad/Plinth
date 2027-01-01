@@ -251,6 +251,9 @@ impl App {
         scope: Option<SpaceId>,
         page: Option<Page>,
     ) {
+        if self.policy.settings_disabled() {
+            return;
+        }
         self.load_installed_fonts(ui);
         self.effect_packs = EffectFile::list(&self.store.pack_dir(PackKind::Effect));
         let config = &self.config;
@@ -282,6 +285,9 @@ impl App {
     /// (such as Pages), switching scope to `Scope::App` if another scope was
     /// open.
     pub(in crate::app) fn open_app_settings_page(&mut self, ui: &mut Ui, page: Page) {
+        if self.policy.settings_disabled() {
+            return;
+        }
         self.load_installed_fonts(ui);
         self.effect_packs = EffectFile::list(&self.store.pack_dir(PackKind::Effect));
         let config = &self.config;

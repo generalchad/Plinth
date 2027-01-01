@@ -6,6 +6,7 @@ pub mod error;
 pub mod icons;
 mod migrate_legacy;
 pub mod pack;
+pub mod policy;
 pub mod schema;
 pub mod settings_backup;
 pub mod snapshot;
@@ -17,6 +18,10 @@ pub use effect_file::{EffectFile, EffectPack};
 pub use error::ConfigError;
 pub use icons::{ICON_SETS, IconSetSpec, IconStore, default_set, icon_set};
 pub use pack::{PackHeader, PackKind};
+pub use policy::{
+    LayoutTemplateMode, MAX_POLICY_TEXT_LEN, POLICIES, POLICY_SUBKEY, Policy, PolicyInput,
+    PolicyKey, PolicySpec, PolicyValueKind,
+};
 pub use schema::{
     AUTO_HIDE_IDLE_SECS_RANGE, CURRENT_VERSION, Config, IconDownloads, NEW_SPACE_SIZE_RANGE,
     NewLens, NewSpaceIcon, OpenClickMode, PageTransition, PrivacyChoices, WindowSettings,

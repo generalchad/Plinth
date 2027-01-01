@@ -134,12 +134,16 @@ impl App {
     }
 
     /// Whether Plinth takes over the desktop by hiding Explorer's icons:
-    /// the debug window's session switch when set, else the hidden
-    /// `--takeover` flag or the saved setting.
+    /// the debug window's session switch when set, else workplace policy,
+    /// else the hidden `--takeover` flag or the saved setting.
     pub(in crate::app) fn desktop_takeover(&self) -> bool {
-        self.layer
-            .session_takeover
-            .unwrap_or(self.layer.takeover_flag || self.committed_window().take_over_desktop)
+        if let Some(session) = self.layer.session_takeover {
+            return session;
+        }
+        if let Some(policy) = self.policy.take_over_desktop {
+            return policy;
+        }
+        self.layer.takeover_flag || self.committed_window().take_over_desktop
     }
 
     /// Takes over the desktop, or gives it back, for this session only, as

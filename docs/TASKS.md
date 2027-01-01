@@ -366,14 +366,10 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 Read `ROADMAP.md` M10, D48, and D6 first.
 
 - [ ] **C42. Policies (ROADMAP F-83, D48; config, platform, app, packaging).**
-  - [ ] **C42b (junior, config, platform).** Pure `Policy` overlay in
-    `plinth-config` applied over `WindowSettings` without writing user config;
-    read `HKLM\SOFTWARE\Policies\Plinth` over `HKCU` in `plinth-platform`;
-    reload on policy-change notifications; enforce locked spaces at `Command`.
-  - [ ] **C42c (senior, app, packaging).** After: C42b. Grey policy-locked
-    Settings rows with `"Set by your organization"`, author ADMX/ADML templates
-    in `packaging/policy/`, and add a guard test ensuring every policy has an
-    ADMX entry. Update `CONTEXT.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
+  - [ ] **C42c (senior, app, packaging).** Grey policy-locked Settings rows
+    with `"Set by your organization"`, author ADMX/ADML templates in
+    `packaging/policy/`, and add a guard test ensuring every policy has an ADMX
+    entry. Update `CONTEXT.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
 
 - [ ] **C43. Layout templates (ROADMAP F-84, D48; config, app).** After: C42b.
   - [ ] **C43b (junior, config).** `.plinth-layout.toml` pack sharing the

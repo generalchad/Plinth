@@ -70,8 +70,14 @@ impl App {
         let yes_no = |value: bool| if value { "yes" } else { "no" };
         let feed_platform = plinth_update::Platform::current()
             .map_or("unsupported", plinth_update::Platform::feed_key);
+        let active_policies = self.policy.active_names();
+        let policies = if active_policies.is_empty() {
+            "none".to_owned()
+        } else {
+            active_policies.join(", ")
+        };
         format!(
-            "Update feed configured: {}\nFeed platform: {feed_platform}\nInstalled copy: {}\nReady to install: {}",
+            "Update feed configured: {}\nFeed platform: {feed_platform}\nInstalled copy: {}\nReady to install: {}\nPolicies: {policies}",
             yes_no(plinth_update::is_configured()),
             yes_no(plinth_update::is_installed()),
             self.update.ready_version().unwrap_or("none"),

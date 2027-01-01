@@ -335,8 +335,13 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         tracing::warn!(%error, "could not save the converted space appearance");
     }
 
+    let policy = crate::app::load_policy();
+    if !policy.is_empty() {
+        tracing::info!(policies = ?policy.active_names(), "loaded workplace policies");
+    }
+    let effective_window = policy.apply_to(&config.window);
     let (shown, verbs) = start_visibility(verbs);
-    let hidden = shown.map_or(cli.hidden || config.window.start_hidden, |shown| !shown);
+    let hidden = shown.map_or(cli.hidden || effective_window.start_hidden, |shown| !shown);
     let placement = cli.placement().unwrap_or(Placement::TopLevel);
     let today = local_today();
     let app_icon = app_icon_for_date(today.month, today.day);
@@ -350,6 +355,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
     };
 
     let mut app = App::new(config, store, hidden);
+    app.apply_initial_policy(policy);
     app.app_icon = app_icon;
     app.layer = LayerState::new(cli.takeover_layer, cli.takeover);
     app.shell_entries = shell_entries_enabled(cli.config.is_some(), portable);

@@ -463,6 +463,9 @@ impl Desktop {
         bounds: Rect,
     ) -> CommandOutcome {
         // Before any work: a refused command leaves the model as it was.
+        if self.is_policy_locked() && command.refused_by_policy_lock() {
+            return CommandOutcome::Rejected;
+        }
         if self.is_locked() && command.arranges() {
             return CommandOutcome::Rejected;
         }
@@ -730,6 +733,127 @@ mod tests {
         let space = &desktop.spaces[0];
         assert!(space.locked);
         assert_eq!(space.rect.size(), Size::new(320, 200));
+    }
+
+    #[test]
+    fn policy_lock_rejects_layout_mutations_and_unlock_while_allowing_refreshes() {
+        let mut desktop = Desktop::new();
+        let space = desktop.add_space("Work", Rect::new(20, 20, 240, 180));
+        let lens = desktop.next_space_id();
+        assert_eq!(
+            desktop.apply(
+                Command::CreateLens {
+                    title: "Docs".into(),
+                    at: Point::new(300, 20),
+                    size: Size::new(240, 180),
+                    folder: FolderView {
+                        path: PathBuf::from(r"C:\Docs"),
+                        ..FolderView::default()
+                    },
+                    locked: false,
+                    view: SpaceView::default(),
+                },
+                bounds(),
+            ),
+            CommandOutcome::Applied
+        );
+
+        desktop.set_policy_locked(true);
+        let snapshot = desktop.clone();
+
+        for rejected in [
+            Command::MoveSpace {
+                id: space,
+                delta: Point::new(40, 0),
+            },
+            Command::ResizeSpace {
+                id: space,
+                edges: ResizeEdges {
+                    right: true,
+                    ..ResizeEdges::default()
+                },
+                to: Point::new(400, 200),
+                metrics: ViewMetrics::for_grid(GridSpec::default()),
+            },
+            Command::DeleteSpace { id: space },
+            Command::RenameSpace {
+                id: space,
+                title: "Renamed".into(),
+            },
+            Command::SetLensFolder {
+                id: lens,
+                path: PathBuf::from(r"C:\Other"),
+                title: "Other".into(),
+            },
+            Command::SetLensTitle {
+                id: lens,
+                title: LensTitle::Custom,
+                text: "Custom".into(),
+            },
+            Command::CreateSpace {
+                title: "Extra".into(),
+                at: Point::new(10, 10),
+                size: Size::new(200, 120),
+                locked: false,
+                icon: SpaceIcon::None,
+                view: SpaceView::default(),
+            },
+            Command::SetDesktopLocked { on: false },
+            Command::SetDesktopLocked { on: true },
+            Command::RestoreSpaces { spaces: Vec::new() },
+            Command::RestorePages { pages: Vec::new() },
+        ] {
+            assert_eq!(
+                desktop.apply(rejected.clone(), bounds()),
+                CommandOutcome::Rejected,
+                "{rejected:?} must be refused under policy lock"
+            );
+        }
+        assert_eq!(desktop, snapshot);
+
+        // Background syncs, reflows, folding, and privacy stay allowed.
+        assert_eq!(
+            desktop.apply(Command::Reflow { id: space }, bounds()),
+            CommandOutcome::Applied
+        );
+        assert_eq!(
+            desktop.apply(Command::ToggleFold { id: space }, bounds()),
+            CommandOutcome::Applied
+        );
+        assert_eq!(
+            desktop.apply(
+                Command::SetSpacePrivacy {
+                    id: space,
+                    on: true,
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(
+            desktop.apply(
+                Command::SyncLens {
+                    id: lens,
+                    items: Vec::new(),
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+
+        // Clearing the policy lock restores normal editing.
+        desktop.set_policy_locked(false);
+        assert_eq!(
+            desktop.apply(
+                Command::RenameSpace {
+                    id: space,
+                    title: "Renamed".into(),
+                },
+                bounds()
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(space).unwrap().title(), "Renamed");
     }
 
     #[test]

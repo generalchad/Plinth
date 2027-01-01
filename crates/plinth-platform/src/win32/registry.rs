@@ -3,8 +3,8 @@
 
 use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, MAX_PATH};
 use windows::Win32::System::Registry::{
-    HKEY, KEY_READ, RRF_RT_REG_SZ, RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegGetValueW,
-    RegOpenKeyExW,
+    HKEY, KEY_READ, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ,
+    RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -105,6 +105,63 @@ impl RegKey {
             .unwrap_or(units);
         let value = String::from_utf16_lossy(&buffer[..end]);
         (!value.is_empty()).then_some(value)
+    }
+
+    pub(crate) fn dword_value(&self, name: PCWSTR) -> Option<u32> {
+        let mut value = 0u32;
+        let mut bytes = std::mem::size_of::<u32>() as u32;
+        // SAFETY: `self.0` is an open key, `name` is NUL-terminated, and
+        // `value` holds `bytes` bytes for a `REG_DWORD`.
+        let status = unsafe {
+            RegGetValueW(
+                self.0,
+                None,
+                name,
+                RRF_RT_REG_DWORD,
+                None,
+                Some((&mut value as *mut u32).cast()),
+                Some(&mut bytes),
+            )
+        };
+        (status == ERROR_SUCCESS && bytes == std::mem::size_of::<u32>() as u32).then_some(value)
+    }
+
+    /// Reads a `REG_SZ` or unexpanded `REG_EXPAND_SZ` string value, keeping
+    /// environment tokens such as `%USERPROFILE%` intact for callers that
+    /// expand known-folder tokens themselves.
+    pub(crate) fn raw_string_value(&self, name: PCWSTR) -> Option<String> {
+        let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
+        let mut bytes = 0u32;
+        // SAFETY: `self.0` is an open key, `name` is NUL-terminated; passing
+        // `None` for `pvData` queries the required byte size.
+        let status =
+            unsafe { RegGetValueW(self.0, None, name, flags, None, None, Some(&mut bytes)) };
+        if status != ERROR_SUCCESS || bytes < 2 {
+            return None;
+        }
+        let mut buffer = vec![0u16; (bytes as usize).div_ceil(2)];
+        let mut read_bytes = (buffer.len() * 2) as u32;
+        // SAFETY: `buffer` has capacity for `read_bytes` bytes.
+        let status = unsafe {
+            RegGetValueW(
+                self.0,
+                None,
+                name,
+                flags,
+                None,
+                Some(buffer.as_mut_ptr().cast()),
+                Some(&mut read_bytes),
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return None;
+        }
+        let units = (read_bytes as usize / 2).min(buffer.len());
+        let end = buffer[..units]
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(units);
+        Some(String::from_utf16_lossy(&buffer[..end]))
     }
 
     pub(crate) fn value_names(&self) -> Vec<String> {

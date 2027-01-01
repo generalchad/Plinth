@@ -20,9 +20,11 @@ impl App {
         // only settles whether they start hidden.
         ui.set_spaces_visible(self.spaces_visible(), &[], |_| Play::instant(Way::In));
         self.sync_desktop_verbs();
-        // Keep the stored Run path current after an install moves.
-        if self.config.window.start_with_windows {
-            self.sync_start_with_windows(true);
+        // Keep the stored Run path current after an install moves, and enforce
+        // any workplace policy on Start with Windows.
+        let start_with_windows = self.effective_window().start_with_windows;
+        if start_with_windows || self.policy.start_with_windows == Some(false) {
+            self.sync_start_with_windows(start_with_windows);
         }
         // OLE is up by now, so the desktop view can be queried.
         let display = desktop_display_since(self.system.shell().check_boxes);

@@ -435,6 +435,9 @@ pub enum Event {
     SystemColorChanged,
     /// Windows' "Animation effects" switch changed (`system_animations`).
     SystemAnimationsChanged,
+    /// Windows broadcast a Group Policy refresh (`WM_SETTINGCHANGE` `"Policy"`);
+    /// reload workplace policies (ROADMAP F-83, D48).
+    PolicyChanged,
     /// Desktop wallpaper or display configuration changed; Mica spaces repaint.
     WallpaperChanged,
     /// Display topology changed (debounced `WM_DISPLAYCHANGE` or power-resume

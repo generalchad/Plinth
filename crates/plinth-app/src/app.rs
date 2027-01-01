@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use plinth_config::{Config, ConfigStore};
+use plinth_config::{Config, ConfigStore, Policy};
 use plinth_core::geometry::Point;
 use plinth_core::{AppIcon, Command, ItemId, SpaceId, UnavailableReason};
 use plinth_platform::{
@@ -48,6 +48,7 @@ mod page_gestures;
 mod pages;
 mod persist;
 mod pointer;
+mod policy;
 mod preview;
 mod privacy;
 mod rename;
@@ -78,6 +79,7 @@ pub(crate) use debug::DebugTools;
 use hotkeys::Hotkeys;
 pub(crate) use ids::*;
 use pointer::PointerState;
+pub(crate) use policy::load_policy;
 use preview::Preview;
 use rename::EditState;
 use selection::Selection;
@@ -167,6 +169,10 @@ impl Autosave {
 
 pub struct App {
     config: Config,
+    /// Active workplace policies read from `SOFTWARE\Policies\Plinth`
+    /// (ROADMAP F-83, D48). Overlaid at runtime without writing to
+    /// `plinth.toml`.
+    policy: Policy,
     /// The user's profile folder, read once at startup; empty if it could not
     /// be resolved.
     profile: PathBuf,
@@ -289,6 +295,7 @@ impl App {
             plinth_config::EffectFile::list(&store.pack_dir(plinth_config::PackKind::Effect));
         Self {
             config,
+            policy: Policy::default(),
             profile,
             storage: ItemStore::new(store.storage_dir()),
             store,
@@ -684,6 +691,7 @@ impl EventHandler for App {
                 self.system.refresh_animations();
                 self.refresh_settings(ui);
             }
+            Event::PolicyChanged => self.reload_policy(ui),
             Event::WallpaperChanged => self.on_wallpaper_changed(ui),
             Event::DisplayTopologyChanged => self.on_display_topology_changed(ui),
             Event::DesktopDoubleClicked => self.toggle_quick_hide(ui),

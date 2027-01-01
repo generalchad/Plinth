@@ -275,7 +275,7 @@ impl App {
             }
             let (root, builder) = match key {
                 WatchKey::Space(id) => (self.browsed_root(id), self.new_lens_builder(id)),
-                WatchKey::Desktop if self.committed_window().rules_enabled => {
+                WatchKey::Desktop if self.effective_window().rules_enabled => {
                     self.reset_desktop_rules(ui);
                     let ids = self.config.desktop.reserve_item_ids();
                     (None, Some(LensBuilder::new(Default::default(), ids, &[])))
@@ -337,7 +337,7 @@ impl App {
     ) -> HashMap<WatchKey, PathBuf> {
         let mut wanted: HashMap<_, _> = shell.into_iter().collect();
         if !self.layer_active() {
-            if !self.committed_window().rules_enabled {
+            if !self.effective_window().rules_enabled {
                 wanted.remove(&WatchKey::Desktop);
             }
             wanted.remove(&WatchKey::PublicDesktop);
@@ -368,7 +368,7 @@ impl App {
                 self.reset_desktop_rules(ui);
                 self.sync_watches(ui);
             }
-            Ok(_) if self.committed_window().rules_enabled => {
+            Ok(_) if self.effective_window().rules_enabled => {
                 if let FolderListing::Listed(list) = listing {
                     self.note_desktop_files(ui, folder, list.items);
                 } else {

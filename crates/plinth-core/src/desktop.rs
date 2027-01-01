@@ -37,6 +37,13 @@ pub struct Desktop {
     /// no undo step.
     #[serde(default)]
     lock: bool,
+    /// Policy-imposed layout lock (ROADMAP F-83, D48). Session-only (never
+    /// saved to `plinth.toml`) and orthogonal to the user's `lock`: while on,
+    /// `is_locked()` is true, `Command::SetDesktopLocked` is rejected, and
+    /// layout-altering commands (`Command::refused_by_policy_lock`) are
+    /// rejected at `apply_with_layout`.
+    #[serde(skip)]
+    policy_locked: bool,
     /// The highest space id handed out this session.
     #[serde(skip)]
     space_high_water: HighWater,
@@ -217,10 +224,29 @@ impl Desktop {
         self.item_high_water.0 = items.fold(self.item_high_water.0, u64::max);
     }
 
-    /// Whether the desktop lock is on: the whole desktop is kept as it is.
+    /// Whether the desktop lock is on (either toggled by the user or enforced
+    /// by workplace policy): the whole desktop layout is kept as it is.
     /// Unrelated to `Space::locked`, which fixes a single space's position.
     pub fn is_locked(&self) -> bool {
+        self.lock || self.policy_locked
+    }
+
+    /// Whether the user's own saved desktop lock toggle is on (independent of
+    /// any session-only workplace policy lock).
+    pub fn is_user_locked(&self) -> bool {
         self.lock
+    }
+
+    /// Whether a workplace policy (`LockSpaces`, ROADMAP F-83, D48) currently
+    /// locks the desktop layout.
+    pub fn is_policy_locked(&self) -> bool {
+        self.policy_locked
+    }
+
+    /// Turns the session-only policy lock on or off without touching the
+    /// user's saved `lock` setting.
+    pub fn set_policy_locked(&mut self, on: bool) {
+        self.policy_locked = on;
     }
 
     pub(crate) fn set_lock(&mut self, on: bool) {
@@ -515,6 +541,26 @@ mod tests {
         let loaded: Desktop = toml::from_str(&text).unwrap();
         assert!(loaded.is_locked());
         assert_eq!(loaded, desktop);
+    }
+
+    #[test]
+    fn policy_lock_is_session_only_and_never_written_to_toml() {
+        let mut desktop = Desktop::new();
+        assert!(!desktop.is_locked());
+        assert!(!desktop.is_policy_locked());
+
+        desktop.set_policy_locked(true);
+        assert!(desktop.is_locked());
+        assert!(desktop.is_policy_locked());
+
+        let text = toml::to_string(&desktop).unwrap();
+        let loaded: Desktop = toml::from_str(&text).unwrap();
+        assert!(!loaded.is_locked(), "policy lock must not persist");
+        assert!(!loaded.is_policy_locked());
+
+        desktop.set_policy_locked(false);
+        assert!(!desktop.is_locked());
+        assert!(!desktop.is_policy_locked());
     }
 
     #[test]

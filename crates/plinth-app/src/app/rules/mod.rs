@@ -90,7 +90,7 @@ impl App {
             self.reset_desktop_rules(ui);
             return;
         };
-        if !self.rules.watching(&folder) || !self.committed_window().rules_enabled {
+        if !self.rules.watching(&folder) || !self.effective_window().rules_enabled {
             self.reset_desktop_rules(ui);
             return;
         }

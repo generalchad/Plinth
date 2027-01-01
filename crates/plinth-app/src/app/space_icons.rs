@@ -348,11 +348,11 @@ impl App {
         }
     }
 
-    /// The next step for one icon set, from its state and the user's answer.
+    /// The next step for one icon set, from its state and the effective answer.
     pub(in crate::app) fn icon_step(&self, spec: &'static IconSetSpec) -> IconStep {
         next_step(
             self.space_icons.state(spec.prefix),
-            self.committed_window().icon_downloads,
+            self.effective_window().icon_downloads,
             self.space_icons.has_pending_consent(),
             plinth_update::is_configured(),
         )
@@ -403,7 +403,9 @@ impl App {
         } else {
             IconDownloads::Declined
         };
-        self.update_committed_window(|window| window.icon_downloads = consent);
+        if !self.policy.locks(plinth_config::PolicyKey::IconDownloads) {
+            self.update_committed_window(|window| window.icon_downloads = consent);
+        }
         if !allowed {
             self.space_icons.set_pending_suggest(false);
             self.space_icons.set_pending_picker(None);

@@ -94,9 +94,12 @@ impl App {
         self.desktop_lock.is_flashing(id)
     }
 
-    /// The tray's "Lock desktop" check.
+    /// The tray's "Lock desktop" check. Disabled while workplace policy locks
+    /// spaces so the user cannot turn the lock off.
     pub(super) fn desktop_lock_entry(&self) -> MenuEntry {
-        menu_item(MenuId::LockDesktop, "Lock desktop").checked(self.config.desktop.is_locked())
+        menu_item(MenuId::LockDesktop, "Lock desktop")
+            .checked(self.config.desktop.is_locked())
+            .enabled(!self.config.desktop.is_policy_locked())
     }
 
     /// Turns the desktop lock on or off, from the tray or the hotkey. Turning
@@ -104,6 +107,10 @@ impl App {
     /// title. It is no undo step, and spaces and the desktop layer repaint
     /// either way.
     pub(super) fn toggle_desktop_lock(&mut self, ui: &mut Ui) {
+        if self.config.desktop.is_policy_locked() {
+            self.flash_lock_everywhere(ui);
+            return;
+        }
         let on = !self.config.desktop.is_locked();
         if on {
             self.settle_for_lock(ui);
@@ -140,7 +147,7 @@ impl App {
     /// progress is committed as a click elsewhere does, and a gesture that
     /// arranges ends (`LockStep`), leaving no open undo entry, drag image, or
     /// snap guide.
-    fn settle_for_lock(&mut self, ui: &mut Ui) {
+    pub(super) fn settle_for_lock(&mut self, ui: &mut Ui) {
         if self.edit.is_active() {
             self.finish_rename(ui, true);
         }

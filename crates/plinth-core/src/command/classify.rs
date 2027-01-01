@@ -78,6 +78,82 @@ impl Command {
         }
     }
 
+    /// Whether a workplace policy lock (`LockSpaces`, ROADMAP F-83, D48)
+    /// refuses this command directly at `Desktop::apply_with_layout`: every
+    /// arranging command plus deleting/renaming spaces, re-pointing lenses,
+    /// unlocking the desktop, or restoring layout snapshots. Background
+    /// refreshes (`SyncLens`, `SyncDesktop`, `Reflow`, `ApplyMonitorTopology`)
+    /// and non-arranging view/fold/tab/privacy controls stay allowed.
+    /// Exhaustive with no wildcard so new variants must opt in or out.
+    pub fn refused_by_policy_lock(&self) -> bool {
+        if self.arranges() {
+            return true;
+        }
+        match self {
+            Self::DeleteSpace { .. }
+            | Self::RenameSpace { .. }
+            | Self::SetLensFolder { .. }
+            | Self::SetLensTitle { .. }
+            | Self::SetDesktopLocked { .. }
+            | Self::RestoreSpaces { .. }
+            | Self::RestorePages { .. } => true,
+            Self::CreateSpace { .. }
+            | Self::CreateLens { .. }
+            | Self::SetLensView { .. }
+            | Self::SyncLens { .. }
+            | Self::SetSpaceView { .. }
+            | Self::SetSpaceTabs { .. }
+            | Self::SetSpacePage { .. }
+            | Self::SetSpaceIcon { .. }
+            | Self::SetSpacePrivacy { .. }
+            | Self::SetSpaceExcludeCapture { .. }
+            | Self::SetSpaceNeverHide { .. }
+            | Self::MoveSpace { .. }
+            | Self::MoveSpaces { .. }
+            | Self::SetSpaceRect { .. }
+            | Self::PlaceSpace { .. }
+            | Self::ResizeSpace { .. }
+            | Self::FitToContents { .. }
+            | Self::FitLensColumns { .. }
+            | Self::KeepSize { .. }
+            | Self::ResumeAutoSize { .. }
+            | Self::Reflow { .. }
+            | Self::SortSpace { .. }
+            | Self::CustomizeSpace { .. }
+            | Self::SetSpaceLook { .. }
+            | Self::SetSpaceSettings { .. }
+            | Self::ToggleLock { .. }
+            | Self::ToggleFold { .. }
+            | Self::SetFolded { .. }
+            | Self::SetSpaceFold { .. }
+            | Self::SetSpaceAnimations { .. }
+            | Self::MergeSpaces { .. }
+            | Self::DetachTab { .. }
+            | Self::SelectTab { .. }
+            | Self::ReorderTab { .. }
+            | Self::AddItem { .. }
+            | Self::RemoveItem { .. }
+            | Self::MoveItem { .. }
+            | Self::ReorderItem { .. }
+            | Self::ReorderItems { .. }
+            | Self::RenameItem { .. }
+            | Self::RefreshItemFacts { .. }
+            | Self::AutoArrange { .. }
+            | Self::SnapAll
+            | Self::SyncDesktop { .. }
+            | Self::MoveToDesktop { .. }
+            | Self::SetDesktopItemPosition { .. }
+            | Self::SetSpaceMonitor { .. }
+            | Self::ApplyMonitorTopology { .. }
+            | Self::CreatePage { .. }
+            | Self::RenamePage { .. }
+            | Self::DeletePage { .. }
+            | Self::SwitchPage { .. }
+            | Self::MoveSpaceToPage { .. }
+            | Self::SetSpacePinned { .. } => false,
+        }
+    }
+
     /// Whether this command can add, remove, reorder, rename, or update facts
     /// of items inside a space. Exhaustive with no wildcard so new variants must
     /// opt in or out explicitly.

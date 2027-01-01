@@ -127,7 +127,10 @@ impl App {
         }
         self.autosave.reported_failure = false;
         let session = self.settings_ui.session.as_mut()?;
-        let post = PostApply::between(&session.saved_window, &self.config.window);
+        let post = PostApply::between(
+            &self.policy.apply_to(&session.saved_window),
+            &self.policy.apply_to(&self.config.window),
+        );
         session.commit(&self.config);
         Some(post)
     }

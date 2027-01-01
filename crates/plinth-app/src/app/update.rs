@@ -117,9 +117,10 @@ impl App {
         self.update.on_exit.clone()
     }
 
-    /// The preferences in force: an unapplied Settings edit changes nothing.
+    /// The effective preferences in force: an unapplied Settings edit changes
+    /// nothing, and workplace policies overlay user preferences.
     fn update_preferences(&self) -> Preferences {
-        Preferences::of(self.committed_window())
+        Preferences::of(&self.effective_window())
     }
 
     /// Brings the automatic checks and installs in line with the settings.
@@ -127,7 +128,8 @@ impl App {
     /// reschedules itself.
     pub(super) fn sync_updates(&mut self, ui: &mut Ui, channel_changed: bool) {
         let preferences = self.update_preferences();
-        let configured = plinth_update::is_configured();
+        let configured =
+            plinth_update::is_configured() && self.policy.check_for_updates != Some(false);
         let steps = self
             .update
             .flow
@@ -142,6 +144,9 @@ impl App {
     }
 
     pub(super) fn start_update_check(&mut self, ui: &mut Ui, manual: bool) {
+        if self.policy.check_for_updates == Some(false) {
+            return;
+        }
         let preferences = self.update_preferences();
         let steps = self.update.flow.check(&preferences, manual);
         self.run_update(ui, steps);
