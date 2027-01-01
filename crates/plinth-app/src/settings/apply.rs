@@ -659,6 +659,48 @@ mod tests {
     }
 
     #[test]
+    fn inactive_opacity_applies_globally_and_per_space_and_reverts_on_cancel() {
+        let (mut config, mut session) = setup();
+        assert_eq!(config.theme.inactive_opacity, 100);
+        apply_field(
+            &mut config,
+            &mut session,
+            field::INACTIVE_OPACITY,
+            FieldValue::Slider(55),
+            true,
+        );
+        assert_eq!(config.theme.inactive_opacity, 55);
+        assert!(needs_restyle(&session, &config));
+        session.revert(&mut config);
+        assert_eq!(config.theme.inactive_opacity, 100);
+
+        let (mut config, id) = config_with_space("Work");
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        let cmd = customize_space(&config, &mut session, true).unwrap();
+        apply(&mut config.desktop, cmd);
+        let (_, cmd, _) = space_edit(
+            &config,
+            &mut session,
+            field::INACTIVE_OPACITY,
+            FieldValue::Slider(40),
+            true,
+            Path::new("C:/Users/me"),
+        )
+        .unwrap();
+        apply(&mut config.desktop, cmd);
+        assert_eq!(
+            config
+                .desktop
+                .space(id)
+                .unwrap()
+                .theme(&config.theme)
+                .inactive_opacity,
+            40
+        );
+    }
+
+    #[test]
     fn the_reset_restores_the_whole_look_and_nothing_else() {
         let (mut config, mut session) = setup();
         config.theme.tint_opacity = 10;

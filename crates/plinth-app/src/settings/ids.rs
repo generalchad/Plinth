@@ -412,4 +412,8 @@ pub mod field {
     pub const PAGE_TRANSITION: u32 = 401;
     pub const PAGE_SWIPE_GESTURE: u32 = 402;
     pub const PAGES_SWITCHING_NOTE: u32 = 403;
+
+    // Hover opacity on the Background page (ROADMAP F-32, D63).
+    pub const INACTIVE_OPACITY: u32 = 404;
+    pub const INACTIVE_OPACITY_NOTE: u32 = 405;
 }

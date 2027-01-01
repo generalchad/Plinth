@@ -11,7 +11,7 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C71a`–`C71b` (Hover opacity, F-32), `C72a`–`C72b`
+- **Ready features:** `C71b` (Hover opacity, F-32), `C72a`–`C72b`
   (Title bar visibility & alignment, F-28), `C73a`–`C73b` (Normal-space
   filters, F-22), `C74a`–`C74b` (Cross-space keyboard nav, F-23), `C75a`–`C75c`
   (Desktop overview map, F-47) in section C.
@@ -354,11 +354,7 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 
 ### Hover opacity (ROADMAP M5, F-32, D63)
 
-- [ ] **C71a (core, config, app). Hover opacity setting.** Add
-  `Theme::inactive_opacity: u8` (`INACTIVE_OPACITY_RANGE = (10, 100)`, default
-  `100`) with clamping, serde round-trip tests, and a **Background** page
-  slider in `LOOK_SETTINGS` (global + per-space + `.plinth-theme.toml`).
-- [ ] **C71b (platform, app). Smooth whole-space hover opacity.** After: C71a.
+- [ ] **C71b (platform, app). Smooth whole-space hover opacity.**
   Add `SpaceScene::rest_opacity` / `opacity_fades` and per-window `frame_clock`
   opacity fade (~150 ms in / ~250 ms out, instant with animations off). Apply
   via `ContainerVisual::SetOpacity` + `ShadowWindow` alpha on Win11 composition

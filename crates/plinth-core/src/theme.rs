@@ -194,6 +194,11 @@ pub const ICON_SIZE_RANGE: (u8, u8) = (50, 200);
 pub const LABEL_SIZE_RANGE: (u8, u8) = (60, 160);
 /// The bounds a tint opacity is clamped to, in percent.
 pub const TINT_OPACITY_RANGE: (u8, u8) = (0, 100);
+/// The bounds an inactive space's whole-space opacity is clamped to, in
+/// percent (ROADMAP F-32, D63).
+pub const INACTIVE_OPACITY_RANGE: (u8, u8) = (10, 100);
+/// Inactive opacity when disabled (spaces stay at 100 % when not hovered).
+pub const INACTIVE_OPACITY_DEFAULT: u8 = 100;
 /// The bounds a title-bar shading is clamped to, in percent.
 pub const TITLE_SHADING_RANGE: (u8, u8) = (0, 100);
 /// The bounds a border thickness is clamped to, in pixels at 96 DPI.
@@ -236,6 +241,9 @@ pub struct Theme {
     pub corner_radius: u8,
     /// How strongly the tint covers the backdrop, in percent.
     pub tint_opacity: u8,
+    /// Whole-space opacity while the pointer is not over the space and it is
+    /// not focused, in percent (`10..=100`, 100 = disabled, ROADMAP F-32, D63).
+    pub inactive_opacity: u8,
     /// How much darker (dark mode) or lighter (light mode) the title bar is
     /// than the body, in percent.
     pub title_shading: u8,
@@ -396,6 +404,7 @@ impl Default for Theme {
             backdrop: Backdrop::Acrylic,
             corner_radius: corner::WINDOWS,
             tint_opacity: 40,
+            inactive_opacity: INACTIVE_OPACITY_DEFAULT,
             title_shading: 30,
             show_border: true,
             border_width: BORDER_WIDTH_RANGE.0,
@@ -574,6 +583,9 @@ impl Theme {
         self.tint_opacity = self
             .tint_opacity
             .clamp(TINT_OPACITY_RANGE.0, TINT_OPACITY_RANGE.1);
+        self.inactive_opacity = self
+            .inactive_opacity
+            .clamp(INACTIVE_OPACITY_RANGE.0, INACTIVE_OPACITY_RANGE.1);
         self.title_shading = self
             .title_shading
             .clamp(TITLE_SHADING_RANGE.0, TITLE_SHADING_RANGE.1);
@@ -617,6 +629,33 @@ impl Theme {
 mod tests {
     use super::palette::{DARK_TEXT, DARK_TINT};
     use super::*;
+
+    #[test]
+    fn inactive_opacity_defaults_to_100_and_clamps() {
+        assert_eq!(Theme::default().inactive_opacity, INACTIVE_OPACITY_DEFAULT);
+        let low = Theme {
+            inactive_opacity: 0,
+            ..Theme::default()
+        }
+        .clamped();
+        assert_eq!(low.inactive_opacity, INACTIVE_OPACITY_RANGE.0);
+        let high = Theme {
+            inactive_opacity: 200,
+            ..Theme::default()
+        }
+        .clamped();
+        assert_eq!(high.inactive_opacity, INACTIVE_OPACITY_RANGE.1);
+        let text = toml::to_string(&Theme {
+            inactive_opacity: 45,
+            ..Theme::default()
+        })
+        .unwrap();
+        let parsed: Theme = toml::from_str(&text).unwrap();
+        assert_eq!(parsed.inactive_opacity, 45);
+        // Older configs without `inactive_opacity` default to 100.
+        let legacy: Theme = toml::from_str("").unwrap();
+        assert_eq!(legacy.inactive_opacity, 100);
+    }
 
     #[test]
     fn remember_color_moves_to_front_and_caps_the_list() {

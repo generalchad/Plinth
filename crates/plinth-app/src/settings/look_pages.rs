@@ -165,6 +165,12 @@ impl LookView<'_> {
                      Desktop-hosted spaces are drawn opaque.",
                 ),
                 TINT_OPACITY.field(look, env),
+                INACTIVE_OPACITY.field(look, env),
+                Field::note(
+                    field::INACTIVE_OPACITY_NOTE,
+                    "Dims an unhovered space and fades it back to full opacity when you point \
+                     at or focus it. 100% keeps spaces fully visible.",
+                ),
                 SURFACE_SHEEN.field(look, env),
                 TITLE_SHADING.field(look, env),
                 THEME_FOLD_BUTTON.field(look, env),
@@ -268,6 +274,7 @@ pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     MARQUEE_BORDER,
     BACKDROP,
     TINT_OPACITY,
+    INACTIVE_OPACITY,
     TITLE_SHADING,
     THEME_FOLD_BUTTON,
     AUTO_HIDE_SCROLL_BAR,
@@ -448,6 +455,24 @@ const TINT_OPACITY: Setting<SpaceLook> = Setting {
         suffix: "%",
         editable: false,
         marks: &[],
+    },
+};
+
+const INACTIVE_OPACITY: Setting<SpaceLook> = Setting {
+    id: field::INACTIVE_OPACITY,
+    label: "Inactive opacity",
+    effect: FieldEffect::Appearance,
+    enabled: |_, _| true,
+    control: Control::Range {
+        range: (
+            INACTIVE_OPACITY_RANGE.0 as i32,
+            INACTIVE_OPACITY_RANGE.1 as i32,
+        ),
+        get: |look, _| look.theme.inactive_opacity.into(),
+        set: |look, value, _| look.theme.inactive_opacity = value as u8,
+        suffix: "%",
+        editable: false,
+        marks: &[(INACTIVE_OPACITY_DEFAULT as i32, "Off")],
     },
 };
 
