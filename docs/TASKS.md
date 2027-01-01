@@ -12,7 +12,7 @@ checks still awaiting a person.
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
 - **Ready features:** `C62c` (Epic/GOG discovery), `C53` (Virtual Desktops
-  spike), `C42`–`C45` (Workplace `M10`), and section T's `T32`–`T33` (GPU
+  spike), `C43`–`C45` (Workplace `M10`), and section T's `T32`–`T33` (GPU
   flames/heat haze), `T45` (Smoke), and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P52`
   (network share hang), `P53` (Settings scope click), `P55` (taskbar menu),
@@ -71,6 +71,7 @@ Paths are under `crates/`.
 | A look setting or color | `plinth-core/src/theme.rs` (`Theme`, `Palette`, `*_RANGE`) |
 | A non-look setting, config load/migrate | `plinth-config/src/schema.rs` (`WindowSettings`, `Config::migrate`) |
 | Config file paths and atomic save | `plinth-config/src/store.rs` |
+| Workplace policies & ADMX/ADML templates | `plinth-config/src/policy.rs`, `plinth-platform/src/win32/policy.rs`, `plinth-app/src/app/policy.rs`, `plinth-app/src/settings/policy.rs`, `packaging/policy/Plinth.admx`, `packaging/policy/en-US/Plinth.adml` |
 | CLI flags | `plinth-app/src/cli.rs` |
 | Startup before the window loop | `plinth-app/src/bootstrap.rs` |
 | What happens once the window loop starts | `plinth-app/src/app/startup.rs` (`on_started`) |
@@ -132,7 +133,7 @@ Paths are under `crates/`.
 | Takeover: hide icons, watchdog | `plinth-platform/src/win32/{desktop_icons,watchdog}.rs` |
 | CI and release | `.github/workflows/{ci,release,icons}.yml`, `crates/plinth-app/build.rs` |
 | File-size limit and exceptions | `crates/plinth-app/tests/guards/file_size.rs` (`ALLOWED`) |
-| Repository guards | `crates/plinth-app/tests/guards/{task_ids,comment_ids,dead_pub,doc_refs}.rs` |
+| Repository guards | `crates/plinth-app/tests/guards/{task_ids,comment_ids,dead_pub,doc_refs,policy_admx}.rs` |
 
 Ids (`WM_APP` messages, timers, menu ids, `field::` ids): never renumber one.
 "Next free" means highest existing value plus one. `CONTEXT.md` section 6
@@ -365,13 +366,7 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 
 Read `ROADMAP.md` M10, D48, and D6 first.
 
-- [ ] **C42. Policies (ROADMAP F-83, D48; config, platform, app, packaging).**
-  - [ ] **C42c (senior, app, packaging).** Grey policy-locked Settings rows
-    with `"Set by your organization"`, author ADMX/ADML templates in
-    `packaging/policy/`, and add a guard test ensuring every policy has an ADMX
-    entry. Update `CONTEXT.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
-
-- [ ] **C43. Layout templates (ROADMAP F-84, D48; config, app).** After: C42b.
+- [ ] **C43. Layout templates (ROADMAP F-84, D48; config, app).**
   - [ ] **C43b (junior, config).** `.plinth-layout.toml` pack sharing the
     snapshot layout schema (no store manifest), known-folder tokens
     (`{Documents}`, `{Downloads}`, `{OneDrive}`, `%USERPROFILE%`),
@@ -381,7 +376,7 @@ Read `ROADMAP.md` M10, D48, and D6 first.
     and wire `apply-layout`/`export-layout` verbs. Update `CONTEXT.md`,
     `ROADMAP.md` section 7, and `CHANGELOG.md`.
 
-- [ ] **C44. Shared-device cleanup (ROADMAP F-85, D48; core, app).** After: C42b.
+- [ ] **C44. Shared-device cleanup (ROADMAP F-85, D48; core, app).**
   - [ ] **C44b (junior, core, config).** Triggers (logon/start, age > N days,
     `clean-desktop` verb), archive-folder / space / policy-gated Recycle Bin
     routing (never permanent delete), and dry-run report model with unit tests.
@@ -777,6 +772,7 @@ sorting, and double-click folding cleanly.
 | C7, P59a, P59b (hotkeys & save safety) | Hotkey bind/clear/conflict/swap validation. Save failure (read-only/locked config) keeps Settings open with editable draft, preserves old hotkey & Run/takeover state; Cancel reverts; releasing file then OK commits once. |
 | C8, C10c, N4c, C49, Pack dialogs | New space defaults (`List`, status bar, lock, icon). Theme save/load (`themes\` folder, broken/oversized error, overwrite confirm). Color scheme save/load (`.plinth-colors.toml`, colors only, Cancel). Light/dark theme pair auto-switches on Windows theme change. Backup dialogs default to `backups\`. |
 | C57b, C57c (D50) | Settings Export/Import/Reset card (stages preview, concurrent drop preserved across Cancel, `.bak` before Apply, confirms Run/takeover changes, excludes update timestamps, invalid/clamped file handling). `--verb export-settings` / `import-settings` (keeps Run/takeover unchanged, stages if Settings open, missing file exits 1, cold start works). |
+| C42 (F-83, D48) | Set test values under `HKCU\SOFTWARE\Policies\Plinth` (and verify `HKLM` overrides `HKCU`), broadcast/run `gpupdate`: Settings rows grey with `"Set by your organization"` and show effective values while `plinth.toml` keeps user values; `LockSpaces=1` locks arrangement/delete/rename and greys tray `Lock desktop`; `DisableSettings=1` closes and blocks Settings; import `packaging/policy/Plinth.admx` and `en-US/Plinth.adml` into Local Group Policy Editor (`gpedit.msc`) cleanly. |
 
 ### Multi-monitor, pages, snapshots, rules & collections
 

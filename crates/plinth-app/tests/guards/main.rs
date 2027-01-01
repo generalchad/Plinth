@@ -6,5 +6,6 @@ mod comment_ids;
 mod dead_pub;
 mod doc_refs;
 mod file_size;
+mod policy_admx;
 mod support;
 mod task_ids;

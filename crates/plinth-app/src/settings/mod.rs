@@ -19,6 +19,7 @@ mod ids;
 mod look_pages;
 mod nav_groups;
 mod pages;
+mod policy;
 mod rules;
 mod session;
 mod setting;
@@ -235,7 +236,12 @@ const DELETE_TIP: &str = "Takes effect right away. Cancel does not bring the spa
 /// What the banner above `page` says it applies to in a scope of `kind`; on a
 /// space's look pages, whether the space follows All spaces, with the button
 /// that changes it.
-fn banner(page: Page, kind: ScopeKind, space: Option<&Space>) -> SettingsBanner {
+fn banner(
+    page: Page,
+    kind: ScopeKind,
+    space: Option<&Space>,
+    policy_locked: bool,
+) -> SettingsBanner {
     if let Some(space) = space
         && (Page::LOOK.contains(&page) || matches!(page, Page::SpaceFolding | Page::Animations))
     {
@@ -277,10 +283,18 @@ fn banner(page: Page, kind: ScopeKind, space: Option<&Space>) -> SettingsBanner 
         (ScopeKind::Space, _) => "These settings are for this space only.",
         (ScopeKind::Lens, _) => "These settings are for this lens only.",
     };
-    SettingsBanner {
-        text: text.into(),
-        button: None,
-    }
+    let text = if policy_locked
+        && (matches!(kind, ScopeKind::Space | ScopeKind::Lens)
+            || matches!(page, Page::Pages | Page::Backup))
+    {
+        format!(
+            "{text} Spaces are locked \u{2014} {}.",
+            policy::POLICY_LOCKED_TEXT
+        )
+    } else {
+        text.into()
+    };
+    SettingsBanner { text, button: None }
 }
 
 /// Builds the settings form. `preview` is what the Items page shows for the
@@ -328,7 +342,7 @@ pub fn build_form(
         editable: space.is_none_or(Space::custom),
     };
     let is_onedrive = space.is_some_and(|space| session.onedrive_lenses.contains(&space.id));
-    let pages: Vec<SettingsPage> = Page::ALL
+    let mut pages: Vec<SettingsPage> = Page::ALL
         .into_iter()
         .map(|page| match page {
             Page::Theme => look.theme_page(),
@@ -380,7 +394,9 @@ pub fn build_form(
             Page::Items => items_page(preview.clone()),
         })
         .collect();
+    policy::apply_policy_to_pages(&mut pages, &session.policy);
 
+    let policy_locked = config.desktop.is_policy_locked() || session.policy.spaces_locked();
     let selected = listed_pages(kind)
         .iter()
         .position(|page| *page == session.page)
@@ -388,7 +404,7 @@ pub fn build_form(
     let entry = |page: &Page| SettingsNavEntry {
         label: pages[page.index()].title.clone(),
         page: page.index(),
-        banner: banner(*page, kind, space),
+        banner: banner(*page, kind, space, policy_locked),
     };
     // `listed_pages` is the groups flattened, so `selected` indexes their
     // entries.

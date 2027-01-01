@@ -77,6 +77,7 @@ section 3.
   | `hit` | `Surface` lookups (`surface_item_at`, `surface_palette`, `item_index`) |
   | `selection` | `Selection`, arrows, type-to-select, `active_items` |
   | `pointer` | `PointerState`, mouse/resize/hover/marquee, single-click (D44), `ShakeDetector` (F-96) |
+  | `policy` | workplace `Policy` overlay, `App::effective_window`, live reload on `Event::PolicyChanged` (D48) |
   | `wheel` | `on_wheel`, scroll axes, `wheel_action` |
   | `zoom` | `ZoomLevel`, per-space/desktop zoom, zoom pop-up (D52) |
   | `drag` / `drag_spaces` / `snap` | drag-reorder, drag image, drag-out, multi-space drag, snap guides |
@@ -334,6 +335,17 @@ Schema lives in `schema.rs` (`Config { version, desktop, theme, window }`).
 - **Icon downloads (D16):** `window.icon_downloads` defaults to `Ask`
   (queued for next menu/tray/icon action; only Download opts in); `Allowed`
   fetches signed packs; `Declined` never downloads.
+- **Workplace policies (`policy.rs`, D48):** `POLICIES` defines every registry
+  value under `SOFTWARE\Policies\Plinth`. `win32/policy.rs` reads `HKLM` and
+  `HKCU` read-only (`HKLM` wins per field in `Policy::merge`), overlaid onto
+  `WindowSettings` via `Policy::apply_to` without writing policy values to
+  the user's config file. `WM_SETTINGCHANGE` (`"Policy"`) dispatches
+  `Event::PolicyChanged` to reload live. `LockSpaces` sets session-only
+  `Desktop::set_policy_locked` and rejects layout mutations at
+  `Command::refused_by_policy_lock`; `settings/policy.rs` greys locked rows
+  with `"Set by your organization"`; `packaging/policy/Plinth.admx` and
+  `packaging/policy/en-US/Plinth.adml` are verified 1-to-1 against `POLICIES`
+  by `crates/plinth-app/tests/guards/policy_admx.rs`.
 - **System integration:** `window.start_with_windows` manages
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Plinth` (non-fatal on
   failure; removed by uninstaller). `window.take_over_desktop` defaults on

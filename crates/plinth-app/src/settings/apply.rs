@@ -43,6 +43,9 @@ pub fn apply_field(
     value: FieldValue,
     system_dark: bool,
 ) -> FieldEffect {
+    if super::policy::policy_locks_field(&session.policy, id) {
+        return FieldEffect::None;
+    }
     if session.rule_editor.edit(config, id, &value) {
         return FieldEffect::None;
     }

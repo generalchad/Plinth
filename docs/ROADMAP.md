@@ -667,11 +667,14 @@ Exit criteria: every Plinth string displays translated without clipping at
 Goal: offline managed desktop deployment, policy locking, and shared-device
 cleanup (`D48`, `D6`).
 
+Built: registry workplace policies (`HKLM` over `HKCU`), live reload, `Command`
+lock enforcement, Settings `"Set by your organization"` greying, and ADMX/ADML
+templates (`F-83`; Group Policy / registry UI check pending).
+
 Remaining:
-1. Registry policies and ADMX/ADML templates (`F-83`, `C42`).
-2. Layout templates with folder tokens and modes (`F-84`, `C43`).
-3. Shared-device cleanup (`F-85`, `C44`).
-4. Machine-wide WiX MSI and `docs/DEPLOYMENT.md` (`F-86`, `C45`).
+1. Layout templates with folder tokens and modes (`F-84`, `C43`).
+2. Shared-device cleanup (`F-85`, `C44`).
+3. Machine-wide WiX MSI and `docs/DEPLOYMENT.md` (`F-86`, `C45`).
 
 Exit criteria: silent machine-wide install applies a shared template, enforces
 policy locks, and cleans shared desktops with report and undo.
@@ -777,7 +780,7 @@ section V.
 | F-80 | Icon tint | M5 | Built (D37; check pending) |
 | F-81 | Single-click to open | M3 | Built (D44; check pending) |
 | F-82 | Windows on ARM builds | M8 | Built (D6; ARM64 device/VM check pending) |
-| F-83 | Workplace registry policies & ADMX | M10 | Open (D48; C42) |
+| F-83 | Workplace registry policies & ADMX | M10 | Built (D48; Group Policy / registry UI check pending) |
 | F-84 | Layout templates | M10 | Open (D48; C43) |
 | F-85 | Shared-device cleanup | M10 | Open (D48; C44) |
 | F-86 | Managed install (MSI + guide) | M10, M8 | Open (D6; C45) |

@@ -118,6 +118,8 @@ pub struct Session {
     /// The theme files found in the themes folder when the window opened,
     /// for the theme page's list.
     pub themes: Vec<ThemeFile>,
+    /// Active workplace policies governing Settings rows (ROADMAP F-83, D48).
+    pub policy: plinth_config::Policy,
     /// Loaded `.plinth-effect.toml` packs from the effects folder, for the
     /// Animations page's Effect dropdowns.
     pub effects: Vec<plinth_config::EffectPack>,
@@ -195,6 +197,7 @@ impl Session {
             rule_editor: Default::default(),
             page_editor: Default::default(),
             themes: Vec::new(),
+            policy: plinth_config::Policy::default(),
             effects: Vec::new(),
             fonts: Vec::new(),
             glyphs: BTreeMap::new(),

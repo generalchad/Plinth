@@ -170,6 +170,46 @@ fn grey_blocked(entries: &mut [MenuEntry]) {
     }
 }
 
+/// Greys menu entries disabled by workplace policy (ROADMAP F-83, D48).
+fn grey_policy_blocked(
+    entries: &mut [MenuEntry],
+    settings_disabled: bool,
+    updates_disabled: bool,
+    spaces_policy_locked: bool,
+) {
+    for entry in entries {
+        match entry {
+            MenuEntry::Separator => {}
+            MenuEntry::Item { id, enabled, .. } => {
+                let blocked = match MenuId::from_id(*id) {
+                    Some(MenuId::Settings | MenuId::SpaceSettings | MenuId::ManagePages) => {
+                        settings_disabled
+                    }
+                    Some(MenuId::CheckUpdates | MenuId::InstallUpdate) => updates_disabled,
+                    Some(MenuId::LockDesktop) => spaces_policy_locked,
+                    _ => false,
+                };
+                if blocked {
+                    *enabled = false;
+                }
+            }
+            MenuEntry::Submenu {
+                entries, enabled, ..
+            } => {
+                grey_policy_blocked(
+                    entries,
+                    settings_disabled,
+                    updates_disabled,
+                    spaces_policy_locked,
+                );
+                if all_greyed(entries) {
+                    *enabled = false;
+                }
+            }
+        }
+    }
+}
+
 /// Whether `entries` hold something to pick and nothing of it is usable.
 fn all_greyed(entries: &[MenuEntry]) -> bool {
     let mut pickable = entries
@@ -184,10 +224,19 @@ fn all_greyed(entries: &[MenuEntry]) -> bool {
 }
 
 impl App {
-    /// `grey_blocked` while the desktop is locked, and nothing otherwise.
+    /// `grey_blocked` while the desktop is locked, plus policy-disabled menu
+    /// entries (`DisableSettings`, `CheckForUpdates = 0`, `LockSpaces`).
     fn grey_for_lock(&self, entries: &mut [MenuEntry]) {
         if self.config.desktop.is_locked() {
             grey_blocked(entries);
+        }
+        if !self.policy.is_empty() || self.config.desktop.is_policy_locked() {
+            grey_policy_blocked(
+                entries,
+                self.policy.settings_disabled(),
+                self.policy.check_for_updates == Some(false),
+                self.config.desktop.is_policy_locked(),
+            );
         }
     }
 
@@ -527,6 +576,24 @@ mod tests {
             panic!("still a submenu");
         };
         assert!(!enabled(&kept[0]) && enabled(&kept[1]));
+    }
+
+    #[test]
+    fn workplace_policy_greys_settings_updates_and_desktop_lock() {
+        let mut entries = vec![
+            item(MenuId::Settings),
+            item(MenuId::SpaceSettings),
+            item(MenuId::ManagePages),
+            item(MenuId::CheckUpdates),
+            item(MenuId::InstallUpdate),
+            item(MenuId::LockDesktop),
+            item(MenuId::Exit),
+        ];
+        grey_policy_blocked(&mut entries, true, true, true);
+        for (index, entry) in entries.iter().enumerate().take(6) {
+            assert!(!enabled(entry), "entry {index} must be greyed");
+        }
+        assert!(enabled(&entries[6]), "Exit stays enabled");
     }
 
     #[test]

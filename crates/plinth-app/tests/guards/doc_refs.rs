@@ -77,6 +77,7 @@ const CODE_EXTENSIONS: &[&str] = &[
 ];
 const PATH_EXTENSIONS: &[&str] = &[
     "rs", "md", "toml", "ps1", "psm1", "psd1", "yml", "yaml", "json", "nsi", "txt", "lock", "ico",
+    "admx", "adml",
 ];
 
 #[test]

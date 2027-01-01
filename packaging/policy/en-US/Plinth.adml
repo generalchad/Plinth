@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+                           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                           revision="1.0"
+                           schemaVersion="1.0"
+                           xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <displayName>Plinth</displayName>
+  <description>Workplace policy settings for Plinth, a native Windows desktop space organizer.</description>
+  <resources>
+    <stringTable>
+      <string id="SUPPORTED_Windows10">Windows 10 or Windows 11</string>
+      <string id="PlinthCategory">Plinth</string>
+      <string id="PlinthCategoryExplain">Configure managed workplace policies for Plinth. Computer Configuration (HKLM) takes precedence over User Configuration (HKCU) for each policy value.</string>
+
+      <string id="TakeOverDesktop">Take over the desktop</string>
+      <string id="TakeOverDesktopExplain">Controls whether Plinth hides Explorer's desktop icon layer and draws loose desktop items itself. When configured, users cannot change this setting in Plinth Settings.</string>
+
+      <string id="StartWithWindows">Start Plinth when signing in</string>
+      <string id="StartWithWindowsExplain">Controls whether Plinth registers its per-user Run key entry to start automatically at sign-in. When configured, users cannot change this setting in Plinth Settings.</string>
+
+      <string id="CheckForUpdates">Check for updates automatically</string>
+      <string id="CheckForUpdatesExplain">Controls whether Plinth may contact GitHub Releases to check for updates. Disabling this policy also disables manual update checks and automatic update installation.</string>
+
+      <string id="InstallUpdates">Install updates automatically</string>
+      <string id="InstallUpdatesExplain">Controls whether Plinth may silently install downloaded updates while the user is idle. Only takes effect when automatic update checks are enabled on an installed build.</string>
+
+      <string id="PreReleaseUpdates">Get pre-release updates</string>
+      <string id="PreReleaseUpdatesExplain">Controls whether Plinth reads the rolling pre-release update feed in addition to stable releases.</string>
+
+      <string id="IconDownloads">Space icon downloads</string>
+      <string id="IconDownloadsExplain">Controls whether Plinth may download signed space icon sets from GitHub Releases ("ask", "allowed", or "declined"). Setting "declined" prevents prompts and disables Suggest icons.</string>
+      <string id="IconDownloads_Ask">Ask before downloading</string>
+      <string id="IconDownloads_Allowed">Allow downloads without asking</string>
+      <string id="IconDownloads_Declined">Never download icon sets</string>
+
+      <string id="RulesEnabled">Apply rules to new desktop files</string>
+      <string id="RulesEnabledExplain">Controls whether Plinth automatically runs configured desktop consolidation rules on newly arriving desktop files.</string>
+
+      <string id="LockSpaces">Lock desktop spaces and layout</string>
+      <string id="LockSpacesExplain">When enabled, enforces a policy layout lock: users cannot move, resize, create, rename, delete, or re-point spaces and lenses, or unlock the desktop from the tray or hotkey.</string>
+
+      <string id="DisableSettings">Disable Plinth Settings window</string>
+      <string id="DisableSettingsExplain">When enabled, prevents opening the Plinth Settings window from the tray, menus, hotkeys, or scripting verbs, and closes Settings if it is currently open.</string>
+
+      <string id="AllowCleanupRecycleBin">Allow shared-device cleanup to recycle files</string>
+      <string id="AllowCleanupRecycleBinExplain">When enabled, permits shared-device cleanup rules to move matched desktop items to the Recycle Bin. Plinth never permanently deletes files during cleanup.</string>
+
+      <string id="LayoutTemplatePath">Layout template file path</string>
+      <string id="LayoutTemplatePathExplain">Specifies a local path or read-only UNC share path to a .plinth-layout.toml layout template deployed to managed users (maximum 1024 characters).</string>
+
+      <string id="LayoutTemplateMode">Layout template enforcement mode</string>
+      <string id="LayoutTemplateModeExplain">Specifies how a deployed layout template manages spaces: "locked" (template spaces cannot be moved, resized, deleted, or re-pointed), "flexible" (users arrange spaces while the template owns contents), or "unlocked" (applied once as a seed).</string>
+      <string id="LayoutTemplateMode_Locked">Locked</string>
+      <string id="LayoutTemplateMode_Flexible">Flexible</string>
+      <string id="LayoutTemplateMode_Unlocked">Unlocked</string>
+    </stringTable>
+    <presentationTable>
+      <presentation id="IconDownloads">
+        <dropdownList refId="IconDownloads" noSort="true" defaultItem="0">Icon download policy:</dropdownList>
+      </presentation>
+      <presentation id="LayoutTemplatePath">
+        <textBox refId="LayoutTemplatePath">
+          <label>Template path or UNC share:</label>
+        </textBox>
+      </presentation>
+      <presentation id="LayoutTemplateMode">
+        <dropdownList refId="LayoutTemplateMode" noSort="true" defaultItem="0">Template enforcement mode:</dropdownList>
+      </presentation>
+    </presentationTable>
+  </resources>
+</policyDefinitionResources>

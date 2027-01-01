@@ -164,6 +164,7 @@ impl App {
         session.onedrive_lenses = self.onedrive_lenses.clone();
         session.global_privacy = self.privacy.is_global();
         session.monitors = monitors;
+        session.policy = self.policy.clone();
         let scope = session.scope.space();
         let preview = self.space_preview(scope);
         self.settings_ui.session.as_ref().map(|session| {

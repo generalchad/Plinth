@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<policyDefinitions xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   revision="1.0"
+                   schemaVersion="1.0"
+                   xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
+  <policyNamespaces>
+    <target prefix="plinth" namespace="Plinth.Policies" />
+  </policyNamespaces>
+  <resources minRequiredRevision="1.0" />
+  <supportedOn>
+    <definitions>
+      <definition name="SUPPORTED_Windows10" displayName="$(string.SUPPORTED_Windows10)" />
+    </definitions>
+  </supportedOn>
+  <categories>
+    <category name="Plinth" displayName="$(string.PlinthCategory)" explainText="$(string.PlinthCategoryExplain)" />
+  </categories>
+  <policies>
+    <policy name="TakeOverDesktop"
+            class="Both"
+            displayName="$(string.TakeOverDesktop)"
+            explainText="$(string.TakeOverDesktopExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="TakeOverDesktop">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="StartWithWindows"
+            class="Both"
+            displayName="$(string.StartWithWindows)"
+            explainText="$(string.StartWithWindowsExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="StartWithWindows">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="CheckForUpdates"
+            class="Both"
+            displayName="$(string.CheckForUpdates)"
+            explainText="$(string.CheckForUpdatesExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="CheckForUpdates">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="InstallUpdates"
+            class="Both"
+            displayName="$(string.InstallUpdates)"
+            explainText="$(string.InstallUpdatesExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="InstallUpdates">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="PreReleaseUpdates"
+            class="Both"
+            displayName="$(string.PreReleaseUpdates)"
+            explainText="$(string.PreReleaseUpdatesExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="PreReleaseUpdates">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="IconDownloads"
+            class="Both"
+            displayName="$(string.IconDownloads)"
+            explainText="$(string.IconDownloadsExplain)"
+            presentation="$(presentation.IconDownloads)"
+            key="SOFTWARE\Policies\Plinth">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <elements>
+        <enum id="IconDownloads" valueName="IconDownloads" required="true">
+          <item displayName="$(string.IconDownloads_Ask)">
+            <value>
+              <string>ask</string>
+            </value>
+          </item>
+          <item displayName="$(string.IconDownloads_Allowed)">
+            <value>
+              <string>allowed</string>
+            </value>
+          </item>
+          <item displayName="$(string.IconDownloads_Declined)">
+            <value>
+              <string>declined</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+
+    <policy name="RulesEnabled"
+            class="Both"
+            displayName="$(string.RulesEnabled)"
+            explainText="$(string.RulesEnabledExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="RulesEnabled">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="LockSpaces"
+            class="Both"
+            displayName="$(string.LockSpaces)"
+            explainText="$(string.LockSpacesExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="LockSpaces">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="DisableSettings"
+            class="Both"
+            displayName="$(string.DisableSettings)"
+            explainText="$(string.DisableSettingsExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="DisableSettings">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="AllowCleanupRecycleBin"
+            class="Both"
+            displayName="$(string.AllowCleanupRecycleBin)"
+            explainText="$(string.AllowCleanupRecycleBinExplain)"
+            key="SOFTWARE\Policies\Plinth"
+            valueName="AllowCleanupRecycleBin">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <enabledValue>
+        <decimal value="1" />
+      </enabledValue>
+      <disabledValue>
+        <decimal value="0" />
+      </disabledValue>
+    </policy>
+
+    <policy name="LayoutTemplatePath"
+            class="Both"
+            displayName="$(string.LayoutTemplatePath)"
+            explainText="$(string.LayoutTemplatePathExplain)"
+            presentation="$(presentation.LayoutTemplatePath)"
+            key="SOFTWARE\Policies\Plinth">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <elements>
+        <text id="LayoutTemplatePath" valueName="LayoutTemplatePath" maxLength="1024" required="true" />
+      </elements>
+    </policy>
+
+    <policy name="LayoutTemplateMode"
+            class="Both"
+            displayName="$(string.LayoutTemplateMode)"
+            explainText="$(string.LayoutTemplateModeExplain)"
+            presentation="$(presentation.LayoutTemplateMode)"
+            key="SOFTWARE\Policies\Plinth">
+      <parentCategory ref="Plinth" />
+      <supportedOn ref="SUPPORTED_Windows10" />
+      <elements>
+        <enum id="LayoutTemplateMode" valueName="LayoutTemplateMode" required="true">
+          <item displayName="$(string.LayoutTemplateMode_Locked)">
+            <value>
+              <string>locked</string>
+            </value>
+          </item>
+          <item displayName="$(string.LayoutTemplateMode_Flexible)">
+            <value>
+              <string>flexible</string>
+            </value>
+          </item>
+          <item displayName="$(string.LayoutTemplateMode_Unlocked)">
+            <value>
+              <string>unlocked</string>
+            </value>
+          </item>
+        </enum>
+      </elements>
+    </policy>
+  </policies>
+</policyDefinitions>

@@ -91,6 +91,7 @@ pub fn stage_backup(
         .get_or_insert_with(|| config.recent_colors.clone());
     let in_force = config.window.clone();
     backup.apply_to(config);
+    super::policy::preserve_policy_locked_window(&mut config.window, &in_force, &session.policy);
     for (slot, binding) in HOTKEY_BINDINGS.iter().enumerate() {
         session.hotkey_texts[slot] = binding.text(&config.window).to_owned();
         session.hotkey_errors[slot] = None;
@@ -108,7 +109,8 @@ pub fn restored_system_changes(config: &Config, session: &Session) -> Vec<(&'sta
     if session.restore.is_none() {
         return Vec::new();
     }
-    let (saved, staged) = (&session.saved_window, &config.window);
+    let saved = session.policy.apply_to(&session.saved_window);
+    let staged = session.policy.apply_to(&config.window);
     [
         (
             START_WITH_WINDOWS.label,
