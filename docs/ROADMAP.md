@@ -70,10 +70,14 @@ A native, lightweight, offline Windows desktop organizer that:
   - *Packages & layout:* GitHub Releases ships per-user `cargo-packager` NSIS
     installers for both x64 and ARM64 (`F-82`) into `%LocalAppData%\Plinth.App`
     (kept separate from `%LocalAppData%\Plinth\Plinth\data` and
-    `%AppData%\Plinth\Plinth\config` so uninstall never deletes stored files)
-    plus portable zips (notify-only updates). Uninstall removes the Run value
-    and desktop verb, runs silently over legacy DeskSpace v0.4.1 installs, and
-    the ARM64 installer refuses to install on non-ARM64 Windows.
+    `%AppData%\Plinth\Plinth\config` so uninstall never deletes stored files),
+    portable zips (notify-only updates), and a machine-wide x64 WiX MSI
+    (`F-86`, `packaging/wix/main.wxs`) into `%ProgramFiles%\Plinth` with an
+    all-users `HKLM` startup entry and automatic self-update disable on
+    Program Files and read-only install roots (`InstallKind::ManagedReadOnly`).
+    NSIS uninstall removes the Run value and desktop verb, runs silently over
+    legacy DeskSpace v0.4.1 installs, and the ARM64 installer refuses to
+    install on non-ARM64 Windows.
   - *Updates:* `cargo-packager-updater` reads minisign-signed multi-architecture
     `latest.json` assets (`windows-x86_64` and `windows-aarch64`). Checking is
     opt-in (off by default, 24 h timer + manual tray entry). "Update / Later /
@@ -82,9 +86,7 @@ A native, lightweight, offline Windows desktop organizer that:
     install runs after 10 min idle (never during fullscreen, settings, or
     rename). Opt-in pre-release channel reads the rolling `update-prerelease`
     feed; changing channels cancels stale pending work.
-  - *Planned:* WiX MSI for machine-wide silent deployment (`F-86`,
-    auto-disabling self-update on read-only install roots) and winget after the
-    first stable release.
+  - *Planned:* winget after the first stable release (`R13`).
   - *Signing:* SignPath Foundation workflow is wired and secret-gated;
     minisign authenticates updates meanwhile.
 
@@ -480,14 +482,15 @@ A native, lightweight, offline Windows desktop organizer that:
 and section 6).
 
 **Completed milestones:** `M0` (foundations), `M1` (renderer & Win11 look),
-`M2` (desktop items, takeover, stored-file watch), and `M4` (lenses).
+`M2` (desktop items, takeover, stored-file watch), `M4` (lenses), and `M10`
+(workplace; on-screen checks pending in `TASKS.md` section V).
 
 **Active tracks:** `M3` (remaining tray/Send-to items), `M5` (hover opacity,
 title bar style, remaining animations, corner blur beyond 8 px), `M6`
 (overview map, virtual desktops), `M7` (normal-space rules, cross-space
 keyboard nav, accessibility, perf, Epic/GOG collections, verb expansion),
-`M8` (signing, Win11 menu, docs, winget, clean-VM & ARM64 checks), `M9`
-(translation, IME), and `M10` (workplace).
+`M8` (signing, Win11 menu, docs, winget, clean-VM & ARM64 checks), and `M9`
+(translation, IME).
 
 **Next priorities:**
 1. On-screen verification in `TASKS.md` section V and clean-VM checks (`O12`,
@@ -662,7 +665,7 @@ Remaining:
 Exit criteria: every Plinth string displays translated without clipping at
 100 % and 150 %; pseudo-locale shows no English.
 
-### M10 - Workplace
+### M10 - Workplace  **[built; checks pending]**
 
 Goal: offline managed desktop deployment, policy locking, and shared-device
 cleanup (`D48`, `D6`).
@@ -675,10 +678,9 @@ UNC read-only cached fallback, and `apply-layout` / `export-layout` verbs
 (`F-84`; check pending); shared-device desktop cleanup with logon, age-threshold,
 and `clean-desktop` verb triggers, archive/space/policy-gated Recycle Bin
 routing, dry-run reports, pre-run snapshot, single undo, and per-file logging
-(`F-85`; check pending).
-
-Remaining:
-1. Machine-wide WiX MSI and `docs/DEPLOYMENT.md` (`F-86`, `C45`).
+(`F-85`; check pending); machine-wide x64 WiX MSI packaging with all-users
+startup, automatic read-only/Program Files self-update disable, and
+[`docs/DEPLOYMENT.md`](DEPLOYMENT.md) (`F-86`; clean-VM check pending).
 
 Exit criteria: silent machine-wide install applies a shared template, enforces
 policy locks, and cleans shared desktops with report and undo.
@@ -787,7 +789,7 @@ section V.
 | F-83 | Workplace registry policies & ADMX | M10 | Built (D48; Group Policy / registry UI check pending) |
 | F-84 | Layout templates | M10 | Built (D48; template deployment & mode check pending) |
 | F-85 | Shared-device cleanup | M10 | Built (D48; check pending) |
-| F-86 | Managed install (MSI + guide) | M10, M8 | Open (D6; C45) |
+| F-86 | Managed install (MSI + guide) | M10, M8 | Built (D6; clean-VM MSI check pending) |
 | F-87 | Find anything global search | M7 | Built (check pending) |
 | F-88 | What's new in a lens | M5 | Built (check pending) |
 | F-89 | Step aside while presenting | M5 | Built (check pending) |

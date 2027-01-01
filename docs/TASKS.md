@@ -12,8 +12,8 @@ checks still awaiting a person.
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
 - **Ready features:** `C62c` (Epic/GOG discovery), `C53` (Virtual Desktops
-  spike), `C45` (Workplace `M10`), and section T's `T32`–`T33` (GPU
-  flames/heat haze), `T45` (Smoke), and `T49` (item glide).
+  spike), and section T's `T32`–`T33` (GPU flames/heat haze), `T45` (Smoke),
+  and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P52`
   (network share hang), `P53` (Settings scope click), `P55` (taskbar menu),
   `P18` (harness capture), `P38` (off-thread save standby).
@@ -363,16 +363,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
   `IVirtualDesktopManager` (`IsWindowOnCurrentVirtualDesktop`,
   `MoveWindowToDesktop`) on Plinth's never-activated tool windows; if viable,
   wire per-space "All virtual desktops vs. one" independently of `F-12` Pages.
-
-### Workplace (ROADMAP M10)
-
-Read `ROADMAP.md` M10, D48, and D6 first.
-
-- [ ] **C45. Managed install and the deployment guide (ROADMAP F-86, D6;
-  packaging, docs).**
-  - [ ] **C45c (junior, docs).** Write `docs/DEPLOYMENT.md` (Intune Win32/MSI,
-    Group Policy/ADMX, templates, cleanup). Update `ROADMAP.md` section 7 and
-    `CHANGELOG.md`.
 
 ## T. Animations (ROADMAP D12, D13, F-33)
 

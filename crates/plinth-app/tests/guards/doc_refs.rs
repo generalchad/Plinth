@@ -23,6 +23,7 @@ const DOCS: &[&str] = &[
     "RELEASING.md",
     "CODE_SIGNING_POLICY.md",
     "SECURITY.md",
+    "docs/DEPLOYMENT.md",
     "docs/ENGINEERING.md",
     "docs/CONTEXT.md",
     "docs/TOOLS.md",
@@ -73,7 +74,7 @@ const THIS_FILE: &str = "crates/plinth-app/tests/guards/doc_refs.rs";
 const SKIPPED_DIRS: &[&str] = &["target", ".git", "worktrees", "node_modules"];
 
 const CODE_EXTENSIONS: &[&str] = &[
-    "rs", "ps1", "psm1", "psd1", "toml", "yml", "yaml", "nsi", "json",
+    "rs", "ps1", "psm1", "psd1", "toml", "yml", "yaml", "nsi", "wxs", "json",
 ];
 const PATH_EXTENSIONS: &[&str] = &[
     "rs", "md", "toml", "ps1", "psm1", "psd1", "yml", "yaml", "json", "nsi", "wxs", "txt", "lock",

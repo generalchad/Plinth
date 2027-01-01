@@ -295,6 +295,7 @@ On **Windows 10 or 11 (x64 or ARM64)**, open the [latest release](https://github
 and choose the package for your PC under **Assets**.
 
 - **Installer.** Run `x64-setup.exe` (Intel/AMD) or `arm64-setup.exe` (Windows on ARM64), then open Plinth from Start. Installed copies can update themselves.
+- **Enterprise MSI.** Stable x64 releases also include a machine-wide WiX MSI (`x64_en-US.msi`) for silent Intune, SCCM, and Group Policy deployment; see the [Deployment Guide](docs/DEPLOYMENT.md) for MSI switches, ADMX policies, layout templates, and shared-device cleanup.
 - **Portable ZIP.** Extract `x86_64-pc-windows-msvc.zip` (x64) or `aarch64-pc-windows-msvc.zip` (ARM64) and run `plinth.exe`. Keep `plinth-watchdog.exe` beside it so it can restore Explorer's icons if Plinth exits unexpectedly. To run in portable mode (keeping the settings file, `storage`, `icons`, and packs beside `plinth.exe` with no registry writes), place an empty `plinth.portable` file beside `plinth.exe`.
 
 Windows may warn about an unsigned build. The [download verification guide](CODE_SIGNING_POLICY.md#verifying-a-download)

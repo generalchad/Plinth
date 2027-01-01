@@ -294,3 +294,76 @@ fn layout_template_carries_shared_cleanup_expands_tokens_and_rejects_traversal()
     );
     assert_eq!(expanded.shared_cleanup.unwrap().destination, None);
 }
+
+#[test]
+fn deployment_guide_example_and_apply_variants_parse_cleanly() {
+    use plinth_core::{SharedCleanupDestination, SharedCleanupTrigger};
+
+    // Guard the documented snake_case wire names for `LayoutApplyWhen`.
+    for (word, expected) in [
+        ("first_run", LayoutApplyWhen::FirstRun),
+        ("revision_change", LayoutApplyWhen::RevisionChange),
+        ("every_start", LayoutApplyWhen::EveryStart),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("apply.plinth-layout.toml");
+        std::fs::write(
+            &path,
+            format!("format = 1\nname = \"Apply\"\napply = \"{word}\"\n"),
+        )
+        .unwrap();
+        let loaded = LayoutTemplateFile::load(&path).unwrap();
+        assert_eq!(loaded.apply, expected, "{word}");
+        loaded.save(&path).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        assert!(saved.contains(&format!("apply = \"{word}\"")), "{saved}");
+    }
+
+    // Parse and expand the example `.plinth-layout.toml` directly from `docs/DEPLOYMENT.md`
+    // so documentation never drifts from the real template schema.
+    let doc_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .join("docs/DEPLOYMENT.md");
+    let doc = std::fs::read_to_string(&doc_path)
+        .expect("docs/DEPLOYMENT.md should exist")
+        .replace("\r\n", "\n");
+    let start = doc
+        .find("```toml\n")
+        .expect("docs/DEPLOYMENT.md should include a ```toml example");
+    let rest = &doc[start + "```toml\n".len()..];
+    let end = rest
+        .find("\n```")
+        .expect("docs/DEPLOYMENT.md toml fence should close");
+    let example_toml = &rest[..end];
+
+    let dir = tempfile::tempdir().unwrap();
+    let example_path = dir.path().join("deployment-example.plinth-layout.toml");
+    std::fs::write(&example_path, example_toml).unwrap();
+
+    let loaded = LayoutTemplateFile::load(&example_path).unwrap();
+    assert_eq!(loaded.header.name, "Standard Workstation");
+    assert_eq!(loaded.revision, 1);
+    assert_eq!(loaded.mode, LayoutTemplateMode::Flexible);
+    assert_eq!(loaded.apply, LayoutApplyWhen::RevisionChange);
+    assert_eq!(loaded.layout.spaces.len(), 2);
+
+    let (expanded, report) = loaded.expand(&test_folders());
+    assert!(report.dropped_lenses.is_empty(), "{report:?}");
+    assert_eq!(report.dropped_items, 0, "{report:?}");
+    assert_eq!(report.dropped_cleanup_archive, None, "{report:?}");
+    assert_eq!(
+        expanded.layout.spaces[1].folder_view().unwrap().path,
+        PathBuf::from(r"C:\Users\Taylor\Documents")
+    );
+    let cleanup = expanded.shared_cleanup.as_ref().unwrap();
+    assert!(cleanup.enabled);
+    assert_eq!(cleanup.trigger, SharedCleanupTrigger::Age);
+    assert_eq!(cleanup.older_than_days, 7);
+    assert!(cleanup.dry_run);
+    assert_eq!(
+        cleanup.destination,
+        Some(SharedCleanupDestination::Archive {
+            folder: PathBuf::from(r"C:\Users\Taylor\Documents\Desktop Archive"),
+        })
+    );
+}
