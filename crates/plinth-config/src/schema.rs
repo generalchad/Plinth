@@ -4,7 +4,9 @@ use plinth_core::lenient::known_or_default;
 use plinth_core::source::LensTitle;
 use plinth_core::theme::RECENT_COLORS_LIMIT;
 use plinth_core::typography::Typography;
-use plinth_core::{Color, Desktop, FoldSettings, SpaceIcon, SpaceView, Theme, ThemePair};
+use plinth_core::{
+    AppliedTemplate, Color, Desktop, FoldSettings, SpaceIcon, SpaceView, Theme, ThemePair,
+};
 use serde::{Deserialize, Serialize};
 
 /// Version 2 replaced the color-key theme with the Windows 11 theme model and
@@ -35,6 +37,10 @@ pub struct Config {
     /// Global only: a space's look does not carry fonts.
     #[serde(default)]
     pub typography: Typography,
+    /// Bookkeeping for the last workplace layout template applied to this
+    /// profile (ROADMAP F-84, D48). Omitted when no template was applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied_template: Option<AppliedTemplate>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -404,6 +410,7 @@ impl Default for Config {
             window: WindowSettings::default(),
             recent_colors: Vec::new(),
             typography: Typography::default(),
+            applied_template: None,
         }
     }
 }
@@ -463,6 +470,7 @@ impl Config {
         // a hand-edited file listed so the next sync fills them again.
         self.desktop.clear_lens_items();
         self.recent_colors.truncate(RECENT_COLORS_LIMIT);
+        self.applied_template = self.applied_template.take().map(AppliedTemplate::clamped);
     }
 }
 

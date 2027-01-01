@@ -1,0 +1,96 @@
+format = 1
+name = "Hostile reference layout template with a name far longer than any real template needs, repeated to make sure a long string still loads without failure: hostile hostile hostile hostile hostile hostile hostile hostile."
+author = "Hostile author string repeated far past the 100 character cap so clamping trims cleanly without splitting unicode characters: éééééééééééééééééééééééééééééééééé."
+revision = 3
+mode = "future_lock_mode"
+apply = "on_full_moon"
+unknown_key = "ignored"
+
+[theme]
+backdrop = "hologram"
+corner_radius = 200
+tint_opacity = 250
+icon_size = 5
+
+[layout.layout]
+cell_width = 2147483647
+cell_height = -2147483648
+title_height = 0
+columns = 100000
+gap = 100000
+padding = -5
+snap = 500
+
+[[layout.spaces]]
+id = 0
+title = "Zero id dropped"
+rect = { x = 0, y = 0, width = 200, height = 120 }
+
+[[layout.spaces]]
+id = 1
+title = "Valid space"
+rect = { x = 10, y = 20, width = -50, height = 0 }
+title_height = 999
+
+[[layout.spaces.items]]
+id = 0
+path = "%USERPROFILE%/Zero.lnk"
+label = "Zero"
+
+[[layout.spaces.items]]
+id = 10
+path = "%USERPROFILE%/Apps/Good.lnk"
+label = "Good"
+
+[[layout.spaces.items]]
+id = 11
+path = "{Documents}/../../Windows/System32/cmd.exe"
+label = "Traversal"
+
+[[layout.spaces.items]]
+id = 12
+path = "relative/sneaky.lnk"
+label = "Relative"
+
+[[layout.spaces.items]]
+id = 10
+path = "%USERPROFILE%/Apps/Duplicate.lnk"
+label = "Duplicate"
+
+[[layout.spaces]]
+id = 1
+title = "Duplicate space dropped"
+rect = { x = 30, y = 40, width = 200, height = 120 }
+
+[[layout.spaces]]
+id = 2
+title = "Valid tokenized lens with smuggled items"
+rect = { x = 250, y = 20, width = 300, height = 200 }
+
+[layout.spaces.source.folder]
+path = "{Downloads}/Incoming"
+
+[[layout.spaces.items]]
+id = 20
+path = "{Downloads}/Incoming/smuggled.txt"
+label = "smuggled"
+
+[[layout.spaces]]
+id = 3
+title = "Traversal lens dropped on expand"
+rect = { x = 580, y = 20, width = 300, height = 200 }
+
+[layout.spaces.source.folder]
+path = "{Documents}/../OtherUser"
+
+[[consolidate_rules]]
+condition = { kind = "extension", extensions = ["pdf"] }
+action = { kind = "move_to", space = 1 }
+
+[[consolidate_rules]]
+condition = { kind = "extension", extensions = ["docx"] }
+action = { kind = "move_to", space = 3 }
+
+[[consolidate_rules]]
+condition = { kind = "future_matcher" }
+action = { kind = "future_action" }

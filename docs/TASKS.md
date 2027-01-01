@@ -367,14 +367,10 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 Read `ROADMAP.md` M10, D48, and D6 first.
 
 - [ ] **C43. Layout templates (ROADMAP F-84, D48; config, app).**
-  - [ ] **C43b (junior, config).** `.plinth-layout.toml` pack sharing the
-    snapshot layout schema (no store manifest), known-folder tokens
-    (`{Documents}`, `{Downloads}`, `{OneDrive}`, `%USERPROFILE%`),
-    `Locked`/`Flexible`/`Unlocked` modes, and hostile-input tests.
-  - [ ] **C43c (senior, app, platform).** After: C43b. Apply on first run /
-    start / revision change, UNC read-only cached fallback, enforce mode rules,
-    and wire `apply-layout`/`export-layout` verbs. Update `CONTEXT.md`,
-    `ROADMAP.md` section 7, and `CHANGELOG.md`.
+  - [ ] **C43c (senior, app, platform).** Apply on first run / start / revision
+    change, UNC read-only cached fallback, enforce mode rules, and wire
+    `apply-layout`/`export-layout` verbs. Update `CONTEXT.md`, `ROADMAP.md`
+    section 7, and `CHANGELOG.md`.
 
 - [ ] **C44. Shared-device cleanup (ROADMAP F-85, D48; core, app).**
   - [ ] **C44b (junior, core, config).** Triggers (logon/start, age > N days,

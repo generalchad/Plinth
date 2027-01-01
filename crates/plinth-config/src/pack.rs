@@ -35,6 +35,8 @@ pub enum PackKind {
     Colors,
     /// A custom animation recipe (`EffectFile`, ROADMAP D12, D46).
     Effect,
+    /// A workplace layout template (`LayoutTemplateFile`, ROADMAP F-84, D48).
+    Layout,
 }
 
 impl PackKind {
@@ -46,6 +48,7 @@ impl PackKind {
             Self::Snapshot => "snapshot",
             Self::Colors => "color scheme",
             Self::Effect => "effect",
+            Self::Layout => "layout template",
         }
     }
 
@@ -58,6 +61,7 @@ impl PackKind {
             Self::Snapshot => "snapshots",
             Self::Colors => "colors",
             Self::Effect => "effects",
+            Self::Layout => "layouts",
         }
     }
 
@@ -69,6 +73,7 @@ impl PackKind {
             Self::Snapshot => ".plinth-snapshot.toml",
             Self::Colors => ".plinth-colors.toml",
             Self::Effect => ".plinth-effect.toml",
+            Self::Layout => ".plinth-layout.toml",
         }
     }
 
@@ -79,19 +84,20 @@ impl PackKind {
             Self::Snapshot => ".deskspace-snapshot.toml",
             Self::Colors => ".deskspace-colors.toml",
             Self::Effect => ".deskspace-effect.toml",
+            Self::Layout => ".deskspace-layout.toml",
         }
     }
 
     /// The largest file of this kind that is read. The `full` reference
     /// theme is 799 bytes (2026-11-03), so 64 KiB leaves a wide margin; a
     /// settings backup holds a theme, fonts, and every preference, so it gets
-    /// four times that (ROADMAP D50); a layout snapshot holds spaces, items,
-    /// and a store manifest, so it gets 1 MiB (ROADMAP D39).
+    /// four times that (ROADMAP D50); a layout snapshot or layout template
+    /// holds spaces, items, and rules, so it gets 1 MiB (ROADMAP D39, D48).
     pub fn max_bytes(self) -> u64 {
         match self {
             Self::Theme | Self::Colors | Self::Effect => 64 * 1024,
             Self::Settings => 256 * 1024,
-            Self::Snapshot => 1024 * 1024,
+            Self::Snapshot | Self::Layout => 1024 * 1024,
         }
     }
 

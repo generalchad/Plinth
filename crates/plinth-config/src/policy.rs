@@ -7,6 +7,8 @@
 //! layers (`HKLM` and `HKCU`); this module parses, merges (`HKLM` wins over
 //! `HKCU`), and overlays them without any OS dependency.
 
+pub use plinth_core::LayoutTemplateMode;
+
 use crate::schema::{IconDownloads, WindowSettings};
 
 /// The Windows registry subkey under `HKLM` and `HKCU` holding Plinth policies.
@@ -119,17 +121,6 @@ pub const POLICIES: &[PolicySpec] = &[
         kind: PolicyValueKind::Enum(LAYOUT_TEMPLATE_MODE_VALUES),
     },
 ];
-
-/// How a policy-deployed layout template manages spaces (ROADMAP F-84, D48).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LayoutTemplateMode {
-    /// Template spaces cannot be moved, resized, deleted, or re-pointed.
-    Locked,
-    /// Users may arrange spaces; the template owns their contents.
-    Flexible,
-    /// Applied once as a seed, then fully editable.
-    Unlocked,
-}
 
 /// One raw registry value supplied by the platform reader.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

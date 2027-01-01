@@ -16,6 +16,7 @@ const FILE_NAME: &str = "plinth.toml";
 const PORTABLE_MARKER: &str = "plinth.portable";
 const STORAGE_DIR: &str = "storage";
 const ICONS_DIR: &str = "icons";
+const LAYOUT_CACHE_FILE: &str = "layout-template.cache.toml";
 
 #[derive(Debug, Clone)]
 pub struct ConfigStore {
@@ -96,6 +97,16 @@ impl ConfigStore {
     /// the storage is: a cache does not roam.
     pub fn icons_dir(&self) -> &Path {
         &self.icons
+    }
+
+    /// Local cache file for the last good workplace layout template loaded
+    /// from a policy path or UNC share (ROADMAP F-84, D48). Kept in local data
+    /// beside `icons`/`storage` (never inside `layouts/`, so `list` ignores it).
+    pub fn layout_cache_path(&self) -> PathBuf {
+        self.icons
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join(LAYOUT_CACHE_FILE)
     }
 
     /// Where packs of `kind` live: a folder beside the config, so a scratch

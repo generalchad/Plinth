@@ -36,6 +36,7 @@ mod space_look;
 mod space_persist;
 mod space_settings;
 pub mod tabs;
+pub mod template;
 pub mod text;
 pub mod theme;
 pub mod typography;
@@ -93,6 +94,10 @@ pub use tabs::{
     DEFAULT_TAB_SIZE, Paginate, TAB_SIZE_RANGE, TabMembership, TabOrientation, TabSettings,
     clamp_page, group_page_count, group_page_items, group_page_labels, group_page_projection,
     page_count, page_grouping, page_items, page_labels, page_projection, page_range,
+};
+pub use template::{
+    AppliedTemplate, LayoutTemplateMode, MAX_TEMPLATE_SOURCE_CHARS, TemplatePageLink,
+    TemplateSpaceLink,
 };
 pub use theme::{
     BUILTIN_THEMES, Backdrop, BorderSource, BuiltinTheme, Color, ColorScheme, ContentWellInsets,

@@ -9,7 +9,7 @@
 //! deleting or overwriting user files.
 
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,7 @@ use crate::geometry::Rect;
 use crate::id::{ItemId, SpaceId};
 use crate::layout::{GridSpec, TITLE_HEIGHT_RANGE};
 use crate::page::Page;
+use crate::source::SpaceSource;
 use crate::space::Space;
 
 /// Maximum number of spaces retained when loading an untrusted layout snapshot.
@@ -99,6 +100,59 @@ impl LayoutSnapshot {
             layout: desktop.layout,
             pages: desktop.pages,
             spaces: desktop.spaces,
+        }
+    }
+
+    /// Rewrites lens folder paths and normal-space item paths in place,
+    /// keeping `Space`'s internals encapsulated inside `plinth-core`.
+    ///
+    /// - `map_lens_path(space_id, path)` returns `Some(new_path)` to update
+    ///   the lens root, or `None` to remove that lens from the snapshot.
+    /// - `map_item_path(space_id, path)` returns `Some(new_path)` to update
+    ///   an item's path, or `None` to omit that item from its space.
+    ///
+    /// Tab groups are repaired afterwards in case a dropped lens belonged to
+    /// one.
+    pub fn rewrite_paths(
+        &mut self,
+        mut map_lens_path: impl FnMut(SpaceId, &Path) -> Option<PathBuf>,
+        mut map_item_path: impl FnMut(SpaceId, &Path) -> Option<PathBuf>,
+    ) {
+        let mut kept_spaces = Vec::with_capacity(self.spaces.len());
+        let mut dropped_any_space = false;
+        for mut space in std::mem::take(&mut self.spaces) {
+            let space_id = space.id;
+            match &mut space.source {
+                SpaceSource::Folder(view) => match map_lens_path(space_id, &view.path) {
+                    Some(new_path) => {
+                        view.path = new_path;
+                        space.items.clear();
+                        kept_spaces.push(space);
+                    }
+                    None => {
+                        dropped_any_space = true;
+                    }
+                },
+                SpaceSource::Items => {
+                    let mut kept_items = Vec::with_capacity(space.items.len());
+                    for mut item in space.items.drain(..) {
+                        if let Some(new_path) = map_item_path(space_id, &item.path) {
+                            item.path = new_path;
+                            kept_items.push(item);
+                        }
+                    }
+                    space.items = kept_items;
+                    kept_spaces.push(space);
+                }
+            }
+        }
+        if dropped_any_space {
+            let mut desktop = Desktop::new();
+            desktop.spaces = kept_spaces;
+            desktop.repair_tab_groups();
+            self.spaces = desktop.spaces;
+        } else {
+            self.spaces = kept_spaces;
         }
     }
 

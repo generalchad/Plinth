@@ -1,0 +1,17 @@
+format = 99
+name = "Future template"
+revision = 5
+mode = "flexible"
+apply = "every_start"
+future_top_level = true
+
+[layout.layout]
+gap = 8
+
+[[layout.spaces]]
+id = 1
+title = "Shared Docs"
+rect = { x = 16, y = 16, width = 320, height = 240 }
+
+[layout.spaces.source.folder]
+path = "{OneDrive}/Team"
