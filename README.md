@@ -1,18 +1,22 @@
 <div align="center">
-  <img src="docs/media/logo.png" width="80" height="80" alt="">
+  <img src="docs/media/logo.png" width="84" height="84" alt="Plinth logo">
   <h1>Plinth</h1>
-  <p><strong>Spaces for your shortcuts, live views of your folders, and instant filtering, right on the Windows desktop.</strong></p>
+  <p><strong>Native desktop spaces, live folder lenses, multi-page layouts, and instant search — right on your Windows desktop.</strong></p>
   <p>
     <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-236548?style=flat-square"></a>
-    <a href="https://github.com/generalchad/Plinth/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/generalchad/Plinth?style=flat-square&amp;label=release&amp;color=4154ab"></a>
+    <a href="https://github.com/generalchad/Plinth/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/generalchad/Plinth?include_prereleases&amp;style=flat-square&amp;label=release&amp;color=4154ab"></a>
     <img alt="Platform: Windows 10 and 11, x64 and ARM64" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011%20x64%20%26%20ARM64-0067b8?style=flat-square">
+    <img alt="Offline and zero telemetry" src="https://img.shields.io/badge/telemetry-none%20%C2%B7%20offline--first-2d6a4f?style=flat-square">
   </p>
   <p>
-    <a href="https://github.com/generalchad/Plinth/releases/latest"><strong>Download for Windows</strong></a> ·
+    <a href="#download-for-windows"><strong>Download for Windows</strong></a> ·
     <a href="#key-features">Features</a> ·
-    <a href="#theme-demo">Theme demo</a> ·
+    <a href="#pages-overview-and-keyboard-flow">Pages &amp; Overview</a> ·
+    <a href="#animations">Animations</a> ·
+    <a href="#theme-showcase">Themes</a> ·
+    <a href="#workplace-deployment">Enterprise</a> ·
     <a href="#usage--shortcuts">Shortcuts</a> ·
-    <a href="#build-from-source">Build from source</a>
+    <a href="#build-from-source">Build</a>
   </p>
   <!-- Hero media slot. Keep the light and dark captures at the same aspect ratio. -->
   <picture>
@@ -21,35 +25,37 @@
   </picture>
 </div>
 
+<br>
+
+**Plinth** *(formerly DeskSpace)* is a free, open-source desktop organizer for Windows 10 and 11 written in native Rust on Win32, Direct2D, and DirectWrite — no browser engine, no background runtime, no account, and zero telemetry.
+
+| | |
+| --- | --- |
+| **Native & tiny** | `plinth.exe` is ~6 MB with GPU-accelerated Direct2D rendering and a sub-1 MB watchdog that restores Explorer icons automatically if anything ever stops unexpectedly. |
+| **Spaces & live lenses** | Group shortcuts into movable **spaces**, or pin live **lenses** directly to real folders with Explorer views, clickable breadcrumbs, filter tabs, and indexed folder sizes. |
+| **Pages, overview & keyboard flow** | Switch named desktop pages per monitor, drag miniature spaces across monitors in the interactive **Desktop overview map**, search everything with **Find anything**, or navigate entirely by keyboard. |
+| **Personal to enterprise** | Run portable from a USB drive, restyle your desktop from Windows 95 to Windows 11 Acrylic, or deploy silently across shared PCs with the machine-wide x64 MSI, ADMX policies, and layout templates. |
+
+---
+
 ## Key Features
 
-Plinth (formerly DeskSpace) is a free, open-source desktop organizer for Windows.
-A **space** holds the shortcuts you choose. A **lens** shows a folder and keeps
-up as files arrive and leave.
+### Spaces that fold, snap, stack, and fade
 
-### Spaces that fold, snap, and stack
+Double-click a title bar to fold any space down to its header, or shrink folded spaces into compact pills that unfold on hover and tuck back away when you move on (**Settings → All spaces → Folding**).
 
-Double-click a title bar to fold a space down to its header. Double-click again,
-and it opens exactly as you left it.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/fold.gif" alt="Three spaces: Apps, Quick access, and a Projects folder in Details view. The Projects and Apps spaces roll up to their title bars and roll back down."></td>
+    <td width="50%"><img src="docs/media/fold-hover.gif" alt="Three compact pills along the top of the desktop. Pointing at each one unfolds it to show apps, photo thumbnails, and recent documents, then it folds away."></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Double-click to fold</strong></td>
+    <td align="center"><strong>Compact hover pills</strong></td>
+  </tr>
+</table>
 
-![Three spaces: Apps, Quick access, and a Projects folder in Details view. The Projects and Apps spaces roll up to their title bars and roll back down.](docs/media/fold.gif)
-
-A folded space can shrink to a compact pill that opens when you point at it or
-click it, and folds again when you move on. In **Settings → All spaces → Folding**,
-turn on **Compact when folded** and set **Open when folded** to **Hover**.
-To try this on just one space or lens, select it in Settings and choose
-**Folding → Customize**. Tab groups keep their full width.
-
-![Three compact pills along the top of the desktop. Pointing at each one unfolds it to show apps, photo thumbnails, and recent documents, then it folds away.](docs/media/fold-hover.gif)
-
-Drag a space by its title bar and resize it from any edge. Edges snap to nearby
-spaces, and guides measure the gaps so rows line up. Hold `Alt` to place a space
-freely. Right-drag on empty desktop space to draw a lasso and create a new space
-or lens right there (or gather the enclosed desktop items into it in one
-**Undo**). Drop one title bar onto another to stack spaces as tabs. In **Settings →
-Plinth → General**, **Open items with** can match Explorer's single-click option
-(or always use single-click or double-click), selecting on hover after Windows'
-hover delay and underlining the hovered item's label.
+Drag a space by its title bar and resize it from any edge — neighbors snap cleanly with live pixel measuring guides (hold `Alt` to place freely). Drop one title bar onto another to stack spaces as tabs, `Ctrl`+click (or drag a marquee) to move, lock, fold, or delete multiple spaces together, or right-drag on empty desktop space to draw a new space or lens right where you want it. Shake an unlocked title bar side to side to tidy its icons, use the **Arrange** submenu to snap/fold/unfold all spaces in one **Undo**, or toggle **Pause desktop takeover** from the tray whenever you want Explorer's icons back temporarily.
 
 <table>
   <tr>
@@ -57,128 +63,104 @@ hover delay and underlining the hovered item's label.
     <td width="50%"><img src="docs/media/tabs.gif" alt="Documents and Pictures are dragged onto the Projects title bar and become tabs of one space."></td>
   </tr>
   <tr>
-    <td align="center">Snap to neighbors</td>
-    <td align="center">Stack as tabs</td>
+    <td align="center"><strong>Snap with measuring guides</strong></td>
+    <td align="center"><strong>Stack spaces as tabs</strong></td>
   </tr>
 </table>
 
-### Lenses: live folders, filtered as you type
+Keep your wallpaper front and center with **Inactive opacity** (under **Settings → All spaces → Background**) and **Title bar visibility** (**Always**, **On hover**, or **Hidden**, plus **Left**, **Center**, or **Right** title alignment). Dimmed spaces stay out of the way until you glide over or focus them, then fade smoothly back to full clarity and reveal their title bar.
 
-Point a lens at Downloads, a project, or any other folder. It updates as files
-change, opens subfolders in place, and goes back with `Backspace` (or click—and even drop files onto—any ancestor in the `Title › Sub › Sub2` breadcrumb). Add filter
-tabs such as Pictures or Documents, or show only recent files.
+<p align="center">
+  <img src="docs/media/hover-fade.gif" width="760" alt="Three spaces dimmed over a vivid wallpaper smoothly illuminate to full opacity and reveal their title bars as the pointer glides across Apps, Developer, and Tools.">
+</p>
 
-Press `Ctrl+F` in any space or lens and start typing. The view narrows with each
-letter. `Esc` clears the query, and a second `Esc` closes the filter. Normal
-spaces also accept persistent **Show only** and **Hide** wildcard patterns under
-**Settings → Items** without moving or deleting stored files.
+---
 
-![A Downloads lens with sixteen files. Typing jpg leaves four pictures, and typing pdf leaves two PDFs. Pressing Esc brings every file back.](docs/media/filter.gif)
+### Live lenses, filtering, smooth zoom, and item glide
 
-Each space and lens offers Explorer's views: icons at any size, List, Details,
-Tiles, and Content. `Ctrl` + mouse wheel moves smoothly through all of them.
-`Ctrl+Shift+1` to `Ctrl+Shift+8` jump straight to one, as in Explorer.
+Point a **lens** at Downloads, a project folder, or any directory. It updates live as files arrive and leave, highlights newly arrived files with a subtle dot, opens subfolders in place with clickable (and drop-friendly!) `Workspace › Design › Mockups` breadcrumbs, and goes back with `Backspace`.
 
-With Everything 1.5 running, a lens can show indexed folder sizes alongside
-file sizes in Details, Tiles, and Content. Plinth leaves the size blank if the
-index has no answer or takes too long. It never scans subfolders for totals.
-Windows picks the units for each size and for the selected files' total.
+Press `Ctrl+F` in any space or lens to filter as you type (`Esc` clears, second `Esc` closes), or `Ctrl` + mouse wheel to glide seamlessly across icon sizes and Explorer's views (**Large icons**, **Small icons**, **List**, **Details**, **Tiles**, **Content**, and `Ctrl+Shift+1`–`8`). When Everything 1.5 is running, lenses also show indexed folder sizes in Details, Tiles, and Content without ever scanning subfolders on disk.
 
-A space fits its items in every view, and grows and shrinks as they change.
-Once you resize it, it keeps your size; right-click it and choose **Fit to
-contents** to have it fit again. For a lens, switch to **Details** first. Fit adjusts
-the columns and the lens width to the folder's data while keeping its height and your place in the
-list. Plinth asks before using more than 30% of the available screen area
-or when the content would extend past it. Choose **Continue** to fit within
-the screen and scroll through any overflow.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/filter.gif" alt="A Downloads lens with sixteen files. Typing jpg leaves four pictures, and typing pdf leaves two PDFs. Pressing Esc brings every file back."></td>
+    <td width="50%"><img src="docs/media/zoom.gif" alt="Ctrl and the mouse wheel zoom a Projects lens from large icons down to small icons, then through List, Details, Tiles, and Content views."></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Instant inline <code>Ctrl+F</code> filtering</strong></td>
+    <td align="center"><strong>Smooth zoom across every Explorer view</strong></td>
+  </tr>
+</table>
 
-![Ctrl and the mouse wheel zoom a Projects lens from large icons down to small icons, then through List, Details, Tiles, and Content views.](docs/media/zoom.gif)
+Normal spaces also support non-destructive **Show only** and **Hide** wildcard filters (under **Settings → Items** — hiding unmatched shortcuts from view without moving or deleting them), custom **Icon tint** (monochrome shades of your color or your wallpaper), and **Wallpaper-tinted backgrounds**.
 
-### Make a space from your apps
+<p align="center">
+  <img src="docs/media/v06-highlights.png" width="100%" alt="Three side-by-side spaces: a normal space with an active wildcard filter and magnifier title badge, a monochrome cyan icon-tinted space, and a folder lens showing Workspace > Design > Mockups clickable breadcrumbs with thumbnails.">
+</p>
 
-Choose **New collection…** in the tray menu. In the window that opens, pick a
-theme such as **Games**, **Work and office**, or **Creating**, then a
-collection. Some gather several kinds of app, such as **Gaming**,
-**Productivity**, or **Email & communication**. Others hold one kind, such as
-**Web browsers**, **Photo editing**, or **Smart home**. The window shows only
-the collections you have apps for, with a preview of the space each would
-open.
+Sorting, running **Arrange**, shaking to tidy, or receiving live folder updates smoothly glides items into their new slots while respecting Windows' **Animation effects** setting:
 
-Plinth lists the installed apps it found. **Games** has only games, and
-**Gaming** adds launchers such as Steam and Epic Games. Games in your Steam
-libraries are found even when they have no Start menu entry. Plinth knows apps
-by name and looks nothing up online, so add one it does not know with **New
-shortcut**.
+<p align="center">
+  <img src="docs/media/item-glide.gif" width="760" alt="A Projects folder lens in Details view sorting by Type and Name as file and folder rows smoothly glide into their new order.">
+</p>
 
-Uncheck what you do not want, pick a view and a layout, and choose **Apply** to
-open a space with shortcuts to the rest. Games start as a list and other apps
-as icons. Your apps and their own shortcuts are not changed, and one **Undo**
-removes the space.
+---
 
-The last theme, **Folders**, opens a lens instead, on your **Downloads**,
-**Documents**, **Pictures**, **Music**, or **Videos** folder. Pictures and
-videos start as large thumbnails, and the others as rows with sizes and dates.
+### Pages, overview, and keyboard flow
 
-Plinth can also suggest apps for a new space from its name. Turn on **Suggest
-apps for a new space** in **Settings → All spaces → New spaces**, then name a new
-space **Games**, **Photo editing**, or **School**, and choose from the apps you
-have for it. A name such as **Projects**, which could hold anything, brings up
-nothing, and neither does a lens.
+#### Multi-page desktop layouts
 
-### Organize your desktop
+Keep separate layouts — such as **Work**, **Tools**, and **Media** — on each monitor without duplicating or moving a single file on disk. Manage pages in **Settings → Plinth → Pages**, pin shared spaces across every page (**Position → Pin to all pages**), and switch with the floating bottom-center switcher bar, tray menu, hotkeys, or optional empty-desktop swipe/tilt gestures using **Instant**, **Fade**, or **Fly** transitions.
 
-Choose **Organize desktop…** in the tray menu to clear loose files off your
-desktop. Plinth suggests moving pictures to **Pictures**, documents to a
-**Plinth Bin** folder in **Documents**, music to **Music**, and videos to
-**Videos**, with a lens on each folder. Folders, shortcuts, installers, and
-other files stay where they are, and so does anything already in a space or
-lens.
+<p align="center">
+  <img src="docs/media/pages.gif" width="760" alt="A pinned space stays anchored on the left while desktop pages fly smoothly between Work, Tools, and Media with the floating bottom-center page switcher pill.">
+</p>
 
-Uncheck what you want to keep on the desktop, pick one of four layouts, and see
-the result in a preview. Nothing changes until you choose **Apply**. Plinth
-never deletes or replaces a file, tells you about any it could not move, and
-puts everything back with one **Undo**.
+#### Interactive Desktop overview map
 
-### Sort incoming desktop files
+Open the native Direct2D **Desktop overview** from the tray menu, any space's `Plinth` submenu, or a configurable global hotkey. View every connected monitor in true virtual-desktop proportions (plus a **Parked** strip for disconnected-monitor spaces), click page pills to switch pages live, drag unlocked miniature spaces within or across monitors in a single **Undo**, or jump straight to any space with a click or `Arrows`/`Tab` + `Enter`.
 
-Open **Settings → Plinth → Rules**. For example, send `Invoice-*.pdf` to a
-lens on your invoices folder. To keep one file on the desktop, put a
-**Leave on desktop** rule for it above the broader match. The first match
-wins. You can also match by extension or by how long ago a file was created.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/overview-map.png" alt="Plinth's native Direct2D Desktop overview map displaying Display 1, Work/Tools/Media page pills, and miniature Apps, Quick access, Projects, and folded Archive spaces."></td>
+    <td width="50%"><img src="docs/media/overview.gif" alt="Opening the Desktop overview overlay via hotkey, navigating across miniature spaces with the keyboard, and jumping directly to a space."></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Full monitor &amp; page overview</strong></td>
+    <td align="center"><strong>Live jump, switch &amp; rearrange</strong></td>
+  </tr>
+</table>
 
-A lens moves the file into its folder. A regular space takes a Windows
-shortcut (`.lnk`) into Plinth storage. For other files it adds a shortcut
-and leaves the original where it is. **New space** creates a space on the
-first successful match and reuses it. If you delete the destination, edit
-the rule to choose another one.
+#### Find anything & cross-space keyboard navigation
 
-Choose **Apply rules to new desktop files** and **Apply** to start watching
-your personal desktop, even with desktop takeover off. Existing files stay
-put. Plinth waits for new files to finish writing and skips folders, hidden
-and system files, partial downloads and files still in use.
+Bind a global **Find anything** hotkey to search across every space, inactive tab, folded space, and loaded lens from above any app (`Enter` opens, `Shift+Enter` reveals and selects). Or drive your entire desktop without touching the mouse: bind **Focus desktop spaces**, cycle visible spaces and the taken-over desktop with `F6` / `Shift+F6`, switch tabs with `Ctrl+Tab`, jump spatially across monitors with `Ctrl+Shift+Arrows`, unfold a focused space with `Enter`, and press `Esc` twice to clear selection and release focus.
 
-To sort existing files, apply your edits and choose **Run rules now**.
-Review the destinations, uncheck any files to skip, then choose **Apply**.
-Plinth saves a layout snapshot first. One **Undo** reverses the run.
-You can do this with automatic sorting off.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/find-anything.gif" alt="Find anything global search pop-up filtering live across spaces and lenses as 'plan' and 'calc' are typed."></td>
+    <td width="50%"><img src="docs/media/keyboard-nav.gif" alt="Keyboard focus ring moving from Apps to Tools to a folded Utilities space via F6, then unfolding Utilities with Enter."></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Global <code>Find anything</code> search</strong></td>
+    <td align="center"><strong>Mouse-free cross-space keyboard navigation</strong></td>
+  </tr>
+</table>
 
-### Desktop pages
+---
 
-Keep separate layouts such as **Work**, **Gaming**, and **Media** on each
-monitor without duplicating files on disk. Manage pages in **Settings → Plinth
-→ Pages** or from the tray's **Pages** menu, assign a space under **Position →
-Page**, and choose **Position → Pin to all pages** for spaces that should stay
-visible everywhere. Switch pages from the floating bottom-center page switcher
-bar, the tray menu, configurable global hotkeys, or optional empty-desktop
-horizontal tilt/swipe gestures (middle-drag or `Alt`+drag on empty space), with
-**Instant**, **Fade**, or **Fly** transitions.
+### Collections, desktop cleanup, and auto-sort rules
 
-### Privacy mode
+- **Make a space from your apps (`New collection…`):** pick from ~100 curated offline collections across eight themes — discovering Start Menu apps plus installed **Steam**, **Epic Games Store**, and **GOG / GOG Galaxy** titles automatically, or open ready-made **Folders** lenses on Downloads, Documents, Pictures, Music, and Videos. Turn on **Suggest apps for a new space** in **Settings → All spaces → New spaces** to get suggestions as soon as you name a new space.
+- **Organize your desktop (`Organize desktop…`):** clear loose files into Pictures, Documents (`Plinth Bin`), Music, and Videos with matching lenses. Compare four live layout previews before clicking **Apply** — nothing is deleted or overwritten, and one **Undo** puts everything back.
+- **Automatic desktop rules (`Settings → Plinth → Rules`):** route incoming files like `Invoice-*.pdf` by wildcard, extension, or age into lenses or spaces (or mark exceptions **Leave on desktop**), even with desktop takeover off. Use **Run rules now** to preview and sort existing files with an automatic pre-run safety snapshot and single-step **Undo**.
+- **Multi-step Undo history & Snapshots:** **Undo** in the tray and space menus lists recent changes so you can roll back several steps at once; export and restore full layout snapshots and settings backups anytime.
 
-Blur icons and turn names into bars before you share your screen or step away.
-Point at a space to reveal it. Move the pointer away, and it masks again. Turn
-privacy on for one space from its menu, or for every space from the tray or a
-hotkey. A space can also hide from screen capture altogether.
+---
+
+### Privacy mode and presentation guard
+
+Blur icons and replace labels with clean bars before screen sharing or stepping away. Point at any masked space to reveal it momentarily, hide spaces completely from screen capture (`Exclude from screen capture`), double-click empty desktop space to **Quick-hide** (or auto-hide after idle), and turn on **Hide spaces while presenting** to step aside automatically during fullscreen apps and presentations.
 
 <table>
   <tr>
@@ -186,79 +168,94 @@ hotkey. A space can also hide from screen capture altogether.
     <td width="50%"><img src="docs/media/privacy.gif" alt="The pointer moves over each masked space in turn, and only that space shows its names and icons."></td>
   </tr>
   <tr>
-    <td align="center">Masked</td>
-    <td align="center">Point to reveal</td>
+    <td align="center"><strong>Masked for screen sharing</strong></td>
+    <td align="center"><strong>Point to reveal</strong></td>
   </tr>
 </table>
 
-### Animations
+---
 
-Pick how spaces appear and disappear, how a deleted space leaves, and how a space
-folds. Set each in **Settings → All spaces → Animations**, with its own duration.
-To change the effects for one space or lens, select it and choose
-**Animations → Customize**. **Follow All spaces** restores the shared effects.
-Folding offers Roll, Scroll, and Magic lamp. You can also drop declarative
-`.plinth-effect.toml` effect packs into the `effects` folder beside your
-settings file (see the examples in `assets/effects/`): compatible packs appear
-in the Effect lists, and Roll-compatible packs can also be used for Fold. When
-Windows' **Animation effects** setting is off, Plinth does not animate.
+## Animations
+
+Customize how spaces appear and disappear, how deleted spaces exit, and how spaces fold (**Settings → All spaces → Animations**, globally or per space). On Windows 11 composition spaces, **Burn** renders GPU-accelerated DirectComposition flames, bloom, and rising heat haze above the burning edge. You can also drop declarative `.plinth-effect.toml` recipe files into the `effects` folder beside your settings file (examples ship in `assets/effects/`). All animations respect Windows' **Animation effects** preference and pace smoothly on high-refresh 120/144/240 Hz displays.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/media/effect-roll.gif" width="260" alt="A space rolls up into its title bar and rolls back down."><br>Roll</td>
-    <td align="center"><img src="docs/media/effect-fade.gif" width="260" alt="A space fades out and back in."><br>Fade</td>
-    <td align="center"><img src="docs/media/effect-pixelate.gif" width="260" alt="A space breaks into coarse pixels and rebuilds."><br>Pixelate</td>
+    <td align="center"><img src="docs/media/effect-roll.gif" width="260" alt="A space rolls up into its title bar and rolls back down."><br><strong>Roll</strong></td>
+    <td align="center"><img src="docs/media/effect-fade.gif" width="260" alt="A space fades out and back in."><br><strong>Fade</strong></td>
+    <td align="center"><img src="docs/media/effect-pixelate.gif" width="260" alt="A space breaks into coarse pixels and rebuilds."><br><strong>Pixelate</strong></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/media/effect-gradient.gif" width="260" alt="A soft gradient wipes the space away and back."><br>Gradient</td>
-    <td align="center"><img src="docs/media/effect-dissolve.gif" width="260" alt="A space dissolves into scattered specks and reforms."><br>Dissolve</td>
-    <td align="center"><img src="docs/media/effect-fly.gif" width="260" alt="A space slides down out of view and flies back up into place."><br>Fly</td>
+    <td align="center"><img src="docs/media/effect-gradient.gif" width="260" alt="A soft gradient wipes the space away and back."><br><strong>Gradient</strong></td>
+    <td align="center"><img src="docs/media/effect-dissolve.gif" width="260" alt="A space dissolves into scattered specks and reforms."><br><strong>Dissolve</strong></td>
+    <td align="center"><img src="docs/media/effect-fly.gif" width="260" alt="A space slides down out of view and flies back up into place."><br><strong>Fly</strong></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/media/effect-crt.gif" width="260" alt="A space collapses to a bright line like an old CRT screen turning off, then on."><br>CRT</td>
-    <td align="center"><img src="docs/media/effect-burn.gif" width="260" alt="A space burns away behind a glowing edge and returns."><br>Burn</td>
-    <td align="center"><img src="docs/media/effect-bounce.gif" width="260" alt="A space lifts away, then drops back in and settles with a bounce."><br>Bounce</td>
+    <td align="center"><img src="docs/media/effect-crt.gif" width="260" alt="A space collapses to a bright line like an old CRT screen turning off, then on."><br><strong>CRT</strong></td>
+    <td align="center"><img src="docs/media/effect-burn.gif" width="260" alt="A space burns away behind GPU-accelerated flames and rising heat haze on Windows 11, then burns back in."><br><strong>Burn</strong> *(GPU Win11)*</td>
+    <td align="center"><img src="docs/media/effect-bounce.gif" width="260" alt="A space lifts away, then drops back in and settles with a bounce."><br><strong>Bounce</strong></td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/media/effect-scroll.gif" width="260" alt="A space scrolls up into its header like a window blind."><br>Scroll</td>
-    <td align="center"><img src="docs/media/effect-magic-lamp.gif" width="260" alt="A space bends and pours into a corner like a genie into its lamp, then flows back out."><br>Magic lamp</td>
-    <td align="center"><img src="docs/media/effect-black-hole.gif" width="260" alt="A space spins into a black hole that shrinks to a point, then spins back out."><br>Black hole</td>
+    <td align="center"><img src="docs/media/effect-scroll.gif" width="260" alt="A space scrolls up into its header like a window blind."><br><strong>Scroll</strong></td>
+    <td align="center"><img src="docs/media/effect-magic-lamp.gif" width="260" alt="A space bends and pours into a corner like a genie into its lamp, then flows back out."><br><strong>Magic lamp</strong></td>
+    <td align="center"><img src="docs/media/effect-black-hole.gif" width="260" alt="A space spins into a black hole that shrinks to a point, then spins back out."><br><strong>Black hole</strong></td>
   </tr>
 </table>
 
-### Make it yours
+---
 
-In Settings, press **Ctrl+F** to find a setting by name or choice. Try
-**hover** or **compact**, then select a result to jump to its control.
+## Theme Showcase
 
-Style every space at once from **All spaces**, or give one space its own look.
-Choose the backdrop (Acrylic, Blur, Mica, Clear glass, or Solid), tint, corners,
-border, shadow, icon size, labels, and a font for each kind of text. **Icon
-tint** draws every icon in shades of one color, your own or your wallpaper's,
-and a space's background can take the color of the wallpaper it is over.
-Save the look as a theme file to share it, then load it from Settings or apply
-it from a script. To share only colours (tint, text, selection rectangle, border
-color/source, and accent usage) without changing layout, backdrop, or chrome,
-use **Save colors…** and **Load colors…** in **Settings → Theme & colors**.
-Colour-scheme files (`.plinth-colors.toml`) live in the `colors` folder beside
-your settings file (`%APPDATA%\Plinth\Plinth\config\colors`, or beside
-`plinth.exe` in portable mode).
+Style every space at once from **All spaces** or give individual spaces their own distinct look. In **Settings**, press `Ctrl+F` to jump to any control by name, pair optional **Light theme** and **Dark theme** presets that follow Windows automatically, share full themes (`.plinth-theme.toml`) or colour-only schemes (`.plinth-colors.toml`), or apply any preset from a script with `--verb apply-theme`.
 
 <p align="center">
-  <img src="docs/media/settings-themes.png" width="560" alt="The Plinth Settings window on the All spaces Theme and colors page, with the Theme list open on thirteen saved themes.">
+  <img src="docs/media/settings-themes.png" width="760" alt="Plinth Settings window with Ctrl+F search, dark Mica chrome, Light and Dark theme pairs, wallpaper tinting, and the built-in OS-era and modern Themes dropdown open.">
 </p>
 
-### Theme demo
+### Built-in Windows era & modern presets
 
-![A light silver Acrylic look with Bahnschrift titles: Studio, Notes, and Web and mail spaces of app icons.](docs/media/theme-spectral-silver.png)
+Plinth ships with **15 built-in themes** spanning Windows history and modern glass palettes — all selectable directly in **Settings → Theme & colors**:
 
-![Near-black Acrylic with pale blue text: a Launch space of developer tools beside a Documents folder in Details view.](docs/media/theme-moonlight-black.png)
+![Windows Vista 2007 Aero Glass theme with translucent glass title bars and diagonal sheen across Workspace, Utilities, and Development spaces.](docs/media/theme-windows-vista.png)
+<p align="center"><sub><strong>Windows Vista</strong> — 2007 Aero Glass with top highlight and diagonal sheen</sub></p>
 
-![Three red spaces with dark title bars for Workspace, Utilities, and Development.](docs/media/plinth-crimson.png)
+![Windows XP Frutiger Aero theme with glossy blue gradient title bars and crisp borders across Workspace, Utilities, and Development spaces.](docs/media/theme-windows-xp.png)
+<p align="center"><sub><strong>Windows XP (Frutiger Aero)</strong> — Glossy Luna gradient title bars and bright glass body</sub></p>
+
+![Windows 95-98 classic theme with 3D beveled borders, solid blue title bars, and white sunken content wells.](docs/media/theme-windows-95.png)
+<p align="center"><sub><strong>Windows 95–98</strong> — Classic 3D beveled frames and sunken content wells</sub></p>
+
+![Obsidian Glass built-in theme with deep dark translucent Acrylic panels over the dark bloom wallpaper.](docs/media/theme-obsidian-glass.png)
+<p align="center"><sub><strong>Obsidian Glass</strong> — Deep dark translucent Windows 11 Acrylic</sub></p>
+
+![Nord Frost built-in theme with cool slate-blue glass panels.](docs/media/theme-nord-frost.png)
+<p align="center"><sub><strong>Nord Frost</strong> — Arctic slate-blue frosted panels</sub></p>
+
+![Catppuccin Mocha built-in theme with warm dark Mocha glass panels over a colorful wallpaper.](docs/media/theme-catppuccin-mocha.png)
+<p align="center"><sub><strong>Catppuccin Mocha</strong> — Warm dark developer palette</sub></p>
+
+![Matcha Mist built-in theme with soft sage-green light panels.](docs/media/theme-matcha-mist.png)
+<p align="center"><sub><strong>Matcha Mist</strong> — Soft sage light theme</sub></p>
+
+### Custom theme gallery
+
+Mix backdrops (**Acrylic**, **Blur**, **Mica**, **Clear glass**, **Solid**), custom fonts, corner radii, borders, scroll bars, and shadows to build your own look:
 
 ![A pale frosted Basecamp space of apps beside six folded pills: Trail maps, Gear list, Permits, Photos, Weather, and Contacts.](docs/media/theme-glacier.png)
 
 ![A green-on-black terminal look in Cascadia Mono: a /usr/bin list of tools beside a ~/projects folder in Details view.](docs/media/theme-phosphor.png)
+
+![Clear glass with magenta borders over a vivid wallpaper: Play, Make, and Talk spaces in Bahnschrift capitals.](docs/media/theme-neon.png)
+
+![Three red spaces with dark title bars for Workspace, Utilities, and Development.](docs/media/plinth-crimson.png)
+
+<details>
+<summary><strong>Explore 12 more custom theme banners</strong> (Spectral Silver, Moonlight Black, Sakura, Cobalt, Gold, Amethyst, Paper, Ember, Aurora, Dusk, Lagoon, Copper)</summary>
+<br>
+
+![A light silver Acrylic look with Bahnschrift titles: Studio, Notes, and Web and mail spaces of app icons.](docs/media/theme-spectral-silver.png)
+
+![Near-black Acrylic with pale blue text: a Launch space of developer tools beside a Documents folder in Details view.](docs/media/theme-moonlight-black.png)
 
 ![Soft pink Acrylic with Candara titles: a Pictures folder of photo thumbnails beside a Create space.](docs/media/theme-sakura.png)
 
@@ -276,29 +273,36 @@ your settings file (`%APPDATA%\Plinth\Plinth\config\colors`, or beside
 
 ![Warm rose-brown panels in Sitka: an Evening reading folder in Tiles view beside an Unwind space.](docs/media/theme-dusk.png)
 
-![Clear glass with magenta borders over a vivid wallpaper: Play, Make, and Talk spaces in Bahnschrift capitals.](docs/media/theme-neon.png)
-
 ![A translucent blue-green desktop with small app icons and a folder lens in Tiles view.](docs/media/plinth-lagoon.png)
 
 ![Dark copper panels in Book Antiqua: a Ledger folder sorted by size beside a Workshop space.](docs/media/theme-copper.png)
 
-### Lightweight and native
+</details>
 
-- **Native.** Rust on Win32, Direct2D, and DirectWrite. No browser engine and no runtime to install.
-- **Small.** `plinth.exe` is about 6 MB. A separate watchdog under 1 MB restores Explorer's icons if Plinth stops unexpectedly.
-- **Responsive.** Background workers load icons and list folders, so the desktop keeps responding while a large folder opens.
-- **Private.** Organizing works offline, with no account and no telemetry. You can turn off update checks, and Plinth asks before it downloads icons.
+---
+
+## Workplace Deployment
+
+Plinth is built for managed workstations, classrooms, kiosks, and shared Windows fleets — completely offline with standard Windows administration primitives. See the full [Deployment Guide](docs/DEPLOYMENT.md) for step-by-step Intune, MECM/SCCM, and Group Policy setup.
+
+| Capability | Details |
+| --- | --- |
+| **Machine-wide x64 MSI** | Stable x64 releases publish `plinth_<version>_x64_en-US.msi` (`packaging/wix/main.wxs`) installing into `C:\Program Files\Plinth` with `STARTWITHWINDOWS=1`, opt-in `DESKTOPSHORTCUT=0`, and automatic in-app self-update disable on Program Files / read-only roots. |
+| **Group Policy & Intune ADMX** | Ship `packaging/policy/Plinth.admx` and `packaging/policy/en-US/Plinth.adml` to manage `HKLM\SOFTWARE\Policies\Plinth` with live reload, command-level locking, and `"Set by your organization"` indicators in Settings. |
+| **Layout templates** | Deploy `.plinth-layout.toml` templates (including from read-only UNC shares with local cache fallback) using known-folder tokens (`{Documents}`, `{Downloads}`, `{OneDrive}`) and `Locked`, `Flexible`, or `Unlocked` enforcement modes. |
+| **Shared-device cleanup** | Route loose desktop files on logon, by file age, or via `--verb clean-desktop` to an archive folder, space, lens, or policy-gated Recycle Bin — with dry-run reports, automatic pre-run snapshots, and single-step **Undo**. |
+
+---
 
 ## Installation & Quick Start
 
 ### Download for Windows
 
-On **Windows 10 or 11 (x64 or ARM64)**, open the [latest release](https://github.com/generalchad/Plinth/releases/latest)
-and choose the package for your PC under **Assets**.
+On **Windows 10 or 11 (x64 or ARM64)**, open the [latest release](https://github.com/generalchad/Plinth/releases/latest) (or [all releases](https://github.com/generalchad/Plinth/releases) for pre-releases) and choose the package for your PC under **Assets**:
 
-- **Installer.** Run `x64-setup.exe` (Intel/AMD) or `arm64-setup.exe` (Windows on ARM64), then open Plinth from Start. Installed copies can update themselves.
-- **Enterprise MSI.** Stable x64 releases also include a machine-wide WiX MSI (`x64_en-US.msi`) for silent Intune, SCCM, and Group Policy deployment; see the [Deployment Guide](docs/DEPLOYMENT.md) for MSI switches, ADMX policies, layout templates, and shared-device cleanup.
-- **Portable ZIP.** Extract `x86_64-pc-windows-msvc.zip` (x64) or `aarch64-pc-windows-msvc.zip` (ARM64) and run `plinth.exe`. Keep `plinth-watchdog.exe` beside it so it can restore Explorer's icons if Plinth exits unexpectedly. To run in portable mode (keeping the settings file, `storage`, `icons`, and packs beside `plinth.exe` with no registry writes), place an empty `plinth.portable` file beside `plinth.exe`.
+- **Per-user installer:** Run `x64-setup.exe` (Intel/AMD) or `arm64-setup.exe` (Windows on ARM64), then open Plinth from Start. Installs into `%LocalAppData%\Plinth.App` (separate from your config and stored shortcuts) with optional opt-in updates.
+- **Enterprise MSI:** Stable x64 releases also include a machine-wide WiX MSI (`x64_en-US.msi` + `.sha256`) for silent Intune, SCCM, and Group Policy deployment; see the [Deployment Guide](docs/DEPLOYMENT.md).
+- **Portable ZIP:** Extract `x86_64-pc-windows-msvc.zip` (x64) or `aarch64-pc-windows-msvc.zip` (ARM64) and run `plinth.exe` with `plinth-watchdog.exe` beside it. Place an empty `plinth.portable` file beside `plinth.exe` to keep settings, storage, icons, and packs beside the executable with zero registry writes.
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 [SignPath Foundation](https://signpath.org) *(pending approval; releases are
@@ -307,156 +311,123 @@ currently unsigned, so Windows SmartScreen may warn on first launch)*. See the
 [download verification guide](CODE_SIGNING_POLICY.md#verifying-a-download).
 
 **Coming from DeskSpace?** DeskSpace was renamed Plinth in version 0.4.2. The
-installer, and DeskSpace's own in-app update, replace DeskSpace with Plinth. On
-first launch, Plinth copies your DeskSpace settings and stored shortcuts and
-leaves the originals in place. If you used the DeskSpace ZIP, run the Plinth ZIP
-instead. The [changelog](CHANGELOG.md) lists what changed between releases.
+installer and DeskSpace's in-app update replace DeskSpace cleanly, copying your
+existing settings and stored shortcuts non-destructively on first launch. See the
+[changelog](CHANGELOG.md) for full release history.
 
 ### Set up your first desktop
 
-On first launch, **Keep my layout** leaves your desktop icons in place.
-**Create starter layout** adds an empty **Apps** space and a live view of
-**Downloads**. Neither choice moves files. Starting with Windows and checking
-for updates are optional. Closing the welcome window keeps your layout and
-leaves both options off.
+On first launch, **Keep my layout** leaves your desktop icons in place, while
+**Create starter layout** adds an empty **Apps** space and a live **Downloads**
+lens (neither choice moves files). Starting with Windows and checking for
+updates are separate opt-ins.
 
-If more than ten loose files could go to folders of their own, Plinth then asks
-once whether to review suggestions for organizing your desktop. See
-[Organize your desktop](#organize-your-desktop).
-
-1. If you chose **Keep my layout**, right-click the tray icon and choose **New space**. Right-click its title bar, choose **Rename**, and call it **Apps**.
-2. Right-click inside **Apps** and choose **New shortcut → From installed apps…**. Pick the apps you use most.
-3. If you need a Downloads lens, choose **New lens…** from the tray menu and select **Downloads**. Right-click an empty area of the lens and choose **New filter tab → Pictures**.
-4. Click in the lens, press `Ctrl+F`, and type part of a file name. Use `↑` or `↓` to pick a match and `Enter` to open it.
+1. Right-click the tray icon and choose **New space** (or right-drag a lasso directly on empty desktop space). Right-click the title bar to **Rename** it.
+2. Right-click inside the space and choose **New shortcut → From installed apps…**, or open **New collection…** from the tray menu to build themed app spaces in one click.
+3. Choose **New lens…** from the tray menu and pick **Downloads** or any project folder. Right-click inside the lens to add **Filter tabs** such as Pictures or Documents.
+4. Click in any space or lens, press `Ctrl+F`, and type part of a file name — use `↑` / `↓` and `Enter` to open it.
 
 > [!IMPORTANT]
-> **Where do dropped files go?** A space makes shortcuts to the files and folders you drop on it, and moves existing shortcut files into Plinth's storage. A lens shows a real folder, so dropping files there normally moves them into that folder. To choose, drag with the right mouse button and pick an action when you release.
+> **Where do dropped files go?** A normal **space** creates shortcuts to files and folders you drop on it and moves existing `.lnk` shortcut files into Plinth's managed storage. A **lens** mirrors a real folder live, so dropping files there moves them into that folder. Drag with the right mouse button anytime to choose **Move here**, **Copy here**, or **Create shortcuts here**.
 
-On a fresh install, Plinth also draws the desktop icons outside your spaces. To
-hand them back to Explorer, clear **Take over the desktop** in
+On a fresh install, Plinth draws loose desktop icons outside your spaces. To
+hand them back to Explorer temporarily, use **Pause desktop takeover** in the
+tray menu; to turn it off permanently, clear **Take over the desktop** in
 **Settings → Plinth → Desktop integration** and click **Apply**.
 
-If you use a screen reader, clear that setting: screen readers cannot read the
-icons Plinth draws, but they can read Explorer's. Items inside spaces cannot be
-read yet either way.
+*Accessibility note:* If you use a screen reader, clear **Take over the desktop** so screen readers can continue reading Explorer's desktop icons (UI Automation support for spaces is tracked on the roadmap).
 
 ### Build from source
 
-Plinth builds on Windows with [rustup](https://rustup.rs/), the x64 or ARM64
-MSVC toolchain, and the Windows SDK. Visual Studio Build Tools installs the
-compiler and SDK with the **Desktop development with C++** workload (add the
-**C++ ARM64 build tools** component to cross-compile for ARM64). Rustup picks
-up the pinned toolchain and targets from [`rust-toolchain.toml`](rust-toolchain.toml).
+Plinth builds only on Windows.
+
+**Prerequisites**
+
+- Windows 10 or Windows 11 (x64 or ARM64)
+- [Rust](https://rustup.rs/) (`rust-toolchain.toml` selects the pinned toolchain automatically)
+- Visual Studio Build Tools with the **Desktop development with C++** workload and a Windows 10/11 SDK
 
 ```powershell
 git clone https://github.com/generalchad/Plinth.git
-Set-Location Plinth
+cd Plinth
 cargo build --release --locked -p plinth-app
 .\target\release\plinth.exe
 ```
 
-For day-to-day work, run `.\scripts\dev.ps1 -OnTop` from the repository root. It
-builds a debug copy, keeps its profile in `%TEMP%\plinth-dev`, and holds the
-spaces above your editor. Before you open a pull request, run the main CI checks:
+Pass `--config <path>` to try Plinth with a throwaway profile without touching
+your real settings, storage, or Windows startup entries.
 
-```powershell
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-```
-
-[Tools](docs/TOOLS.md) covers the scripts and the app's own diagnostics.
+---
 
 ## Usage & Shortcuts
 
-`Ctrl+Alt+D` shows or hides every space from anywhere, and `Win+Alt+L` locks or
-unlocks the desktop. In **Settings → Plinth → Hotkeys** you can change both and
-bind keys for a new space, Settings, Peek spaces, Privacy mode, Quick-hide, Find anything, desktop pages, **Focus desktop spaces**, and **Desktop overview**,
-which start unbound (or opt in to `Win+Space` for Peek). Other keys act on the space or lens you last clicked or focused.
-
-While the desktop is locked, you can open, select, copy, scroll, and fold as
-usual, but not move, resize, add, rename, or delete. Dragging an item out to
-another app is blocked too; copy it instead. If you try something the lock
-blocks, a lock appears briefly beside the title.
-
-| Control | Action |
+| Action | Result |
 | --- | --- |
-| Click the tray icon | Open Settings. |
-| Right-click the tray icon | Open the tray menu: new spaces and lenses, New collection, Organize desktop, Arrange (snap/auto-arrange/fold/unfold all), Snapshots, Pages, **Desktop overview…**, Lock desktop, Pause desktop takeover, Privacy mode, Quick-hide, and Peek. |
-| **Desktop overview…** (tray, `Plinth` submenu, or hotkey) | See all monitors and spaces at a glance, switch monitor pages via header pills, click or press `Arrows`/`Tab` + `Enter` to jump to and focus a space, or drag an unlocked miniature space (including across monitors) in one **Undo**. |
-| Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. Shake a title bar side to side to tidy its items. When a space's title bar is set to **Hidden**, drag its top interior margin or hold `Alt` and drag empty space to move it. `Ctrl`+click multiple title bars (or marquee whole spaces on the taken-over desktop) to move, lock, fold, or delete them together. |
-| Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
-| Double-click empty desktop | Toggle Quick-hide for spaces and loose desktop icons (or enable auto-hide after idle in **Settings → Plinth → General**). |
-| Double-click a title bar | Fold or unfold the space. |
-| Drag a title bar onto another | Stack the spaces as tabs. Drag a tab away to detach it. |
-| Right-click an item / an empty area | Open Explorer's menu for the item / the space menu. |
-| Drag with the right mouse button | Choose to move, copy, or make a shortcut when you release. |
-| `Ctrl` + click / `Shift` + click | Add or remove an item from the selection / select a range. |
-| Arrow keys, then `Enter` | Move the selection, then open the item (or press `Enter` on a folded focused space to unfold it). |
-| `F6` / `Shift+F6` | Cycle keyboard focus across visible spaces in reading order and the taken-over desktop layer. |
-| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch tabs in a grouped or paginated space, or cycle spaces when ungrouped. |
-| `Ctrl+Shift` + arrow keys | Jump keyboard focus spatially to the nearest space in that direction (across monitors). |
-| `Esc` | Clear selected items while keeping space focus; press `Esc` again to release focus. |
-| `Ctrl` + mouse wheel / `Ctrl+0` | Zoom through icon sizes and views / reset the zoom. |
-| `Ctrl+Shift+1` … `Ctrl+Shift+8` | Choose a view, from Extra large icons to Content, as in Explorer. |
-| `Ctrl+F` | Filter the view by name as you type. |
-| `↑` / `↓`, then `Enter`, in the filter | Pick a match and open it. `Enter` alone opens the first match. |
-| `Esc` in the filter | Clear the query. Press it again to close the filter. |
-| Double-click a folder in a lens / `Backspace` | Browse into the folder / go back to its parent. |
-| `Ctrl+A`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | Select all, copy, cut, and paste, as in Explorer. |
-| `Delete` / `Shift+Delete` | Move the selection to the Recycle Bin / delete it permanently. |
-| `F2` | Rename the selected item, or the space if nothing is selected. |
-| `Ctrl+C`, `Ctrl+X`, `Ctrl+V` in a name or the filter | Copy, cut, and paste text. |
-| `Alt+Enter` | Open Properties for the selection, or Settings if nothing is selected. |
-| `F5` | Refresh every space, as `F5` refreshes the desktop. |
-| `Ctrl+Z` / `Ctrl+Y` | Undo or redo a change, such as moving a space or renaming an item. |
-| **Undo** in the tray or space menu | With one change, click to undo it. With several, pick from the list, newest first. Picking number 3 undoes the three most recent changes. |
+| Double-click a title bar | Fold or unfold a space. |
+| Drag a title bar onto another | Stack spaces into one tabbed group. |
+| Drag a space (hold `Alt` to disable snap) | Move with snapping and measuring guides. `Ctrl`+click titles to drag several spaces together. |
+| Right-drag on empty desktop | Draw a lasso to create a space or lens right there (or gather enclosed icons). |
+| Double-click empty desktop | Toggle **Quick-hide** for spaces and loose desktop icons. |
+| `Ctrl` + mouse wheel in a space | Zoom icons smoothly and step through Explorer views. |
+| `Ctrl+Shift+1` – `Ctrl+Shift+8` | Jump straight to Large icons, Medium icons, Small icons, List, Details, Tiles, or Content. |
+| `Ctrl+F` in a space or lens | Open the inline filter bar (`↑`/`↓` + `Enter` opens; `Esc` clears, second `Esc` closes). |
+| `F6` / `Shift+F6` | Cycle keyboard focus across visible spaces and the taken-over desktop layer. |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch tabs in a grouped or paginated space (or cycle spaces when ungrouped). |
+| `Ctrl+Shift+Arrows` | Jump keyboard focus spatially to the nearest space in that direction across monitors. |
+| `Enter` on a folded focused space | Unfold it (two-step `Esc` clears item selection, then releases space focus). |
+| Double-click a folder in a lens / `Backspace` | Browse into subfolders / return to parent (or click any breadcrumb segment). |
+| `Ctrl+A`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V` | Select all, copy, cut, and paste items (or text inside rename / filter boxes). |
+| `Delete` / `Shift+Delete` | Move selection to Recycle Bin / delete permanently. |
+| `F2` / `Alt+Enter` / `F5` | Rename item or space / open Properties or Settings / refresh all spaces. |
+| `Ctrl+Z` / `Ctrl+Y` | Undo or redo layout and file changes (tray **Undo** menu rolls back multiple steps at once). |
 
-If a file or space has changed since an action, Plinth stops there and tells
-you which action it couldn't undo. You can still **Redo** the actions it
-already undid, one at a time. History lasts until you exit Plinth.
-
-Scripts can drive a running Plinth with `--verb`, which starts Plinth first if
-needed:
+Scripts and automation can drive a running Plinth instance with `--verb` (starting Plinth first if needed):
 
 ```powershell
 plinth.exe --verb new-space
+plinth.exe --verb apply-theme "Windows Vista"
 plinth.exe --verb apply-theme .\sunset.plinth-theme.toml
+plinth.exe --verb apply-layout .\workstation.plinth-layout.toml
 plinth.exe --verb export-settings .\backup.plinth-settings.toml
+plinth.exe --verb clean-desktop
 ```
 
-Run `plinth.exe --help | more` in Command Prompt to list every option and verb.
+Run `plinth.exe --help` to list every CLI option and verb.
+
+---
 
 ## Architecture & Tech Stack
 
 Plinth is a Windows-only Rust workspace (edition 2024) built on the
-[`windows`](https://crates.io/crates/windows) crate. It draws with Direct2D and
-DirectWrite and uses DWM for its translucent backdrops. When you move a space,
-[`plinth-app`](crates/plinth-app) turns the gesture into a command,
-[`plinth-core`](crates/plinth-core) applies it to the desktop model and computes
-the layout, and [`plinth-platform`](crates/plinth-platform) draws the new scene.
+[`windows`](https://crates.io/crates/windows) crate, Direct2D, DirectWrite, and
+DirectComposition. When you move or edit a space, [`plinth-app`](crates/plinth-app)
+turns the gesture into a `Command`, [`plinth-core`](crates/plinth-core) applies it
+to the pure desktop model and computes the layout, and
+[`plinth-platform`](crates/plinth-platform) renders the updated scene.
 
 | Crate | Role |
 | --- | --- |
-| [`plinth-core`](crates/plinth-core) | The desktop model, layout, themes, and commands. Pure Rust with no Windows calls, so it is tested directly. |
-| [`plinth-config`](crates/plinth-config) | Settings and layouts as TOML, migration of older profiles, and theme files. |
-| [`plinth-platform`](crates/plinth-platform) | Win32, DWM, Direct2D, and shell integration. The only crate with `unsafe` code. |
-| [`plinth-update`](crates/plinth-update) | Checks for releases and verifies downloaded updates. |
-| [`plinth-app`](crates/plinth-app) | The `plinth.exe` and `plinth-watchdog.exe` binaries: app state, menus, Settings, and the command line. |
+| [`plinth-core`](crates/plinth-core) | Pure desktop model, layout, themes, pages, rules, overview math, and commands — zero Windows calls, fully unit-tested. |
+| [`plinth-config`](crates/plinth-config) | Versioned TOML config, schema migrations, theme/color/effect/layout packs, snapshots, and workplace policies. |
+| [`plinth-platform`](crates/plinth-platform) | Win32, DWM, Direct2D/DirectComposition rendering, shell integration, and native UI. The only crate allowing `unsafe`. |
+| [`plinth-update`](crates/plinth-update) | Opt-in multi-architecture update checks, minisign verification, and managed-root self-update guards. |
+| [`plinth-app`](crates/plinth-app) | `plinth.exe` and `plinth-watchdog.exe`: event loop, menus, Settings, CLI verbs, and workspace guard tests. |
 
-The [architecture guide](docs/CONTEXT.md#3-architecture) follows an event from
-input to screen. The [engineering rules](docs/ENGINEERING.md) explain the
-constraints every change keeps.
+The [architecture guide](docs/CONTEXT.md#3-architecture) traces an event from
+input to screen, and [engineering rules](docs/ENGINEERING.md) document the
+invariants every contribution keeps.
+
+---
 
 ## Contributing & License
 
 [Report a bug or suggest a feature](https://github.com/generalchad/Plinth/issues/new/choose).
-For code changes, start with the [contributing guide](CONTRIBUTING.md), pick an
+For code contributions, start with the [contributing guide](CONTRIBUTING.md), pick an
 [open task](docs/TASKS.md), and read the [engineering rules](docs/ENGINEERING.md).
-The [roadmap](docs/ROADMAP.md) explains planned features and design decisions.
+The [roadmap](docs/ROADMAP.md) tracks milestones and locked design decisions.
 
 Please follow the [Code of Conduct](CODE_OF_CONDUCT.md) and
 [report security issues privately](SECURITY.md).
 
-Copyright © 2026 Timothy W. Brown. Plinth is licensed under the
+Copyright © 2026–2027 Timothy W. Brown. Plinth is licensed under the
 [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for attribution.
