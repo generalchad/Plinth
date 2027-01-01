@@ -220,7 +220,7 @@ jobs:
           organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
           project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'plinth' }}
           signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
-          artifact-configuration-slug: ${{ vars.SIGNPATH_INSTALLER_ARTIFACT_CONFIG || 'installer' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_MSI_ARTIFACT_CONFIG || 'msi' }}
           github-artifact-id: ${{ steps.upload_unsigned_msi.outputs.artifact-id }}
           wait-for-completion: true
           output-artifact-directory: signpath-signed-msi

@@ -11,10 +11,11 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 
 Only official tagged releases built by [`.github/workflows/release.yml`](.github/workflows/release.yml) on GitHub-hosted runners are signed:
 
-- `plinth.exe` and `plinth-watchdog.exe` for x64 and ARM64 (distributed inside both the portable ZIPs and the NSIS installers)
+- `plinth.exe` and `plinth-watchdog.exe` for x64 and ARM64 (distributed inside the portable ZIPs, per-user NSIS installers, and machine-wide x64 MSI)
 - `plinth_<version>_x64-setup.exe` and `plinth_<version>_arm64-setup.exe` (the per-user NSIS installers, Authenticode-signed before minisign writes `latest.json`)
+- `plinth_<version>_x64_en-US.msi` (the machine-wide x64 WiX MSI installer published on stable releases)
 
-Local developer builds, pull-request builds, nightly builds, and unofficial forks are never signed.
+Third-party components, local developer builds, pull-request builds, nightly builds, and unofficial forks are never signed.
 
 ## Source and build provenance
 
@@ -38,13 +39,15 @@ Plinth collects no telemetry and stays offline except for opt-in update checks a
 
 ## Verifying a download
 
-1. **Portable ZIP checksum:** Verify the `.zip` archive against the published `.zip.sha256` file.
+1. **Checksums:** Verify the portable `.zip` archive against its published `.zip.sha256` file, and (on stable releases) the x64 `.msi` installer against its published `.msi.sha256` file.
 2. **Authenticode signature (once signing is active):** Right-click the executable or installer in Windows Explorer, open **Properties** > **Digital Signatures**, and confirm a valid signature issued to SignPath Foundation, or verify with PowerShell:
 
 ```powershell
 Get-AuthenticodeSignature .\plinth_<version>_x64-setup.exe | Format-List Status, SignerCertificate
 # or, on Windows on ARM64:
 Get-AuthenticodeSignature .\plinth_<version>_arm64-setup.exe | Format-List Status, SignerCertificate
+# or, for the machine-wide x64 MSI on stable releases:
+Get-AuthenticodeSignature .\plinth_<version>_x64_en-US.msi | Format-List Status, SignerCertificate
 ```
 
 ## Reporting issues

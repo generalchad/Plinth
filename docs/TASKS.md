@@ -442,9 +442,9 @@ Each needs maintainer/design work first (`R`-numbered to stay distinct from
 - **R7. On-screen verification pass** (maintainer). Tracks section V.
 - **R10. Code signing (maintainer, ROADMAP M8, D6).** `CODE_SIGNING_POLICY.md`
   and secret-gated SignPath steps in `release.yml` are ready. Remaining: apply
-  to SignPath Foundation, create `binaries` and `installer` artifact configs,
-  add `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID` secrets, and verify a
-  signed release on a clean VM.
+  to SignPath Foundation, create `binaries`, `installer`, and `msi` artifact
+  configs, add `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID` secrets, and
+  verify a signed release on a clean VM.
 - **R11. Windows 11 top-level context menu (ROADMAP M8).** Needs `R10`; M2
   takeover may make it unnecessary.
 - **R12. Release dry run on clean machines (maintainer).** On clean Windows 10

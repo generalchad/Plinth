@@ -300,8 +300,11 @@ and choose the package for your PC under **Assets**.
 - **Enterprise MSI.** Stable x64 releases also include a machine-wide WiX MSI (`x64_en-US.msi`) for silent Intune, SCCM, and Group Policy deployment; see the [Deployment Guide](docs/DEPLOYMENT.md) for MSI switches, ADMX policies, layout templates, and shared-device cleanup.
 - **Portable ZIP.** Extract `x86_64-pc-windows-msvc.zip` (x64) or `aarch64-pc-windows-msvc.zip` (ARM64) and run `plinth.exe`. Keep `plinth-watchdog.exe` beside it so it can restore Explorer's icons if Plinth exits unexpectedly. To run in portable mode (keeping the settings file, `storage`, `icons`, and packs beside `plinth.exe` with no registry writes), place an empty `plinth.portable` file beside `plinth.exe`.
 
-Windows may warn about an unsigned build. The [download verification guide](CODE_SIGNING_POLICY.md#verifying-a-download)
-explains how to check a file before you run it.
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org) *(pending approval; releases are
+currently unsigned, so Windows SmartScreen may warn on first launch)*. See the
+[code signing policy](CODE_SIGNING_POLICY.md) and
+[download verification guide](CODE_SIGNING_POLICY.md#verifying-a-download).
 
 **Coming from DeskSpace?** DeskSpace was renamed Plinth in version 0.4.2. The
 installer, and DeskSpace's own in-app update, replace DeskSpace with Plinth. On

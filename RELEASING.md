@@ -51,19 +51,57 @@ reinstalled by hand.
 
 ## Code signing (SignPath Foundation)
 
-Authenticode signing for release binaries and the NSIS installer is wired into
-[`.github/workflows/release.yml`](.github/workflows/release.yml) behind Actions
-secrets, following [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md). Until
-SignPath Foundation approves the project and those secrets are set, releases
-ship unsigned and Windows SmartScreen may warn on first launch.
+Authenticode signing for release binaries, the NSIS installers, and the stable
+x64 WiX MSI is wired into [`.github/workflows/release.yml`](.github/workflows/release.yml)
+behind Actions secrets, following [`CODE_SIGNING_POLICY.md`](CODE_SIGNING_POLICY.md).
+Until SignPath Foundation approves the project and those secrets are set,
+releases ship unsigned and Windows SmartScreen may warn on first launch.
 
 One-time setup (maintainer, after SignPath Foundation approval):
 
-1. In the SignPath project, configure two Artifact Configurations:
+1. In the SignPath project, configure three Artifact Configurations:
    - `binaries`: signs `plinth.exe` and `plinth-watchdog.exe` inside the
-     uploaded ZIP artifact.
-   - `installer`: signs the `*-setup.exe` NSIS installers and the x64
-     `*_x64_*.msi` WiX installer inside the uploaded ZIP artifact.
+     uploaded ZIP artifact:
+
+     ```xml
+     <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+       <zip-file>
+         <pe-file path="plinth.exe">
+           <authenticode-sign/>
+         </pe-file>
+         <pe-file path="plinth-watchdog.exe">
+           <authenticode-sign/>
+         </pe-file>
+       </zip-file>
+     </artifact-configuration>
+     ```
+
+   - `installer`: signs the `*-setup.exe` NSIS installer inside the uploaded
+     ZIP artifact:
+
+     ```xml
+     <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+       <zip-file>
+         <pe-file path="plinth_*-setup.exe">
+           <authenticode-sign/>
+         </pe-file>
+       </zip-file>
+     </artifact-configuration>
+     ```
+
+   - `msi`: signs the stable x64 `*_x64_*.msi` WiX installer inside the
+     uploaded ZIP artifact:
+
+     ```xml
+     <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+       <zip-file>
+         <msi-file path="plinth_*_x64_*.msi">
+           <authenticode-sign/>
+         </msi-file>
+       </zip-file>
+     </artifact-configuration>
+     ```
+
 2. Add two repository secrets (Settings -> Secrets and variables -> Actions):
    - `SIGNPATH_API_TOKEN`
    - `SIGNPATH_ORGANIZATION_ID`
@@ -73,14 +111,15 @@ One-time setup (maintainer, after SignPath Foundation approval):
    - `SIGNPATH_SIGNING_POLICY_SLUG` (defaults to `release-signing`)
    - `SIGNPATH_BINARIES_ARTIFACT_CONFIG` (defaults to `binaries`)
    - `SIGNPATH_INSTALLER_ARTIFACT_CONFIG` (defaults to `installer`)
+   - `SIGNPATH_MSI_ARTIFACT_CONFIG` (defaults to `msi`)
 
 When both secrets are present, `release.yml` signs `plinth.exe` and
 `plinth-watchdog.exe` for each architecture (`x86_64-pc-windows-msvc` and
 `aarch64-pc-windows-msvc`) before building its installer and portable ZIP, then
-signs each NSIS installer before minisign creates `latest.json` so the update
-feed signatures match the Authenticode-signed installers. Under asynchronous
-SignPath artifact signing, the embedded uninstaller inside each NSIS setup
-remains unsigned.
+signs each NSIS installer (and the x64 WiX MSI on stable tags) before minisign
+creates `latest.json` so the update feed signatures match the
+Authenticode-signed installers. Under asynchronous SignPath artifact signing,
+the embedded uninstaller inside each NSIS setup remains unsigned.
 
 ## Publishing an icon set
 
@@ -108,8 +147,9 @@ Never delete an `icons-*` release: shipped builds download it by its revision.
 5. Commit as `release: vX.Y.Z`.
 6. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 7. Watch the workflow: `gh run watch`. When SignPath signing is enabled,
-   approve the signing requests (binaries first, then the installer, for both
-   x64 and ARM64) in the SignPath dashboard while the workflow waits.
+   approve the signing requests (binaries first, then each NSIS installer, and
+   on stable tags the x64 MSI) in the SignPath dashboard while the workflow
+   waits.
 8. Download the x64 and ARM64 zips, per-user NSIS installers
    (`plinth_<version>_x64-setup.exe` and `plinth_<version>_arm64-setup.exe`),
    and (on stable tags) the machine-wide x64 MSI
@@ -153,10 +193,11 @@ Never delete an `icons-*` release: shipped builds download it by its revision.
      plinth-app --release --target x86_64-pc-windows-msvc --formats wix`,
      writing `plinth_<version>_x64_en-US.msi` from `packaging/wix/main.wxs`
      with a matching `.sha256` checksum;
-   - **Sign installer with SignPath**: only when `SIGNPATH_API_TOKEN` and
-     `SIGNPATH_ORGANIZATION_ID` are set. Submits each NSIS installer (and the
-     x64 MSI on stable tags) to SignPath, verifies its Authenticode signature,
-     and replaces the installer before minisign runs;
+   - **Sign installer / MSI with SignPath**: only when `SIGNPATH_API_TOKEN` and
+     `SIGNPATH_ORGANIZATION_ID` are set. Submits each NSIS installer (using the
+     `installer` artifact configuration) and, on stable tags, the x64 MSI
+     (using the `msi` artifact configuration) to SignPath, verifies each
+     Authenticode signature, and replaces the installer before minisign runs;
    - **Sign installer for the update feed**: only when `PLINTH_MINISIGN_KEY`
      (or legacy `DESKSPACE_MINISIGN_KEY`) is set. Runs `cargo packager signer
      sign` on the installer and writes that architecture's feed entry fragment;
