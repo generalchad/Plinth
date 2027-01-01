@@ -13,13 +13,14 @@ use crate::id::SpaceId;
 use crate::item::Item;
 use crate::layout::{
     GridSpec, arrange_space, clamp_to_bounds, fit_size, position_items, resize_in_place,
-    resize_rect, resolve_collisions_where, rows_width, snap_rect, whole_rows_in,
+    resize_rect, resolve_collisions_pinned, rows_width, snap_rect, whole_rows_in,
 };
 use crate::sort::SortRule;
 use crate::source::{LensTitle, SpaceSource};
 use crate::space::{ResizeEdges, Space, SpaceLook};
 use crate::space_settings::SpaceSettings;
 use crate::tabs::TabSettings;
+use crate::template::LayoutTemplateMode;
 use crate::view::SpaceView;
 use crate::view_layout::ViewMetrics;
 
@@ -522,17 +523,25 @@ impl Desktop {
             .filter(|space| self.is_space_on_active_page(space.id))
             .map(|space| space.id)
             .collect();
-        for space in self
+        let template_locked: HashSet<SpaceId> = self
             .spaces
-            .iter_mut()
-            .filter(|space| !space.locked && active.contains(&space.id))
-        {
+            .iter()
+            .filter(|space| self.template_space_mode(space.id) == LayoutTemplateMode::Locked)
+            .map(|space| space.id)
+            .collect();
+        for space in self.spaces.iter_mut().filter(|space| {
+            !space.locked && !template_locked.contains(&space.id) && active.contains(&space.id)
+        }) {
             space.rect = clamp_to_bounds(snap_rect(space.rect, layout.snap), bounds);
             space.invalidate_home();
         }
-        resolve_collisions_where(&mut self.spaces, layout.gap, bounds, |space| {
-            active.contains(&space.id)
-        });
+        resolve_collisions_pinned(
+            &mut self.spaces,
+            layout.gap,
+            bounds,
+            |space| active.contains(&space.id),
+            |space| space.locked || template_locked.contains(&space.id),
+        );
         CommandOutcome::Applied
     }
 

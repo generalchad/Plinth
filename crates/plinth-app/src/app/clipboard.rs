@@ -67,10 +67,19 @@ impl App {
         if paths.is_empty() {
             return;
         }
-        // A cut would move the files on a paste, which a locked desktop
-        // refuses; copying changes nothing.
+        // A cut would move the files on a paste, which a locked desktop or
+        // template-owned normal space refuses; copying changes nothing.
         let at = LockedAt::selected(self.selection.surface);
         if cut && self.lock_refuses(ui, at) {
+            return;
+        }
+        if cut
+            && self
+                .selection
+                .surface
+                .is_some_and(|surface| self.template_items_refuses(surface))
+        {
+            self.flash_lock_at(ui, at);
             return;
         }
         if !ui.set_clipboard_files(&paths, cut) {
@@ -165,7 +174,13 @@ impl App {
         let Some(Surface::Space(target)) = self.selection.surface else {
             return;
         };
-        if self.lock_refuses(ui, LockedAt::Space(target)) {
+        if self.lock_refuses(ui, LockedAt::Space(target))
+            || self.refuse_if_template_blocked(
+                ui,
+                target,
+                self.template_items_refuses(Surface::Space(target)),
+            )
+        {
             return;
         }
         let Some(clipboard) = ui.clipboard_files() else {

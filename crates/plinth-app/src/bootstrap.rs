@@ -2,7 +2,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use plinth_config::{Config, ConfigError, ConfigStore, PackKind, SettingsBackup, ThemeFile};
+use plinth_config::{
+    Config, ConfigError, ConfigStore, LayoutTemplateFile, PackKind, SettingsBackup, ThemeFile,
+};
 use plinth_core::collections::StandardFolder;
 use plinth_core::placement::{DEFAULT_SPACE_GAP, new_space_origin};
 use plinth_core::{Command, Rect, Size, SpaceIcon, app_icon_for_date, lens_title};
@@ -11,18 +13,20 @@ use plinth_platform::{
     local_today, standard_folder, system_uses_dark_mode, work_area_at,
 };
 
-use crate::app::{App, DebugTools, LayerState, tray_tooltip};
+use crate::app::{App, DebugTools, LayerState};
 use crate::cli::Cli;
 use crate::debug_log::DebugLog;
 use crate::storage::ItemStore;
 
-/// Explicit commands and unattended starts must never block on a dialog.
-fn should_welcome(cli: &Cli, verbs: &[Verb]) -> bool {
+/// Explicit commands, unattended starts, and managed layout templates must
+/// never block logon on an interactive Welcome dialog.
+fn should_welcome(cli: &Cli, verbs: &[Verb], has_policy_template: bool) -> bool {
     (cli.config.is_none() || cli.welcome)
         && !cli.reset
         && !cli.hidden
         && !cli.no_icons
         && verbs.is_empty()
+        && !has_policy_template
 }
 
 /// Shell registry entries (Run key and desktop verbs) are written only for
@@ -175,7 +179,16 @@ fn check_verb(verb: &Verb, store: &ConfigStore) -> anyhow::Result<()> {
             ThemeFile::resolve_in(file, &store.pack_dir(PackKind::Theme))
                 .map_err(|error| anyhow::anyhow!("cannot apply the theme: {error}"))?;
         }
-        Verb::Show | Verb::Hide | Verb::NewSpace | Verb::Settings | Verb::ExportSettings(_) => {}
+        Verb::ApplyLayout(file) => {
+            LayoutTemplateFile::load(file)
+                .map_err(|error| anyhow::anyhow!("cannot apply the layout template: {error}"))?;
+        }
+        Verb::Show
+        | Verb::Hide
+        | Verb::NewSpace
+        | Verb::Settings
+        | Verb::ExportSettings(_)
+        | Verb::ExportLayout(_) => {}
     }
     Ok(())
 }
@@ -270,7 +283,13 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         return hand_off(&key, &verbs);
     };
 
+    let policy = crate::app::load_policy();
+    if !policy.is_empty() {
+        tracing::info!(policies = ?policy.active_names(), "loaded workplace policies");
+    }
+
     let mut welcomed = false;
+    let mut first_run = false;
     let mut config = if cli.reset {
         if store.exists() {
             match store.backup("reset") {
@@ -284,6 +303,7 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
                 }
             }
         }
+        first_run = true;
         Config::new()
     } else {
         let migration_ok = !should_migrate_legacy(cli.config.is_some(), portable)
@@ -294,8 +314,11 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         match store.load_profile() {
             Ok(Some(config)) => config,
             Ok(None) => {
+                first_run = true;
                 let mut config = Config::fresh_install();
-                if migration_ok && should_welcome(&cli, &verbs) {
+                if migration_ok
+                    && should_welcome(&cli, &verbs, policy.layout_template_path.is_some())
+                {
                     welcome(&mut config, &store)?;
                     welcomed = true;
                 }
@@ -335,27 +358,24 @@ pub fn run(cli: Cli, debug_log: Option<DebugLog>) -> anyhow::Result<()> {
         tracing::warn!(%error, "could not save the converted space appearance");
     }
 
-    let policy = crate::app::load_policy();
-    if !policy.is_empty() {
-        tracing::info!(policies = ?policy.active_names(), "loaded workplace policies");
-    }
     let effective_window = policy.apply_to(&config.window);
     let (shown, verbs) = start_visibility(verbs);
     let hidden = shown.map_or(cli.hidden || effective_window.start_hidden, |shown| !shown);
     let placement = cli.placement().unwrap_or(Placement::TopLevel);
     let today = local_today();
     let app_icon = app_icon_for_date(today.month, today.day);
+
+    let mut app = App::new(config, store, hidden);
+    app.apply_initial_policy(policy);
+    app.apply_initial_policy_template(first_run, &crate::app::collect_known_folders());
     let options = RunOptions {
         placement,
         click_through: cli.click_through,
         on_top: cli.on_top,
-        tray_tooltip: tray_tooltip(&config.desktop),
+        tray_tooltip: app.current_tray_tooltip(),
         app_icon,
         instance_key: key,
     };
-
-    let mut app = App::new(config, store, hidden);
-    app.apply_initial_policy(policy);
     app.app_icon = app_icon;
     app.layer = LayerState::new(cli.takeover_layer, cli.takeover);
     app.shell_entries = shell_entries_enabled(cli.config.is_some(), portable);
@@ -427,6 +447,7 @@ mod tests {
         for verb in [
             Verb::ImportSettings(missing.clone()),
             Verb::ApplyTheme(missing.clone()),
+            Verb::ApplyLayout(missing.clone()),
         ] {
             let error = check_verb(&verb, &store).unwrap_err();
             assert!(
@@ -434,7 +455,8 @@ mod tests {
                 "{error:#}"
             );
         }
-        assert!(check_verb(&Verb::ExportSettings(missing), &store).is_ok());
+        assert!(check_verb(&Verb::ExportSettings(missing.clone()), &store).is_ok());
+        assert!(check_verb(&Verb::ExportLayout(missing), &store).is_ok());
     }
 
     #[test]
@@ -496,11 +518,28 @@ mod tests {
     }
 
     #[test]
+    fn an_apply_layout_whose_file_loads_goes_ahead() {
+        let store = ConfigStore::with_path(std::env::temp_dir().join("plinth-bootstrap.toml"));
+        let file = std::env::temp_dir().join(format!(
+            "plinth-bootstrap-good-{}.plinth-layout.toml",
+            std::process::id()
+        ));
+        LayoutTemplateFile::default().save(&file).unwrap();
+        let checked = check_verb(&Verb::ApplyLayout(file.clone()), &store);
+        let _ = std::fs::remove_file(&file);
+        checked.unwrap();
+    }
+
+    #[test]
     fn only_a_plain_first_launch_offers_setup() {
         let plain = Cli::parse_from(["plinth"]);
-        assert!(should_welcome(&plain, &[]));
+        assert!(should_welcome(&plain, &[], false));
+        assert!(
+            !should_welcome(&plain, &[], true),
+            "a managed policy layout template skips Welcome"
+        );
         let dev = Cli::parse_from(["plinth", "--config", "scratch.toml", "--welcome"]);
-        assert!(should_welcome(&dev, &[]));
+        assert!(should_welcome(&dev, &[], false));
         for args in [
             vec!["--config", "scratch.toml"],
             vec!["--hidden"],
@@ -512,7 +551,7 @@ mod tests {
             vec!["--verb", "hide"],
         ] {
             let cli = Cli::parse_from(std::iter::once("plinth").chain(args));
-            assert!(!should_welcome(&cli, &cli.verbs().unwrap()));
+            assert!(!should_welcome(&cli, &cli.verbs().unwrap(), false));
         }
     }
 

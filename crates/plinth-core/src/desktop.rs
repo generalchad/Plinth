@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -10,6 +11,7 @@ use crate::layout::{GridSpec, position_items};
 use crate::lens_build::{ITEM_ID_BLOCK, ItemIdBlock};
 use crate::page::Page;
 use crate::space::{Revision, Space, SpaceLook};
+use crate::template::LayoutTemplateMode;
 use crate::theme::Theme;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -44,6 +46,11 @@ pub struct Desktop {
     /// rejected at `apply_with_layout`.
     #[serde(skip)]
     policy_locked: bool,
+    /// Session-only per-space enforcement from an active workplace layout
+    /// template (`Locked` or `Flexible`, ROADMAP F-84, D48). Never saved to
+    /// `plinth.toml`: cleared immediately if the policy is removed.
+    #[serde(skip)]
+    template_locks: TemplateLocks,
     /// The highest space id handed out this session.
     #[serde(skip)]
     space_high_water: HighWater,
@@ -74,6 +81,13 @@ pub struct Desktop {
 /// `HighWater`, it is bookkeeping, and never makes two desktops unequal.
 #[derive(Debug, Clone, Default)]
 struct Retired(Vec<Vec<Item>>);
+
+/// Session-only template-space enforcement (ROADMAP F-84, D48).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct TemplateLocks {
+    mode: LayoutTemplateMode,
+    spaces: HashSet<SpaceId>,
+}
 
 impl PartialEq for Retired {
     fn eq(&self, _: &Self) -> bool {
@@ -171,15 +185,24 @@ impl Desktop {
     /// handed out this session, so undo never brings back a group whose id a
     /// newer one took.
     pub(crate) fn take_group_id(&mut self) -> GroupId {
+        let id = GroupId(self.next_group_id_raw());
+        self.group_high_water.0 = id.0;
+        id
+    }
+
+    pub(crate) fn next_group_id_raw(&self) -> u64 {
         let present = self
             .spaces
             .iter()
             .filter_map(|space| space.tab.map(|tab| tab.group.0))
             .max()
             .unwrap_or(0);
-        let id = GroupId(present.max(self.group_high_water.0) + 1);
-        self.group_high_water.0 = id.0;
-        id
+        present.max(self.group_high_water.0) + 1
+    }
+
+    pub(crate) fn next_page_id_raw(&self) -> u64 {
+        let present = self.pages.iter().map(|page| page.id.0).max().unwrap_or(0);
+        present.max(self.page_high_water.0) + 1
     }
 
     pub(crate) fn take_item_id(&mut self) -> ItemId {
@@ -247,6 +270,65 @@ impl Desktop {
     /// user's saved `lock` setting.
     pub fn set_policy_locked(&mut self, on: bool) {
         self.policy_locked = on;
+    }
+
+    /// Sets session-only template enforcement on `spaces` under `mode`
+    /// (ROADMAP F-84, D48). `Unlocked` clears all template locks.
+    pub fn set_template_locks(
+        &mut self,
+        mode: LayoutTemplateMode,
+        spaces: impl IntoIterator<Item = SpaceId>,
+    ) {
+        if mode == LayoutTemplateMode::Unlocked {
+            self.clear_template_locks();
+            return;
+        }
+        self.template_locks.mode = mode;
+        self.template_locks.spaces = spaces.into_iter().collect();
+    }
+
+    /// Clears all session-only template space locks.
+    pub fn clear_template_locks(&mut self) {
+        self.template_locks.mode = LayoutTemplateMode::Unlocked;
+        self.template_locks.spaces.clear();
+    }
+
+    /// The active session template enforcement mode (`Unlocked` when none).
+    pub fn template_lock_mode(&self) -> LayoutTemplateMode {
+        if self.template_locks.spaces.is_empty() {
+            LayoutTemplateMode::Unlocked
+        } else {
+            self.template_locks.mode
+        }
+    }
+
+    /// The template enforcement mode applying to space `id` (`Unlocked` for
+    /// user-owned spaces).
+    pub fn template_space_mode(&self, id: SpaceId) -> LayoutTemplateMode {
+        if self.template_locks.spaces.contains(&id) {
+            self.template_locks.mode
+        } else {
+            LayoutTemplateMode::Unlocked
+        }
+    }
+
+    /// Whether `id` is currently governed by an active `Locked` or `Flexible`
+    /// layout template.
+    pub fn is_template_space(&self, id: SpaceId) -> bool {
+        self.template_space_mode(id) != LayoutTemplateMode::Unlocked
+    }
+
+    /// Snapshot of currently template-managed spaces and their mode, for
+    /// Settings UI and diagnostics.
+    pub fn template_locked_spaces(&self) -> Vec<(SpaceId, LayoutTemplateMode)> {
+        if self.template_locks.mode == LayoutTemplateMode::Unlocked {
+            return Vec::new();
+        }
+        self.spaces
+            .iter()
+            .filter(|space| self.template_locks.spaces.contains(&space.id))
+            .map(|space| (space.id, self.template_locks.mode))
+            .collect()
     }
 
     pub(crate) fn set_lock(&mut self, on: bool) {

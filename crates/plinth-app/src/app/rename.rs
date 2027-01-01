@@ -121,7 +121,13 @@ impl App {
     /// Starts inline editing of a space's title, capturing keys until commit
     /// or cancel.
     pub(super) fn begin_rename(&mut self, ui: &mut Ui, id: SpaceId) {
-        if self.lock_refuses(ui, LockedAt::Space(id)) {
+        if self.lock_refuses(ui, LockedAt::Space(id))
+            || self.refuse_if_template_blocked(
+                ui,
+                id,
+                self.template_arranging_refuses(LockedAt::Space(id)),
+            )
+        {
             return;
         }
         self.unfocus_filter_bar(ui);
@@ -159,6 +165,10 @@ impl App {
 
     pub(super) fn begin_item_rename(&mut self, ui: &mut Ui, surface: Surface, item: ItemId) {
         if self.lock_refuses(ui, LockedAt::of(surface)) {
+            return;
+        }
+        if self.template_items_refuses(surface) {
+            self.flash_lock_at(ui, LockedAt::of(surface));
             return;
         }
         self.unfocus_filter_bar(ui);

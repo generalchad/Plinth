@@ -2,7 +2,7 @@
 //! the attempt was made on, whether the lock refuses it, and which changes
 //! count as arranging.
 
-use plinth_core::{Command, Space, SpaceId, SpaceView};
+use plinth_core::{Command, LayoutTemplateMode, Space, SpaceId, SpaceView};
 use plinth_platform::Ui;
 
 use crate::app::effect::Effect;
@@ -57,6 +57,40 @@ impl App {
         true
     }
 
+    /// Whether a `Locked` layout template prevents arranging space `at`.
+    pub(in crate::app) fn template_arranging_refuses(&self, at: LockedAt) -> bool {
+        matches!(at, LockedAt::Space(id)
+            if self.config.desktop.template_space_mode(id) == LayoutTemplateMode::Locked)
+    }
+
+    /// Whether a `Locked` or `Flexible` layout template owns the items inside
+    /// `surface` (true for template-managed normal spaces; lenses mirror real
+    /// user folders on disk).
+    pub(in crate::app) fn template_items_refuses(&self, surface: Surface) -> bool {
+        let Surface::Space(id) = surface else {
+            return false;
+        };
+        self.config
+            .desktop
+            .space(id)
+            .is_some_and(|space| !space.is_lens() && self.config.desktop.is_template_space(id))
+    }
+
+    /// Refuses an action on space `id` when `blocked` (for example deleting a
+    /// template space or adding items to one), flashing the lock glyph there.
+    pub(in crate::app) fn refuse_if_template_blocked(
+        &mut self,
+        ui: &mut Ui,
+        id: SpaceId,
+        blocked: bool,
+    ) -> bool {
+        if !blocked {
+            return false;
+        }
+        self.flash_lock_at(ui, LockedAt::Space(id));
+        true
+    }
+
     /// The gate for a view change a user chose: refused when the lock is on
     /// and the change rearranges `id`'s items.
     pub(in crate::app) fn lock_refuses_view(
@@ -81,18 +115,50 @@ impl App {
         command: &Command,
         was_dirty: bool,
     ) -> Option<Vec<Effect>> {
+        let template_mode = self.config.desktop.template_space_mode(id);
+        let template_refuses = template_edit_refused(command, template_mode);
         let arranges = self
             .config
             .desktop
             .space(id)
             .is_some_and(|space| edit_arranges(command, space));
-        let refused = arranges
-            .then(|| self.lock_refusal(LockedAt::Space(id)))
-            .flatten()?;
+        let refused = if template_refuses {
+            Some(vec![Effect::FlashLock(LockedAt::Space(id))])
+        } else {
+            arranges
+                .then(|| self.lock_refusal(LockedAt::Space(id)))
+                .flatten()
+        }?;
         if let Some(session) = self.settings_ui.session_mut() {
             session.dirty = was_dirty;
         }
         Some(refused)
+    }
+}
+
+fn template_edit_refused(command: &Command, mode: LayoutTemplateMode) -> bool {
+    match mode {
+        LayoutTemplateMode::Unlocked => false,
+        LayoutTemplateMode::Flexible => matches!(
+            command,
+            Command::DeleteSpace { .. }
+                | Command::SetLensFolder { .. }
+                | Command::SetLensView { .. }
+        ),
+        LayoutTemplateMode::Locked => matches!(
+            command,
+            Command::DeleteSpace { .. }
+                | Command::RenameSpace { .. }
+                | Command::SetLensFolder { .. }
+                | Command::SetLensTitle { .. }
+                | Command::SetLensView { .. }
+                | Command::SetSpaceMonitor { .. }
+                | Command::MoveSpaceToPage { .. }
+                | Command::SetSpacePinned { .. }
+                | Command::FitToContents { .. }
+                | Command::FitLensColumns { .. }
+                | Command::ToggleLock { .. }
+        ),
     }
 }
 

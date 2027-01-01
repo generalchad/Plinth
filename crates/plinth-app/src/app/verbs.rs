@@ -28,6 +28,8 @@ impl App {
             Verb::ApplyTheme(file) => self.apply_theme_from(ui, &file),
             Verb::ExportSettings(file) => self.export_settings_to(ui, &file),
             Verb::ImportSettings(file) => self.import_settings_from(ui, &file),
+            Verb::ApplyLayout(file) => self.apply_layout_from(ui, &file),
+            Verb::ExportLayout(file) => self.export_layout_to(ui, &file),
         }
     }
 

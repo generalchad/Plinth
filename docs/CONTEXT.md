@@ -78,6 +78,7 @@ section 3.
   | `selection` | `Selection`, arrows, type-to-select, `active_items` |
   | `pointer` | `PointerState`, mouse/resize/hover/marquee, single-click (D44), `ShakeDetector` (F-96) |
   | `policy` | workplace `Policy` overlay, `App::effective_window`, live reload on `Event::PolicyChanged` (D48) |
+  | `layout_templates` | workplace layout template loading, UNC cached fallback, mode enforcement, `apply-layout` / `export-layout` verbs (F-84, D48) |
   | `wheel` | `on_wheel`, scroll axes, `wheel_action` |
   | `zoom` | `ZoomLevel`, per-space/desktop zoom, zoom pop-up (D52) |
   | `drag` / `drag_spaces` / `snap` | drag-reorder, drag image, drag-out, multi-space drag, snap guides |
@@ -307,8 +308,8 @@ Schema lives in `schema.rs` (`Config { version, desktop, theme, window }`).
   newer-version, and `--reset` loads write timestamped `*.bak` copies first
   (aborting startup if backup fails).
 - **Packs (`pack.rs`, D46):** `PackHeader { format, name, author }` +
-  `PackKind` (`themes`, `colors`, `effects`, `backups`, `snapshots` via
-  `ensure_pack_dir`). Size-capped before parsing, names truncated to 100
+  `PackKind` (`themes`, `colors`, `effects`, `backups`, `snapshots`, `layouts`
+  via `ensure_pack_dir`). Size-capped before parsing, names truncated to 100
   chars, atomic saves, newer `format` warns.
   - `ColorSchemeFile` (`.plinth-colors.toml`): colors only.
   - `EffectFile` (`.plinth-effect.toml`, D12): `PackHeader` + `Pace` +
@@ -323,6 +324,19 @@ Schema lives in `schema.rs` (`Config { version, desktop, theme, window }`).
     `LayoutSnapshot` + `StoreManifest` + optional `SettingsBackup`. Rejects
     unsafe store names, keeps newest `AUTO_RETENTION_LIMIT` (10) automatic
     snapshots, and restores non-destructively via `Command::RestoreSpaces`.
+  - `LayoutTemplateFile` (`.plinth-layout.toml`, F-84, D48): 1 MiB cap,
+    shares `LayoutSnapshot` (no store manifest) with `revision`,
+    `LayoutTemplateMode` (`Locked`/`Flexible`/`Unlocked`), `LayoutApplyWhen`
+    (`FirstRun`/`RevisionChange`/`EveryStart`), optional `Theme`, and
+    `consolidate_rules`. `KnownFolders` expands and tokenizes `{Documents}`,
+    `{Downloads}`, `{OneDrive}`, `%USERPROFILE%`, and standard user folders
+    while rejecting traversal and non-absolute paths. `reconcile_template_layout`
+    preserves user spaces and user arrangement under `Flexible`;
+    `Desktop::set_template_locks` enforces per-space template modes at
+    `Command` without writing locks to the user's config file. UNC paths use a
+    bounded startup wait with atomic local cache fallback (`layout_cache_path`)
+    and async refresh via `TEMPLATE_WAKE`. Exposed via `--verb apply-layout`
+    and `--verb export-layout`.
   - `SettingsBackup` (`.plinth-settings.toml`, D50): excludes
     `last_update_check`, `skipped_version`, and `consolidate_rules`. Stages
     into Settings preview, writes `.bak` on Apply, confirms

@@ -311,7 +311,9 @@ impl App {
     /// Plinth keeps its own files in is refused with a message, as the
     /// startup guard refuses it.
     pub(super) fn change_lens_folder(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
-        if self.lock_refuses(ui, LockedAt::Space(id)) {
+        if self.lock_refuses(ui, LockedAt::Space(id))
+            || self.refuse_if_template_blocked(ui, id, self.config.desktop.is_template_space(id))
+        {
             return;
         }
         let Some((view, current)) = self.config.desktop.space(id).and_then(|space| {
@@ -528,7 +530,13 @@ impl App {
     /// nothing. The shortcuts are listed at the end of the space; `at` only
     /// picks the monitor whose work area bounds the space.
     pub(super) fn new_shortcut(&mut self, ui: &mut Ui, id: SpaceId, kind: NewShortcut, at: Point) {
-        if self.lock_refuses(ui, LockedAt::Space(id)) {
+        if self.lock_refuses(ui, LockedAt::Space(id))
+            || self.refuse_if_template_blocked(
+                ui,
+                id,
+                self.template_items_refuses(Surface::Space(id)),
+            )
+        {
             return;
         }
         let Some(title) = self
@@ -585,7 +593,13 @@ impl App {
     /// Shows the "New shortcut" choices at `at` (the settings window's +
     /// tile) and makes the chosen kind of shortcut in space `id`.
     pub(super) fn offer_new_shortcut(&mut self, ui: &mut Ui, id: SpaceId, at: Point) {
-        if self.lock_refuses(ui, LockedAt::Space(id)) {
+        if self.lock_refuses(ui, LockedAt::Space(id))
+            || self.refuse_if_template_blocked(
+                ui,
+                id,
+                self.template_items_refuses(Surface::Space(id)),
+            )
+        {
             return;
         }
         let can_paste = !ui.clipboard_shell_items().is_empty();

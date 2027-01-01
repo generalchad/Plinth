@@ -228,7 +228,13 @@ mod tests {
 
     #[test]
     fn relaunch_round_trips_options_without_repeating_actions() {
-        for verb in ["import-settings", "export-settings", "apply-theme"] {
+        for verb in [
+            "import-settings",
+            "export-settings",
+            "apply-theme",
+            "apply-layout",
+            "export-layout",
+        ] {
             let cli = parse(&[
                 "--reset",
                 "--new-space",

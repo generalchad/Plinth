@@ -152,9 +152,10 @@ impl App {
         let view = space.view().clone();
         let rule = view.sort;
         let can_paste_shortcut = !ui.clipboard_shell_items().is_empty();
-        let Some(entries) = self.space_menu_entries(id, can_paste_shortcut) else {
+        let Some(mut entries) = self.space_menu_entries(id, can_paste_shortcut) else {
             return;
         };
+        self.grey_space_menu_for_template(id, &mut entries);
         self.hold_for_menu(ui, true);
         let picked = self.popup_menu(ui, entries, at);
         self.hold_for_menu(ui, false);

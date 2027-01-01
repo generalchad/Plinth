@@ -94,6 +94,10 @@ impl App {
         if items.is_empty() || self.lock_refuses(ui, LockedAt::of(surface)) {
             return;
         }
+        if self.template_items_refuses(surface) {
+            self.flash_lock_at(ui, LockedAt::of(surface));
+            return;
+        }
         self.selection.clear_items();
         self.pointer.clear_hover();
         match surface {
@@ -187,7 +191,13 @@ impl App {
     /// If the shell cannot delete the file (for example it is in use), the
     /// item stays.
     pub(in crate::app) fn delete_space_item(&mut self, ui: &mut Ui, space: SpaceId, index: usize) {
-        if self.lock_refuses(ui, LockedAt::Space(space)) {
+        if self.lock_refuses(ui, LockedAt::Space(space))
+            || self.refuse_if_template_blocked(
+                ui,
+                space,
+                self.template_items_refuses(Surface::Space(space)),
+            )
+        {
             return;
         }
         let Some((path, label)) = self
@@ -327,7 +337,9 @@ impl App {
     }
 
     pub(in crate::app) fn delete_space(&mut self, ui: &mut Ui, id: SpaceId) {
-        if self.lock_refuses(ui, LockedAt::Space(id)) {
+        if self.lock_refuses(ui, LockedAt::Space(id))
+            || self.refuse_if_template_blocked(ui, id, self.config.desktop.is_template_space(id))
+        {
             return;
         }
         let Some(space) = self.config.desktop.space(id) else {

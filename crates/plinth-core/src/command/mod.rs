@@ -469,6 +469,9 @@ impl Desktop {
         if self.is_locked() && command.arranges() {
             return CommandOutcome::Rejected;
         }
+        if self.refused_by_template_lock(&command) {
+            return CommandOutcome::Rejected;
+        }
         let touched = command
             .mutates_items()
             .then(|| self.touched_directly(&command));

@@ -49,10 +49,10 @@ pub(in crate::app) fn quiet_while_locked(
 
 impl App {
     /// The gesture a press at `origin` on `at` starts: `drag`, which
-    /// arranges, or while the desktop is locked a refused press that shows
-    /// the lock only once it becomes a drag.
+    /// arranges, or while the desktop or a `Locked` template space is locked a
+    /// refused press that shows the lock only once it becomes a drag.
     pub(in crate::app) fn arranging_press(&self, at: LockedAt, origin: Point, drag: Drag) -> Drag {
-        if self.config.desktop.is_locked() {
+        if self.config.desktop.is_locked() || self.template_arranging_refuses(at) {
             Drag::Refused {
                 at,
                 origin,
@@ -85,36 +85,41 @@ impl App {
             flashed: true,
         };
         self.pointer.pending_fold_click = None;
-        self.lock_refuses(ui, at);
+        if self.config.desktop.is_locked() || self.template_arranging_refuses(at) {
+            self.flash_lock_at(ui, at);
+        }
     }
 
-    /// An item press on `surface` has become a drag while the desktop is
-    /// locked: it never shows a drag image, reorders, or starts a shell drag,
-    /// and its release no longer reaches the click it began as.
+    /// An item press on `surface` has become a drag while the desktop or
+    /// template space is locked: it never shows a drag image, reorders, or
+    /// starts a shell drag, and its release no longer reaches the click it
+    /// began as.
     pub(in crate::app) fn refuse_item_drag(
         &mut self,
         ui: &mut Ui,
         surface: Surface,
         origin: Point,
     ) {
+        let at = LockedAt::of(surface);
         self.pointer.drag = Drag::Refused {
-            at: LockedAt::of(surface),
+            at,
             origin,
             flashed: true,
         };
         self.pointer.pending_click = None;
-        self.lock_refuses(ui, LockedAt::of(surface));
+        self.flash_lock_at(ui, at);
     }
 
     /// A right press on an item has become a drag: refused with its release
     /// consumed, as after a shell right-drag, so no menu opens.
     pub(in crate::app) fn refuse_right_drag(&mut self, ui: &mut Ui, surface: Surface) -> bool {
-        if !self.config.desktop.is_locked() {
+        if !self.config.desktop.is_locked() && !self.template_items_refuses(surface) {
             return false;
         }
         self.pointer.right_press = None;
         self.pointer.right_dragged = true;
-        self.lock_refuses(ui, LockedAt::of(surface))
+        self.flash_lock_at(ui, LockedAt::of(surface));
+        true
     }
 }
 

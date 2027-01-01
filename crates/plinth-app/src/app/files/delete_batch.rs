@@ -40,6 +40,13 @@ impl App {
             .copied()
             .filter(|&id| self.config.desktop.space(id).is_some())
             .collect();
+        if let Some(&blocked) = existing
+            .iter()
+            .find(|&&id| self.config.desktop.is_template_space(id))
+        {
+            self.flash_lock_at(ui, LockedAt::Space(blocked));
+            return;
+        }
         if existing.len() <= 1 {
             if let Some(&only) = existing.first() {
                 self.delete_space(ui, only);

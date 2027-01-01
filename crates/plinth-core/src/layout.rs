@@ -660,6 +660,16 @@ pub(crate) fn resolve_collisions_where(
     bounds: Rect,
     include: impl Fn(&Space) -> bool,
 ) {
+    resolve_collisions_pinned(spaces, gap, bounds, include, |space| space.locked);
+}
+
+pub(crate) fn resolve_collisions_pinned(
+    spaces: &mut [Space],
+    gap: i32,
+    bounds: Rect,
+    include: impl Fn(&Space) -> bool,
+    pinned: impl Fn(&Space) -> bool,
+) {
     let mut placed: Vec<Rect> = Vec::with_capacity(spaces.len());
     for space in spaces.iter_mut() {
         // A hidden tab sits under its group's shown one; the group follows
@@ -667,7 +677,7 @@ pub(crate) fn resolve_collisions_where(
         if space.is_hidden_tab() || !include(space) {
             continue;
         }
-        if space.locked {
+        if pinned(space) {
             placed.push(space.rect);
             continue;
         }

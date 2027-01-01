@@ -2,6 +2,10 @@
 //! derived-view revision tracking.
 
 use super::Command;
+use crate::desktop::Desktop;
+use crate::id::SpaceId;
+use crate::space::Space;
+use crate::template::LayoutTemplateMode;
 
 impl Command {
     /// Whether this command purely arranges, so the desktop lock refuses it
@@ -220,6 +224,112 @@ impl Command {
             | Self::MoveSpaceToPage { .. }
             | Self::SetSpacePinned { .. }
             | Self::RestorePages { .. } => false,
+        }
+    }
+}
+
+impl Desktop {
+    /// Whether an active layout template (`Locked` or `Flexible`, ROADMAP F-84,
+    /// D48) refuses `command` on any targeted template space while leaving
+    /// user-owned spaces untouched. Exhaustive with no wildcard so new
+    /// `Command` variants must classify themselves explicitly.
+    pub(crate) fn refused_by_template_lock(&self, command: &Command) -> bool {
+        if self.template_lock_mode() == LayoutTemplateMode::Unlocked {
+            return false;
+        }
+        let is_locked = |id: SpaceId| self.template_space_mode(id) == LayoutTemplateMode::Locked;
+        let is_managed = |id: SpaceId| self.is_template_space(id);
+        let group_has_locked = |id: SpaceId| {
+            if is_locked(id) {
+                return true;
+            }
+            let Some(group) = self.space(id).and_then(Space::tab).map(|t| t.group) else {
+                return false;
+            };
+            self.spaces()
+                .iter()
+                .any(|space| space.tab().is_some_and(|t| t.group == group) && is_locked(space.id))
+        };
+        let item_in_managed = |item_id| self.space_containing(item_id).is_some_and(is_managed);
+        let item_in_locked = |item_id| self.space_containing(item_id).is_some_and(is_locked);
+
+        match command {
+            // Template owns existence, lens target/view, and normal-space
+            // membership in both Locked and Flexible modes.
+            Command::DeleteSpace { id }
+            | Command::SetLensFolder { id, .. }
+            | Command::SetLensView { id, .. } => is_managed(*id),
+            Command::AddItem { space, .. } => is_managed(*space),
+            Command::RemoveItem { id }
+            | Command::RenameItem { id, .. }
+            | Command::MoveToDesktop { item: id } => item_in_managed(*id),
+            Command::MoveItem { id, target } => item_in_managed(*id) || is_managed(*target),
+            Command::RestoreSpaces { spaces } => spaces.iter().any(|(id, _)| is_managed(*id)),
+
+            // Arrangement, rename, lock toggle, tabs, monitor/page moves, and
+            // ordering are refused only in Locked mode; Flexible lets the user
+            // arrange template spaces freely.
+            Command::RenameSpace { id, .. }
+            | Command::SetLensTitle { id, .. }
+            | Command::MoveSpace { id, .. }
+            | Command::SetSpaceRect { id, .. }
+            | Command::PlaceSpace { id, .. }
+            | Command::ResizeSpace { id, .. }
+            | Command::FitToContents { id, .. }
+            | Command::FitLensColumns { id, .. }
+            | Command::SortSpace { id, .. }
+            | Command::ToggleLock { id }
+            | Command::AutoArrange { id }
+            | Command::DetachTab { id, .. }
+            | Command::ReorderTab { id, .. }
+            | Command::SetSpaceMonitor { id, .. }
+            | Command::MoveSpaceToPage { id, .. }
+            | Command::SetSpacePinned { id, .. } => is_locked(*id),
+            Command::MoveSpaces { ids, .. } => ids.iter().any(|id| is_locked(*id)),
+            Command::MergeSpaces { source, target, .. } => {
+                group_has_locked(*source) || group_has_locked(*target)
+            }
+            Command::ReorderItem { id, .. } => item_in_locked(*id),
+            Command::ReorderItems { ids, .. } => ids.first().copied().is_some_and(item_in_locked),
+            Command::DeletePage { id } => self
+                .spaces()
+                .iter()
+                .any(|space| space.page() == Some(*id) && is_locked(space.id)),
+
+            // User-space creation, background refreshes, SnapAll (skips Locked
+            // template spaces in place), loose desktop layer, and non-structural
+            // presentation/fold/privacy/page switches remain allowed.
+            Command::CreateSpace { .. }
+            | Command::CreateLens { .. }
+            | Command::SyncLens { .. }
+            | Command::SetSpaceView { .. }
+            | Command::SetSpaceTabs { .. }
+            | Command::SetSpacePage { .. }
+            | Command::SetSpaceIcon { .. }
+            | Command::SetSpacePrivacy { .. }
+            | Command::SetSpaceExcludeCapture { .. }
+            | Command::SetSpaceNeverHide { .. }
+            | Command::KeepSize { .. }
+            | Command::ResumeAutoSize { .. }
+            | Command::Reflow { .. }
+            | Command::CustomizeSpace { .. }
+            | Command::SetSpaceLook { .. }
+            | Command::SetSpaceSettings { .. }
+            | Command::ToggleFold { .. }
+            | Command::SetFolded { .. }
+            | Command::SetSpaceFold { .. }
+            | Command::SetSpaceAnimations { .. }
+            | Command::SelectTab { .. }
+            | Command::RefreshItemFacts { .. }
+            | Command::SnapAll
+            | Command::SyncDesktop { .. }
+            | Command::SetDesktopItemPosition { .. }
+            | Command::SetDesktopLocked { .. }
+            | Command::ApplyMonitorTopology { .. }
+            | Command::CreatePage { .. }
+            | Command::RenamePage { .. }
+            | Command::SwitchPage { .. }
+            | Command::RestorePages { .. } => false,
         }
     }
 }

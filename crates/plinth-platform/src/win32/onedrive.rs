@@ -143,6 +143,54 @@ pub(crate) fn is_onedrive_folder(path: &Path, resolved: Option<&Path>) -> bool {
         || resolved.is_some_and(|final_path| is_path_in_onedrive(final_path, &roots))
 }
 
+/// Primary OneDrive root for the current user, for expanding `{OneDrive}` in
+/// workplace layout templates (ROADMAP F-84, D48). Prefers the first
+/// configured commercial/account `UserFolder` from the OneDrive registry key,
+/// falling back to `OneDriveCommercial`, `OneDrive`, and `OneDriveConsumer`
+/// environment variables.
+pub fn onedrive_directory() -> Option<PathBuf> {
+    if let Some(root) = primary_onedrive_from_registry() {
+        return Some(root);
+    }
+    for var in ["OneDriveCommercial", "OneDrive", "OneDriveConsumer"] {
+        if let Some(value) = std::env::var_os(var)
+            && !value.is_empty()
+        {
+            return Some(PathBuf::from(value));
+        }
+    }
+    None
+}
+
+fn primary_onedrive_from_registry() -> Option<PathBuf> {
+    let accounts = RegKey::open(HKEY_CURRENT_USER, ACCOUNTS_KEY)?;
+    let mut fallback = None;
+    for account_name in accounts.subkeys() {
+        let Some(account) = accounts.child(PCWSTR(account_name.as_ptr())) else {
+            continue;
+        };
+        let Some(folder) = account.string_value(w!("UserFolder")) else {
+            continue;
+        };
+        if folder.is_empty() {
+            continue;
+        }
+        let path = PathBuf::from(folder);
+        let name = String::from_utf16_lossy(&account_name);
+        if name
+            .trim_end_matches('\0')
+            .to_ascii_lowercase()
+            .starts_with("business")
+        {
+            return Some(path);
+        }
+        if fallback.is_none() {
+            fallback = Some(path);
+        }
+    }
+    fallback
+}
+
 /// Discovers configured OneDrive and synced SharePoint roots from
 /// `HKCU\Software\Microsoft\OneDrive\Accounts\*`: each account's `UserFolder`
 /// value plus every value name under its `Tenants\*` subkeys.

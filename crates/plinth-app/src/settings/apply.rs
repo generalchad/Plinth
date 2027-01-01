@@ -46,6 +46,11 @@ pub fn apply_field(
     if super::policy::policy_locks_field(&session.policy, id) {
         return FieldEffect::None;
     }
+    if let Some(space_id) = session.scope.space()
+        && super::policy::template_locks_field(config.desktop.template_space_mode(space_id), id)
+    {
+        return FieldEffect::None;
+    }
     if session.rule_editor.edit(config, id, &value) {
         return FieldEffect::None;
     }

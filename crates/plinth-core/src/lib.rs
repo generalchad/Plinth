@@ -96,8 +96,9 @@ pub use tabs::{
     page_count, page_grouping, page_items, page_labels, page_projection, page_range,
 };
 pub use template::{
-    AppliedTemplate, LayoutTemplateMode, MAX_TEMPLATE_SOURCE_CHARS, TemplatePageLink,
-    TemplateSpaceLink,
+    AppliedTemplate, LayoutTemplateMode, MAX_TEMPLATE_SOURCE_CHARS, ReconcileOptions,
+    ReconciledTemplate, TemplatePageLink, TemplateSpaceLink, merge_template_rules,
+    reconcile_template_layout,
 };
 pub use theme::{
     BUILTIN_THEMES, Backdrop, BorderSource, BuiltinTheme, Color, ColorScheme, ContentWellInsets,

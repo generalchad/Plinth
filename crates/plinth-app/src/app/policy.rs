@@ -41,6 +41,8 @@ struct PolicyTransition {
     icon_downloads: Option<IconDownloads>,
     lock_changed: bool,
     lock_turned_on: bool,
+    template_changed: bool,
+    template_path_changed: bool,
     close_settings: bool,
     refresh_settings: bool,
 }
@@ -57,6 +59,9 @@ impl PolicyTransition {
         let was_locked = user_locked || old.spaces_locked();
         let now_locked = user_locked || new.spaces_locked();
         let close_settings = !old.settings_disabled() && new.settings_disabled();
+        let template_path_changed = old.layout_template_path != new.layout_template_path;
+        let template_changed =
+            template_path_changed || old.layout_template_mode != new.layout_template_mode;
         Self {
             start_with_windows: (before.start_with_windows != after.start_with_windows
                 || (old.start_with_windows != new.start_with_windows
@@ -71,6 +76,8 @@ impl PolicyTransition {
                 .then_some(after.icon_downloads),
             lock_changed: was_locked != now_locked || old.spaces_locked() != new.spaces_locked(),
             lock_turned_on: !was_locked && now_locked,
+            template_changed,
+            template_path_changed,
             close_settings,
             refresh_settings: !close_settings && old != new,
         }
@@ -150,6 +157,9 @@ impl App {
         if diff.lock_changed {
             self.repaint_spaces(ui);
             self.refresh_desktop_layer(ui);
+        }
+        if diff.template_changed {
+            self.sync_policy_template_live(ui, diff.template_path_changed);
         }
         if diff.refresh_settings {
             self.refresh_settings(ui);

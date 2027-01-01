@@ -219,6 +219,13 @@ impl App {
             self.drop_into_lens(ui, folder, paths, action);
             return;
         }
+        if self.refuse_if_template_blocked(
+            ui,
+            target,
+            self.template_items_refuses(Surface::Space(target)),
+        ) {
+            return;
+        }
         let touched = self.add_to_space(target, at, paths, action);
         for id in &touched {
             self.refresh_space(ui, *id);

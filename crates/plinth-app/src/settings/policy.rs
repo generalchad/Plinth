@@ -4,7 +4,7 @@
 //! editing, and label the control with `"Set by your organization"` without
 //! mutating the user's underlying `plinth.toml` values.
 
-use plinth_config::{IconDownloads, Policy, PolicyKey, WindowSettings};
+use plinth_config::{IconDownloads, LayoutTemplateMode, Policy, PolicyKey, WindowSettings};
 use plinth_platform::{Field, FieldKind, SettingsPage};
 
 use super::ids::field;
@@ -38,6 +38,55 @@ pub(super) fn policy_locks_field(policy: &Policy, field_id: u32) -> bool {
         .iter()
         .find(|&&(id, _)| id == field_id)
         .is_some_and(|&(_, key)| policy.locks(key))
+}
+
+/// Whether `field_id` on a space scope is locked by `mode`, an active
+/// workplace layout template mode (ROADMAP F-84, D48).
+pub(super) fn template_locks_field(mode: LayoutTemplateMode, field_id: u32) -> bool {
+    match mode {
+        LayoutTemplateMode::Unlocked => false,
+        LayoutTemplateMode::Flexible => matches!(
+            field_id,
+            field::LENS_CHANGE
+                | field::LENS_SHOW_HIDDEN
+                | field::LENS_SHOW_ONLY
+                | field::LENS_HIDE
+                | field::LENS_LIMIT
+                | field::LENS_MODIFIED
+                | field::LENS_RESIZE_TO_FIT
+        ),
+        LayoutTemplateMode::Locked => matches!(
+            field_id,
+            field::LENS_CHANGE
+                | field::LENS_SHOW_HIDDEN
+                | field::LENS_SHOW_ONLY
+                | field::LENS_HIDE
+                | field::LENS_LIMIT
+                | field::LENS_MODIFIED
+                | field::LENS_RESIZE_TO_FIT
+                | field::LENS_TITLE_MODE
+                | field::LENS_TITLE_TEXT
+                | field::FIT_CONTENTS
+                | field::SPACE_MONITOR
+                | field::SPACE_DESKTOP_PAGE
+                | field::SPACE_PINNED
+        ),
+    }
+}
+
+/// Greys space-scope Settings fields governed by a layout template's `mode`
+/// (`Locked` or `Flexible`) and labels them with `"Set by your organization"`.
+pub(super) fn apply_template_to_space_pages(pages: &mut [SettingsPage], mode: LayoutTemplateMode) {
+    if mode == LayoutTemplateMode::Unlocked {
+        return;
+    }
+    for page in pages {
+        for item in &mut page.fields {
+            if template_locks_field(mode, item.id) {
+                mark_locked(item);
+            }
+        }
+    }
 }
 
 /// Applies `policy` to every rendered Settings page: greys locked rows,
@@ -304,5 +353,106 @@ mod tests {
         assert!(!config.window.start_with_windows);
         assert!(config.window.take_over_desktop);
         assert!(restored_system_changes(&config, &session).is_empty());
+    }
+
+    #[test]
+    fn template_locked_and_flexible_space_scopes_grey_governed_fields_and_show_banner() {
+        use plinth_core::{Command, FolderView, Point, Rect, Size, SpaceView};
+        let mut config = Config::new();
+        assert!(
+            config
+                .desktop
+                .apply(
+                    Command::CreateLens {
+                        title: "Docs".to_owned(),
+                        at: Point::new(20, 20),
+                        size: Size::new(280, 180),
+                        folder: FolderView {
+                            path: std::path::PathBuf::from(r"C:\Users\me\Documents"),
+                            ..FolderView::default()
+                        },
+                        locked: false,
+                        view: SpaceView::default(),
+                    },
+                    Rect::new(0, 0, 1920, 1040),
+                )
+                .is_applied()
+        );
+        let id = config.desktop.spaces()[0].id;
+        config
+            .desktop
+            .set_template_locks(LayoutTemplateMode::Flexible, [id]);
+        let mut session = Session::new(&config);
+        session.scope = crate::settings::Scope::Space(id);
+        session.scope_kind = crate::settings::ScopeKind::Lens;
+        session.monitors = vec![
+            plinth_core::MonitorInfo {
+                id: plinth_core::MonitorId::new("mon-1"),
+                name: "Display 1".to_owned(),
+                device_name: r"\\.\DISPLAY1".to_owned(),
+                rect: Rect::new(0, 0, 1920, 1080),
+                work: Rect::new(0, 0, 1920, 1040),
+                dpi: 96,
+                primary: true,
+            },
+            plinth_core::MonitorInfo {
+                id: plinth_core::MonitorId::new("mon-2"),
+                name: "Display 2".to_owned(),
+                device_name: r"\\.\DISPLAY2".to_owned(),
+                rect: Rect::new(1920, 0, 1920, 1080),
+                work: Rect::new(1920, 0, 1920, 1040),
+                dpi: 96,
+                primary: false,
+            },
+        ];
+
+        let form = build_form(
+            &config,
+            &session,
+            true,
+            true,
+            Path::new(""),
+            SpacePreview::default(),
+        );
+        assert!(!field_in(&form, field::LENS_CHANGE).enabled);
+        assert!(
+            field_in(&form, field::LENS_CHANGE)
+                .label
+                .contains(POLICY_LOCKED_TEXT)
+        );
+        assert!(
+            field_in(&form, field::SPACE_MONITOR).enabled,
+            "Flexible keeps monitor/position editable"
+        );
+        assert!(
+            field_in(&form, field::LENS_TITLE_MODE).enabled,
+            "Flexible keeps lens title mode editable"
+        );
+        assert!(
+            form.nav.header.as_ref().unwrap().renamable,
+            "Flexible keeps space title renamable"
+        );
+        assert!(
+            form.nav.groups[0].entries[0]
+                .banner
+                .text
+                .contains("layout template (Flexible)")
+        );
+
+        config
+            .desktop
+            .set_template_locks(LayoutTemplateMode::Locked, [id]);
+        let locked_form = build_form(
+            &config,
+            &session,
+            true,
+            true,
+            Path::new(""),
+            SpacePreview::default(),
+        );
+        assert!(!field_in(&locked_form, field::SPACE_MONITOR).enabled);
+        assert!(!field_in(&locked_form, field::SPACE_PINNED).enabled);
+        assert!(!field_in(&locked_form, field::LENS_TITLE_MODE).enabled);
+        assert!(!locked_form.nav.header.as_ref().unwrap().renamable);
     }
 }

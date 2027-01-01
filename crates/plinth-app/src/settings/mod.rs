@@ -241,6 +241,7 @@ fn banner(
     kind: ScopeKind,
     space: Option<&Space>,
     policy_locked: bool,
+    template_mode: plinth_core::LayoutTemplateMode,
 ) -> SettingsBanner {
     if let Some(space) = space
         && (Page::LOOK.contains(&page) || matches!(page, Page::SpaceFolding | Page::Animations))
@@ -283,7 +284,7 @@ fn banner(
         (ScopeKind::Space, _) => "These settings are for this space only.",
         (ScopeKind::Lens, _) => "These settings are for this lens only.",
     };
-    let text = if policy_locked
+    let mut text: String = if policy_locked
         && (matches!(kind, ScopeKind::Space | ScopeKind::Lens)
             || matches!(page, Page::Pages | Page::Backup))
     {
@@ -294,6 +295,17 @@ fn banner(
     } else {
         text.into()
     };
+    if matches!(kind, ScopeKind::Space | ScopeKind::Lens) {
+        match template_mode {
+            plinth_core::LayoutTemplateMode::Locked => {
+                text.push_str(" Managed by your organization\u{2019}s layout template (Locked).");
+            }
+            plinth_core::LayoutTemplateMode::Flexible => {
+                text.push_str(" Managed by your organization\u{2019}s layout template (Flexible).");
+            }
+            plinth_core::LayoutTemplateMode::Unlocked => {}
+        }
+    }
     SettingsBanner { text, button: None }
 }
 
@@ -395,6 +407,12 @@ pub fn build_form(
         })
         .collect();
     policy::apply_policy_to_pages(&mut pages, &session.policy);
+    let template_mode = space.map_or(plinth_core::LayoutTemplateMode::Unlocked, |space| {
+        config.desktop.template_space_mode(space.id)
+    });
+    if space.is_some() {
+        policy::apply_template_to_space_pages(&mut pages, template_mode);
+    }
 
     let policy_locked = config.desktop.is_policy_locked() || session.policy.spaces_locked();
     let selected = listed_pages(kind)
@@ -404,7 +422,7 @@ pub fn build_form(
     let entry = |page: &Page| SettingsNavEntry {
         label: pages[page.index()].title.clone(),
         page: page.index(),
-        banner: banner(*page, kind, space, policy_locked),
+        banner: banner(*page, kind, space, policy_locked, template_mode),
     };
     // `listed_pages` is the groups flattened, so `selected` indexes their
     // entries.
@@ -468,9 +486,10 @@ pub fn build_form(
                     })
                     .unwrap_or(HeaderIcon::Placeholder),
             ),
-            // A locked desktop renames nothing. The delete button has no
-            // greyed state, so the app's refusal alone covers it.
-            renamable: !env.desktop_locked,
+            // A locked desktop or Locked template space renames nothing. The
+            // delete button has no greyed state, so the app's refusal alone covers it.
+            renamable: !env.desktop_locked
+                && template_mode != plinth_core::LayoutTemplateMode::Locked,
             title: space.title().to_owned(),
             button: Some(SettingsButton {
                 // The ellipsis promises a confirmation dialog, which only a

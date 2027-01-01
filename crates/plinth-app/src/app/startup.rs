@@ -64,6 +64,7 @@ impl App {
             self.on_verb(ui, verb);
         }
         self.sync_theme_pairs(ui);
+        self.start_deferred_template_refresh(ui);
         self.sync_updates(ui, false);
         self.sync_seasonal_icon(ui);
         self.sync_presentation_watch(ui);

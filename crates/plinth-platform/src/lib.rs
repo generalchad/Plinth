@@ -74,6 +74,7 @@ pub use win32::icons::{IconCache, IconUser, ThumbnailMode};
 pub use win32::instance::{InstanceGuard, claim as claim_instance, instance_key};
 pub use win32::monitors::monitor_infos;
 pub use win32::names::{is_inside, same_name_ignoring_case, upper_name};
+pub use win32::onedrive::onedrive_directory;
 pub use win32::policy::{POLICY_SUBKEY, PolicyLayers, RegistryValue, read_policy_layers};
 pub use win32::review_dialog::{ReviewPictures, ReviewText, SpacePicture};
 pub use win32::shell_items::{DragEffect, DragResult, ItemMenuChoice};

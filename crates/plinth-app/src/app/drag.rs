@@ -128,7 +128,7 @@ impl App {
                     {
                         return true;
                     }
-                    if self.config.desktop.is_locked() {
+                    if self.config.desktop.is_locked() || self.template_items_refuses(surface) {
                         self.refuse_item_drag(ui, surface, origin);
                         return true;
                     }

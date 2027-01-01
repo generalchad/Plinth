@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 
 use plinth_core::geometry::Point;
+use plinth_core::{LayoutTemplateMode, SpaceId};
 use plinth_platform::{ItemMenuChoice, MenuEntry, Ui};
 
 use crate::app::{
@@ -210,6 +211,81 @@ fn grey_policy_blocked(
     }
 }
 
+/// Greys space-menu entries refused by a workplace layout template's mode
+/// (`Locked` or `Flexible`, ROADMAP F-84, D48).
+fn grey_template_blocked(entries: &mut [MenuEntry], mode: LayoutTemplateMode, is_lens: bool) {
+    if mode == LayoutTemplateMode::Unlocked {
+        return;
+    }
+    for entry in entries {
+        match entry {
+            MenuEntry::Separator => {}
+            MenuEntry::Item { id, enabled, .. } => {
+                let raw = *id;
+                let blocked_range = mode == LayoutTemplateMode::Locked
+                    && [ADD_TO_GROUP_MENU, MONITOR_MENU, MOVE_TO_PAGE_MENU]
+                        .iter()
+                        .any(|range| range.index(raw).is_some());
+                let blocked_item = MenuId::from_id(raw).is_some_and(|menu_id| match mode {
+                    LayoutTemplateMode::Unlocked => false,
+                    LayoutTemplateMode::Flexible => match menu_id {
+                        MenuId::Delete | MenuId::ChangeFolder => true,
+                        MenuId::NewShortcutApps
+                        | MenuId::NewShortcutCustom
+                        | MenuId::PasteShortcut
+                        | MenuId::RenameItem => !is_lens,
+                        _ => false,
+                    },
+                    LayoutTemplateMode::Locked => match menu_id {
+                        MenuId::Delete
+                        | MenuId::Rename
+                        | MenuId::Lock
+                        | MenuId::Fit
+                        | MenuId::ChangeFolder
+                        | MenuId::DetachTab
+                        | MenuId::PinToAllPages
+                        | MenuId::FoldersFirst
+                        | MenuId::KeepSorted
+                        | MenuId::SortByName
+                        | MenuId::SortByModified
+                        | MenuId::SortByKind
+                        | MenuId::SortBySize
+                        | MenuId::SortByCreated
+                        | MenuId::SortByStatus
+                        | MenuId::SortAscending
+                        | MenuId::SortDescending
+                        | MenuId::GroupNone
+                        | MenuId::GroupByName
+                        | MenuId::GroupByModified
+                        | MenuId::GroupByKind
+                        | MenuId::GroupBySize
+                        | MenuId::GroupByCreated
+                        | MenuId::GroupByStatus
+                        | MenuId::GroupAscending
+                        | MenuId::GroupDescending => true,
+                        MenuId::NewShortcutApps
+                        | MenuId::NewShortcutCustom
+                        | MenuId::PasteShortcut
+                        | MenuId::RenameItem => !is_lens,
+                        _ => false,
+                    },
+                });
+                if blocked_range || blocked_item {
+                    *enabled = false;
+                }
+            }
+            MenuEntry::Submenu {
+                entries, enabled, ..
+            } => {
+                grey_template_blocked(entries, mode, is_lens);
+                if all_greyed(entries) {
+                    *enabled = false;
+                }
+            }
+        }
+    }
+}
+
 /// Whether `entries` hold something to pick and nothing of it is usable.
 fn all_greyed(entries: &[MenuEntry]) -> bool {
     let mut pickable = entries
@@ -238,6 +314,24 @@ impl App {
                 self.config.desktop.is_policy_locked(),
             );
         }
+    }
+
+    /// Applies per-space template-mode greying to a space menu before it opens.
+    pub(in crate::app) fn grey_space_menu_for_template(
+        &self,
+        id: SpaceId,
+        entries: &mut [MenuEntry],
+    ) {
+        let mode = self.config.desktop.template_space_mode(id);
+        if mode == LayoutTemplateMode::Unlocked {
+            return;
+        }
+        let is_lens = self
+            .config
+            .desktop
+            .space(id)
+            .is_some_and(plinth_core::Space::is_lens);
+        grey_template_blocked(entries, mode, is_lens);
     }
 
     /// Shows `entries` as a popup menu and returns the chosen id. Every plain
@@ -669,5 +763,59 @@ mod tests {
             plinth_core::Command::SetDesktopLocked { on: true },
         );
         assert!(surfaces.iter().all(|&s| app.view_for(s).desktop_locked));
+    }
+
+    #[test]
+    fn template_modes_grey_blocked_space_menu_entries_by_mode() {
+        let mut locked = vec![
+            item(MenuId::Delete),
+            item(MenuId::Rename),
+            item(MenuId::Lock),
+            item(MenuId::ChangeFolder),
+            item(MenuId::NewShortcutApps),
+            item(MenuId::Fold),
+        ];
+        grey_template_blocked(&mut locked, LayoutTemplateMode::Locked, false);
+        assert!(!enabled(&locked[0]), "Locked greys Delete");
+        assert!(!enabled(&locked[1]), "Locked greys Rename");
+        assert!(!enabled(&locked[2]), "Locked greys Lock");
+        assert!(!enabled(&locked[3]), "Locked greys ChangeFolder");
+        assert!(
+            !enabled(&locked[4]),
+            "Locked greys NewShortcut on normal space"
+        );
+        assert!(enabled(&locked[5]), "Locked keeps Fold enabled");
+
+        let mut flexible_space = vec![
+            item(MenuId::Delete),
+            item(MenuId::Rename),
+            item(MenuId::Lock),
+            item(MenuId::ChangeFolder),
+            item(MenuId::NewShortcutApps),
+            item(MenuId::Fold),
+        ];
+        grey_template_blocked(&mut flexible_space, LayoutTemplateMode::Flexible, false);
+        assert!(!enabled(&flexible_space[0]), "Flexible greys Delete");
+        assert!(enabled(&flexible_space[1]), "Flexible allows Rename");
+        assert!(enabled(&flexible_space[2]), "Flexible allows Lock");
+        assert!(!enabled(&flexible_space[3]), "Flexible greys ChangeFolder");
+        assert!(
+            !enabled(&flexible_space[4]),
+            "Flexible greys NewShortcut on normal template space"
+        );
+        assert!(enabled(&flexible_space[5]));
+
+        let mut flexible_lens = vec![
+            item(MenuId::Delete),
+            item(MenuId::ChangeFolder),
+            item(MenuId::NewShortcutApps),
+        ];
+        grey_template_blocked(&mut flexible_lens, LayoutTemplateMode::Flexible, true);
+        assert!(!enabled(&flexible_lens[0]));
+        assert!(!enabled(&flexible_lens[1]));
+        assert!(
+            enabled(&flexible_lens[2]),
+            "lenses keep folder-level shortcut action enabled"
+        );
     }
 }

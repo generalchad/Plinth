@@ -12,7 +12,7 @@ checks still awaiting a person.
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
 - **Ready features:** `C62c` (Epic/GOG discovery), `C53` (Virtual Desktops
-  spike), `C43`–`C45` (Workplace `M10`), and section T's `T32`–`T33` (GPU
+  spike), `C44`–`C45` (Workplace `M10`), and section T's `T32`–`T33` (GPU
   flames/heat haze), `T45` (Smoke), and `T49` (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P52`
   (network share hang), `P53` (Settings scope click), `P55` (taskbar menu),
@@ -72,6 +72,7 @@ Paths are under `crates/`.
 | A non-look setting, config load/migrate | `plinth-config/src/schema.rs` (`WindowSettings`, `Config::migrate`) |
 | Config file paths and atomic save | `plinth-config/src/store.rs` |
 | Workplace policies & ADMX/ADML templates | `plinth-config/src/policy.rs`, `plinth-platform/src/win32/policy.rs`, `plinth-app/src/app/policy.rs`, `plinth-app/src/settings/policy.rs`, `packaging/policy/Plinth.admx`, `packaging/policy/en-US/Plinth.adml` |
+| Layout templates | `plinth-core/src/template.rs`, `plinth-config/src/layout_template.rs`, `plinth-app/src/app/layout_templates/` (`mod.rs`, `verbs.rs`) |
 | CLI flags | `plinth-app/src/cli.rs` |
 | Startup before the window loop | `plinth-app/src/bootstrap.rs` |
 | What happens once the window loop starts | `plinth-app/src/app/startup.rs` (`on_started`) |
@@ -366,12 +367,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 
 Read `ROADMAP.md` M10, D48, and D6 first.
 
-- [ ] **C43. Layout templates (ROADMAP F-84, D48; config, app).**
-  - [ ] **C43c (senior, app, platform).** Apply on first run / start / revision
-    change, UNC read-only cached fallback, enforce mode rules, and wire
-    `apply-layout`/`export-layout` verbs. Update `CONTEXT.md`, `ROADMAP.md`
-    section 7, and `CHANGELOG.md`.
-
 - [ ] **C44. Shared-device cleanup (ROADMAP F-85, D48; core, app).**
   - [ ] **C44b (junior, core, config).** Triggers (logon/start, age > N days,
     `clean-desktop` verb), archive-folder / space / policy-gated Recycle Bin
@@ -386,7 +381,7 @@ Read `ROADMAP.md` M10, D48, and D6 first.
     `cargo-packager` for machine-wide silent deployment alongside NSIS (keep
     install root and user data separate, all-users startup entry, silent
     switches/exit codes, auto-disable self-update on read-only install root).
-  - [ ] **C45c (junior, docs).** After: C45b, C42c, C43c, C44c. Write
+  - [ ] **C45c (junior, docs).** After: C45b, C44c. Write
     `docs/DEPLOYMENT.md` (Intune Win32/MSI, Group Policy/ADMX, templates,
     cleanup). Update `ROADMAP.md` section 7 and `CHANGELOG.md`.
 
@@ -769,6 +764,7 @@ sorting, and double-click folding cleanly.
 | C8, C10c, N4c, C49, Pack dialogs | New space defaults (`List`, status bar, lock, icon). Theme save/load (`themes\` folder, broken/oversized error, overwrite confirm). Color scheme save/load (`.plinth-colors.toml`, colors only, Cancel). Light/dark theme pair auto-switches on Windows theme change. Backup dialogs default to `backups\`. |
 | C57b, C57c (D50) | Settings Export/Import/Reset card (stages preview, concurrent drop preserved across Cancel, `.bak` before Apply, confirms Run/takeover changes, excludes update timestamps, invalid/clamped file handling). `--verb export-settings` / `import-settings` (keeps Run/takeover unchanged, stages if Settings open, missing file exits 1, cold start works). |
 | C42 (F-83, D48) | Set test values under `HKCU\SOFTWARE\Policies\Plinth` (and verify `HKLM` overrides `HKCU`), broadcast/run `gpupdate`: Settings rows grey with `"Set by your organization"` and show effective values while `plinth.toml` keeps user values; `LockSpaces=1` locks arrangement/delete/rename and greys tray `Lock desktop`; `DisableSettings=1` closes and blocks Settings; import `packaging/policy/Plinth.admx` and `en-US/Plinth.adml` into Local Group Policy Editor (`gpedit.msc`) cleanly. |
+| C43 (F-84, D48) | Export a desktop with `--verb export-layout` (verifying `{Documents}`/`{Downloads}`/`{OneDrive}`/`%USERPROFILE%` tokens and no store items); deploy via `LayoutTemplatePath` (local and read-only UNC share) in `Locked`, `Flexible`, and `Unlocked` modes: verify user spaces stay intact, `Locked` refuses move/resize/delete/rename/re-point with lock flash and greyed menu/Settings rows, `Flexible` allows moving/resizing while blocking delete/re-point/drops into template normal spaces and preserving arrangement on revision bump, disconnecting the UNC share keeps the last good cached copy without stalling startup, removing the policy unlocks immediately, and `--verb apply-layout` applies cleanly (both with Settings open and closed). |
 
 ### Multi-monitor, pages, snapshots, rules & collections
 

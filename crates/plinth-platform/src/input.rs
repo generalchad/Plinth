@@ -515,6 +515,12 @@ pub enum Verb {
     /// would, but keeping Start with Windows and Take over the desktop
     /// (ROADMAP D50).
     ImportSettings(PathBuf),
+    /// Apply a layout template file to the desktop, keeping user-owned spaces
+    /// (ROADMAP F-84, D48).
+    ApplyLayout(PathBuf),
+    /// Export the current desktop layout as a portable layout template file,
+    /// replacing it (ROADMAP F-84, D48).
+    ExportLayout(PathBuf),
 }
 
 /// One row of `VERBS`: what a script types, and how it becomes a `Verb`.
@@ -590,6 +596,20 @@ const IMPORT_SETTINGS: VerbSpec = VerbSpec {
     build: |args| Verb::ImportSettings(absolute(&args[0])),
 };
 
+const APPLY_LAYOUT: VerbSpec = VerbSpec {
+    name: "apply-layout",
+    args: &["file"],
+    help: "Apply a layout template file to the desktop, keeping your own spaces.",
+    build: |args| Verb::ApplyLayout(absolute(&args[0])),
+};
+
+const EXPORT_LAYOUT: VerbSpec = VerbSpec {
+    name: "export-layout",
+    args: &["file"],
+    help: "Write the current desktop layout to a layout template file, replacing it.",
+    build: |args| Verb::ExportLayout(absolute(&args[0])),
+};
+
 /// Every verb, in the order the help lists them. `Verb::parse` reads this
 /// table, and its errors name the verbs from it.
 pub const VERBS: &[VerbSpec] = &[
@@ -600,6 +620,8 @@ pub const VERBS: &[VerbSpec] = &[
     APPLY_THEME,
     EXPORT_SETTINGS,
     IMPORT_SETTINGS,
+    APPLY_LAYOUT,
+    EXPORT_LAYOUT,
 ];
 
 /// A file argument as an absolute path, against the current folder of the
@@ -676,6 +698,8 @@ impl Verb {
             Self::ApplyTheme(path) => (&APPLY_THEME, vec![path_arg(path)]),
             Self::ExportSettings(path) => (&EXPORT_SETTINGS, vec![path_arg(path)]),
             Self::ImportSettings(path) => (&IMPORT_SETTINGS, vec![path_arg(path)]),
+            Self::ApplyLayout(path) => (&APPLY_LAYOUT, vec![path_arg(path)]),
+            Self::ExportLayout(path) => (&EXPORT_LAYOUT, vec![path_arg(path)]),
         }
     }
 }
@@ -790,6 +814,8 @@ mod tests {
             &["export-settings"][..],
             &["import-settings", "a", "b"],
             &["apply-theme"],
+            &["apply-layout"],
+            &["export-layout", "a", "b"],
         ] {
             assert!(
                 matches!(Verb::parse(&strings(args)), Err(VerbError::Arguments(usage)) if usage.ends_with(" <file>")),
@@ -827,6 +853,8 @@ mod tests {
         for verb in [
             Verb::ExportSettings(file.clone()),
             Verb::ImportSettings(file.clone()),
+            Verb::ApplyLayout(file.clone()),
+            Verb::ExportLayout(file.clone()),
         ] {
             assert_eq!(verb.to_args()[1], file.to_string_lossy());
             assert_eq!(Verb::parse(&verb.to_args()), Ok(verb));

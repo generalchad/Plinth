@@ -38,6 +38,7 @@ mod hotkeys;
 mod ids;
 mod info_tip;
 mod lasso;
+mod layout_templates;
 mod lens;
 mod lens_breadcrumbs;
 mod lens_new;
@@ -78,6 +79,8 @@ use animation::AnimationTweak;
 pub(crate) use debug::DebugTools;
 use hotkeys::Hotkeys;
 pub(crate) use ids::*;
+use layout_templates::LayoutTemplateState;
+pub(crate) use layout_templates::collect_known_folders;
 use pointer::PointerState;
 pub(crate) use policy::load_policy;
 use preview::Preview;
@@ -100,9 +103,11 @@ const WHEEL_DELTA: i32 = 120;
 /// Icon-size percent changed by one Ctrl+wheel notch.
 const ICON_SIZE_WHEEL_STEP: i32 = 10;
 /// Wake ids passed to `Ui::waker` by the worker threads: the update check
-/// result, the download result, then an icon set that finished loading.
+/// result, the download result, an icon set that finished loading, and a
+/// background UNC layout template refresh.
 const UPDATE_WAKE: usize = 0;
 const ICONS_WAKE: usize = 1;
+const TEMPLATE_WAKE: usize = 2;
 
 /// The event id the platform gives the chrome-less desktop layer window
 /// (`Ui::create_desktop_layer`). Real spaces get ids from `Desktop::next_space_id`
@@ -173,6 +178,8 @@ pub struct App {
     /// (ROADMAP F-83, D48). Overlaid at runtime without writing to
     /// `plinth.toml`.
     policy: Policy,
+    /// Session-only workplace layout template runtime state (ROADMAP F-84, D48).
+    layout_templates: LayoutTemplateState,
     /// The user's profile folder, read once at startup; empty if it could not
     /// be resolved.
     profile: PathBuf,
@@ -282,6 +289,11 @@ pub struct App {
 
 impl App {
     /// Inline rename and a focused filter share the keyboard and caret timer.
+    /// The tray tooltip reflecting the current desktop spaces.
+    pub(crate) fn current_tray_tooltip(&self) -> String {
+        tray_tooltip(&self.config.desktop)
+    }
+
     fn captures_text_input(&self) -> bool {
         self.edit.is_active() || self.filter.is_focused() || self.find.is_open()
     }
@@ -296,6 +308,7 @@ impl App {
         Self {
             config,
             policy: Policy::default(),
+            layout_templates: LayoutTemplateState::default(),
             profile,
             storage: ItemStore::new(store.storage_dir()),
             store,
@@ -654,6 +667,7 @@ impl EventHandler for App {
                     }
                 }
             }
+            Event::Wake { id } if id == TEMPLATE_WAKE => self.on_template_loaded(ui),
             Event::Wake { .. } => {}
             Event::IconsLoaded => {
                 for user in self.icons.take_loaded() {

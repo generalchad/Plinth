@@ -669,12 +669,14 @@ cleanup (`D48`, `D6`).
 
 Built: registry workplace policies (`HKLM` over `HKCU`), live reload, `Command`
 lock enforcement, Settings `"Set by your organization"` greying, and ADMX/ADML
-templates (`F-83`; Group Policy / registry UI check pending).
+templates (`F-83`; Group Policy / registry UI check pending); `.plinth-layout.toml`
+layout templates with known-folder tokens, `Locked`/`Flexible`/`Unlocked` modes,
+UNC read-only cached fallback, and `apply-layout` / `export-layout` verbs
+(`F-84`; check pending).
 
 Remaining:
-1. Layout templates with folder tokens and modes (`F-84`, `C43`).
-2. Shared-device cleanup (`F-85`, `C44`).
-3. Machine-wide WiX MSI and `docs/DEPLOYMENT.md` (`F-86`, `C45`).
+1. Shared-device cleanup (`F-85`, `C44`).
+2. Machine-wide WiX MSI and `docs/DEPLOYMENT.md` (`F-86`, `C45`).
 
 Exit criteria: silent machine-wide install applies a shared template, enforces
 policy locks, and cleans shared desktops with report and undo.
@@ -781,7 +783,7 @@ section V.
 | F-81 | Single-click to open | M3 | Built (D44; check pending) |
 | F-82 | Windows on ARM builds | M8 | Built (D6; ARM64 device/VM check pending) |
 | F-83 | Workplace registry policies & ADMX | M10 | Built (D48; Group Policy / registry UI check pending) |
-| F-84 | Layout templates | M10 | Open (D48; C43) |
+| F-84 | Layout templates | M10 | Built (D48; template deployment & mode check pending) |
 | F-85 | Shared-device cleanup | M10 | Open (D48; C44) |
 | F-86 | Managed install (MSI + guide) | M10, M8 | Open (D6; C45) |
 | F-87 | Find anything global search | M7 | Built (check pending) |

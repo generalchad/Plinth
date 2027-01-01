@@ -76,8 +76,9 @@ impl App {
         } else {
             active_policies.join(", ")
         };
+        let template = self.layout_template_diagnostics();
         format!(
-            "Update feed configured: {}\nFeed platform: {feed_platform}\nInstalled copy: {}\nReady to install: {}\nPolicies: {policies}",
+            "Update feed configured: {}\nFeed platform: {feed_platform}\nInstalled copy: {}\nReady to install: {}\nPolicies: {policies}\nLayout template: {template}",
             yes_no(plinth_update::is_configured()),
             yes_no(plinth_update::is_installed()),
             self.update.ready_version().unwrap_or("none"),
