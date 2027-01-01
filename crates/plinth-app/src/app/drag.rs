@@ -627,11 +627,9 @@ impl App {
 
     pub(super) fn reorder_item_step(&mut self, space: SpaceId, item: ItemId, point: Point) -> bool {
         if self.filter.has_active_filter(space)
-            || self
-                .config
-                .desktop
-                .space(space)
-                .is_some_and(Space::order_is_fixed)
+            || self.config.desktop.space(space).is_some_and(|s| {
+                s.order_is_fixed() || (!s.is_lens() && !s.item_filter().is_empty())
+            })
         {
             return false;
         }

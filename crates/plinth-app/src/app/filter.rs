@@ -137,9 +137,18 @@ struct SpaceFilter {
     show_extensions: bool,
 }
 
-/// Session-only per-space inline filter bars.
+#[derive(Debug, Clone)]
+struct CachedSpaceFilter {
+    projection: Arc<FilterProjection>,
+    items_revision: u64,
+    show_extensions: bool,
+}
+
+/// Session-only per-space inline filter bars and cached normal-space item
+/// filter projections.
 pub(crate) struct FilterBarState {
     bars: HashMap<SpaceId, SpaceFilter>,
+    space_projections: HashMap<SpaceId, CachedSpaceFilter>,
     focused: Option<SpaceId>,
     clear_hovered: Option<SpaceId>,
     caret_visible: bool,
@@ -149,6 +158,7 @@ impl Default for FilterBarState {
     fn default() -> Self {
         Self {
             bars: HashMap::new(),
+            space_projections: HashMap::new(),
             focused: None,
             clear_hovered: None,
             caret_visible: true,
@@ -191,7 +201,13 @@ impl FilterBarState {
     pub(crate) fn projection(&self, id: SpaceId) -> Option<Arc<FilterProjection>> {
         self.bars
             .get(&id)
-            .and_then(|bar| bar.projection.as_ref().map(Arc::clone))
+            .and_then(|bar| bar.projection.as_ref())
+            .or_else(|| {
+                self.space_projections
+                    .get(&id)
+                    .map(|cached| &cached.projection)
+            })
+            .map(Arc::clone)
     }
 
     pub(crate) fn set_clear_hovered(
@@ -262,7 +278,9 @@ impl App {
         let space = self.config.desktop.space(id)?;
         Some(TitleBarChrome {
             has_back: self.is_browsed(id),
-            has_icon: space.is_lens() || !space.icon().is_none(),
+            has_icon: space.is_lens()
+                || !space.icon().is_none()
+                || !space.item_filter().include.is_empty(),
             has_tabs: space.tab().is_some(),
             fold_button: space.theme(&self.config.theme).fold_button,
             locked: space.locked(),
@@ -301,35 +319,80 @@ impl App {
         filter_bar_hit(space, layout, point)
     }
 
-    /// Rebuilds the cached filter projection for `id` if its query, items, or
-    /// extension setting changed since the last build.
+    /// Rebuilds the cached filter projection for `id` (composing any persisted
+    /// normal-space `ItemFilter` with an active inline `Ctrl+F` query) if its
+    /// items, filter, query, or extension setting changed since the last build.
     pub(super) fn sync_filter(&mut self, id: SpaceId) {
         let Some(space) = self.config.desktop.space(id) else {
             self.filter.remove(id);
+            self.filter.space_projections.remove(&id);
             return;
         };
         let show_extensions = self.shows_extensions(Surface::Space(id));
-        let Some(bar) = self.filter.bars.get_mut(&id) else {
-            return;
+        let rev = space.items_revision();
+        let persisted = (!space.is_lens() && !space.item_filter().is_empty())
+            .then(|| space.item_filter().clone());
+        let matches_persisted = |item: &plinth_core::Item| {
+            let Some(filter) = persisted.as_ref() else {
+                return true;
+            };
+            let label = item_label_str(item, show_extensions);
+            let file_name = item
+                .path
+                .file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default();
+            filter.matches_item(label, &file_name)
         };
-        if bar.query.is_empty() {
+        if let Some(bar) = self.filter.bars.get_mut(&id) {
+            if !bar.query.is_empty() {
+                self.filter.space_projections.remove(&id);
+                if bar.projection.is_some()
+                    && bar.items_revision == rev
+                    && bar.show_extensions == show_extensions
+                {
+                    return;
+                }
+                let items = space.items();
+                let query = &bar.query;
+                let projection = Arc::new(FilterProjection::from_matches(items.len(), |index| {
+                    let item = &items[index];
+                    matches_persisted(item) && query.matches(item_label_str(item, show_extensions))
+                }));
+                bar.projection = Some(projection);
+                bar.items_revision = rev;
+                bar.show_extensions = show_extensions;
+                self.prune_filtered_selection(id);
+                return;
+            }
             bar.projection = None;
+        }
+        if persisted.is_none() {
+            self.filter.space_projections.remove(&id);
             return;
         }
-        if bar.projection.is_some()
-            && bar.items_revision == space.items_revision()
-            && bar.show_extensions == show_extensions
+        if self
+            .filter
+            .space_projections
+            .get(&id)
+            .is_some_and(|cached| {
+                cached.items_revision == rev && cached.show_extensions == show_extensions
+            })
         {
             return;
         }
         let items = space.items();
-        let query = &bar.query;
         let projection = Arc::new(FilterProjection::from_matches(items.len(), |index| {
-            query.matches(item_label_str(&items[index], show_extensions))
+            matches_persisted(&items[index])
         }));
-        bar.projection = Some(projection);
-        bar.items_revision = space.items_revision();
-        bar.show_extensions = show_extensions;
+        self.filter.space_projections.insert(
+            id,
+            CachedSpaceFilter {
+                projection,
+                items_revision: rev,
+                show_extensions,
+            },
+        );
         self.prune_filtered_selection(id);
     }
 
@@ -678,6 +741,7 @@ impl App {
         if self.filter.clear_hovered == Some(id) {
             self.filter.clear_hovered = None;
         }
+        self.sync_filter(id);
         let max = self
             .config
             .desktop
@@ -1270,5 +1334,70 @@ mod tests {
 
         app.settings_ui.set_windowless(None);
         assert!(app.committed_window().type_to_filter);
+    }
+
+    #[test]
+    fn normal_space_item_filter_composes_with_inline_filter_and_prunes_selection() {
+        let (mut app, id) =
+            test_app_with_items(&["report.pdf", "draft.pdf", "notes.txt", "work_plan.docx"]);
+        let all_ids: Vec<_> = app
+            .config
+            .desktop
+            .space(id)
+            .unwrap()
+            .items()
+            .iter()
+            .map(|item| item.id)
+            .collect();
+        app.selection
+            .select_items(Surface::Space(id), all_ids.clone());
+
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceFilter {
+                id,
+                filter: plinth_core::ItemFilter {
+                    include: vec!["*.pdf".into(), "work*".into()],
+                    exclude: vec!["draft*".into()],
+                },
+            },
+        );
+        app.sync_filter(id);
+        let proj = app.filter.projection(id).expect("persisted projection");
+        assert_eq!(proj.matched_count(), 2);
+        assert_eq!(proj.item_at(0), Some(0)); // report.pdf
+        assert_eq!(proj.item_at(1), Some(3)); // work_plan.docx
+        assert!(!app.filtered_out(id));
+        // Hidden items were pruned from selection while stored items remain untouched.
+        assert_eq!(app.selection.items, vec![all_ids[0], all_ids[3]]);
+        assert_eq!(app.config.desktop.space(id).unwrap().items().len(), 4);
+
+        // Inline Ctrl+F composes on top of the persisted filter.
+        assert!(app.open_filter_state(id).is_some());
+        for ch in "work".chars() {
+            app.apply_filter_key_state(EditKey::Char(ch));
+        }
+        assert_eq!(app.filter.projection(id).unwrap().matched_count(), 1);
+        assert_eq!(app.filter.projection(id).unwrap().item_at(0), Some(3));
+
+        // Closing Ctrl+F restores the persisted filter projection cleanly.
+        app.close_filter_state(id);
+        assert_eq!(app.filter.projection(id).unwrap().matched_count(), 2);
+
+        // A filter hiding every stored item reports filtered_out.
+        apply(
+            &mut app.config.desktop,
+            Command::SetSpaceFilter {
+                id,
+                filter: plinth_core::ItemFilter {
+                    include: vec!["*.png".into()],
+                    exclude: Vec::new(),
+                },
+            },
+        );
+        app.sync_filter(id);
+        assert!(app.filtered_out(id));
+        assert_eq!(app.filter.projection(id).unwrap().matched_count(), 0);
+        assert!(app.selection.items.is_empty());
     }
 }

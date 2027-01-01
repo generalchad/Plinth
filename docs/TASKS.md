@@ -11,9 +11,8 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C73a`–`C73b` (Normal-space filters, F-22),
-  `C74a`–`C74b` (Cross-space keyboard nav, F-23), `C75a`–`C75c` (Desktop
-  overview map, F-47) in section C.
+- **Ready features:** `C74a`–`C74b` (Cross-space keyboard nav, F-23),
+  `C75a`–`C75c` (Desktop overview map, F-47) in section C.
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -351,18 +350,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
 
-### Include/exclude filters for normal spaces (ROADMAP M7, F-22, D65)
-
-- [ ] **C73b (app, settings). Wire normal-space filter projection and UI.**
-  Compose `ItemFilter` with `FilterProjection`, `Grouping`, `ViewLayout`,
-  and inline `Ctrl+F` (hiding unmatched items from hit-testing/selection/Delete
-  while keeping managed-store files intact), add a **Filter** card (`Show only`
-  / `Hide`) to a normal space's **Items** page (keeping the Items preview
-  complete), show `"No items match the filter"` when empty, and show the
-  magnifier title icon when `Show only` is set. Update `CONTEXT.md`,
-  `ROADMAP.md`, `README.md`, and `CHANGELOG.md`. **[needs human]** verify
-  section V row.
-
 ### Cross-space keyboard navigation (ROADMAP M7, F-23, D66)
 
 - [ ] **C74a (core, platform). Cross-space navigation math, hook keys, and focus ring.**
@@ -634,6 +621,7 @@ sorting, and double-click folding cleanly.
 | W35, Smart lenses (F-22, D30) | `Show only` (files) / `Hide` (files + folders) wildcards with 50k-file responsiveness, Cancel/restart. `Modified` window + `Show at most` (both files & folders), hourly aging refresh, hand-edited `limit = 37`. |
 | W45, C23, C20, Lens menus | Folder rename at 150 % shows plain-text `"Folder moved:"` notice (~3 s) on all backdrops; check legibility over dense items. Missing/offline share/disconnected drive show stock icons & specific wording (`"Folder not found"` / `"Network location not available"`). Scrolled Details lens title/status/header/row right-clicks open the right menus. |
 | J15, J16 (F-102) | `New filter tab` presets + `Custom…` (focuses `Show only` in Settings); magnifier icon replaces folder icon when `Show only` set (unless custom icon or missing folder; MDL2 fallback on Win10). |
+| C73b (Normal-space filters, F-22) | On a normal space's **Settings → Items** page, enter `;`-separated `*`/`?` patterns in **Show only** (e.g. `*.pdf; Work*`) and **Hide** (e.g. `*draft*`): verify the Items preview still shows every stored item, the live space hides unmatched items without touching files on disk, `Ctrl+A` / Delete / hit-testing skip hidden items, inline `Ctrl+F` composes and restores cleanly on close, `"No items match the filter"` shows when all items are hidden, the magnifier title icon shows when **Show only** is active (unless a custom icon is set), Cancel reverts cleanly, and filters survive restart. |
 | C18, P56, C31, C35 (D31, F-73, F-76) | OneDrive lens beside Explorer: auto-adds `Status` on new lens only, online-only/available/always-available icons & tooltips match Explorer without hydrating placeholders (incl. opened folders); compare 72 px width & Fluent colors. Inline glyphs in non-Details views match Explorer; `Show sync status` toggles them live (greyed on local lens). |
 | C47 (F-88) | Newly arrived lens item: fading corner dot while unfolded; `Title · N new` on folded title (compact pill widens) & hidden tab label; deleting unseen item decrements count; unfolding clears count & shows dot; instant clear with Windows animations off. |
 | B37, B33, B41 (perf) | 50,000-file lens (ungrouped & grouped by Type): add files, sort, toggle hidden, filter, Cancel sort, lock, change folder/Exit during refresh without hitch or stray list. Thousands of images scroll cleanly with progressive icons (no generic flash on rewrite; dead share keeps other spaces responsive). Settings Items page opens cleanly on 50k lens. |

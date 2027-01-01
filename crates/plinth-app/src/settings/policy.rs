@@ -54,6 +54,8 @@ pub(super) fn template_locks_field(mode: LayoutTemplateMode, field_id: u32) -> b
                 | field::LENS_LIMIT
                 | field::LENS_MODIFIED
                 | field::LENS_RESIZE_TO_FIT
+                | field::SPACE_SHOW_ONLY
+                | field::SPACE_HIDE
         ),
         LayoutTemplateMode::Locked => matches!(
             field_id,
@@ -64,6 +66,8 @@ pub(super) fn template_locks_field(mode: LayoutTemplateMode, field_id: u32) -> b
                 | field::LENS_LIMIT
                 | field::LENS_MODIFIED
                 | field::LENS_RESIZE_TO_FIT
+                | field::SPACE_SHOW_ONLY
+                | field::SPACE_HIDE
                 | field::LENS_TITLE_MODE
                 | field::LENS_TITLE_TEXT
                 | field::FIT_CONTENTS

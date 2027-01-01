@@ -419,4 +419,10 @@ pub mod field {
 
     // Title bar visibility on Theme & colors > Title bar (ROADMAP F-28, D64).
     pub const TITLE_BAR_VISIBILITY: u32 = 406;
+
+    // Include/exclude filter card on a normal space's Items page (ROADMAP F-22, D65).
+    pub const SPACE_FILTER_HEADING: u32 = 407;
+    pub const SPACE_SHOW_ONLY: u32 = 408;
+    pub const SPACE_HIDE: u32 = 409;
+    pub const SPACE_FILTER_NOTE: u32 = 410;
 }

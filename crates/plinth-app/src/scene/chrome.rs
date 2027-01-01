@@ -116,9 +116,10 @@ pub(crate) fn title_picture(
         unavailable,
         Some(UnavailableReason::Missing | UnavailableReason::Network)
     );
-    let filters = space
-        .folder_view()
-        .is_some_and(|folder| !folder.include.is_empty());
+    let filters = space.folder_view().map_or_else(
+        || !space.item_filter().include.is_empty(),
+        |folder| !folder.include.is_empty(),
+    );
     if offline {
         folder_image().or(glyph).map(TitlePicture::Image)
     } else if let Some(glyph) = glyph {
@@ -965,6 +966,30 @@ mod tests {
         );
         let plain = space();
         assert_eq!(title_picture(&plain, None, None, || None), None);
+
+        // Normal space with Show only gets the magnifier icon unless it has a custom icon.
+        let mut desktop = Desktop::new();
+        let normal = crate::fixtures::create_space(&mut desktop, "PDFs", Rect::new(0, 0, 240, 180));
+        crate::fixtures::apply(
+            &mut desktop,
+            Command::SetSpaceFilter {
+                id: normal,
+                filter: plinth_core::ItemFilter {
+                    include: vec!["*.pdf".into()],
+                    exclude: Vec::new(),
+                },
+            },
+        );
+        let filtered_normal = desktop.space(normal).unwrap();
+        assert_eq!(
+            title_picture(filtered_normal, None, None, || None),
+            Some(TitlePicture::Symbol(FILTER_SYMBOL))
+        );
+        let custom_icon = Icon::new(1, 1, vec![9, 9, 9, 255].into_boxed_slice());
+        assert_eq!(
+            title_picture(filtered_normal, Some(custom_icon.clone()), None, || None),
+            Some(TitlePicture::Image(custom_icon))
+        );
     }
 
     #[test]

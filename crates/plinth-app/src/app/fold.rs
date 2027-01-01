@@ -393,7 +393,7 @@ impl App {
         let dpi = (space_dpi(space.id.0) * 96.0).round().max(96.0) as u32;
         let (title_width, has_icon) = self.fold.cached_title(space.id, &title, dpi).unwrap_or((
             (title.chars().count() as i32) * 8,
-            space.is_lens() || !space.icon().is_none(),
+            space.is_lens() || !space.icon().is_none() || !space.item_filter().include.is_empty(),
         ));
         let has_back = !self.subfolder_of(space.id).as_os_str().is_empty();
         let width = compact_folded_width(

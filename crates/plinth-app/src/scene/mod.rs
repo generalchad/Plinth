@@ -542,10 +542,8 @@ pub fn space_scene_with_details(
             {
                 Some(format!("No items match \"{query}\""))
             } else {
-                space.folder_view().and_then(|_| {
-                    view.filtered_out
-                        .then(|| FILTERED_OUT_PLACEHOLDER.to_owned())
-                })
+                view.filtered_out
+                    .then(|| FILTERED_OUT_PLACEHOLDER.to_owned())
             }
         },
         notice: view.notice.clone(),

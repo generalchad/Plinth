@@ -173,7 +173,9 @@ section 3.
   `GroupingKey` (`Space::items_revision`, rule, day, folded groups, filter).
   Folded groups and filtered-out items have no position and cannot be hit,
   selected, or deleted. `FilterQuery` / `FilterProjection` (`app/filter.rs`,
-  D33) compose without mutating `Space.items`.
+  D33) compose with normal-space `ItemFilter` (`Space::item_filter`,
+  `Command::SetSpaceFilter`, D65) without mutating `Space.items` or stored
+  files.
 - **Lenses:** `LensBuilder` (`lens_build.rs`) runs off the UI thread on the
   watch worker: applies hidden flag, `wildcard::matches` filters, modified
   window (hourly cutoff), `SortRule`, and `limit` (D30), reconciling `ItemId`s

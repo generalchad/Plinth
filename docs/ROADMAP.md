@@ -694,7 +694,7 @@ auto desktop cleanup (`F-103`, `D54`), collections + Steam/Epic/GOG + Folders
 (`F-107`, `D58`, `D62`), and app suggestions (`F-108`, `D60`).
 
 Remaining:
-1. Include/exclude filters for normal spaces (`F-22`).
+1. Include/exclude filters for normal spaces (`F-22`) is built (D65; check pending).
 2. Keyboard navigation between spaces and onto the desktop layer (`F-23`).
 3. Accessibility: keyboard focus (Settings header & Shortcuts preview built, check pending), screen-reader providers
    (`R22`), and high-contrast/text-size support (`R23`).
@@ -798,7 +798,7 @@ section V.
 | F-19 | Multi-monitor & topology resilience | M1, M6 | Built (D38; check pending) |
 | F-20 | Layout snapshots / backup / restore | M6 | Built (D39; check pending) |
 | F-21 | Auto-consolidate desktop rules | M7 | Built (D41; check pending) |
-| F-22 | Exclude rules / filters | M7 | Partial (lens filters done; normal spaces open, D65) |
+| F-22 | Exclude rules / filters | M7 | Built (D65; check pending) |
 | F-23 | Keyboard navigation | M7 | Partial (in-space done; cross-space open, D66) |
 | F-24 | Appearance: color, blur, OS-era chrome | M1, M3 | Done (D15, D55; checks pending) |
 | F-25 | Icon size | M3 | Done (D9, D52; check pending) |

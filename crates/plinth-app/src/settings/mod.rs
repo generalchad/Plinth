@@ -404,7 +404,7 @@ pub fn build_form(
             Page::Folder => folder_page(space, lens_unavailable, is_onedrive, session, &env),
             Page::View => view_page(space, is_onedrive, &config.desktop, &session.monitors, &env),
             Page::Tabs => tabs_page(space, &env),
-            Page::Items => items_page(preview.clone()),
+            Page::Items => items_page(space, session, preview.clone()),
         })
         .collect();
     policy::apply_policy_to_pages(&mut pages, &session.policy);
@@ -724,6 +724,8 @@ mod tests {
                 field::DARK_THEME,
                 field::LENS_SHOW_ONLY,
                 field::LENS_HIDE,
+                field::SPACE_SHOW_ONLY,
+                field::SPACE_HIDE,
                 field::LENS_SHOW_SYNC_STATUS,
                 field::LENS_TITLE_MODE,
                 field::LENS_TITLE_TEXT,

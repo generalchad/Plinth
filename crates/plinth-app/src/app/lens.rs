@@ -545,12 +545,18 @@ impl App {
         }
     }
 
-    /// Whether lens `id`'s filters leave none of its listing's entries, so
-    /// its placeholder says so instead of looking broken.
+    /// Whether space `id`'s persisted filters leave zero visible items out of
+    /// at least one stored/listed item, so its placeholder says so instead of
+    /// looking empty or broken.
     pub(super) fn filtered_out(&self, id: SpaceId) -> bool {
         let Some(space) = self.config.desktop.space(id) else {
             return false;
         };
+        if !space.is_lens() {
+            return !space.item_filter().is_empty()
+                && !space.items().is_empty()
+                && self.filter.projection(id).is_some_and(|p| p.is_empty());
+        }
         let filtered = space.folder_view().is_some_and(|view| {
             !view.include.is_empty() || !view.exclude.is_empty() || view.modified_within_days > 0
         });

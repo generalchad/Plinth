@@ -69,7 +69,9 @@ change, opens subfolders in place, and goes back with `Backspace` (or click—an
 tabs such as Pictures or Documents, or show only recent files.
 
 Press `Ctrl+F` in any space or lens and start typing. The view narrows with each
-letter. `Esc` clears the query, and a second `Esc` closes the filter.
+letter. `Esc` clears the query, and a second `Esc` closes the filter. Normal
+spaces also accept persistent **Show only** and **Hide** wildcard patterns under
+**Settings → Items** without moving or deleting stored files.
 
 ![A Downloads lens with sixteen files. Typing jpg leaves four pictures, and typing pdf leaves two PDFs. Pressing Esc brings every file back.](docs/media/filter.gif)
 

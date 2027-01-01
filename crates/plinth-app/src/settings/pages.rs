@@ -479,9 +479,21 @@ const LENS_LIMIT: Setting<FolderView> = Setting {
     },
 };
 
-/// A space's Items page: a preview of the space whose items can be
-/// deleted (the X on each) and added to (the + tile; F-53).
-pub(super) fn items_page(preview: SpacePreview) -> SettingsPage {
+/// A space's Items page: a preview of every stored item (deletable via X and
+/// extendable via +; F-53) plus a non-destructive Filter card (`Show only` /
+/// `Hide`, ROADMAP F-22, D65).
+pub(super) fn items_page(
+    space: Option<&Space>,
+    session: &Session,
+    preview: SpacePreview,
+) -> SettingsPage {
+    let filter_text = |id: u32, patterns: fn(&plinth_core::ItemFilter) -> &[String]| {
+        space
+            .and_then(|space| session.filter_texts.get(&(space.id, id)))
+            .cloned()
+            .or_else(|| space.map(|space| format_patterns(patterns(space.item_filter()))))
+            .unwrap_or_default()
+    };
     SettingsPage {
         title: "Items".into(),
         fields: vec![
@@ -493,6 +505,22 @@ pub(super) fn items_page(preview: SpacePreview) -> SettingsPage {
                  right away.",
             ),
             Field::space_preview(field::SPACE_PREVIEW, preview),
+            Field::heading(field::SPACE_FILTER_HEADING, "Filter"),
+            Field::text(
+                field::SPACE_SHOW_ONLY,
+                "Show only",
+                filter_text(field::SPACE_SHOW_ONLY, |filter| &filter.include),
+            ),
+            Field::text(
+                field::SPACE_HIDE,
+                "Hide",
+                filter_text(field::SPACE_HIDE, |filter| &filter.exclude),
+            ),
+            Field::note(
+                field::SPACE_FILTER_NOTE,
+                "Wildcard patterns separated by ; (for example *.pdf; Work*). Hidden items stay \
+                 in the space and still appear above.",
+            ),
         ],
     }
 }

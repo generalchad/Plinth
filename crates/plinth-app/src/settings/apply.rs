@@ -323,6 +323,40 @@ fn lens_edit(
     Some((space.id, command, effect))
 }
 
+/// The command for an edit on a normal space's Items > Filter card, or `None`
+/// when the selected scope is a lens or `id` is another field.
+fn space_filter_edit(
+    config: &Config,
+    session: &mut Session,
+    id: u32,
+    value: &FieldValue,
+) -> Option<(SpaceId, Command, FieldEffect)> {
+    let FieldValue::Text(text) = value else {
+        return None;
+    };
+    if !matches!(id, field::SPACE_SHOW_ONLY | field::SPACE_HIDE) {
+        return None;
+    }
+    let space = scope_space(config, session).filter(|space| !space.is_lens())?;
+    let mut filter = space.item_filter().clone();
+    let patterns = parse_patterns(text);
+    if id == field::SPACE_SHOW_ONLY {
+        filter.include = patterns;
+    } else {
+        filter.exclude = patterns;
+    }
+    session.filter_texts.insert((space.id, id), text.clone());
+    session.dirty = true;
+    Some((
+        space.id,
+        Command::SetSpaceFilter {
+            id: space.id,
+            filter,
+        },
+        FieldEffect::Appearance,
+    ))
+}
+
 /// The command for an edit on a space's Tabs page, through its row. Works on
 /// any space or lens, customized or not, because tabs are space chrome
 /// outside `SpaceLook`.
@@ -396,6 +430,9 @@ pub fn space_edit(
         return Some(edit);
     }
     if let Some(edit) = lens_edit(config, session, id, &value, profile) {
+        return Some(edit);
+    }
+    if let Some(edit) = space_filter_edit(config, session, id, &value) {
         return Some(edit);
     }
     if let (field::THEMES, FieldValue::Choice(index)) = (id, &value) {
@@ -2565,5 +2602,57 @@ mod tests {
                 .title_bar_visibility,
             plinth_core::TitleBarVisibility::OnHover
         );
+    }
+
+    #[test]
+    fn normal_space_filter_fields_apply_preserve_text_and_cancel_restores() {
+        let mut config = Config::new();
+        let id =
+            crate::fixtures::create_space(&mut config.desktop, "Docs", Rect::new(0, 0, 240, 160));
+        let mut session = Session::new(&config);
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+
+        let (space_id, cmd, effect) = space_edit(
+            &config,
+            &mut session,
+            field::SPACE_SHOW_ONLY,
+            FieldValue::Text("*.pdf;  Work* ".into()),
+            true,
+            Path::new(r"C:\Users\me"),
+        )
+        .expect("space show-only filter edit");
+        assert_eq!(space_id, id);
+        assert_eq!(effect, FieldEffect::Appearance);
+        assert!(config.desktop.apply(cmd, Rect::default()).is_applied());
+        assert_eq!(
+            config.desktop.space(id).unwrap().item_filter().include,
+            vec!["*.pdf", "Work*"]
+        );
+        assert_eq!(
+            session
+                .filter_texts
+                .get(&(id, field::SPACE_SHOW_ONLY))
+                .map(String::as_str),
+            Some("*.pdf;  Work* ")
+        );
+
+        let (_, hide_cmd, _) = space_edit(
+            &config,
+            &mut session,
+            field::SPACE_HIDE,
+            FieldValue::Text("*draft*".into()),
+            true,
+            Path::new(r"C:\Users\me"),
+        )
+        .expect("space hide filter edit");
+        assert!(config.desktop.apply(hide_cmd, Rect::default()).is_applied());
+        assert_eq!(
+            config.desktop.space(id).unwrap().item_filter().exclude,
+            vec!["*draft*"]
+        );
+
+        // Cancel restores the empty filter on the normal space.
+        session.saved_spaces[0].put_back(&mut config.desktop);
+        assert!(config.desktop.space(id).unwrap().item_filter().is_empty());
     }
 }
