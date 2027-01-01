@@ -62,9 +62,10 @@ impl SettingsBackup {
             window: WindowSettings {
                 last_update_check: None,
                 skipped_version: None,
-                // They name this machine's spaces by id.
+                // They name this machine's spaces or local cleanup paths.
                 rules_enabled: false,
                 consolidate_rules: Vec::new(),
+                shared_cleanup: plinth_core::SharedCleanupConfig::default(),
                 ..config.window.clone()
             },
         }
@@ -82,6 +83,7 @@ impl SettingsBackup {
             skipped_version: config.window.skipped_version.take(),
             rules_enabled: config.window.rules_enabled,
             consolidate_rules: std::mem::take(&mut config.window.consolidate_rules),
+            shared_cleanup: std::mem::take(&mut config.window.shared_cleanup),
             ..self.window.clone()
         };
     }
@@ -226,14 +228,25 @@ mod tests {
         };
         target.window.rules_enabled = true;
         target.window.consolidate_rules = vec![rule.clone()];
+        let cleanup = plinth_core::SharedCleanupConfig {
+            enabled: true,
+            destination: Some(plinth_core::SharedCleanupDestination::Space { space: SpaceId(3) }),
+            ..plinth_core::SharedCleanupConfig::default()
+        };
+        target.window.shared_cleanup = cleanup.clone();
         let from_target = SettingsBackup::new("", &target);
         assert!(from_target.window.consolidate_rules.is_empty());
         assert!(!from_target.window.rules_enabled);
+        assert_eq!(
+            from_target.window.shared_cleanup,
+            plinth_core::SharedCleanupConfig::default()
+        );
         SettingsBackup::load(&path).unwrap().apply_to(&mut target);
         assert_eq!(target.window.last_update_check, Some(7));
         assert_eq!(target.window.skipped_version.as_deref(), Some("0.4.0"));
         assert_eq!(target.window.consolidate_rules, [rule]);
         assert!(target.window.rules_enabled);
+        assert_eq!(target.window.shared_cleanup, cleanup);
     }
 
     #[test]

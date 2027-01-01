@@ -227,3 +227,70 @@ fn config_persists_applied_template_only_when_present() {
     let loaded = store.load().unwrap();
     assert_eq!(loaded.applied_template, managed.applied_template);
 }
+
+#[test]
+fn layout_template_carries_shared_cleanup_expands_tokens_and_rejects_traversal() {
+    use plinth_core::{SharedCleanupConfig, SharedCleanupDestination, SharedCleanupTrigger};
+
+    let dir = tempfile::tempdir().unwrap();
+    let known = test_folders();
+    let cleanup = SharedCleanupConfig {
+        enabled: true,
+        trigger: SharedCleanupTrigger::Age,
+        older_than_days: 7,
+        destination: Some(SharedCleanupDestination::Archive {
+            folder: PathBuf::from(r"C:\Users\Taylor\Documents\Desktop Archive"),
+        }),
+        include: vec!["*.pdf".into()],
+        exclude: vec!["*.lnk".into()],
+        dry_run: true,
+    };
+
+    let template = LayoutTemplateFile::from_desktop(
+        "Shared Lab",
+        &plinth_core::Desktop::new(),
+        None,
+        Vec::new(),
+        &known,
+        |_| false,
+    )
+    .with_shared_cleanup(cleanup, &known);
+
+    let path = dir.path().join("shared-lab.plinth-layout.toml");
+    template.save(&path).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains(r"{Documents}\Desktop Archive"), "{text}");
+
+    let loaded = LayoutTemplateFile::load(&path).unwrap();
+    let (expanded, report) = loaded.expand(&known);
+    assert_eq!(report.dropped_cleanup_archive, None);
+    assert_eq!(
+        expanded.shared_cleanup.as_ref().unwrap().destination,
+        Some(SharedCleanupDestination::Archive {
+            folder: PathBuf::from(r"C:\Users\Taylor\Documents\Desktop Archive"),
+        })
+    );
+
+    // Hostile traversal in archive path is rejected cleanly on expand.
+    let hostile_path = dir.path().join("hostile-cleanup.plinth-layout.toml");
+    std::fs::write(
+        &hostile_path,
+        "format = 1\n\
+         name = \"Hostile Cleanup\"\n\
+         [shared_cleanup]\n\
+         enabled = true\n\
+         trigger = \"on_logon\"\n\
+         destination = { kind = \"archive\", folder = \"{Documents}\\\\..\\\\..\\\\Windows\" }\n",
+    )
+    .unwrap();
+    let hostile = LayoutTemplateFile::load(&hostile_path).unwrap();
+    let (expanded, report) = hostile.expand(&known);
+    assert_eq!(
+        report.dropped_cleanup_archive,
+        Some((
+            PathBuf::from(r"{Documents}\..\..\Windows"),
+            PathExpandError::Traversal
+        ))
+    );
+    assert_eq!(expanded.shared_cleanup.unwrap().destination, None);
+}

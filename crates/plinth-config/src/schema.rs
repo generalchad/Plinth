@@ -5,7 +5,8 @@ use plinth_core::source::LensTitle;
 use plinth_core::theme::RECENT_COLORS_LIMIT;
 use plinth_core::typography::Typography;
 use plinth_core::{
-    AppliedTemplate, Color, Desktop, FoldSettings, SpaceIcon, SpaceView, Theme, ThemePair,
+    AppliedTemplate, Color, Desktop, FoldSettings, SharedCleanupConfig, SharedCleanupDestination,
+    SpaceIcon, SpaceView, Theme, ThemePair,
 };
 use serde::{Deserialize, Serialize};
 
@@ -179,6 +180,9 @@ pub struct WindowSettings {
     /// match first. Clamped on load.
     #[serde(deserialize_with = "known_rules")]
     pub consolidate_rules: Vec<ConsolidateRule>,
+    /// Shared-device desktop cleanup configuration (ROADMAP F-85, D48).
+    #[serde(default)]
+    pub shared_cleanup: SharedCleanupConfig,
 }
 
 /// What Privacy mode hides in a space it masks, and whether pointing at the
@@ -373,6 +377,7 @@ impl Default for WindowSettings {
             theme_pair: ThemePair::default(),
             rules_enabled: false,
             consolidate_rules: Vec::new(),
+            shared_cleanup: SharedCleanupConfig::default(),
         }
     }
 }
@@ -396,6 +401,7 @@ impl WindowSettings {
             new_lens,
             animations: self.animations.clamped(),
             consolidate_rules: clamp_rules(self.consolidate_rules),
+            shared_cleanup: self.shared_cleanup.clamped(),
             ..self
         }
     }
@@ -457,6 +463,11 @@ impl Config {
             if let plinth_core::consolidate::RuleAction::MoveTo { space } = rule.action {
                 self.desktop.reserve_space_id(space);
             }
+        }
+        if let Some(SharedCleanupDestination::Space { space }) =
+            &self.window.shared_cleanup.destination
+        {
+            self.desktop.reserve_space_id(*space);
         }
         self.desktop.layout = self.desktop.layout.clamped();
         self.desktop.clamp_looks();
@@ -1957,5 +1968,65 @@ show_border = true
         let loaded: Config = toml::from_str(&text).unwrap();
         assert_eq!(loaded.window.page_transition, PageTransition::Fly);
         assert!(loaded.window.page_swipe_gesture);
+    }
+
+    #[test]
+    fn shared_cleanup_defaults_round_trips_clamps_and_handles_unknown_words() {
+        use plinth_core::{MAX_CLEANUP_AGE_DAYS, SharedCleanupTrigger};
+
+        let legacy: Config = toml::from_str("version = 2\n").unwrap();
+        assert_eq!(legacy.window.shared_cleanup, SharedCleanupConfig::default());
+        assert!(!legacy.window.shared_cleanup.enabled);
+
+        let mut config = Config::new();
+        config.window.shared_cleanup = SharedCleanupConfig {
+            enabled: true,
+            trigger: SharedCleanupTrigger::Age,
+            older_than_days: 14,
+            destination: Some(SharedCleanupDestination::Archive {
+                folder: std::path::PathBuf::from(r"C:\Archive"),
+            }),
+            include: vec!["*.pdf".into()],
+            exclude: vec!["keep*".into()],
+            dry_run: true,
+        };
+        let text = toml::to_string_pretty(&config).unwrap();
+        let reloaded: Config = toml::from_str(&text).unwrap();
+        assert_eq!(reloaded.window.shared_cleanup, config.window.shared_cleanup);
+
+        // Unknown trigger and destination words fall back safely without failing load.
+        let mut future: Config = toml::from_str(
+            "version = 2\n\
+             [window.shared_cleanup]\n\
+             enabled = true\n\
+             trigger = \"on_moon_phase\"\n\
+             older_than_days = 999999\n\
+             destination = { kind = \"shred_permanently\" }\n",
+        )
+        .unwrap();
+        future.migrate();
+        assert_eq!(
+            future.window.shared_cleanup.trigger,
+            SharedCleanupTrigger::VerbOnly
+        );
+        assert_eq!(
+            future.window.shared_cleanup.older_than_days,
+            MAX_CLEANUP_AGE_DAYS
+        );
+        assert_eq!(
+            future.window.shared_cleanup.destination,
+            Some(SharedCleanupDestination::Unknown)
+        );
+
+        // Migrate reserves a space id referenced by shared_cleanup so the next
+        // created space skips it instead of accidentally inheriting cleanup.
+        let mut with_space: Config = toml::from_str(
+            "version = 2\n\
+             [window.shared_cleanup]\n\
+             destination = { kind = \"space\", space = 1 }\n",
+        )
+        .unwrap();
+        with_space.migrate();
+        assert_eq!(with_space.desktop.next_space_id(), SpaceId(2));
     }
 }

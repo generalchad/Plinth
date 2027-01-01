@@ -27,6 +27,7 @@ pub mod placement;
 pub mod restack;
 pub mod review;
 pub mod search;
+pub mod shared_cleanup;
 pub mod snap;
 pub mod snapshot;
 pub mod source;
@@ -72,6 +73,12 @@ pub use placement::{
     reconcile_space_monitor,
 };
 pub use search::{GlobalSearchIndex, SearchEntry, SearchMatch};
+pub use shared_cleanup::{
+    CleanupBlockReason, CleanupCandidate, CleanupInvocation, CleanupSkipReason, DryRunDisposition,
+    DryRunEntry, DryRunReport, MAX_CLEANUP_AGE_DAYS, MAX_CLEANUP_PATH_CHARS, PlannedCleanupAction,
+    ResolvedCleanupTarget, SharedCleanupConfig, SharedCleanupDestination, SharedCleanupPlan,
+    SharedCleanupTrigger, SkippedCleanupFile, resolve_cleanup_target,
+};
 pub use snap::{
     AlignmentGuide, GapGuide, GuideAxis, ResizeSnap, SnapGuides, SnapOptions, SnapResult,
     auto_gap_axes, measure_guides, snap_move, snap_resize,
@@ -98,7 +105,7 @@ pub use tabs::{
 pub use template::{
     AppliedTemplate, LayoutTemplateMode, MAX_TEMPLATE_SOURCE_CHARS, ReconcileOptions,
     ReconciledTemplate, TemplatePageLink, TemplateSpaceLink, merge_template_rules,
-    reconcile_template_layout,
+    reconcile_template_layout, remap_shared_cleanup,
 };
 pub use theme::{
     BUILTIN_THEMES, Backdrop, BorderSource, BuiltinTheme, Color, ColorScheme, ContentWellInsets,

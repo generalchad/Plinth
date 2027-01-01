@@ -9,6 +9,7 @@ use crate::consolidate::{ConsolidateRule, MAX_CONSOLIDATE_RULES, RuleAction, cla
 use crate::desktop::Desktop;
 use crate::id::{GroupId, ItemId, PageId, SpaceId};
 use crate::page::Page;
+use crate::shared_cleanup::{SharedCleanupConfig, SharedCleanupDestination};
 use crate::snapshot::{LayoutSnapshot, MAX_SNAPSHOT_SPACES};
 use crate::space::Space;
 
@@ -364,6 +365,24 @@ pub fn merge_template_rules(
     let merged = clamp_rules(merged);
     let installed = installed_count.min(merged.len());
     (merged, installed)
+}
+
+/// Remaps a layout template's [`SharedCleanupConfig`] through `space_id_map`
+/// so a `Space` destination targets the local `SpaceId` created on this user's
+/// desktop (dropping to `None` if that template space was removed).
+pub fn remap_shared_cleanup(
+    cleanup: &SharedCleanupConfig,
+    space_id_map: &HashMap<SpaceId, SpaceId>,
+) -> SharedCleanupConfig {
+    let mut remapped = cleanup.clone().clamped();
+    remapped.destination = match remapped.destination {
+        Some(SharedCleanupDestination::Space { space }) => space_id_map
+            .get(&space)
+            .copied()
+            .map(|local| SharedCleanupDestination::Space { space: local }),
+        other => other,
+    };
+    remapped
 }
 
 fn reconcile_pages(
@@ -944,5 +963,36 @@ mod tests {
         assert_eq!(merged.len(), 2);
         assert_eq!(merged[0].action, RuleAction::MoveTo { space: SpaceId(10) });
         assert_eq!(merged[1].action, RuleAction::Ignore);
+    }
+
+    #[test]
+    fn remap_shared_cleanup_remaps_space_target_and_leaves_archive_or_recycle_bin() {
+        let map = HashMap::from([(SpaceId(2), SpaceId(14))]);
+        let space_cfg = SharedCleanupConfig {
+            enabled: true,
+            destination: Some(SharedCleanupDestination::Space { space: SpaceId(2) }),
+            ..SharedCleanupConfig::default()
+        };
+        assert_eq!(
+            remap_shared_cleanup(&space_cfg, &map).destination,
+            Some(SharedCleanupDestination::Space { space: SpaceId(14) })
+        );
+
+        let missing_cfg = SharedCleanupConfig {
+            enabled: true,
+            destination: Some(SharedCleanupDestination::Space { space: SpaceId(99) }),
+            ..SharedCleanupConfig::default()
+        };
+        assert_eq!(remap_shared_cleanup(&missing_cfg, &map).destination, None);
+
+        let recycle_cfg = SharedCleanupConfig {
+            enabled: true,
+            destination: Some(SharedCleanupDestination::RecycleBin),
+            ..SharedCleanupConfig::default()
+        };
+        assert_eq!(
+            remap_shared_cleanup(&recycle_cfg, &map).destination,
+            Some(SharedCleanupDestination::RecycleBin)
+        );
     }
 }

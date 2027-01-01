@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 
 use plinth_core::consolidate::{ConsolidateRule, RuleAction, clamp_rules, known_rules};
 use plinth_core::lenient::known_or_default;
-use plinth_core::{Desktop, LayoutSnapshot, LayoutTemplateMode, SpaceId, Theme};
+use plinth_core::{
+    Desktop, LayoutSnapshot, LayoutTemplateMode, SharedCleanupConfig, SharedCleanupDestination,
+    SpaceId, Theme,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::error::ConfigError;
@@ -66,6 +69,7 @@ pub enum PathExpandError {
 pub struct ExpandReport {
     pub dropped_lenses: Vec<(SpaceId, PathBuf, PathExpandError)>,
     pub dropped_items: usize,
+    pub dropped_cleanup_archive: Option<(PathBuf, PathExpandError)>,
 }
 
 impl KnownFolders {
@@ -270,6 +274,10 @@ pub struct LayoutTemplateFile {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub consolidate_rules: Vec<ConsolidateRule>,
+    /// Optional shared-device desktop cleanup configuration deployed with this
+    /// template (ROADMAP F-85, D48). Archive paths support known-folder tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_cleanup: Option<SharedCleanupConfig>,
 }
 
 impl Default for LayoutTemplateFile {
@@ -286,6 +294,7 @@ impl Default for LayoutTemplateFile {
             theme: None,
             layout: LayoutSnapshot::default(),
             consolidate_rules: Vec::new(),
+            shared_cleanup: None,
         }
     }
 }
@@ -320,7 +329,25 @@ impl LayoutTemplateFile {
             theme: theme.map(Theme::clamped),
             layout: layout.clamped(),
             consolidate_rules: clamp_rules(rules),
+            shared_cleanup: None,
         }
+    }
+
+    /// Attaches `cleanup` to this template, rewriting any `Archive` path using
+    /// [`KnownFolders`] tokens so exported templates stay portable across users.
+    pub fn with_shared_cleanup(
+        mut self,
+        cleanup: SharedCleanupConfig,
+        known: &KnownFolders,
+    ) -> Self {
+        let mut cleanup = cleanup.clamped();
+        if let Some(SharedCleanupDestination::Archive { folder }) = cleanup.destination {
+            cleanup.destination = Some(SharedCleanupDestination::Archive {
+                folder: known.tokenize_path(&folder),
+            });
+        }
+        self.shared_cleanup = Some(cleanup);
+        self
     }
 
     /// Reads, validates, and clamps the layout template pack at `path`. Files
@@ -383,6 +410,28 @@ impl LayoutTemplateFile {
                 RuleAction::NewSpace { .. } | RuleAction::Ignore => true,
             });
         }
+        if let Some(cleanup) = &mut expanded.shared_cleanup {
+            match &cleanup.destination {
+                Some(SharedCleanupDestination::Archive { folder }) => {
+                    match known.expand_path(folder) {
+                        Ok(resolved) => {
+                            cleanup.destination =
+                                Some(SharedCleanupDestination::Archive { folder: resolved });
+                        }
+                        Err(error) => {
+                            report.dropped_cleanup_archive = Some((folder.clone(), error));
+                            cleanup.destination = None;
+                        }
+                    }
+                }
+                Some(SharedCleanupDestination::Space { space })
+                    if dropped_spaces.contains(space) =>
+                {
+                    cleanup.destination = None;
+                }
+                _ => {}
+            }
+        }
         (expanded, report)
     }
 
@@ -395,6 +444,7 @@ impl LayoutTemplateFile {
             theme: self.theme.map(Theme::clamped),
             layout: self.layout.clamped(),
             consolidate_rules: clamp_rules(self.consolidate_rules),
+            shared_cleanup: self.shared_cleanup.map(SharedCleanupConfig::clamped),
         }
     }
 }

@@ -254,6 +254,12 @@ impl Policy {
         self.disable_settings == Some(true)
     }
 
+    /// Whether workplace policy permits shared-device cleanup to move matched
+    /// desktop items to the Recycle Bin (ROADMAP F-85, D48).
+    pub fn cleanup_recycle_bin_allowed(&self) -> bool {
+        self.allow_cleanup_recycle_bin == Some(true)
+    }
+
     /// Value names of every policy currently set, in `POLICIES` order, for
     /// diagnostics and logs.
     pub fn active_names(&self) -> Vec<&'static str> {
@@ -428,6 +434,7 @@ mod tests {
         assert!(!policy.is_empty());
         assert!(policy.spaces_locked());
         assert!(policy.settings_disabled());
+        assert!(policy.cleanup_recycle_bin_allowed());
         assert_eq!(policy.allow_cleanup_recycle_bin, Some(true));
         assert_eq!(
             policy.layout_template_path.as_deref(),

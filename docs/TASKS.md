@@ -368,12 +368,9 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 Read `ROADMAP.md` M10, D48, and D6 first.
 
 - [ ] **C44. Shared-device cleanup (ROADMAP F-85, D48; core, app).**
-  - [ ] **C44b (junior, core, config).** Triggers (logon/start, age > N days,
-    `clean-desktop` verb), archive-folder / space / policy-gated Recycle Bin
-    routing (never permanent delete), and dry-run report model with unit tests.
-  - [ ] **C44c (senior, app).** After: C44b. Execute with automatic pre-run
-    snapshot, single undo entry, per-file log lines, and `clean-desktop` verb.
-    Update `CONTEXT.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
+  - [ ] **C44c (senior, app).** Execute with automatic pre-run snapshot, single
+    undo entry, per-file log lines, and `clean-desktop` verb. Update
+    `CONTEXT.md`, `ROADMAP.md` section 7, and `CHANGELOG.md`.
 
 - [ ] **C45. Managed install and the deployment guide (ROADMAP F-86, D6;
   packaging, docs).**
