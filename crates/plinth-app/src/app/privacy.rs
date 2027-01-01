@@ -127,7 +127,7 @@ impl App {
             && self.edit.surface() != Some(surface)
             && !(self.privacy.keyboard == Some(id)
                 && self.selection.surface == Some(surface)
-                && !self.selection.items.is_empty())
+                && (!self.selection.items.is_empty() || self.selection.keyboard_focus))
     }
 
     /// What Privacy mode hides on `surface` now: what the user chose while

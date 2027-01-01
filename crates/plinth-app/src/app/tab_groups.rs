@@ -313,7 +313,7 @@ impl App {
     }
 
     /// Shows tab `id`. Switching tabs is not an undo step.
-    fn select_tab(&mut self, ui: &mut Ui, id: SpaceId) {
+    pub(super) fn select_tab(&mut self, ui: &mut Ui, id: SpaceId) {
         self.transfer_space_selection_to_tab(id);
         let at = self.space_center(id);
         self.commit(ui, Command::SelectTab { id }, at);

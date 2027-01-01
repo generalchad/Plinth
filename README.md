@@ -368,8 +368,8 @@ cargo test --workspace --locked
 
 `Ctrl+Alt+D` shows or hides every space from anywhere, and `Win+Alt+L` locks or
 unlocks the desktop. In **Settings → Plinth → Hotkeys** you can change both and
-bind keys for a new space, Settings, Peek spaces, Privacy mode, Quick-hide, and Find anything,
-which start unbound (or opt in to `Win+Space` for Peek). Other keys act on the space or lens you last clicked.
+bind keys for a new space, Settings, Peek spaces, Privacy mode, Quick-hide, Find anything, desktop pages, and **Focus desktop spaces**,
+which start unbound (or opt in to `Win+Space` for Peek). Other keys act on the space or lens you last clicked or focused.
 
 While the desktop is locked, you can open, select, copy, scroll, and fold as
 usual, but not move, resize, add, rename, or delete. Dragging an item out to
@@ -388,7 +388,11 @@ blocks, a lock appears briefly beside the title.
 | Right-click an item / an empty area | Open Explorer's menu for the item / the space menu. |
 | Drag with the right mouse button | Choose to move, copy, or make a shortcut when you release. |
 | `Ctrl` + click / `Shift` + click | Add or remove an item from the selection / select a range. |
-| Arrow keys, then `Enter` | Move the selection, then open the item. |
+| Arrow keys, then `Enter` | Move the selection, then open the item (or press `Enter` on a folded focused space to unfold it). |
+| `F6` / `Shift+F6` | Cycle keyboard focus across visible spaces in reading order and the taken-over desktop layer. |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Switch tabs in a grouped or paginated space, or cycle spaces when ungrouped. |
+| `Ctrl+Shift` + arrow keys | Jump keyboard focus spatially to the nearest space in that direction (across monitors). |
+| `Esc` | Clear selected items while keeping space focus; press `Esc` again to release focus. |
 | `Ctrl` + mouse wheel / `Ctrl+0` | Zoom through icon sizes and views / reset the zoom. |
 | `Ctrl+Shift+1` … `Ctrl+Shift+8` | Choose a view, from Extra large icons to Content, as in Explorer. |
 | `Ctrl+F` | Filter the view by name as you type. |

@@ -477,6 +477,7 @@ pub enum HotkeyAction {
     FindAnything,
     NextPage,
     PrevPage,
+    FocusSpaces,
 }
 
 /// A global hotkey the Hotkeys page can bind: what it does, the field that
@@ -507,7 +508,7 @@ impl HotkeyBinding {
 /// its `WindowSettings` field, its two `field::` ids, and (for a new action)
 /// a `HotkeyAction` variant; the app registers, applies, and dispatches every
 /// binding from this table.
-pub const HOTKEY_BINDINGS: [HotkeyBinding; 10] = [
+pub const HOTKEY_BINDINGS: [HotkeyBinding; 11] = [
     HotkeyBinding {
         action: HotkeyAction::ToggleSpaces,
         field: field::HOTKEY,
@@ -587,6 +588,14 @@ pub const HOTKEY_BINDINGS: [HotkeyBinding; 10] = [
         label: "Previous desktop page",
         stored: |window| &window.prev_page_hotkey,
         stored_mut: |window| &mut window.prev_page_hotkey,
+    },
+    HotkeyBinding {
+        action: HotkeyAction::FocusSpaces,
+        field: field::HOTKEY_FOCUS_SPACES,
+        note: field::HOTKEY_FOCUS_SPACES_NOTE,
+        label: "Focus desktop spaces",
+        stored: |window| &window.focus_spaces_hotkey,
+        stored_mut: |window| &mut window.focus_spaces_hotkey,
     },
 ];
 
@@ -897,6 +906,7 @@ mod tests {
         assert_eq!(window.find_hotkey, "Ctrl+F8");
         assert_eq!(window.next_page_hotkey, "Ctrl+F9");
         assert_eq!(window.prev_page_hotkey, "Ctrl+F10");
+        assert_eq!(window.focus_spaces_hotkey, "Ctrl+F11");
         for (slot, binding) in HOTKEY_BINDINGS.iter().enumerate() {
             assert_eq!(binding.text(&window), format!("Ctrl+F{}", slot + 1));
         }
@@ -1042,6 +1052,7 @@ mod tests {
             HotkeyAction::FindAnything,
             HotkeyAction::NextPage,
             HotkeyAction::PrevPage,
+            HotkeyAction::FocusSpaces,
         ] {
             let count = HOTKEY_BINDINGS
                 .iter()

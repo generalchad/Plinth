@@ -944,4 +944,45 @@ mod tests {
         assert_eq!(host.registrar.keys(next_slot), keys("Ctrl+Alt+F9"));
         assert_eq!(host.registrar.keys(prev_slot), keys("Ctrl+Alt+F10"));
     }
+
+    #[test]
+    fn focus_spaces_hotkey_conflict_rollback_and_retry() {
+        let slot = HOTKEY_BINDINGS
+            .iter()
+            .position(|b| b.action == crate::settings::HotkeyAction::FocusSpaces)
+            .expect("FocusSpaces slot");
+
+        let mut registrar = FakeRegistrar::default();
+        registrar.others.push(parse_hotkey("Ctrl+F11").unwrap());
+        let mut app = proposing(&[(slot, "Ctrl+F11")], &mut registrar);
+
+        assert!(!app.apply_hotkeys(&mut registrar));
+        let session = app.settings_ui.session.as_ref().unwrap();
+        assert_eq!(
+            session.hotkey_errors[slot].as_deref(),
+            Some("Ctrl+F11 is already in use by another app.")
+        );
+        assert_eq!(app.config.window.focus_spaces_hotkey, "");
+
+        app.settings_ui.session_mut().unwrap().hotkey_texts[slot] = "Ctrl+Alt+F11".to_owned();
+        let mut host = FakeApplyHost {
+            registrar,
+            ..FakeApplyHost::default()
+        };
+        assert_eq!(
+            app.apply_settings_with(
+                &mut host,
+                App::back_up_store,
+                |_, _| Err("disk full".into())
+            ),
+            None
+        );
+        assert_eq!(app.config.window.focus_spaces_hotkey, "");
+        assert_eq!(host.registrar.keys(slot), None);
+
+        let result = app.apply_settings_with(&mut host, App::back_up_store, |_, _| Ok(()));
+        assert!(result.is_some());
+        assert_eq!(app.config.window.focus_spaces_hotkey, "Ctrl+Alt+F11");
+        assert_eq!(host.registrar.keys(slot), keys("Ctrl+Alt+F11"));
+    }
 }

@@ -633,6 +633,16 @@ here:
   rename stays open behind `dialog::is_modal_dialog`. Empty lens title
   resumes following folder. Hiding a space releases filter focus without
   clearing query (except `never_hide` spaces during Quick-hide).
+- **Cross-space keyboard navigation (`plinth-core/src/nav.rs`, `app/nav.rs`, D66):**
+  **Focus desktop spaces** global hotkey reveals hidden spaces if needed,
+  focuses the desktop shell (`Ui::on_desktop_click`), and enters the last or
+  first reading-order space. While a surface is current, `F6` / `Shift+F6`
+  cycles active-page visible spaces and the taken-over desktop layer,
+  `Ctrl+Tab` / `Ctrl+Shift+Tab` cycles grouped or paginated tabs (falling back
+  to surfaces), and `Ctrl+Shift+Arrows` jumps spatially across spaces. Focused
+  spaces draw a subtle keyboard focus outline (`SpaceScene::keyboard_focused`);
+  `Enter` unfolds a folded focused space; first `Esc` clears selected
+  items/spaces while keeping surface focus, and second `Esc` releases focus.
 - **Menus & Lock (D57, D59):** Undo submenu keys by stack position (stops on
   stale/rollback failure); `STORED_FILES_CHOICES` picks stored-file target on
   delete. `App::operand_paths` feeds selection item menu/Properties (D53).

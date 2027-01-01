@@ -31,6 +31,12 @@ pub(super) struct Selection {
     /// The item with keyboard focus, drawn with a focus rectangle. Follows the
     /// selection, but Ctrl+arrow moves it on its own.
     pub(super) focused: Option<ItemId>,
+    /// Whether `surface` currently holds active cross-space keyboard focus
+    /// (drawing the focus ring and revealing Privacy-masked spaces; D66).
+    pub(super) keyboard_focus: bool,
+    /// The most recently entered space, so the Focus hotkey returns to it when
+    /// still visible on the active page (D66).
+    pub(super) last_space: Option<SpaceId>,
     /// Spaces selected for group actions/drag (ROADMAP F-74, D42).
     pub(super) spaces: Vec<SpaceId>,
     /// Items on the clipboard as a cut, shown ghosted until pasted.
@@ -60,6 +66,9 @@ impl Selection {
     /// as a plain click does.
     pub(super) fn select_only(&mut self, surface: Surface, item: ItemId) {
         self.surface = Some(surface);
+        if let Surface::Space(id) = surface {
+            self.last_space = Some(id);
+        }
         self.items = vec![item];
         self.anchor = Some(item);
         self.focused = Some(item);
@@ -69,13 +78,16 @@ impl Selection {
     /// Ctrl+A or a paste does.
     pub(super) fn select_items(&mut self, surface: Surface, items: Vec<ItemId>) {
         self.surface = Some(surface);
+        if let Surface::Space(id) = surface {
+            self.last_space = Some(id);
+        }
         self.anchor = items.first().copied();
         self.focused = self.anchor;
         self.items = items;
     }
 
-    /// Makes `surface` current and returns the surface it replaced, if it was
-    /// another, which needs repainting.
+    /// Makes `surface` current via pointer interaction, clearing any keyboard
+    /// focus ring, and returns the surface that needs repainting.
     ///
     /// A selection lives in one surface, as each Explorer window has its own,
     /// so entering another drops the items, anchor, focus, and independent
@@ -83,6 +95,26 @@ impl Selection {
     /// no longer drew, and Delete, Copy, and Cut then acted on those unseen
     /// items too; ticks are the operand in independent mode, so they go too.
     pub(super) fn enter(&mut self, surface: Surface) -> Option<Surface> {
+        let was_keyboard = std::mem::take(&mut self.keyboard_focus);
+        if let Surface::Space(id) = surface {
+            self.last_space = Some(id);
+        }
+        let previous = self.surface.replace(surface);
+        if previous == Some(surface) {
+            return was_keyboard.then_some(surface);
+        }
+        self.clear_items();
+        self.checked.clear();
+        previous
+    }
+
+    /// Makes `surface` current via cross-space keyboard navigation (D66),
+    /// enabling the focus ring and returning the replaced surface if it changed.
+    pub(super) fn enter_keyboard(&mut self, surface: Surface) -> Option<Surface> {
+        self.keyboard_focus = true;
+        if let Surface::Space(id) = surface {
+            self.last_space = Some(id);
+        }
         let previous = self.surface.replace(surface);
         if previous == Some(surface) {
             return None;
@@ -123,7 +155,7 @@ impl Selection {
     /// did, so it can be repainted.
     pub(super) fn take(&mut self) -> Option<Surface> {
         let surface = self.surface.take();
-        let had = !self.items.is_empty();
+        let had = !self.items.is_empty() || std::mem::take(&mut self.keyboard_focus);
         self.clear_items();
         had.then_some(surface).flatten()
     }
@@ -175,6 +207,9 @@ impl Selection {
     pub(super) fn rubber_band(&mut self, surface: Surface, items: Vec<ItemId>) {
         self.items = items;
         self.surface = Some(surface);
+        if let Surface::Space(id) = surface {
+            self.last_space = Some(id);
+        }
         self.anchor = None;
         self.focused = self.items.last().copied();
     }
@@ -230,6 +265,9 @@ impl Selection {
 
     pub(super) fn forget_space(&mut self, id: SpaceId) {
         self.spaces.retain(|&s| s != id);
+        if self.last_space == Some(id) {
+            self.last_space = None;
+        }
     }
 }
 

@@ -279,9 +279,9 @@ says why; the diff already shows what. Run the gates (section 1) first.
   |------|------|
   | `EDITING` | typed keys (AltGr included), Backspace, Delete, Ctrl+Backspace/Delete, Home, End, Left, Right, Ctrl+Left/Right (Shift extends selection), Ctrl+A, Ctrl+C/X/V and Ctrl/Shift+Insert (the text), Ctrl+Z/Y (kept from the desktop, do nothing), Enter, Esc; Alt and Windows cancel (or emit `EditKey::Blur` when `FILTERING` is set) and pass through |
   | `FILTERING` | paired with `EDITING` when the inline filter bar is focused: Down/Up (`NavKey` into matches), Ctrl+F (select all), Alt/Win (`EditKey::Blur`, passes through) |
-  | either watch flag | F2, Alt+Enter, Ctrl+A, Esc, F5, the Menu key, Shift+F10, Ctrl+Plus, Ctrl+Minus, Ctrl+0 (zoom; main and keypad) |
-  | `WATCH_SELECTION` | Enter, Delete, Shift+Delete, Ctrl+C, Ctrl+X |
-  | `WATCH_PASTE` | Ctrl+F, Ctrl+V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+1..8 (Explorer's views), the arrow keys (Shift extends, Ctrl moves the focus only), Home, End, PageUp, PageDown, typed characters (type-to-select, or the filter bar); also with AltGr, but never with Ctrl, Alt, or Windows, nor from a key already held when its shortcut ended |
+  | either watch flag | Enter (open item or unfold folded space), F2, Alt+Enter, Ctrl+A, Esc, F5, the Menu key, Shift+F10, Ctrl+Plus, Ctrl+Minus, Ctrl+0 (zoom; main and keypad) |
+  | `WATCH_SELECTION` | Delete, Shift+Delete, Ctrl+C, Ctrl+X |
+  | `WATCH_PASTE` | F6 / Shift+F6 (cycle surfaces in reading order), Ctrl+Tab / Ctrl+Shift+Tab (switch tabs or cycle surfaces; plain Tab and Shift+Tab pass through), Ctrl+Shift+arrows (jump spatially across spaces; Ctrl+Win+arrows pass through), Ctrl+F, Ctrl+V, Ctrl+Z, Ctrl+Y, Ctrl+Shift+1..8 (Explorer's views), the arrow keys (Shift extends, Ctrl moves the focus only), Home, End, PageUp, PageDown, typed characters (type-to-select, or the filter bar); also with AltGr, but never with Ctrl, Alt, or Windows, nor from a key already held when its shortcut ended |
   | `WATCH_BACK` | Backspace, Alt+Left, Alt+Up (the parent folder; otherwise they pass through, and the Alt arrows never move the selection) |
   | `PEEKING` | Esc (dismisses Peek even when another app holds foreground focus) |
   | `WIN_SPACE_PEEK` | Win+Space (opt-in global toggle for Peek, overriding Windows' input language switcher) |

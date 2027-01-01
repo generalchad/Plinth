@@ -425,4 +425,8 @@ pub mod field {
     pub const SPACE_SHOW_ONLY: u32 = 408;
     pub const SPACE_HIDE: u32 = 409;
     pub const SPACE_FILTER_NOTE: u32 = 410;
+
+    // Focus desktop spaces hotkey on the Hotkeys page (ROADMAP F-23, D66).
+    pub const HOTKEY_FOCUS_SPACES: u32 = 411;
+    pub const HOTKEY_FOCUS_SPACES_NOTE: u32 = 412;
 }

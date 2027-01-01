@@ -44,6 +44,7 @@ mod lens_breadcrumbs;
 mod lens_new;
 mod menus;
 mod monitors;
+mod nav;
 mod organize;
 mod page_gestures;
 mod pages;
@@ -401,7 +402,7 @@ impl App {
                     && !self.dismiss_peek(ui, visibility::PeekDismiss::Escape)
                     && !self.escape_current_filter(ui)
                 {
-                    self.clear_selection(ui);
+                    self.escape_selection(ui);
                 }
             }
             SelectionKey::PermanentDelete => self.delete_selected_items(ui, true),
@@ -426,18 +427,25 @@ impl App {
                     self.browse_up(ui, id);
                 }
             }
-            SelectionKey::CycleSurfaceNext
-            | SelectionKey::CycleSurfacePrev
-            | SelectionKey::CycleTabNext
-            | SelectionKey::CycleTabPrev
-            | SelectionKey::JumpSurface(_) => {}
+            SelectionKey::CycleSurfaceNext => self.cycle_surface(ui, true),
+            SelectionKey::CycleSurfacePrev => self.cycle_surface(ui, false),
+            SelectionKey::CycleTabNext => self.cycle_tab_or_surface(ui, true),
+            SelectionKey::CycleTabPrev => self.cycle_tab_or_surface(ui, false),
+            SelectionKey::JumpSurface(dir) => self.jump_surface(ui, dir),
         }
     }
 
-    /// Opens the focused (last-selected) item, as Enter does in Explorer.
+    /// Opens the focused (last-selected) item, as Enter does in Explorer, or
+    /// unfolds a folded focused space when no item is selected (D66).
     fn open_selected_item(&mut self, ui: &mut Ui) {
         if let Some(item) = self.selection.items.last().copied() {
             self.open_item(ui, item);
+            return;
+        }
+        if let Some(Surface::Space(id)) = self.selection.surface
+            && self.is_effectively_folded(id)
+        {
+            self.set_folded_persisted(ui, id, false);
         }
     }
 
@@ -548,6 +556,7 @@ impl App {
             HotkeyAction::FindAnything => self.toggle_find_popup(ui),
             HotkeyAction::NextPage => self.step_page_at(ui, cursor_pos(), 1),
             HotkeyAction::PrevPage => self.step_page_at(ui, cursor_pos(), -1),
+            HotkeyAction::FocusSpaces => self.focus_desktop_spaces(ui),
         }
     }
 }

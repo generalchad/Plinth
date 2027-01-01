@@ -125,7 +125,7 @@ struct CachedStrip {
 #[derive(Debug)]
 pub(super) struct SpacePageInfo {
     key: PageKey,
-    page_count: usize,
+    pub(super) page_count: usize,
     pub(super) current_page: usize,
     labels: Rc<OnceCell<Vec<String>>>,
     strip: Rc<RefCell<Option<CachedStrip>>>,

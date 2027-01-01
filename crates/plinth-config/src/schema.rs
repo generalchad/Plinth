@@ -76,6 +76,9 @@ pub struct WindowSettings {
     /// Switches to the previous desktop page on the pointer's monitor (ROADMAP
     /// F-12, D40). Empty means unbound.
     pub prev_page_hotkey: String,
+    /// Focuses the desktop and active/first space from anywhere to arm
+    /// keyboard navigation (ROADMAP F-23, D66). Empty means unbound.
+    pub focus_spaces_hotkey: String,
     /// Start with the spaces hidden (`--show` overrides it).
     pub start_hidden: bool,
     /// Run Plinth at sign-in through the per-user `Run` key.
@@ -344,6 +347,7 @@ impl Default for WindowSettings {
             find_hotkey: String::new(),
             next_page_hotkey: String::new(),
             prev_page_hotkey: String::new(),
+            focus_spaces_hotkey: String::new(),
             start_hidden: false,
             start_with_windows: false,
             take_over_desktop: true,
@@ -1949,6 +1953,18 @@ show_border = true
         let loaded: Config = toml::from_str(&text).unwrap();
         assert_eq!(loaded.window.next_page_hotkey, "Ctrl+Alt+Right");
         assert_eq!(loaded.window.prev_page_hotkey, "Ctrl+Alt+Left");
+    }
+
+    #[test]
+    fn focus_spaces_hotkey_defaults_empty_and_round_trips() {
+        let legacy: Config = toml::from_str("version = 2\n").unwrap();
+        assert_eq!(legacy.window.focus_spaces_hotkey, "");
+
+        let mut config = Config::new();
+        config.window.focus_spaces_hotkey = "Ctrl+Alt+Space".to_owned();
+        let text = toml::to_string(&config).unwrap();
+        let loaded: Config = toml::from_str(&text).unwrap();
+        assert_eq!(loaded.window.focus_spaces_hotkey, "Ctrl+Alt+Space");
     }
 
     #[test]

@@ -350,17 +350,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
 
-### Cross-space keyboard navigation (ROADMAP M7, F-23, D66)
-
-- [ ] **C74b (app, config, settings). Wire cross-space navigation & Focus hotkey.**
-  Add optional global hotkey (**Focus desktop spaces**) in
-  `WindowSettings` / `HOTKEY_BINDINGS`, wire `F6`/`Shift+F6` (active-page
-  spaces + taken-over desktop layer), `Ctrl+Tab` (tabs or spaces),
-  `Ctrl+Shift+Arrows` (spatial jump), `Enter` to unfold a folded focused space,
-  and two-step `Esc` (items → space focus). Update `ENGINEERING.md` Keys table,
-  `CONTEXT.md`, `ROADMAP.md`, `README.md`, and `CHANGELOG.md`. **[needs human]**
-  verify section V row.
-
 ### Desktop overview map (ROADMAP M6, F-47, D67)
 
 - [ ] **C75a (core). Pure overview map model, layout, hit-testing, and drag math.**
@@ -644,6 +633,7 @@ sorting, and double-click folding cleanly.
 | Clipboard, rename, P2, P25, P37, P46 | Cut ghosting clears when another app copies; F2 rename clears item/title info tip. Dropping items past monitor bottom stops & scrolls (Undo). Duplicate `.lnk` names both kept; delete space with clash returns `name (2)`. Shell conflict/progress/error windows open in front of maximized Explorer and `--on-top` spaces (also check Win10 class name). |
 | P66 (AltGr), P67 (dead keys), P68/P69 (text clipboard) | Polish/German/US layouts: AltGr types chars (never cancels rename or triggers item shortcuts); Alt+Tab/Win+D/right-Alt still cancel. German dead keys (`^`+e/k/double/Space/Shift+E/Esc) match Notepad and never leak across apps. During rename/filter, Ctrl+C/X/V/Insert edit text (first line only, ignored for copied files) and Ctrl+Z never touches desktop items. |
 | F1–F5, G1, G3 | F2 (title vs item), Alt+Enter (Settings vs Properties), Enter, Esc (clears selection, closes menu), Delete/Shift+Delete (incl. loose desktop icons). Type-to-select, Home/End/PageUp/PageDown, arrows/Shift/Ctrl focus rect. |
+| C74b (Cross-space nav, F-23) | Bind **Focus desktop spaces** in **Settings → Plinth → Hotkeys** and trigger it over another foreground app: verify hidden spaces reveal, the desktop focuses, and the last/first space gets the subtle focus ring; cycle with `F6`/`Shift+F6` across visible active-page spaces and the taken-over desktop layer (skipping hidden tabs/other pages; plain `Tab` and `AltGr` untouched), switch grouped & paginated tabs with `Ctrl+Tab`/`Ctrl+Shift+Tab`, jump spatially across monitors with `Ctrl+Shift+Arrows`, unfold a folded focused space with `Enter`, and confirm two-step `Esc` (items → space focus → disarm hook) and Privacy reveal on keyboard focus. |
 | U3–U7, C51, W44, P10 | Undo/Redo in space/tray menus (single entry for 1, newest-first submenu for multiple; single-step on desktop menu; greyed when locked); `Ctrl+Z`/`Ctrl+Y` (no conflict with Explorer when desktop focused); undo partial failure/stale alert names skipped action; undo/redo file drops, space delete, recycle/restore (incl. emptied bin error), lens view/sort/folder/new-lens. |
 
 ### Visibility, Quick-hide, Peek, fold & Privacy
