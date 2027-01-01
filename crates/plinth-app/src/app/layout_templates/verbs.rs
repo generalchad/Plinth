@@ -6,7 +6,8 @@ use std::path::Path;
 use plinth_config::layout_template::{normalized_source_key, save_cached};
 use plinth_config::{KnownFolders, LayoutTemplateFile, LayoutTemplateMode, PackKind};
 use plinth_core::{
-    Command, ReconcileOptions, SpaceId, merge_template_rules, reconcile_template_layout,
+    Command, ReconcileOptions, SharedCleanupConfig, SpaceId, merge_template_rules,
+    reconcile_template_layout, remap_shared_cleanup,
 };
 use plinth_platform::Ui;
 
@@ -41,14 +42,19 @@ impl App {
     ) -> LayoutTemplateFile {
         let storage = self.storage.clone();
         self.with_committed_config(|_, config| {
-            LayoutTemplateFile::from_desktop(
+            let template = LayoutTemplateFile::from_desktop(
                 name,
                 &config.desktop,
                 Some(config.theme.clone()),
                 config.window.consolidate_rules.clone(),
                 known,
                 |path| storage.contains(path),
-            )
+            );
+            if config.window.shared_cleanup.is_configured() {
+                template.with_shared_cleanup(config.window.shared_cleanup.clone(), known)
+            } else {
+                template
+            }
         })
     }
 
@@ -184,12 +190,18 @@ impl App {
 
         let new_theme = expanded.theme.clone();
         let new_grid = expanded.layout.layout;
+        let new_cleanup = expanded
+            .shared_cleanup
+            .as_ref()
+            .map(|cleanup| remap_shared_cleanup(cleanup, &plan.space_id_map));
         if self.settings_ui.is_open() {
-            let effects = self.stage_layout_settings(new_theme, new_grid, merged_rules);
+            let effects =
+                self.stage_layout_settings(new_theme, new_grid, merged_rules, new_cleanup);
             self.run(ui, effects);
         } else {
             let saved = self.apply_without_window(ui, |app, ui| {
-                let effects = app.stage_layout_settings(new_theme, new_grid, merged_rules);
+                let effects =
+                    app.stage_layout_settings(new_theme, new_grid, merged_rules, new_cleanup);
                 app.run(ui, effects);
             });
             if !saved {
@@ -208,12 +220,16 @@ impl App {
         theme: Option<plinth_core::Theme>,
         grid: plinth_core::GridSpec,
         rules: Vec<plinth_core::consolidate::ConsolidateRule>,
+        shared_cleanup: Option<SharedCleanupConfig>,
     ) -> Vec<Effect> {
         if let Some(theme) = theme {
             self.config.theme = theme;
         }
         self.config.desktop.layout = grid;
         self.config.window.consolidate_rules = rules;
+        if let Some(cleanup) = shared_cleanup {
+            self.config.window.shared_cleanup = cleanup;
+        }
         if let Some(session) = self.settings_ui.session_mut() {
             session.dirty = true;
         }

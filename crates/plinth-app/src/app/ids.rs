@@ -75,10 +75,12 @@ pub(crate) enum Timer {
     HoverSelect = 30,
     /// Auto-hiding the floating desktop page switcher bar (`app/page_gestures.rs`).
     PageBar = 31,
+    /// Periodic age check for shared-device desktop cleanup (`app/shared_cleanup.rs`, F-85).
+    SharedCleanup = 32,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 30] = [
+    pub(crate) const ALL: [Self; 31] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -109,6 +111,7 @@ impl Timer {
         Self::AutoHideIdle,
         Self::HoverSelect,
         Self::PageBar,
+        Self::SharedCleanup,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

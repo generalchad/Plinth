@@ -59,6 +59,7 @@ mod seasonal;
 mod selection;
 mod settings_backup;
 mod settings_session;
+mod shared_cleanup;
 mod snap;
 mod snapshots;
 mod space_icons;
@@ -180,6 +181,8 @@ pub struct App {
     policy: Policy,
     /// Session-only workplace layout template runtime state (ROADMAP F-84, D48).
     layout_templates: LayoutTemplateState,
+    /// Summary of the most recent shared-device cleanup run for Diagnostics (F-85).
+    last_shared_cleanup: Option<String>,
     /// The user's profile folder, read once at startup; empty if it could not
     /// be resolved.
     profile: PathBuf,
@@ -309,6 +312,7 @@ impl App {
             config,
             policy: Policy::default(),
             layout_templates: LayoutTemplateState::default(),
+            last_shared_cleanup: None,
             profile,
             storage: ItemStore::new(store.storage_dir()),
             store,
@@ -508,6 +512,7 @@ impl App {
             Timer::AutoHideIdle => self.on_auto_hide_timer(ui, std::time::Instant::now()),
             Timer::HoverSelect => self.on_hover_select_timer(ui),
             Timer::PageBar => self.on_page_bar_timer(ui),
+            Timer::SharedCleanup => self.on_shared_cleanup_timer(ui),
             Timer::OrganizeOffer => self.offer_organizing(ui),
             Timer::AppSuggestions => self.suggest_apps(ui),
             Timer::AppList => Self::list_apps_again(ui),

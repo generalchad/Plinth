@@ -188,7 +188,8 @@ fn check_verb(verb: &Verb, store: &ConfigStore) -> anyhow::Result<()> {
         | Verb::NewSpace
         | Verb::Settings
         | Verb::ExportSettings(_)
-        | Verb::ExportLayout(_) => {}
+        | Verb::ExportLayout(_)
+        | Verb::CleanDesktop => {}
     }
     Ok(())
 }

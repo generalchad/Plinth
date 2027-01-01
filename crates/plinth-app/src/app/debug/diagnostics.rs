@@ -77,8 +77,9 @@ impl App {
             active_policies.join(", ")
         };
         let template = self.layout_template_diagnostics();
+        let cleanup = self.shared_cleanup_diagnostics();
         format!(
-            "Update feed configured: {}\nFeed platform: {feed_platform}\nInstalled copy: {}\nReady to install: {}\nPolicies: {policies}\nLayout template: {template}",
+            "Update feed configured: {}\nFeed platform: {feed_platform}\nInstalled copy: {}\nReady to install: {}\nPolicies: {policies}\nLayout template: {template}\nShared cleanup: {cleanup}",
             yes_no(plinth_update::is_configured()),
             yes_no(plinth_update::is_installed()),
             self.update.ready_version().unwrap_or("none"),

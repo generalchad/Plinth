@@ -27,6 +27,7 @@ use super::{App, Timer};
 use crate::storage::{path_key, same_folder};
 
 pub(super) use arrivals::DesktopRules;
+pub(in crate::app) use arrivals::partial as is_partial_download;
 use review::RuleReview;
 
 const TITLE: &str = "Run desktop rules";

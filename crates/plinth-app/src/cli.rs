@@ -273,6 +273,7 @@ mod tests {
         for args in [
             &["--verb", "new-space"][..],
             &["--verb", "hide"],
+            &["--verb", "clean-desktop"],
             &["--reset"],
             &[],
         ] {

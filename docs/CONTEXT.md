@@ -79,6 +79,7 @@ section 3.
   | `pointer` | `PointerState`, mouse/resize/hover/marquee, single-click (D44), `ShakeDetector` (F-96) |
   | `policy` | workplace `Policy` overlay, `App::effective_window`, live reload on `Event::PolicyChanged` (D48) |
   | `layout_templates` | workplace layout template loading, UNC cached fallback, mode enforcement, `apply-layout` / `export-layout` verbs (F-84, D48) |
+  | `shared_cleanup` | shared-device desktop cleanup triggers, pre-run snapshot, single undo, per-file logs, `clean-desktop` verb (F-85, D48) |
   | `wheel` | `on_wheel`, scroll axes, `wheel_action` |
   | `zoom` | `ZoomLevel`, per-space/desktop zoom, zoom pop-up (D52) |
   | `drag` / `drag_spaces` / `snap` | drag-reorder, drag image, drag-out, multi-space drag, snap guides |
@@ -336,7 +337,17 @@ Schema lives in `schema.rs` (`Config { version, desktop, theme, window }`).
     `Command` without writing locks to the user's config file. UNC paths use a
     bounded startup wait with atomic local cache fallback (`layout_cache_path`)
     and async refresh via `TEMPLATE_WAKE`. Exposed via `--verb apply-layout`
-    and `--verb export-layout`.
+    and `--verb export-layout`. Optional `shared_cleanup` deploys shared-device
+    cleanup rules with tokenized archive paths and remapped space targets.
+  - **Shared-device cleanup (`shared_cleanup.rs`, F-85, D48):**
+    `WindowSettings::shared_cleanup` (`SharedCleanupConfig`) supports
+    `VerbOnly`, `OnLogon`, and hourly `Age` (`older_than_days`, min 1 day)
+    triggers, wildcard `include`/`exclude` filters, `dry_run` preview reports
+    (`DryRunReport`), and non-destructive routing (`Archive` with clash
+    numbering, `Space`/lens via D3 semantics, or `RecycleBin` strictly gated on
+    `Policy::cleanup_recycle_bin_allowed` — permanent deletion is
+    unrepresentable). Live runs save an automatic safety snapshot first, record
+    one undo entry, emit per-file log lines, and run via `--verb clean-desktop`.
   - `SettingsBackup` (`.plinth-settings.toml`, D50): excludes
     `last_update_check`, `skipped_version`, and `consolidate_rules`. Stages
     into Settings preview, writes `.bak` on Apply, confirms

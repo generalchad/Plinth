@@ -672,11 +672,13 @@ lock enforcement, Settings `"Set by your organization"` greying, and ADMX/ADML
 templates (`F-83`; Group Policy / registry UI check pending); `.plinth-layout.toml`
 layout templates with known-folder tokens, `Locked`/`Flexible`/`Unlocked` modes,
 UNC read-only cached fallback, and `apply-layout` / `export-layout` verbs
-(`F-84`; check pending).
+(`F-84`; check pending); shared-device desktop cleanup with logon, age-threshold,
+and `clean-desktop` verb triggers, archive/space/policy-gated Recycle Bin
+routing, dry-run reports, pre-run snapshot, single undo, and per-file logging
+(`F-85`; check pending).
 
 Remaining:
-1. Shared-device cleanup (`F-85`, `C44`).
-2. Machine-wide WiX MSI and `docs/DEPLOYMENT.md` (`F-86`, `C45`).
+1. Machine-wide WiX MSI and `docs/DEPLOYMENT.md` (`F-86`, `C45`).
 
 Exit criteria: silent machine-wide install applies a shared template, enforces
 policy locks, and cleans shared desktops with report and undo.
@@ -784,7 +786,7 @@ section V.
 | F-82 | Windows on ARM builds | M8 | Built (D6; ARM64 device/VM check pending) |
 | F-83 | Workplace registry policies & ADMX | M10 | Built (D48; Group Policy / registry UI check pending) |
 | F-84 | Layout templates | M10 | Built (D48; template deployment & mode check pending) |
-| F-85 | Shared-device cleanup | M10 | Open (D48; C44) |
+| F-85 | Shared-device cleanup | M10 | Built (D48; check pending) |
 | F-86 | Managed install (MSI + guide) | M10, M8 | Open (D6; C45) |
 | F-87 | Find anything global search | M7 | Built (check pending) |
 | F-88 | What's new in a lens | M5 | Built (check pending) |

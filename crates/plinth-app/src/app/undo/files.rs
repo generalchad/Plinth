@@ -188,7 +188,7 @@ impl App {
         }
     }
 
-    fn test_recycle(&self, path: &Path) -> bool {
+    pub(in crate::app) fn test_recycle(&self, path: &Path) -> bool {
         let bin = self.storage.root().join(".test-recycle");
         let Some(name) = path.file_name() else {
             return false;

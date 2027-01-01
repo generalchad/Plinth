@@ -145,6 +145,16 @@ impl ItemStore {
     }
 }
 
+/// Moves `from` into `folder`, creating `folder` if needed and numbering name
+/// clashes (`stem (2).ext`) so an existing file is never overwritten.
+pub(crate) fn move_into_folder(from: &Path, folder: &Path) -> Result<PathBuf, StoreError> {
+    std::fs::create_dir_all(folder).map_err(|source| StoreError::Io {
+        path: folder.to_path_buf(),
+        source,
+    })?;
+    move_into(from, folder)
+}
+
 /// Moves `from` to the exact `to` path, creating its folder if needed. Fails
 /// with `Taken` rather than replace what is there, and with `OtherVolume`
 /// rather than copy.

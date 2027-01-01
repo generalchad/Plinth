@@ -27,7 +27,7 @@ struct Arrival {
     busy: u8,
 }
 
-pub(super) fn partial(path: &Path) -> bool {
+pub(in crate::app) fn partial(path: &Path) -> bool {
     path.extension().is_some_and(|ext| {
         ["tmp", "crdownload", "part"]
             .iter()

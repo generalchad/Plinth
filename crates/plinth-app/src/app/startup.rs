@@ -69,6 +69,7 @@ impl App {
         self.sync_seasonal_icon(ui);
         self.sync_presentation_watch(ui);
         self.sync_auto_hide_watch(ui);
+        self.on_startup_shared_cleanup(ui);
         // Read the title icons' sets off this thread; a missing set
         // asks or downloads, and the wake repaints the spaces.
         for spec in SpaceIcons::sets_in_use(self.config.desktop.spaces()) {

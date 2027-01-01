@@ -15,7 +15,7 @@ use plinth_config::{
 use plinth_core::collections::StandardFolder;
 use plinth_core::{
     AppliedTemplate, Command, ReconcileOptions, SpaceId, merge_template_rules,
-    reconcile_template_layout,
+    reconcile_template_layout, remap_shared_cleanup,
 };
 use plinth_platform::{
     IconUser, Ui, desktop_directory, onedrive_directory, profile_directory, standard_folder,
@@ -390,6 +390,10 @@ impl App {
                 &plan.space_id_map,
             );
             self.config.window.consolidate_rules = merged_rules;
+            if let Some(cleanup) = &expanded.shared_cleanup {
+                self.config.window.shared_cleanup =
+                    remap_shared_cleanup(cleanup, &plan.space_id_map);
+            }
             plan.applied.rule_count = rule_count;
             self.config.applied_template = Some(plan.applied);
         }
@@ -447,7 +451,16 @@ impl App {
                 &expanded.consolidate_rules,
                 &plan.space_id_map,
             );
-            self.update_committed_window(|window| window.consolidate_rules = merged_rules.clone());
+            let remapped_cleanup = expanded
+                .shared_cleanup
+                .as_ref()
+                .map(|cleanup| remap_shared_cleanup(cleanup, &plan.space_id_map));
+            self.update_committed_window(|window| {
+                window.consolidate_rules = merged_rules.clone();
+                if let Some(cleanup) = &remapped_cleanup {
+                    window.shared_cleanup = cleanup.clone();
+                }
+            });
             plan.applied.rule_count = rule_count;
             self.config.applied_template = Some(plan.applied);
             self.forget_removed_spaces(&plan.removed_spaces);
@@ -610,6 +623,7 @@ impl App {
         }
         self.refresh_tray(ui);
         self.refresh_settings(ui);
+        self.sync_shared_cleanup_timer(ui);
     }
 
     /// Short diagnostics summary of the active layout template for the Debug
@@ -643,6 +657,14 @@ fn log_expand_report(source: &Path, report: &plinth_config::ExpandReport) {
             source = %source.display(),
             dropped_items = report.dropped_items,
             "skipped unsafe or unresolved items from layout template"
+        );
+    }
+    if let Some((path, error)) = &report.dropped_cleanup_archive {
+        tracing::warn!(
+            source = %source.display(),
+            path = %path.display(),
+            ?error,
+            "dropped unsafe or unresolved shared_cleanup archive path from layout template"
         );
     }
 }
@@ -947,6 +969,7 @@ mod tests {
                 ..plinth_core::GridSpec::default()
             },
             Vec::new(),
+            None,
         );
         assert!(app.settings_ui.session().unwrap().dirty);
         assert_eq!(app.config.theme.backdrop, Backdrop::Solid);
@@ -970,6 +993,7 @@ mod tests {
                         ..plinth_core::GridSpec::default()
                     },
                     Vec::new(),
+                    None,
                 );
             },
             App::back_up_store,

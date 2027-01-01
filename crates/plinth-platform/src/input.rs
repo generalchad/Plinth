@@ -521,6 +521,9 @@ pub enum Verb {
     /// Export the current desktop layout as a portable layout template file,
     /// replacing it (ROADMAP F-84, D48).
     ExportLayout(PathBuf),
+    /// Run shared-device desktop cleanup now using the configured triggers,
+    /// routing, and policy gates (ROADMAP F-85, D48).
+    CleanDesktop,
 }
 
 /// One row of `VERBS`: what a script types, and how it becomes a `Verb`.
@@ -610,6 +613,13 @@ const EXPORT_LAYOUT: VerbSpec = VerbSpec {
     build: |args| Verb::ExportLayout(absolute(&args[0])),
 };
 
+const CLEAN_DESKTOP: VerbSpec = VerbSpec {
+    name: "clean-desktop",
+    args: &[],
+    help: "Run shared-device desktop cleanup now (archive, route to a space, or policy-gated Recycle Bin).",
+    build: |_| Verb::CleanDesktop,
+};
+
 /// Every verb, in the order the help lists them. `Verb::parse` reads this
 /// table, and its errors name the verbs from it.
 pub const VERBS: &[VerbSpec] = &[
@@ -622,6 +632,7 @@ pub const VERBS: &[VerbSpec] = &[
     IMPORT_SETTINGS,
     APPLY_LAYOUT,
     EXPORT_LAYOUT,
+    CLEAN_DESKTOP,
 ];
 
 /// A file argument as an absolute path, against the current folder of the
@@ -700,6 +711,7 @@ impl Verb {
             Self::ImportSettings(path) => (&IMPORT_SETTINGS, vec![path_arg(path)]),
             Self::ApplyLayout(path) => (&APPLY_LAYOUT, vec![path_arg(path)]),
             Self::ExportLayout(path) => (&EXPORT_LAYOUT, vec![path_arg(path)]),
+            Self::CleanDesktop => (&CLEAN_DESKTOP, Vec::new()),
         }
     }
 }
@@ -769,10 +781,15 @@ mod tests {
         assert_eq!(Verb::parse(&strings(&["hide"])), Ok(Verb::Hide));
         assert_eq!(Verb::parse(&strings(&["new-space"])), Ok(Verb::NewSpace));
         assert_eq!(Verb::parse(&strings(&["settings"])), Ok(Verb::Settings));
+        assert_eq!(
+            Verb::parse(&strings(&["clean-desktop"])),
+            Ok(Verb::CleanDesktop)
+        );
         assert_eq!(Verb::Show.to_args(), ["show"]);
         assert_eq!(Verb::Hide.to_args(), ["hide"]);
         assert_eq!(Verb::NewSpace.to_args(), ["new-space"]);
         assert_eq!(Verb::Settings.to_args(), ["settings"]);
+        assert_eq!(Verb::CleanDesktop.to_args(), ["clean-desktop"]);
     }
 
     #[test]

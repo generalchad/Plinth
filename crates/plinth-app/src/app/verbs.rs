@@ -30,6 +30,7 @@ impl App {
             Verb::ImportSettings(file) => self.import_settings_from(ui, &file),
             Verb::ApplyLayout(file) => self.apply_layout_from(ui, &file),
             Verb::ExportLayout(file) => self.export_layout_to(ui, &file),
+            Verb::CleanDesktop => self.run_shared_cleanup_verb(ui),
         }
     }
 
