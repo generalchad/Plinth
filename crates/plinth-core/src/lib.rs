@@ -23,6 +23,7 @@ pub mod lenient;
 pub mod lens_build;
 pub mod monitor;
 pub mod nav;
+pub mod overview;
 pub mod page;
 pub mod placement;
 pub mod restack;
@@ -68,6 +69,11 @@ pub use lens_build::{ItemIdBlock, LensBuilder, LensList, LensRules};
 pub use monitor::{MAX_MONITOR_ID_CHARS, MonitorId, MonitorInfo};
 pub use nav::{
     CardinalDir, SurfaceTarget, next_surface_cycle, next_surface_in_dir, reading_order_spaces,
+};
+pub use overview::{
+    OverviewDrop, OverviewHit, OverviewLayout, OverviewMap, OverviewMonitor, OverviewMonitorLayout,
+    OverviewPagePill, OverviewPagePillLayout, OverviewSpace, OverviewSpaceLayout,
+    overview_popup_origin_for,
 };
 pub use page::{
     DEFAULT_PAGE_NAME, MAX_PAGE_NAME_CHARS, MAX_PAGES_PER_MONITOR, Page, clamp_page_name,

@@ -352,13 +352,8 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 
 ### Desktop overview map (ROADMAP M6, F-47, D67)
 
-- [ ] **C75a (core). Pure overview map model, layout, hit-testing, and drag math.**
-  Add `plinth-core/src/overview.rs` (`OverviewMap`, `OverviewMonitor`,
-  `OverviewSpace`, multi-monitor projection, parked-spaces tray, per-monitor
-  page pills, hit-testing, keyboard focus navigation, and drag-to-desktop-rect
-  / monitor assignment mapping) with unit tests.
-- [ ] **C75b (platform). Native D2D desktop overview overlay window.** After:
-  C75a. Add `render/d2d/overview.rs` and `win32/overview.rs` (topmost
+- [ ] **C75b (platform). Native D2D desktop overview overlay window.**
+  Add `render/d2d/overview.rs` and `win32/overview.rs` (topmost
   never-activated D2D popup following Plinth's dark/light/accent theme,
   pointer click/drag/hover, page pills, keyboard hook routing, and `Event::Overview`
   / `Ui` overview methods).
