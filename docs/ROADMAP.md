@@ -477,6 +477,62 @@ A native, lightweight, offline Windows desktop organizer that:
   size, with a note instead of a checklist and async real-file preview that
   never downloads online-only files.
 
+- **D63. Hover opacity.** `Theme::inactive_opacity` (`10..=100%`, default
+  `100%` = off) dims an entire unhovered space (backdrop, tint, chrome, items,
+  and shadow) and fades it smoothly back to 100 % on `frame_clock` (~150 ms in,
+  ~250 ms out; instant when Windows animations are off). Composition spaces use
+  `ContainerVisual::SetOpacity` + `ShadowWindow` alpha; accent/hosted spaces
+  fade through D2D layer opacity + `ShadowWindow` alpha. Stays at 100 % while
+  hovered, focused/selected, highlighted in Settings, dragging/dropping,
+  renaming, filtering, or holding a menu.
+
+- **D64. Title bar visibility and alignment.** `Theme::title_bar_visibility`
+  (`Always`, `OnHover`, `Hidden`, default `Always`) joins `title_alignment`
+  (`Left`, `Center`, `Right`) and `SpaceLook::title_height` on `Theme` /
+  `SpaceLook`. Both `OnHover` and `Hidden` automatically reveal the title bar
+  whenever needed (folded, grouped in tabs, renaming title, open inline filter
+  bar, or lock flash). `OnHover` reserves `title_height` so items never shift
+  vertically when the pointer enters or leaves, filling the idle strip cleanly
+  with body backdrop/tint and fading the title bar in on hover/focus. `Hidden`
+  collapses `title_height` to 0 px when unfolded and ungrouped, allowing space
+  drags from the top interior margin (outside items/resize edges), `Alt`+drag
+  on empty space, or the Overview map.
+
+- **D65. Include/exclude filters for normal spaces.** Normal spaces carry a
+  non-destructive `ItemFilter { include, exclude }` (`*`/`?` wildcards, capped
+  with `clamp_patterns` and matched with `wildcard::matches`, zero UI-thread
+  IO) edited via `Command::SetSpaceFilter` and a Filter card on the space's
+  Items page. Patterns match case-insensitively against either the item's
+  displayed label or its filename (files and folders alike), hiding unmatched
+  items through `FilterProjection` (composing with `Grouping`, `ViewLayout`,
+  and inline `Ctrl+F`) without touching managed-store `.lnk` files. Shows
+  `"No items match the filter"` when empty and the magnifier title glyph when
+  `Show only` is set; the Settings Items preview continues listing all stored
+  items.
+
+- **D66. Cross-space keyboard navigation.** Keeps Plinth's zero-idle-hook
+  guarantee: an optional global hotkey (**Focus desktop spaces**) focuses the
+  desktop and active/first space from anywhere to arm the keyboard watch.
+  While any surface is current, `F6` / `Shift+F6` cycles visible active-page
+  spaces in reading order and the taken-over desktop layer (never stealing
+  Windows' plain desktop `Tab`), `Ctrl+Tab` / `Ctrl+Shift+Tab` switches tabs
+  in a grouped or paginated space (or cycles spaces when ungrouped), and
+  `Ctrl+Shift+Arrows` jumps spatially to the nearest space in that direction
+  (avoiding `AltGr` = `Ctrl+RightAlt`). Focused spaces draw a subtle keyboard
+  focus outline; `Enter` unfolds a folded focused space; first `Esc` clears
+  item selection and second `Esc` releases space focus.
+
+- **D67. Desktop overview map.** A native topmost Direct2D floating overlay
+  opened from the tray (**Desktop overview…**), `Plinth ▸` submenu, or a
+  global hotkey (**Desktop overview**). Displays connected monitors in true
+  virtual-desktop layout (plus a Parked strip for disconnected-monitor spaces),
+  per-monitor page pills when multi-page is active, and scaled miniature spaces
+  with titles and fold/lock/lens/tab-group badges. Clicking a space switches
+  its monitor to its page (if needed), focuses/reveals it, and dismisses the
+  map; clicking a page pill switches pages live; dragging an unlocked miniature
+  space repositions it (including across monitors) in one Undo; `Arrows`/`Tab`
+  + `Enter` navigate by keyboard; `Esc` or clicking outside dismisses.
+
 ## 3. Guiding principles
 
 - **Keep the domain pure.** All model mutations go through `Command` in
@@ -742,18 +798,18 @@ section V.
 | F-19 | Multi-monitor & topology resilience | M1, M6 | Built (D38; check pending) |
 | F-20 | Layout snapshots / backup / restore | M6 | Built (D39; check pending) |
 | F-21 | Auto-consolidate desktop rules | M7 | Built (D41; check pending) |
-| F-22 | Exclude rules / filters | M7 | Partial (lens filters done; normal spaces open) |
-| F-23 | Keyboard navigation | M7 | Partial (in-space done; cross-space open) |
+| F-22 | Exclude rules / filters | M7 | Partial (lens filters done; normal spaces open, D65) |
+| F-23 | Keyboard navigation | M7 | Partial (in-space done; cross-space open, D66) |
 | F-24 | Appearance: color, blur, OS-era chrome | M1, M3 | Done (D15, D55; checks pending) |
 | F-25 | Icon size | M3 | Done (D9, D52; check pending) |
 | F-26 | Grid density | M3 | Done |
 | F-27 | Label style | M3 | Done |
-| F-28 | Title bar style | M5 | Open |
+| F-28 | Title bar style | M5 | Open (D64) |
 | F-29 | Windows accent color | M3 | Done (check pending) |
 | F-30 | Settings and menu theme override | M3 | Done (check pending) |
 | F-31 | Sort items in normal spaces | M3, M4 | Done (check pending) |
-| F-32 | Hover opacity | M5 | Open |
-| F-33 | Animations | M5 | Partial (D12, D13; checks & T32–T49 open) |
+| F-32 | Hover opacity | M5 | Open (D63) |
+| F-33 | Animations | M5 | Built (D12, D13; checks pending) |
 | F-34 | Start with Windows | M3, M8 | Done (check pending) |
 | F-35 | Snap to other spaces | M6 | Built (D21; check pending) |
 | F-36 | Explorer-parity drag & right-drag | M2 | Done (D9; check pending) |
@@ -767,7 +823,7 @@ section V.
 | F-44 | Title bar style (duplicate) | - | Merged into F-28 |
 | F-45 | Auto-update from GitHub Releases | M8 | Done (D6; clean-VM update check pending) |
 | F-46 | Per-space looks in Settings | M3 | Done (check pending) |
-| F-47 | Desktop overview map | M6 | Open (after F-19, F-12) |
+| F-47 | Desktop overview map | M6 | Open (after F-19, F-12; D67) |
 | F-48 | Item display presets | M3, M6 | Built (D47; check pending) |
 | F-49 | Tabs in spaces & tab groups | M6 | Built (D45; checks pending) |
 | F-50 | Non-file shell drags as shortcuts | M2 | Done (L1/L2 checks pending) |

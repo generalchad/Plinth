@@ -11,7 +11,10 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** none open in section T (all built, awaiting human checks in section V).
+- **Ready features:** `C70` (M3 tray/Arrange menus), `C71a`–`C71b` (Hover
+  opacity, F-32), `C72a`–`C72b` (Title bar visibility & alignment, F-28),
+  `C73a`–`C73b` (Normal-space filters, F-22), `C74a`–`C74b` (Cross-space
+  keyboard nav, F-23), `C75a`–`C75c` (Desktop overview map, F-47) in section C.
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -348,6 +351,106 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     and update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
+
+### M3 tray & Arrange menus
+
+- [ ] **C70 (app). Pause desktop takeover & Arrange submenu.** Expose session-only
+  **Pause desktop takeover** in the tray menu (checked while paused, restores
+  Explorer icons without saving config, disabled when takeover is off or locked
+  by workplace policy). Add an **Arrange ▸** submenu to the tray menu and space
+  `Plinth ▸` submenu (`Snap all spaces to grid`, `Auto-arrange all spaces`,
+  `Fold all spaces`, `Unfold all spaces`, each in one Undo and desktop-lock
+  aware), plus `Arrange items` inside a space's **Sort by** submenu (for
+  unlocked normal spaces, triggering item glide). Update `CONTEXT.md`,
+  `ROADMAP.md`, `README.md`, and `CHANGELOG.md`. **[needs human]** verify
+  section V row.
+
+### Hover opacity (ROADMAP M5, F-32, D63)
+
+- [ ] **C71a (core, config, app). Hover opacity setting.** Add
+  `Theme::inactive_opacity: u8` (`INACTIVE_OPACITY_RANGE = (10, 100)`, default
+  `100`) with clamping, serde round-trip tests, and a **Background** page
+  slider in `LOOK_SETTINGS` (global + per-space + `.plinth-theme.toml`).
+- [ ] **C71b (platform, app). Smooth whole-space hover opacity.** After: C71a.
+  Add `SpaceScene::rest_opacity` / `opacity_fades` and per-window `frame_clock`
+  opacity fade (~150 ms in / ~250 ms out, instant with animations off). Apply
+  via `ContainerVisual::SetOpacity` + `ShadowWindow` alpha on Win11 composition
+  and D2D `ID2D1Layer` + `ShadowWindow` alpha on accent/hosted fallback. Keep at
+  100 % while hovered, focused/selected, highlighted in Settings, dragging,
+  renaming, filtering, or holding a menu. Update `CONTEXT.md`, `ROADMAP.md`,
+  `README.md`, and `CHANGELOG.md`. **[needs human]** verify section V row.
+
+### Title bar visibility & alignment (ROADMAP M5, F-28, D64)
+
+- [ ] **C72a (core, config, app, render). Title bar visibility & right alignment.**
+  Add `TitleBarVisibility::{Always, OnHover, Hidden}` (`#[serde(default)]`,
+  default `Always`) to `Theme` and `TitleAlignment::Right` to `TitleAlignment`,
+  wire Settings controls on `Theme & colors > Title bar`, support right-aligned
+  title drawing in `render/d2d/title.rs`, and add pure effective title-bar
+  height helpers on `Space` / `SpaceScene`.
+- [ ] **C72b (app, platform). OnHover title reveal & Hidden 0 px layout.** After:
+  C72a. Implement `OnHover` reserved-height fade-in (title hidden while idle,
+  revealed on hover/focus/rename/filter/folded/grouped/lock-flash without
+  shifting items) and `Hidden` 0 px collapsed layout when unfolded & ungrouped
+  (space draggable from top interior margin outside items/resize edges and via
+  `Alt`+drag on empty space). Update `CONTEXT.md`, `ROADMAP.md`, `README.md`,
+  and `CHANGELOG.md`. **[needs human]** verify section V row.
+
+### Include/exclude filters for normal spaces (ROADMAP M7, F-22, D65)
+
+- [ ] **C73a (core, config). Normal-space `ItemFilter` and command.** Add
+  `ItemFilter { include, exclude }` on `Space` (non-destructive, reusing
+  `clamp_patterns` and `wildcard::matches`, matching displayed label or
+  filename case-insensitively with zero IO), `Command::SetSpaceFilter`, and
+  serde/command/matcher unit tests.
+- [ ] **C73b (app, settings). Wire normal-space filter projection and UI.** After:
+  C73a. Compose `ItemFilter` with `FilterProjection`, `Grouping`, `ViewLayout`,
+  and inline `Ctrl+F` (hiding unmatched items from hit-testing/selection/Delete
+  while keeping managed-store files intact), add a **Filter** card (`Show only`
+  / `Hide`) to a normal space's **Items** page (keeping the Items preview
+  complete), show `"No items match the filter"` when empty, and show the
+  magnifier title icon when `Show only` is set. Update `CONTEXT.md`,
+  `ROADMAP.md`, `README.md`, and `CHANGELOG.md`. **[needs human]** verify
+  section V row.
+
+### Cross-space keyboard navigation (ROADMAP M7, F-23, D66)
+
+- [ ] **C74a (core, platform). Cross-space navigation math, hook keys, and focus ring.**
+  Add pure reading-order cycle (`next_surface_cycle`) and directional spatial
+  jump (`next_surface_in_dir`) helpers in `plinth-core`, new `SelectionKey`
+  variants (`CycleSurfaceNext`, `CycleSurfacePrev`, `CycleTabNext`,
+  `CycleTabPrev`, `JumpSurface(NavDir)`), `win32/keyboard.rs` bindings
+  (`F6`/`Shift+F6`, `Ctrl+Tab`/`Ctrl+Shift+Tab`, `Ctrl+Shift+Arrows` under
+  `WATCH_PASTE`, never stealing plain `Tab` or `AltGr`), and a subtle
+  keyboard-focus outline on `SpaceScene` / `render/d2d/`.
+- [ ] **C74b (app, config, settings). Wire cross-space navigation & Focus hotkey.**
+  After: C74a. Add optional global hotkey (**Focus desktop spaces**) in
+  `WindowSettings` / `HOTKEY_BINDINGS`, wire `F6`/`Shift+F6` (active-page
+  spaces + taken-over desktop layer), `Ctrl+Tab` (tabs or spaces),
+  `Ctrl+Shift+Arrows` (spatial jump), `Enter` to unfold a folded focused space,
+  and two-step `Esc` (items → space focus). Update `ENGINEERING.md` Keys table,
+  `CONTEXT.md`, `ROADMAP.md`, `README.md`, and `CHANGELOG.md`. **[needs human]**
+  verify section V row.
+
+### Desktop overview map (ROADMAP M6, F-47, D67)
+
+- [ ] **C75a (core). Pure overview map model, layout, hit-testing, and drag math.**
+  Add `plinth-core/src/overview.rs` (`OverviewMap`, `OverviewMonitor`,
+  `OverviewSpace`, multi-monitor projection, parked-spaces tray, per-monitor
+  page pills, hit-testing, keyboard focus navigation, and drag-to-desktop-rect
+  / monitor assignment mapping) with unit tests.
+- [ ] **C75b (platform). Native D2D desktop overview overlay window.** After:
+  C75a. Add `render/d2d/overview.rs` and `win32/overview.rs` (topmost
+  never-activated D2D popup following Plinth's dark/light/accent theme,
+  pointer click/drag/hover, page pills, keyboard hook routing, and `Event::Overview`
+  / `Ui` overview methods).
+- [ ] **C75c (app, config, settings). Wire Desktop overview map & hotkey.** After:
+  C75b. Add `app/overview.rs` session state, tray **Desktop overview…** and
+  `Plinth ▸` entries, configurable global hotkey (**Desktop overview**), click
+  to switch page & focus/reveal space, live drag to reposition spaces across
+  monitors in one Undo (respecting desktop/space lock), page-pill switching,
+  and `Esc`/outside-click dismissal. Update `CONTEXT.md`, `ROADMAP.md`,
+  `README.md`, and `CHANGELOG.md`. **[needs human]** verify section V row.
 
 ## T. Animations (ROADMAP D12, D13, F-33)
 
