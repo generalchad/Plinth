@@ -11,10 +11,10 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C70` (M3 tray/Arrange menus), `C71a`–`C71b` (Hover
-  opacity, F-32), `C72a`–`C72b` (Title bar visibility & alignment, F-28),
-  `C73a`–`C73b` (Normal-space filters, F-22), `C74a`–`C74b` (Cross-space
-  keyboard nav, F-23), `C75a`–`C75c` (Desktop overview map, F-47) in section C.
+- **Ready features:** `C71a`–`C71b` (Hover opacity, F-32), `C72a`–`C72b`
+  (Title bar visibility & alignment, F-28), `C73a`–`C73b` (Normal-space
+  filters, F-22), `C74a`–`C74b` (Cross-space keyboard nav, F-23), `C75a`–`C75c`
+  (Desktop overview map, F-47) in section C.
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -105,7 +105,7 @@ Paths are under `crates/`.
 | Drops, delete, prune | `plinth-app/src/app/files/` (`mod.rs`, `delete.rs`, `shortcuts.rs`) |
 | Normal-space item facts refresh | `plinth-app/src/app/facts.rs`, `plinth-platform/src/fact_jobs.rs`, `IconCache::read_item_facts` in `win32/icons/` |
 | Cut / copy / paste | `plinth-app/src/app/clipboard.rs` |
-| Space, item, and tray menus | `plinth-app/src/app/menus/` (`mod.rs`, `space_menu.rs`, `new_space.rs`, `entries.rs`) |
+| Space, item, and tray menus | `plinth-app/src/app/menus/` (`mod.rs`, `space_menu.rs`, `new_space.rs`, `entries.rs`, `arrange.rs`) |
 | Settings window behavior | `plinth-app/src/app/settings_session/` (`mod.rs`, `apply_cancel.rs`) |
 | Settings pages, fields, `field::` ids (pure) | `plinth-app/src/settings/` (`mod.rs`, `ids.rs`, `setting.rs` (`Setting`), `tables.rs`, `nav_groups.rs` (`Page`), `look_pages.rs`, `config_pages.rs`, `animation_pages.rs`, `pages.rs`, `view_fields.rs`, `fold_fields.rs`, `apply.rs`, `session.rs`) |
 | Show/hide, desktop verb, start with Windows | `plinth-app/src/app/visibility.rs` |
@@ -351,19 +351,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     and update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
-
-### M3 tray & Arrange menus
-
-- [ ] **C70 (app). Pause desktop takeover & Arrange submenu.** Expose session-only
-  **Pause desktop takeover** in the tray menu (checked while paused, restores
-  Explorer icons without saving config, disabled when takeover is off or locked
-  by workplace policy). Add an **Arrange ▸** submenu to the tray menu and space
-  `Plinth ▸` submenu (`Snap all spaces to grid`, `Auto-arrange all spaces`,
-  `Fold all spaces`, `Unfold all spaces`, each in one Undo and desktop-lock
-  aware), plus `Arrange items` inside a space's **Sort by** submenu (for
-  unlocked normal spaces, triggering item glide). Update `CONTEXT.md`,
-  `ROADMAP.md`, `README.md`, and `CHANGELOG.md`. **[needs human]** verify
-  section V row.
 
 ### Hover opacity (ROADMAP M5, F-32, D63)
 
@@ -648,6 +635,7 @@ sorting, and double-click folding cleanly.
 |-----------|---------------|
 | New space placement (script) (D10) | New space (menu, tray, desktop, hotkey) places right of top row with median gutter, wraps rows/top-left on empty monitor, never overlaps, picks pointer's monitor, scales gutter at 150 %. |
 | Space menu (D59, F-14) | Top level matches D59 order with no doubled/trailing separator on space, lens, browsed lens, and tab group. `Position`, `Tabs`, `Plinth`, `Monitor`, and `Add to group` open cleanly near screen edges. Moved entries work. |
+| C70 (M3 tray & Arrange) | With takeover on: tray **Pause desktop takeover** checks on, restores Explorer's icons without saving `plinth.toml`, and resuming re-hides them (greyed when takeover is off or locked by policy). Tray and `Plinth ▸` **Arrange** submenu runs **Snap all spaces to grid** (keeping multi-monitor spaces on their own display), **Auto-arrange all spaces**, **Fold all spaces**, and **Unfold all spaces** (each one Undo, desktop-lock aware); normal space **Sort by ▸ Arrange items** tidies items with glide animation and one Undo. |
 | Desktop lock: switching & symbol (D57) | `Win+Alt+L` (quick tap, L last, 2 s hold) toggles once with `type_to_filter` on and no filter opened; shows lock glyph on toggle/restart; mid-drag/rename ends cleanly keeping typed name. Symbol sits clear of title on plain, lens, tab group, filter, fold button, locked, masked, and compact-folded spaces. |
 | Desktop lock: blocking, drops & menus (D57) | Locked + takeover on: drags, resize cursors, Delete, F2, Cut/Paste/Undo blocked (open/select/Copy/scroll/fold/filter/view still work); drops show "no" + lock glyph (including open right-drop menu). Menus/Explorer verbs grey arranging actions; Settings greys position/size/Lock position while look still edits. |
 | Fit to contents (D23, D29) | Unlocked Details lens (menu, item menu, View page): measures full listing (incl. offscreen), widens/narrows columns + window keeping height/scroll, survives restart. Large/overflowing fit prompts (Cancel default); Continue caps to work area and scrolls; one Undo restores. Locked/non-Details lens disabled. |

@@ -19,7 +19,7 @@ use crate::app::{
 fn arranges(id: MenuId) -> bool {
     match id {
         // A space's position and size.
-        MenuId::Lock | MenuId::Fit => true,
+        MenuId::Lock | MenuId::Fit | MenuId::SnapAllSpaces | MenuId::AutoArrangeAll => true,
         // Making, naming, and removing spaces, lenses, and items.
         MenuId::NewSpace
         | MenuId::NewLens
@@ -47,7 +47,8 @@ fn arranges(id: MenuId) -> bool {
         | MenuId::SortByCreated
         | MenuId::SortByStatus
         | MenuId::SortAscending
-        | MenuId::SortDescending => true,
+        | MenuId::SortDescending
+        | MenuId::ArrangeSpace => true,
         MenuId::GroupNone
         | MenuId::GroupByName
         | MenuId::GroupByModified
@@ -71,6 +72,9 @@ fn arranges(id: MenuId) -> bool {
         // Opening, showing, and looks: allowed.
         MenuId::Fold
         | MenuId::PinUnfolded
+        | MenuId::FoldAllSpaces
+        | MenuId::UnfoldAllSpaces
+        | MenuId::PauseTakeover
         | MenuId::Settings
         | MenuId::SpaceSettings
         | MenuId::ToggleVisible
@@ -254,6 +258,7 @@ fn grey_template_blocked(entries: &mut [MenuEntry], mode: LayoutTemplateMode, is
                         | MenuId::SortByStatus
                         | MenuId::SortAscending
                         | MenuId::SortDescending
+                        | MenuId::ArrangeSpace
                         | MenuId::GroupNone
                         | MenuId::GroupByName
                         | MenuId::GroupByModified
@@ -451,6 +456,9 @@ mod tests {
             OrganizeDesktop,
             NewCollection,
             PinToAllPages,
+            SnapAllSpaces,
+            AutoArrangeAll,
+            ArrangeSpace,
         ];
         for id in MenuId::ALL {
             assert_eq!(arranges(id), blocked.contains(&id), "{id:?}");
@@ -458,6 +466,9 @@ mod tests {
         for id in [
             Fold,
             PinUnfolded,
+            FoldAllSpaces,
+            UnfoldAllSpaces,
+            PauseTakeover,
             Settings,
             SpaceSettings,
             ToggleVisible,

@@ -27,7 +27,16 @@ impl App {
         near: Point,
         change: Change,
     ) -> CommandOutcome {
-        let bounds = work_area_at(near);
+        self.dispatch_in_bounds(command, near, work_area_at(near), change)
+    }
+
+    pub(super) fn dispatch_in_bounds(
+        &mut self,
+        command: Command,
+        near: Point,
+        bounds: plinth_core::Rect,
+        change: Change,
+    ) -> CommandOutcome {
         let touched = self.config.desktop.touched_by(&command);
         let committed = Committed::new(&self.config.desktop, self.settings_ui.session());
         for id in &touched.spaces {

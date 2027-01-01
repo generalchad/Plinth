@@ -83,7 +83,12 @@ impl App {
                 self.shows_extensions(Surface::Space(space.id)),
                 self.shows_thumbnails(Surface::Space(space.id)),
             ),
-            space_sort_menu(space.view(), space.folder_view(), is_onedrive),
+            space_sort_menu(
+                space.view(),
+                space.folder_view(),
+                is_onedrive,
+                space.locked(),
+            ),
             space_group_menu(space.view(), is_onedrive),
             space_appearance_menu(space, space.theme(&self.config.theme)),
             space_tabs_menu(space, labels, current, &self.group_targets(id)),
@@ -113,7 +118,7 @@ impl App {
         entries.extend([
             menu_item(MenuId::Delete, delete),
             MenuEntry::Separator,
-            plinth_menu(self.visibility_entry()),
+            plinth_menu(self.visibility_entry(), self.arrange_menu_entry()),
         ]);
         Some(entries)
     }
@@ -202,6 +207,7 @@ impl App {
                 self.delete_spaces(ui, id, &targets);
             }
             Some(MenuId::Fit) => self.fit_space_to_contents(ui, id),
+            Some(MenuId::ArrangeSpace) => self.arrange_space_items(ui, id, at),
             Some(MenuId::Lock) => {
                 let targets = self.selected_space_targets(id);
                 let effects = self.toggle_spaces_lock(id, &targets, at);

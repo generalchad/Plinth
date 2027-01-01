@@ -1,5 +1,6 @@
 //! `App` menus: the tray, space, and item context menus.
 
+mod arrange;
 mod entries;
 mod new_space;
 mod space_menu;
@@ -625,7 +626,9 @@ impl App {
                 peek: self.peek_entry(),
                 privacy: self.privacy_entry(),
                 lock: self.desktop_lock_entry(),
+                pause_takeover: self.pause_takeover_entry(),
             },
+            self.arrange_menu_entry(),
             pages_menu,
             self.update.ready_version(),
         );
@@ -643,6 +646,7 @@ impl App {
                 MenuId::Debug => return self.open_debug(ui),
                 MenuId::GlobalPrivacy => return self.toggle_global_privacy(ui),
                 MenuId::LockDesktop => return self.toggle_desktop_lock(ui),
+                MenuId::PauseTakeover => return self.toggle_pause_takeover(ui),
                 MenuId::CheckUpdates => return self.start_update_check(ui, true),
                 MenuId::InstallUpdate => return self.install_ready_update(ui),
                 MenuId::ExportSnapshot => return self.export_snapshot(ui, false),
@@ -688,6 +692,10 @@ impl App {
             MenuId::ToggleVisible => self.set_visible(ui, !self.spaces_visible()),
             MenuId::QuickHide => self.toggle_quick_hide(ui),
             MenuId::Peek => self.toggle_peek(ui),
+            MenuId::SnapAllSpaces => self.snap_all_spaces_to_grid(ui, at),
+            MenuId::AutoArrangeAll => self.auto_arrange_all_spaces(ui),
+            MenuId::FoldAllSpaces => self.fold_all_spaces(ui, true),
+            MenuId::UnfoldAllSpaces => self.fold_all_spaces(ui, false),
             MenuId::Exit => self.exit(ui),
             _ => return false,
         }

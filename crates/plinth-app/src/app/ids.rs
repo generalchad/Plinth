@@ -290,10 +290,22 @@ pub(crate) enum MenuId {
     /// Desktop lasso menu: create a space at the drawn rectangle holding the
     /// enclosed desktop items (ROADMAP D27).
     NewSpaceWithItems = 128,
+    /// Tray menu: session-only pause for desktop takeover (M3).
+    PauseTakeover = 129,
+    /// Arrange submenu: snap all active-page unlocked spaces to grid.
+    SnapAllSpaces = 130,
+    /// Arrange submenu: auto-arrange items in all active-page unlocked normal spaces.
+    AutoArrangeAll = 131,
+    /// Arrange submenu: fold all active-page spaces.
+    FoldAllSpaces = 132,
+    /// Arrange submenu: unfold all active-page spaces.
+    UnfoldAllSpaces = 133,
+    /// Space Sort by submenu: arrange items onto the space's grid.
+    ArrangeSpace = 134,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 109] = [
+    pub(crate) const ALL: [Self; 115] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -403,6 +415,12 @@ impl MenuId {
         Self::NewSpaceHere,
         Self::NewLensHere,
         Self::NewSpaceWithItems,
+        Self::PauseTakeover,
+        Self::SnapAllSpaces,
+        Self::AutoArrangeAll,
+        Self::FoldAllSpaces,
+        Self::UnfoldAllSpaces,
+        Self::ArrangeSpace,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

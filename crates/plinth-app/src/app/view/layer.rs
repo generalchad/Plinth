@@ -153,6 +153,42 @@ impl App {
         self.apply_takeover(ui);
     }
 
+    /// Whether the tray's "Pause desktop takeover" toggle can act: takeover
+    /// must be enabled by settings or `--takeover`, and not locked by
+    /// workplace policy (D48).
+    pub(in crate::app) fn can_pause_takeover(&self) -> bool {
+        self.policy.take_over_desktop.is_none()
+            && (self.layer.takeover_flag || self.committed_window().take_over_desktop)
+    }
+
+    /// Whether desktop takeover is currently paused for this session.
+    pub(in crate::app) fn is_takeover_paused(&self) -> bool {
+        self.can_pause_takeover() && !self.desktop_takeover()
+    }
+
+    /// Pauses or resumes desktop takeover for this session only without
+    /// modifying saved configuration.
+    pub(in crate::app) fn toggle_pause_takeover(&mut self, ui: &mut Ui) {
+        if !self.can_pause_takeover() {
+            return;
+        }
+        let pause = !self.is_takeover_paused();
+        self.layer.session_takeover = if pause { Some(false) } else { None };
+        self.apply_takeover(ui);
+        self.sync_outside_watch(ui);
+        tracing::info!(paused = pause, "toggled desktop takeover pause");
+    }
+
+    /// Tray toggle for pausing desktop takeover for the current session.
+    pub(in crate::app) fn pause_takeover_entry(&self) -> plinth_platform::MenuEntry {
+        super::super::menus::menu_item(
+            super::super::MenuId::PauseTakeover,
+            "Pause desktop takeover",
+        )
+        .checked(self.is_takeover_paused())
+        .enabled(self.can_pause_takeover())
+    }
+
     /// The loose desktop items for the layer: the desktop entries that carry a
     /// position and are not already held by a space. The `ItemId`s are
     /// placeholders; `SyncDesktop` reconciles them by path.
@@ -389,5 +425,27 @@ mod tests {
         assert!(!app.layer_active());
         assert!(!app.layer.entries_loaded);
         assert_eq!(app.layer.entry_count(), 0);
+    }
+
+    #[test]
+    fn pause_takeover_requires_configured_takeover_and_respects_policy() {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut config = Config::new();
+        config.window.take_over_desktop = false;
+        let mut app = App::new(config, store, false);
+        assert!(!app.can_pause_takeover());
+        assert!(!app.is_takeover_paused());
+
+        app.config.window.take_over_desktop = true;
+        assert!(app.can_pause_takeover());
+        assert!(!app.is_takeover_paused());
+
+        app.layer.session_takeover = Some(false);
+        assert!(app.is_takeover_paused());
+        assert!(!app.desktop_takeover());
+
+        app.policy.take_over_desktop = Some(true);
+        assert!(!app.can_pause_takeover());
+        assert!(!app.is_takeover_paused());
     }
 }

@@ -629,8 +629,7 @@ lasso (`F-69`, `D27`), settings backup/reset (`F-99`, `D50`), per-space zoom
 desktop lock (`F-106`, `D57`).
 
 Remaining:
-1. Tray and menu entries: pause takeover and an Arrange submenu.
-2. Explorer "Send to" / "Add to a Plinth space" (`F-56`), deferred behind verb
+1. Explorer "Send to" / "Add to a Plinth space" (`F-56`), deferred behind verb
    review (`R16`) and Windows 11 menu packaging (`R11`).
 
 Exit criteria: every runtime setting is editable in UI; tray toggles spaces
@@ -792,7 +791,7 @@ section V.
 | F-13 | Quick peek overlay | M5 | Built (D32; check pending) |
 | F-14 | Right-click context menu | M2, M3 | Built (D53, D59; checks pending) |
 | F-15 | Snap to grid / auto-arrange | Core | Done |
-| F-16 | System tray | M3 | Done (pause-takeover open) |
+| F-16 | System tray | M3 | Done (pause-takeover & Arrange built; check pending) |
 | F-17 | Settings window | M3, M4 | Done (check pending) |
 | F-18 | Hotkeys | M3 | Done (check pending) |
 | F-19 | Multi-monitor & topology resilience | M1, M6 | Built (D38; check pending) |

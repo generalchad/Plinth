@@ -205,13 +205,14 @@ pub(super) fn column_choice(choice: MenuId) -> Option<Column> {
 }
 
 /// The "Sort by" submenu (D17): Explorer's keys as radio items, the
-/// direction, then Folders first and Keep sorted. A lens also gets its
-/// hidden-files toggle, which Plinth has no other menu for. `Status` is
-/// offered only on OneDrive lenses.
+/// direction, then Folders first and Keep sorted. Normal spaces also offer
+/// "Arrange items" onto their grid; lenses offer their hidden-files toggle.
+/// `Status` is offered only on OneDrive lenses.
 pub(super) fn space_sort_menu(
     view: &SpaceView,
     lens: Option<&FolderView>,
     is_onedrive: bool,
+    locked: bool,
 ) -> MenuEntry {
     let rule = view.sort;
     let keys = sort_keys(is_onedrive);
@@ -238,6 +239,11 @@ pub(super) fn space_sort_menu(
     ]);
     if let Some(view) = lens {
         entries.push(menu_item(MenuId::ShowHidden, "Show hidden files").checked(view.show_hidden));
+    } else {
+        entries.extend([
+            MenuEntry::Separator,
+            menu_item(MenuId::ArrangeSpace, "Arrange items").enabled(!locked),
+        ]);
     }
     MenuEntry::submenu("Sort by", entries)
 }
@@ -452,6 +458,28 @@ pub(super) struct TrayToggles {
     pub(super) peek: MenuEntry,
     pub(super) privacy: MenuEntry,
     pub(super) lock: MenuEntry,
+    pub(super) pause_takeover: MenuEntry,
+}
+
+/// The "Arrange" submenu for the tray and space `Plinth` submenus (M3).
+pub(super) fn arrange_menu(
+    has_spaces: bool,
+    has_snappable: bool,
+    has_normal_spaces: bool,
+    can_fold_any: bool,
+    can_unfold_any: bool,
+) -> MenuEntry {
+    MenuEntry::submenu(
+        "Arrange",
+        vec![
+            menu_item(MenuId::SnapAllSpaces, "Snap all spaces to grid").enabled(has_snappable),
+            menu_item(MenuId::AutoArrangeAll, "Auto-arrange all spaces").enabled(has_normal_spaces),
+            MenuEntry::Separator,
+            menu_item(MenuId::FoldAllSpaces, "Fold all spaces").enabled(can_fold_any),
+            menu_item(MenuId::UnfoldAllSpaces, "Unfold all spaces").enabled(can_unfold_any),
+        ],
+    )
+    .enabled(has_spaces)
 }
 
 /// One entry of a space's "Page" submenu (ROADMAP F-12, D40).
@@ -573,10 +601,11 @@ pub(in crate::app) fn tray_pages_menu(
 
 /// The space menu's "Plinth" submenu (D59): the entries about the whole app
 /// rather than the space. `visibility` hides or shows every space.
-pub(super) fn plinth_menu(visibility: MenuEntry) -> MenuEntry {
+pub(super) fn plinth_menu(visibility: MenuEntry, arrange: MenuEntry) -> MenuEntry {
     let mut entries = Vec::from(new_entries());
     entries.extend([
         MenuEntry::Separator,
+        arrange,
         menu_item(MenuId::Settings, "Settings\u{2026}"),
         visibility,
         menu_item(MenuId::Exit, "Exit Plinth"),
@@ -684,6 +713,7 @@ pub(super) fn tray_menu_entries(
     undo: [MenuEntry; 2],
     has_debug: bool,
     toggles: TrayToggles,
+    arrange: MenuEntry,
     pages: MenuEntry,
     ready_version: Option<&str>,
 ) -> Vec<MenuEntry> {
@@ -703,9 +733,11 @@ pub(super) fn tray_menu_entries(
         toggles.peek,
         toggles.privacy,
         toggles.lock,
+        toggles.pause_takeover,
     ]);
     entries.extend(new_entries());
     entries.extend(desktop_entries());
+    entries.push(arrange);
     entries.push(snapshots_menu());
     entries.push(pages);
     entries.extend([
@@ -867,7 +899,7 @@ mod tests {
         lens: Option<&FolderView>,
         is_onedrive: bool,
     ) -> Vec<MenuEntry> {
-        match space_sort_menu(view, lens, is_onedrive) {
+        match space_sort_menu(view, lens, is_onedrive, false) {
             MenuEntry::Submenu { entries, .. } => entries,
             _ => panic!("expected a submenu"),
         }
@@ -1029,7 +1061,13 @@ mod tests {
             .iter()
             .map(|(_, label)| *label)
             .collect();
-        expected.extend(["Ascending", "Descending", "Folders first", "Keep sorted"]);
+        expected.extend([
+            "Ascending",
+            "Descending",
+            "Folders first",
+            "Keep sorted",
+            "Arrange items",
+        ]);
         assert_eq!(labels, expected);
 
         let checked = |entries: &[MenuEntry]| -> Vec<MenuId> {
@@ -1623,6 +1661,7 @@ mod tests {
             peek: menu_item(MenuId::Peek, "Peek spaces"),
             privacy: menu_item(MenuId::GlobalPrivacy, "Privacy mode"),
             lock: menu_item(MenuId::LockDesktop, "Lock desktop").checked(lock_on),
+            pause_takeover: menu_item(MenuId::PauseTakeover, "Pause desktop takeover"),
         }
     }
 
@@ -1695,6 +1734,7 @@ mod tests {
             undo_menu_entries(history.into_iter(), Some("Fold space")),
             false,
             tray_toggles(false),
+            arrange_menu(true, true, true, true, false),
             tray_pages_menu(&Desktop::new(), &[], None).0,
             None,
         );
@@ -1718,6 +1758,7 @@ mod tests {
             undo_menu_entries(std::iter::empty(), None),
             false,
             tray_toggles(false),
+            arrange_menu(true, true, true, true, false),
             tray_pages_menu(&Desktop::new(), &[], None).0,
             None,
         );
@@ -1736,6 +1777,7 @@ mod tests {
                 undo_menu_entries(std::iter::empty(), None),
                 false,
                 tray_toggles(on),
+                arrange_menu(true, true, true, true, false),
                 tray_pages_menu(&Desktop::new(), &[], None).0,
                 None,
             );
@@ -1745,6 +1787,7 @@ mod tests {
                 .position(|(id, _)| *id == Some(MenuId::GlobalPrivacy))
                 .unwrap();
             assert_eq!(checks[privacy_at + 1], (Some(MenuId::LockDesktop), on));
+            assert_eq!(checks[privacy_at + 2], (Some(MenuId::PauseTakeover), false));
         }
     }
 
