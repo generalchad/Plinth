@@ -353,14 +353,8 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 
 ### Title bar visibility & alignment (ROADMAP M5, F-28, D64)
 
-- [ ] **C72a (core, config, app, render). Title bar visibility & right alignment.**
-  Add `TitleBarVisibility::{Always, OnHover, Hidden}` (`#[serde(default)]`,
-  default `Always`) to `Theme` and `TitleAlignment::Right` to `TitleAlignment`,
-  wire Settings controls on `Theme & colors > Title bar`, support right-aligned
-  title drawing in `render/d2d/title.rs`, and add pure effective title-bar
-  height helpers on `Space` / `SpaceScene`.
-- [ ] **C72b (app, platform). OnHover title reveal & Hidden 0 px layout.** After:
-  C72a. Implement `OnHover` reserved-height fade-in (title hidden while idle,
+- [ ] **C72b (app, platform). OnHover title reveal & Hidden 0 px layout.**
+  Implement `OnHover` reserved-height fade-in (title hidden while idle,
   revealed on hover/focus/rename/filter/folded/grouped/lock-flash without
   shifting items) and `Hidden` 0 px collapsed layout when unfolded & ungrouped
   (space draggable from top interior margin outside items/resize edges and via

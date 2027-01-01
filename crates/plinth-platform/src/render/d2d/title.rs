@@ -325,18 +325,13 @@ pub(super) unsafe fn draw_title(
         if scene.editing.is_some() {
             draw_edit_title(ctx, prepared);
         } else if !active_filter.is_some_and(|bar| bar.replaces_title) {
-            let title_format = if scene.style.title_alignment == TitleAlignment::Center
-                && tabs.is_none()
-                && active_filter.is_none()
-            {
-                &formats.title_center_format
+            let effective_alignment = if tabs.is_none() && active_filter.is_none() {
+                scene.style.title_alignment
             } else {
-                &formats.title_format
+                TitleAlignment::Left
             };
+            let title_format = formats.title_format(effective_alignment);
             let (title_owned, hovered_ranges) = if scene.title_keeps_end {
-                let centered = scene.style.title_alignment == TitleAlignment::Center
-                    && tabs.is_none()
-                    && active_filter.is_none();
                 let room = (text.right - text.left).max(0.0);
                 let kept = painter.title_keeping_end(
                     &formats.dwrite,
@@ -357,8 +352,13 @@ pub(super) unsafe fn draw_title(
                         room.ceil() as i32,
                         (text.bottom - text.top).ceil().max(0.0) as i32,
                     );
-                    let ranges =
-                        painter.hovered_breadcrumb_ranges(" \u{203A} ", room, tr, centered, depth);
+                    let ranges = painter.hovered_breadcrumb_ranges(
+                        " \u{203A} ",
+                        room,
+                        tr,
+                        effective_alignment,
+                        depth,
+                    );
                     (owned, ranges)
                 } else {
                     (owned, Vec::new())

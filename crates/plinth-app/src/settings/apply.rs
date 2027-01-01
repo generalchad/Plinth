@@ -2500,4 +2500,70 @@ mod tests {
         assert!(config.window.theme_pair.is_empty());
         assert_eq!(config.theme, before.theme);
     }
+
+    #[test]
+    fn title_bar_visibility_and_right_alignment_apply_globally_and_per_space() {
+        let (mut config, mut session) = setup();
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::TITLE_BAR_VISIBILITY,
+            FieldValue::Choice(2),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Layout);
+        assert_eq!(
+            config.theme.title_bar_visibility,
+            plinth_core::TitleBarVisibility::Hidden
+        );
+
+        let effect = apply_field(
+            &mut config,
+            &mut session,
+            field::TITLE_ALIGNMENT,
+            FieldValue::Choice(2),
+            true,
+        );
+        assert_eq!(effect, FieldEffect::Appearance);
+        assert_eq!(
+            config.theme.title_alignment,
+            plinth_core::TitleAlignment::Right
+        );
+
+        let id =
+            crate::fixtures::create_space(&mut config.desktop, "Docs", Rect::new(0, 0, 240, 160));
+        let custom = SpaceLook::from_global(&config.theme, &config.desktop.layout);
+        crate::fixtures::apply(
+            &mut config.desktop,
+            Command::SetSpaceLook {
+                id,
+                custom: true,
+                look: Some(custom),
+            },
+        );
+        session.select_scope(Scope::Space(id), ScopeKind::Space);
+        let (space_id, cmd, effect) = space_edit(
+            &config,
+            &mut session,
+            field::TITLE_BAR_VISIBILITY,
+            FieldValue::Choice(1),
+            true,
+            Path::new(r"C:\Users\me"),
+        )
+        .expect("space title bar visibility edit");
+        assert_eq!(space_id, id);
+        assert_eq!(effect, FieldEffect::Layout);
+        assert!(config.desktop.apply(cmd, Rect::default()).is_applied());
+        assert_eq!(
+            config
+                .desktop
+                .space(id)
+                .unwrap()
+                .look()
+                .unwrap()
+                .theme
+                .title_bar_visibility,
+            plinth_core::TitleBarVisibility::OnHover
+        );
+    }
 }

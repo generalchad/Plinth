@@ -38,7 +38,7 @@ struct BreadcrumbKey {
     title: String,
     text_rect: Rect,
     dpi: u32,
-    centered: bool,
+    alignment: TitleAlignment,
     typography: Typography,
 }
 
@@ -84,9 +84,9 @@ impl App {
         self.show_subfolder(ui, id, root, target);
     }
 
-    /// Computes the window-local title text rectangle and centering flag used
+    /// Computes the window-local title text rectangle and alignment used
     /// by `title.rs`, or `None` when breadcrumbs are not currently clickable.
-    fn breadcrumb_text_rect(&mut self, id: SpaceId) -> Option<(Rect, bool)> {
+    fn breadcrumb_text_rect(&mut self, id: SpaceId) -> Option<(Rect, TitleAlignment)> {
         if !self.is_browsed(id)
             || self.is_effectively_folded(id)
             || self.edit.surface() == Some(Surface::Space(id))
@@ -102,7 +102,7 @@ impl App {
         if let Some(tab_layout) = self.title_tab_layout(id) {
             let slot = tab_layout.slots.get(tab_layout.own)?;
             let clipped = intersect_rect(slot.text, tab_layout.bar)?;
-            return Some((clipped, false));
+            return Some((clipped, TitleAlignment::Left));
         }
         let space = self.config.desktop.space(id)?;
         let theme = space.theme(&self.config.theme);
@@ -144,13 +144,17 @@ impl App {
             filter_left,
             None,
         );
-        let centered = theme.title_alignment == TitleAlignment::Center && active_filter.is_none();
-        Some((rect, centered))
+        let alignment = if active_filter.is_none() {
+            theme.title_alignment
+        } else {
+            TitleAlignment::Left
+        };
+        Some((rect, alignment))
     }
 
     /// Returns cached clickable breadcrumb segments for lens `id`.
     pub(super) fn breadcrumb_segments_cached(&mut self, id: SpaceId) -> Vec<BreadcrumbSegment> {
-        let Some((text_rect, centered)) = self.breadcrumb_text_rect(id) else {
+        let Some((text_rect, alignment)) = self.breadcrumb_text_rect(id) else {
             return Vec::new();
         };
         let Some(space) = self.config.desktop.space(id) else {
@@ -168,7 +172,7 @@ impl App {
             title,
             text_rect,
             dpi,
-            centered,
+            alignment,
             typography,
         };
         if let Some(cached) = self.pointer.breadcrumb_cache.get(id, &key) {
@@ -179,7 +183,7 @@ impl App {
             BREADCRUMB_SEPARATOR,
             key.text_rect,
             key.dpi,
-            key.centered,
+            key.alignment,
             Some(&key.typography),
         );
         self.pointer
@@ -315,7 +319,7 @@ mod tests {
             title: "Docs \u{203A} Sub".to_owned(),
             text_rect: Rect::new(20, 0, 200, 28),
             dpi: 96,
-            centered: false,
+            alignment: TitleAlignment::Left,
             typography: Typography::new(),
         };
         let mut key2 = key1.clone();

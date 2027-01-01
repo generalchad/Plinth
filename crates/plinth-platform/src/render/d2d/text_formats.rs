@@ -12,6 +12,7 @@ use super::graphics::{character_trimming, make_format, role_format_for};
 use super::*;
 use crate::render::{BASE_DPI, ItemLayout};
 use crate::win32::typography as win_typography;
+use plinth_core::theme::TitleAlignment;
 use plinth_core::typography::{Role, Typography};
 
 /// Number of 10-percent steps in `LABEL_SIZE_RANGE` (`80..=180`).
@@ -35,8 +36,10 @@ pub(super) struct TextFormats {
     default_family: &'static str,
     typography: Typography,
     pub(super) title_format: IDWriteTextFormat,
-    /// Centered single-line title format for OS themes with centered titles.
+    /// Centered single-line title format for centered title alignment.
     pub(super) title_center_format: IDWriteTextFormat,
+    /// Trailing single-line title format for right-aligned title text.
+    pub(super) title_right_format: IDWriteTextFormat,
     /// Like `title_format` but without ellipsis trimming, so the caret and
     /// selection positions match the text while renaming.
     pub(super) edit_format: IDWriteTextFormat,
@@ -94,6 +97,12 @@ impl TextFormats {
             title_center_format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             trim(dwrite, &title_center_format)?;
 
+            let title_right_format = role(Role::SpaceTitle, 1.0)?;
+            title_right_format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+            title_right_format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING)?;
+            title_right_format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+            trim(dwrite, &title_right_format)?;
+
             let edit_format = role(Role::SpaceTitle, 1.0)?;
             edit_format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
             edit_format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING)?;
@@ -124,6 +133,7 @@ impl TextFormats {
                 typography: resolved,
                 title_format,
                 title_center_format,
+                title_right_format,
                 edit_format,
                 label_formats: std::array::from_fn(|_| OnceCell::new()),
                 grid_leading_label_formats: std::array::from_fn(|_| OnceCell::new()),
@@ -134,6 +144,15 @@ impl TextFormats {
                 glyph_format: glyph_format(dwrite, families, display)?,
                 placeholder_format,
             })
+        }
+    }
+
+    /// Title text format matching `alignment`.
+    pub(super) fn title_format(&self, alignment: TitleAlignment) -> &IDWriteTextFormat {
+        match alignment {
+            TitleAlignment::Left => &self.title_format,
+            TitleAlignment::Center => &self.title_center_format,
+            TitleAlignment::Right => &self.title_right_format,
         }
     }
 

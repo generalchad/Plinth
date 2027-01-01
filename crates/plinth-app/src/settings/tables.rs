@@ -170,9 +170,15 @@ pub(super) const TITLE_TEXT_SOURCES: [(plinth_core::TitleTextSource, &str); 3] =
     ),
     (plinth_core::TitleTextSource::Custom, "Custom"),
 ];
-pub(super) const TITLE_ALIGNMENTS: [(plinth_core::TitleAlignment, &str); 2] = [
+pub(super) const TITLE_BAR_VISIBILITIES: [(plinth_core::TitleBarVisibility, &str); 3] = [
+    (plinth_core::TitleBarVisibility::Always, "Always"),
+    (plinth_core::TitleBarVisibility::OnHover, "On hover"),
+    (plinth_core::TitleBarVisibility::Hidden, "Hidden"),
+];
+pub(super) const TITLE_ALIGNMENTS: [(plinth_core::TitleAlignment, &str); 3] = [
     (plinth_core::TitleAlignment::Left, "Left"),
     (plinth_core::TitleAlignment::Center, "Center"),
+    (plinth_core::TitleAlignment::Right, "Right"),
 ];
 pub(super) const TITLE_TEXT_EFFECTS: [(plinth_core::TitleTextEffect, &str); 3] = [
     (plinth_core::TitleTextEffect::None, "None"),

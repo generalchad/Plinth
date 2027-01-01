@@ -15,8 +15,8 @@ use super::*;
 use chrome_rows::{
     CONTROL_STYLE, CORNER_ROUNDING, FRAME_STYLE, ITEM_HIGHLIGHT_RADIUS, SCROLL_BAR_ARROWS,
     SCROLL_BAR_STYLE, SCROLL_BAR_TRACK_COLOR, SURFACE_SHEEN, TITLE_ALIGNMENT, TITLE_BAR_STYLE,
-    TITLE_COLOR_SOURCE, TITLE_DIVIDER, TITLE_FILL_COLOR, TITLE_FILL_END, TITLE_HEIGHT,
-    TITLE_TEXT_COLOR, TITLE_TEXT_EFFECT, TITLE_TEXT_SOURCE,
+    TITLE_BAR_VISIBILITY, TITLE_COLOR_SOURCE, TITLE_DIVIDER, TITLE_FILL_COLOR, TITLE_FILL_END,
+    TITLE_HEIGHT, TITLE_TEXT_COLOR, TITLE_TEXT_EFFECT, TITLE_TEXT_SOURCE,
 };
 use icon_rows::{
     GRID_GAP, GRID_PADDING, ICON_SIZE, ICON_TINT, ICON_TINT_COLOR, ICON_TINT_STRENGTH, LABEL_LINES,
@@ -131,6 +131,7 @@ impl LookView<'_> {
                 Field::button(field::SAVE_COLORS, "", "Save colors\u{2026}"),
                 Field::button(field::LOAD_COLORS, "", "Load colors\u{2026}"),
                 Field::heading(field::TITLE_BAR_HEADING, "Title bar"),
+                TITLE_BAR_VISIBILITY.field(look, env),
                 TITLE_BAR_STYLE.field(look, env),
                 TITLE_COLOR_SOURCE.field(look, env),
                 TITLE_FILL_COLOR.field(look, env),
@@ -303,6 +304,7 @@ pub(super) const LOOK_SETTINGS: &[Setting<SpaceLook>] = &[
     LABEL_SIZE,
     LABEL_SHADOW,
     OVERLAY_SIZE,
+    TITLE_BAR_VISIBILITY,
     TITLE_BAR_STYLE,
     TITLE_COLOR_SOURCE,
     TITLE_FILL_COLOR,

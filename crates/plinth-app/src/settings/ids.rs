@@ -416,4 +416,7 @@ pub mod field {
     // Hover opacity on the Background page (ROADMAP F-32, D63).
     pub const INACTIVE_OPACITY: u32 = 404;
     pub const INACTIVE_OPACITY_NOTE: u32 = 405;
+
+    // Title bar visibility on Theme & colors > Title bar (ROADMAP F-28, D64).
+    pub const TITLE_BAR_VISIBILITY: u32 = 406;
 }

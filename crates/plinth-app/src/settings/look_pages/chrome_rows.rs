@@ -11,9 +11,22 @@ use super::ids::field;
 use super::setting::{Control, Setting};
 use super::tables::{
     CONTROL_STYLES, CORNER_ROUNDINGS, FRAME_STYLES, SCROLL_BAR_STYLES, TITLE_ALIGNMENTS,
-    TITLE_BAR_STYLES, TITLE_COLOR_SOURCES, TITLE_TEXT_EFFECTS, TITLE_TEXT_SOURCES,
+    TITLE_BAR_STYLES, TITLE_BAR_VISIBILITIES, TITLE_COLOR_SOURCES, TITLE_TEXT_EFFECTS,
+    TITLE_TEXT_SOURCES,
 };
 use super::{index_of, labels};
+
+pub(super) const TITLE_BAR_VISIBILITY: Setting<SpaceLook> = Setting {
+    id: field::TITLE_BAR_VISIBILITY,
+    label: "Title bar visibility",
+    effect: FieldEffect::Layout,
+    enabled: |_, _| true,
+    control: Control::Choice {
+        options: || labels(&TITLE_BAR_VISIBILITIES),
+        get: |look, _| index_of(&TITLE_BAR_VISIBILITIES, look.theme.title_bar_visibility),
+        set: |look, index, _| look.theme.title_bar_visibility = TITLE_BAR_VISIBILITIES[index].0,
+    },
+};
 
 pub(super) const TITLE_BAR_STYLE: Setting<SpaceLook> = Setting {
     id: field::TITLE_BAR_STYLE,

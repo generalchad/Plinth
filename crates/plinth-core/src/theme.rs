@@ -13,7 +13,8 @@ use crate::lenient::known_or_default;
 pub use chrome::{
     ContentWellInsets, ControlStyle, CornerRounding, FrameStyle, ITEM_HIGHLIGHT_RADIUS_RANGE,
     SURFACE_SHEEN_RANGE, ScrollBarStyle, ScrollBarWidth, ThemeDefaults, TitleAlignment,
-    TitleBarStyle, TitleColorSource, TitleTextEffect, TitleTextSource, content_well_insets,
+    TitleBarStyle, TitleBarVisibility, TitleColorSource, TitleTextEffect, TitleTextSource,
+    content_well_insets,
 };
 pub use color::{
     CHECK_ACCENT, Color, Hsv, MARQUEE_COLOR_DEFAULT, RECENT_COLORS_LIMIT, percent_to_alpha,
@@ -332,6 +333,9 @@ pub struct Theme {
     pub scroll_bar_color: Color,
     /// The scroll bar's opacity, in percent, whatever its color.
     pub scroll_bar_opacity: u8,
+    /// When the space's title bar is shown (ROADMAP F-28, D64).
+    #[serde(deserialize_with = "known_or_default")]
+    pub title_bar_visibility: TitleBarVisibility,
     /// How the space's title bar background is filled.
     #[serde(deserialize_with = "known_or_default")]
     pub title_bar_style: TitleBarStyle,
@@ -437,6 +441,7 @@ impl Default for Theme {
             scroll_bar_source: ScrollBarColor::Text,
             scroll_bar_color: palette::DARK_TEXT,
             scroll_bar_opacity: SCROLL_BAR_OPACITY_DEFAULT,
+            title_bar_visibility: TitleBarVisibility::Always,
             title_bar_style: TitleBarStyle::Shaded,
             title_color_source: TitleColorSource::Auto,
             title_fill_color: Color::rgb(0x00, 0x54, 0xE3),
@@ -629,6 +634,35 @@ impl Theme {
 mod tests {
     use super::palette::{DARK_TEXT, DARK_TINT};
     use super::*;
+
+    #[test]
+    fn title_bar_visibility_and_right_alignment_round_trip_and_default() {
+        assert_eq!(
+            Theme::default().title_bar_visibility,
+            TitleBarVisibility::Always
+        );
+        for visibility in [
+            TitleBarVisibility::Always,
+            TitleBarVisibility::OnHover,
+            TitleBarVisibility::Hidden,
+        ] {
+            let text = toml::to_string(&Theme {
+                title_bar_visibility: visibility,
+                title_alignment: TitleAlignment::Right,
+                ..Theme::default()
+            })
+            .unwrap();
+            let parsed: Theme = toml::from_str(&text).unwrap();
+            assert_eq!(parsed.title_bar_visibility, visibility);
+            assert_eq!(parsed.title_alignment, TitleAlignment::Right);
+        }
+        // Unknown or missing enum values fall back to defaults.
+        let unknown: Theme =
+            toml::from_str("title_bar_visibility = \"future\"\ntitle_alignment = \"justified\"\n")
+                .unwrap();
+        assert_eq!(unknown.title_bar_visibility, TitleBarVisibility::Always);
+        assert_eq!(unknown.title_alignment, TitleAlignment::Left);
+    }
 
     #[test]
     fn inactive_opacity_defaults_to_100_and_clamps() {

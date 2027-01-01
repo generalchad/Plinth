@@ -5,6 +5,28 @@ use crate::space::{DEFAULT_TITLE_HEIGHT, ResizeEdges, STATUS_BAR_HEIGHT, Space};
 use crate::tabs::{scaled_strip_size, split_body_for_tabs};
 
 impl Space {
+    /// Effective title-bar height when folded state and collapsed-title state
+    /// are supplied. A folded space always keeps its title bar so it remains
+    /// visible and draggable; `self.title_height` itself stays unchanged as
+    /// the DPI scale reference for the status bar and tab strip.
+    pub fn title_height_when(&self, folded: bool, title_hidden: bool) -> i32 {
+        if title_hidden && !folded {
+            0
+        } else {
+            self.title_height
+        }
+    }
+
+    /// Title bar rect when folded state and collapsed-title state are supplied.
+    pub fn title_bar_when(&self, folded: bool, title_hidden: bool) -> Rect {
+        Rect::new(
+            self.rect.x,
+            self.rect.y,
+            self.rect.width,
+            self.title_height_when(folded, title_hidden),
+        )
+    }
+
     pub fn title_bar(&self) -> Rect {
         Rect::new(self.rect.x, self.rect.y, self.rect.width, self.title_height)
     }
@@ -18,17 +40,18 @@ impl Space {
         }
     }
 
-    fn body_rect_when(&self, folded: bool) -> Rect {
+    fn body_rect_when_title(&self, folded: bool, title_hidden: bool) -> Rect {
+        let title_h = self.title_height_when(folded, title_hidden);
         Rect::new(
             self.rect.x,
-            self.rect.y + self.title_height,
+            self.rect.y + title_h,
             self.rect.width.max(0),
-            (self.rect.height - self.title_height - self.status_bar_height_when(folded)).max(0),
+            (self.rect.height - title_h - self.status_bar_height_when(folded)).max(0),
         )
     }
 
-    /// Content rect when folded state is overridden (e.g. session-only unfold).
-    pub fn content_rect_when(&self, folded: bool) -> Rect {
+    /// Content rect when folded state and collapsed-title state are supplied.
+    pub fn content_rect_when_title(&self, folded: bool, title_hidden: bool) -> Rect {
         if folded {
             return Rect::new(
                 self.rect.x,
@@ -38,11 +61,16 @@ impl Space {
             );
         }
         split_body_for_tabs(
-            self.body_rect_when(false),
+            self.body_rect_when_title(false, title_hidden),
             &self.tabs,
             self.tab_strip_size_when(false),
         )
         .1
+    }
+
+    /// Content rect when folded state is overridden (e.g. session-only unfold).
+    pub fn content_rect_when(&self, folded: bool) -> Rect {
+        self.content_rect_when_title(folded, false)
     }
 
     pub fn content_rect(&self) -> Rect {
@@ -88,17 +116,23 @@ impl Space {
         )
     }
 
-    /// Area occupied by the per-space tab strip when folded state is overridden.
-    pub fn tab_strip_rect_when(&self, folded: bool) -> Option<Rect> {
+    /// Area occupied by the per-space tab strip when folded state and
+    /// collapsed-title state are overridden.
+    pub fn tab_strip_rect_when_title(&self, folded: bool, title_hidden: bool) -> Option<Rect> {
         if folded {
             return None;
         }
         split_body_for_tabs(
-            self.body_rect_when(false),
+            self.body_rect_when_title(false, title_hidden),
             &self.tabs,
             self.tab_strip_size_when(false),
         )
         .0
+    }
+
+    /// Area occupied by the per-space tab strip when folded state is overridden.
+    pub fn tab_strip_rect_when(&self, folded: bool) -> Option<Rect> {
+        self.tab_strip_rect_when_title(folded, false)
     }
 
     /// Area occupied by the per-space tab strip in desktop coordinates, or `None`
@@ -254,5 +288,40 @@ mod tests {
         space.folded = true;
         assert_eq!(space.tab_strip_size(), 0);
         assert_eq!(space.tab_strip_rect(), None);
+    }
+
+    #[test]
+    fn hidden_title_bar_reclaims_height_while_keeping_dpi_chrome_and_fold_bar() {
+        let mut space = Space::new(SpaceId(1), "Clean", Rect::new(100, 50, 300, 200));
+        space.view.status_bar = true;
+        space.tabs = TabSettings {
+            enabled: true,
+            size: 30,
+            orientation: TabOrientation::Top,
+            ..TabSettings::default()
+        };
+        let bar_h = space.status_bar_height();
+        assert_eq!(space.title_height_when(false, true), 0);
+        assert_eq!(
+            space.title_bar_when(false, true),
+            Rect::new(100, 50, 300, 0)
+        );
+        // Tab strip moves up to space.rect.y and retains its full DPI-scaled thickness.
+        assert_eq!(
+            space.tab_strip_rect_when_title(false, true),
+            Some(Rect::new(100, 50, 300, 30))
+        );
+        assert_eq!(
+            space.content_rect_when_title(false, true),
+            Rect::new(100, 80, 300, 200 - 30 - bar_h)
+        );
+        // Folding still preserves the title bar even when title_hidden is requested.
+        assert_eq!(space.title_height_when(true, true), DEFAULT_TITLE_HEIGHT);
+        assert_eq!(
+            space.title_bar_when(true, true),
+            Rect::new(100, 50, 300, DEFAULT_TITLE_HEIGHT)
+        );
+        assert!(space.content_rect_when_title(true, true).is_empty());
+        assert_eq!(space.tab_strip_rect_when_title(true, true), None);
     }
 }

@@ -53,6 +53,20 @@ pub enum TitleTextSource {
     Custom,
 }
 
+/// When a space draws its title bar (ROADMAP F-28, D64).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TitleBarVisibility {
+    /// Always show the title bar.
+    #[default]
+    Always,
+    /// Reserve the title bar's height so items stay still, and reveal it when
+    /// hovered, focused, folded, grouped, renaming, filtering, or lock-flashing.
+    OnHover,
+    /// Collapse the title bar to 0 px while unfolded and ungrouped.
+    Hidden,
+}
+
 /// Horizontal alignment of a space's title text (outside grouped tabs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -60,6 +74,7 @@ pub enum TitleAlignment {
     #[default]
     Left,
     Center,
+    Right,
 }
 
 /// Decorative text treatment on the space title.

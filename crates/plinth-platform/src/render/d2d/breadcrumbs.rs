@@ -3,6 +3,7 @@
 //! and hover underlines stay aligned at every display scale.
 
 use plinth_core::geometry::Rect;
+use plinth_core::theme::TitleAlignment;
 use plinth_core::typography::Typography;
 use windows::Win32::Graphics::DirectWrite::{DWRITE_TEXT_RANGE, IDWriteFactory, IDWriteTextFormat};
 
@@ -50,7 +51,7 @@ pub(super) fn breadcrumb_segments(
     ellipsis_width: f32,
     room: f32,
     text_rect: Rect,
-    centered: bool,
+    alignment: TitleAlignment,
 ) -> Vec<BreadcrumbSegment> {
     if sep.is_empty() || room <= 0.0 || text_rect.height <= 0 {
         return Vec::new();
@@ -68,8 +69,12 @@ pub(super) fn breadcrumb_segments(
     } else {
         ellipsis_width + (total_width - width_at(clusters, cut))
     };
-    let base_x = if centered && drawn_width < room {
-        text_rect.x as f32 + (room - drawn_width) * 0.5
+    let base_x = if drawn_width < room {
+        match alignment {
+            TitleAlignment::Left => text_rect.x as f32,
+            TitleAlignment::Center => text_rect.x as f32 + (room - drawn_width) * 0.5,
+            TitleAlignment::Right => text_rect.x as f32 + (room - drawn_width),
+        }
     } else {
         text_rect.x as f32
     };
@@ -142,7 +147,7 @@ pub fn measure_breadcrumb_segments(
     sep: &str,
     text_rect: Rect,
     dpi: u32,
-    centered: bool,
+    alignment: TitleAlignment,
     typography: Option<&Typography>,
 ) -> Vec<BreadcrumbSegment> {
     if title.is_empty() || sep.is_empty() || text_rect.width <= 0 || text_rect.height <= 0 {
@@ -168,11 +173,7 @@ pub fn measure_breadcrumb_segments(
     } else {
         // Keep the Rc alive for this call.
         let cached = g.text_at(dpi);
-        let format = if centered {
-            &cached.title_center_format
-        } else {
-            &cached.title_format
-        };
+        let format = cached.title_format(alignment);
         let utf16: Vec<u16> = title.encode_utf16().collect();
         let height = text_rect.height as f32;
         let Some(measured) = clusters(&g.dwrite, format, &utf16, height) else {
@@ -188,14 +189,10 @@ pub fn measure_breadcrumb_segments(
             ellipsis_w,
             text_rect.width as f32,
             text_rect,
-            centered,
+            alignment,
         );
     };
-    let format = if centered {
-        &formats.title_center_format
-    } else {
-        &formats.title_format
-    };
+    let format = formats.title_format(alignment);
     let utf16: Vec<u16> = title.encode_utf16().collect();
     let height = text_rect.height as f32;
     let Some(measured) = clusters(&g.dwrite, format, &utf16, height) else {
@@ -211,7 +208,7 @@ pub fn measure_breadcrumb_segments(
         ellipsis_w,
         text_rect.width as f32,
         text_rect,
-        centered,
+        alignment,
     )
 }
 
@@ -223,7 +220,7 @@ impl Painter {
         sep: &str,
         room: f32,
         text_rect: Rect,
-        centered: bool,
+        alignment: TitleAlignment,
         depth: usize,
     ) -> Vec<(u32, u32)> {
         let Some(cut) = self.title_cut.as_ref() else {
@@ -239,7 +236,7 @@ impl Painter {
             cut.ellipsis,
             room,
             text_rect,
-            centered,
+            alignment,
         )
         .into_iter()
         .filter(|seg| seg.depth == depth)
@@ -297,7 +294,15 @@ mod tests {
         let title = "Docs \u{203A} 2026 \u{203A} Invoices";
         let clusters = unit_clusters(title);
         let rect = Rect::new(20, 0, 400, 28);
-        let segs = breadcrumb_segments(title, " \u{203A} ", &clusters, 10.0, 400.0, rect, false);
+        let segs = breadcrumb_segments(
+            title,
+            " \u{203A} ",
+            &clusters,
+            10.0,
+            400.0,
+            rect,
+            TitleAlignment::Left,
+        );
         assert_eq!(segs.len(), 2);
         // "Docs" -> 0..4, width 40
         assert_eq!(segs[0].depth, 0);
@@ -315,7 +320,15 @@ mod tests {
         let clusters = unit_clusters(title);
         let rect = Rect::new(10, 0, 150, 28);
         // Room = 150 px fits ellipsis (10) + 14 chars = "…2026 › Invoices" (cut inside "Downloads › 2026").
-        let segs = breadcrumb_segments(title, " \u{203A} ", &clusters, 10.0, 150.0, rect, false);
+        let segs = breadcrumb_segments(
+            title,
+            " \u{203A} ",
+            &clusters,
+            10.0,
+            150.0,
+            rect,
+            TitleAlignment::Left,
+        );
         assert!(!segs.is_empty());
         assert_eq!(segs[0].depth, 0);
         assert_eq!((segs[0].utf16_start, segs[0].utf16_len), (0, 1));
@@ -329,7 +342,15 @@ mod tests {
         let title = "Downloads \u{203A} 2026 \u{203A} Invoices";
         let clusters = unit_clusters(title);
         let rect = Rect::new(10, 0, 50, 28);
-        let segs = breadcrumb_segments(title, " \u{203A} ", &clusters, 10.0, 50.0, rect, false);
+        let segs = breadcrumb_segments(
+            title,
+            " \u{203A} ",
+            &clusters,
+            10.0,
+            50.0,
+            rect,
+            TitleAlignment::Left,
+        );
         assert_eq!(segs.len(), 1);
         assert_eq!(segs[0].depth, 0);
         assert_eq!((segs[0].utf16_start, segs[0].utf16_len), (0, 1));
@@ -340,8 +361,34 @@ mod tests {
         let title = "A \u{203A} B";
         let clusters = unit_clusters(title); // 50 px wide
         let rect = Rect::new(0, 0, 150, 28); // spare 100 px -> offset 50
-        let segs = breadcrumb_segments(title, " \u{203A} ", &clusters, 10.0, 150.0, rect, true);
+        let segs = breadcrumb_segments(
+            title,
+            " \u{203A} ",
+            &clusters,
+            10.0,
+            150.0,
+            rect,
+            TitleAlignment::Center,
+        );
         assert_eq!(segs.len(), 1);
         assert_eq!(segs[0].rect, Rect::new(50, 0, 10, 28));
+    }
+
+    #[test]
+    fn right_aligned_title_shifts_segments_by_full_spare_room() {
+        let title = "A \u{203A} B";
+        let clusters = unit_clusters(title); // 50 px wide
+        let rect = Rect::new(10, 0, 150, 28); // spare 100 px -> offset 10 + 100 = 110
+        let segs = breadcrumb_segments(
+            title,
+            " \u{203A} ",
+            &clusters,
+            10.0,
+            150.0,
+            rect,
+            TitleAlignment::Right,
+        );
+        assert_eq!(segs.len(), 1);
+        assert_eq!(segs[0].rect, Rect::new(110, 0, 10, 28));
     }
 }

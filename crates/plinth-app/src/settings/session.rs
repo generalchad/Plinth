@@ -416,6 +416,7 @@ pub fn needs_relayout(saved: &Session, config: &Config) -> bool {
     saved.saved_layout != config.desktop.layout
         || saved.saved_theme.icon_size != config.theme.icon_size
         || saved.saved_theme.preset != config.theme.preset
+        || saved.saved_theme.title_bar_visibility != config.theme.title_bar_visibility
 }
 
 /// Whether reverting to `saved` needs the spaces restyled: their theme, or
@@ -508,6 +509,10 @@ mod tests {
         let mut gap = config.clone();
         gap.desktop.layout.gap = gap.desktop.layout.gap.wrapping_add(1);
         assert!(needs_relayout(&session, &gap));
+
+        let mut visibility = config.clone();
+        visibility.theme.title_bar_visibility = plinth_core::TitleBarVisibility::Hidden;
+        assert!(needs_relayout(&session, &visibility));
 
         let mut restyled = config.clone();
         restyled.theme.tint_opacity = restyled.theme.tint_opacity.wrapping_add(1);
