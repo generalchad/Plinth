@@ -201,6 +201,7 @@ impl App {
                 .is_some_and(|id| surface == Surface::Space(id)),
             highlight_fades: self.animations_play(),
             selected_space: matches!(surface, Surface::Space(id) if self.selection.is_space_selected(id)),
+            keyboard_focused: false,
             hovered_breadcrumb: match surface {
                 Surface::Space(id) => self
                     .pointer

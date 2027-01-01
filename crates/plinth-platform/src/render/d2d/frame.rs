@@ -23,6 +23,12 @@ const BEVEL_DARK_SHADOW: Color = Color::rgb(0x40, 0x40, 0x40);
 const LUNA_INNER_HIGHLIGHT: Color = Color::rgba(0x7A, 0xA9, 0xFA, 210);
 const AERO_INNER_SPECULAR: Color = Color::rgba(0xFF, 0xFF, 0xFF, 185);
 const WELL_INSET_BORDER: Color = Color::rgba(0xAC, 0xA8, 0x99, 230);
+/// The outline marking a selected, settings-highlighted, or keyboard-focused
+/// space: its gap inside the frame and stroke widths.
+const HIGHLIGHT_GAP: f32 = 1.5;
+const HIGHLIGHT_WIDTH: f32 = 2.0;
+const FOCUS_RING_WIDTH: f32 = 1.5;
+const FOCUS_RING_ALPHA: u8 = 180;
 
 /// Fills `rect` with `color`, respecting `All` vs `TopOnly` corner rounding.
 ///
@@ -119,7 +125,7 @@ pub(super) unsafe fn fill_triangle(
     p2: Vector2,
     color: Color,
 ) {
-    // SAFETY: Direct2D factory/target are live on this thread.
+    // SAFETY: caller guarantees `BeginDraw`/`EndDraw`.
     unsafe {
         if let Ok(path) = d2d.CreatePathGeometry()
             && let Ok(sink) = path.Open()
@@ -425,6 +431,58 @@ pub(super) unsafe fn stroke_frame_shape(
             );
             target.DrawRectangle(&stroked, brush, stroke_width, None);
             target.PopAxisAlignedClip();
+        }
+    }
+}
+
+/// Draws frame-level selection, settings highlight, or keyboard-focus outlines
+/// over the space border.
+///
+/// # Safety
+/// Call between `BeginDraw` and `EndDraw` on `target`.
+pub(super) unsafe fn draw_frame_outlines(
+    target: &ID2D1RenderTarget,
+    brush: &ID2D1SolidColorBrush,
+    whole: D2D_RECT_F,
+    outline_radius: f32,
+    highlight: f32,
+    scene: &SpaceScene,
+) {
+    let outline_rect = inset(whole, HIGHLIGHT_GAP);
+    let radius = (outline_radius - HIGHLIGHT_GAP).max(0.0);
+    // SAFETY: caller guarantees `BeginDraw`/`EndDraw`.
+    unsafe {
+        if scene.selected {
+            stroke_frame_shape(
+                target,
+                brush,
+                outline_rect,
+                radius,
+                scene.style.corner_rounding,
+                HIGHLIGHT_WIDTH,
+                scene.check_fill.with_alpha(255),
+            );
+        } else if highlight > 0.0 {
+            let alpha = (255.0 * highlight.clamp(0.0, 1.0)).round() as u8;
+            stroke_frame_shape(
+                target,
+                brush,
+                outline_rect,
+                radius,
+                scene.style.corner_rounding,
+                HIGHLIGHT_WIDTH,
+                scene.selected_fill.with_alpha(alpha),
+            );
+        } else if scene.keyboard_focused && scene.chrome {
+            stroke_frame_shape(
+                target,
+                brush,
+                outline_rect,
+                radius,
+                scene.style.corner_rounding,
+                FOCUS_RING_WIDTH,
+                scene.check_fill.with_alpha(FOCUS_RING_ALPHA),
+            );
         }
     }
 }

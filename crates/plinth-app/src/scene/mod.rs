@@ -125,6 +125,9 @@ pub struct ViewState {
     pub highlight_fades: bool,
     /// Steady accent outline for multi-space selection (ROADMAP F-74, D42).
     pub selected_space: bool,
+    /// Subtle keyboard-focus outline during cross-space keyboard navigation
+    /// (ROADMAP F-23, D66).
+    pub keyboard_focused: bool,
     pub hovered_breadcrumb: Option<usize>,
     /// What Privacy mode hides (ROADMAP D34): the parts the user chose, while
     /// the space's own or the session's Privacy mode is on and nothing
@@ -530,6 +533,7 @@ pub fn space_scene_with_details(
         highlight: view.highlight,
         highlight_fades: view.highlight_fades,
         selected: view.selected_space,
+        keyboard_focused: view.keyboard_focused,
         masked: Masking::default(),
         exclude_capture: space.exclude_capture(),
         drop_into: drop_into(space, view.desktop_locked),
@@ -3309,5 +3313,18 @@ pub(crate) mod tests {
         );
         assert_eq!(folded_hidden.title_height, folded_space.title_height);
         assert!(folded_hidden.title_bar_visible);
+
+        let default_theme = Theme::default();
+        let focused = space_scene(
+            &space,
+            surface_look(&default_theme, &default_theme.palette(true)),
+            ViewState {
+                keyboard_focused: true,
+                ..ViewState::default()
+            },
+            &mut icons,
+        );
+        assert!(focused.keyboard_focused);
+        assert!(!idle.keyboard_focused);
     }
 }

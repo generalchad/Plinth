@@ -377,6 +377,7 @@ mod tests {
             highlight: false,
             highlight_fades: true,
             selected: false,
+            keyboard_focused: false,
             masked: Masking::default(),
             exclude_capture: false,
             drop_into: DropInto::Space,

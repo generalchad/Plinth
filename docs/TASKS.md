@@ -352,16 +352,8 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
 
 ### Cross-space keyboard navigation (ROADMAP M7, F-23, D66)
 
-- [ ] **C74a (core, platform). Cross-space navigation math, hook keys, and focus ring.**
-  Add pure reading-order cycle (`next_surface_cycle`) and directional spatial
-  jump (`next_surface_in_dir`) helpers in `plinth-core`, new `SelectionKey`
-  variants (`CycleSurfaceNext`, `CycleSurfacePrev`, `CycleTabNext`,
-  `CycleTabPrev`, `JumpSurface(NavDir)`), `win32/keyboard.rs` bindings
-  (`F6`/`Shift+F6`, `Ctrl+Tab`/`Ctrl+Shift+Tab`, `Ctrl+Shift+Arrows` under
-  `WATCH_PASTE`, never stealing plain `Tab` or `AltGr`), and a subtle
-  keyboard-focus outline on `SpaceScene` / `render/d2d/`.
 - [ ] **C74b (app, config, settings). Wire cross-space navigation & Focus hotkey.**
-  After: C74a. Add optional global hotkey (**Focus desktop spaces**) in
+  Add optional global hotkey (**Focus desktop spaces**) in
   `WindowSettings` / `HOTKEY_BINDINGS`, wire `F6`/`Shift+F6` (active-page
   spaces + taken-over desktop layer), `Ctrl+Tab` (tabs or spaces),
   `Ctrl+Shift+Arrows` (spatial jump), `Enter` to unfold a folded focused space,

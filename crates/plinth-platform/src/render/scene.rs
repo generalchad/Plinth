@@ -237,6 +237,9 @@ pub struct SpaceScene {
     /// Draws a steady full-strength accent outline when this space is part of
     /// a multi-space selection (ROADMAP F-74, D42).
     pub selected: bool,
+    /// Draws a subtle keyboard-focus outline when this space holds active
+    /// cross-space keyboard focus (ROADMAP F-23, D66).
+    pub keyboard_focused: bool,
     /// What Privacy mode hides while it masks the space (ROADMAP D34).
     pub masked: Masking,
     /// Keep this space's windows out of screenshots and screen shares

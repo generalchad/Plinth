@@ -29,6 +29,14 @@ pub(crate) const SEL_VIEW_8: usize = 21;
 pub(crate) const SEL_BACK: usize = 22;
 pub(crate) const SEL_FIND: usize = 23;
 pub(crate) const SEL_PEEK: usize = 24;
+pub(crate) const SEL_CYCLE_SURFACE_NEXT: usize = 25;
+pub(crate) const SEL_CYCLE_SURFACE_PREV: usize = 26;
+pub(crate) const SEL_CYCLE_TAB_NEXT: usize = 27;
+pub(crate) const SEL_CYCLE_TAB_PREV: usize = 28;
+pub(crate) const SEL_JUMP_LEFT: usize = 29;
+pub(crate) const SEL_JUMP_RIGHT: usize = 30;
+pub(crate) const SEL_JUMP_UP: usize = 31;
+pub(crate) const SEL_JUMP_DOWN: usize = 32;
 
 /// Direction codes packed into `NAV_KEY`'s wParam low bits.
 pub(crate) const NAV_LEFT: usize = 0;
@@ -196,6 +204,14 @@ pub(crate) fn selection_key(action: usize) -> Option<SelectionKey> {
         SEL_BACK => SelectionKey::Back,
         SEL_FIND => SelectionKey::Find,
         SEL_PEEK => SelectionKey::Peek,
+        SEL_CYCLE_SURFACE_NEXT => SelectionKey::CycleSurfaceNext,
+        SEL_CYCLE_SURFACE_PREV => SelectionKey::CycleSurfacePrev,
+        SEL_CYCLE_TAB_NEXT => SelectionKey::CycleTabNext,
+        SEL_CYCLE_TAB_PREV => SelectionKey::CycleTabPrev,
+        SEL_JUMP_LEFT => SelectionKey::JumpSurface(NavDir::Left),
+        SEL_JUMP_RIGHT => SelectionKey::JumpSurface(NavDir::Right),
+        SEL_JUMP_UP => SelectionKey::JumpSurface(NavDir::Up),
+        SEL_JUMP_DOWN => SelectionKey::JumpSurface(NavDir::Down),
         _ => return None,
     })
 }

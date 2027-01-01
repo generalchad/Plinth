@@ -122,6 +122,7 @@ pub fn desktop_layer_scene(
         highlight: false,
         highlight_fades: false,
         selected: false,
+        keyboard_focused: false,
         masked: Masking::default(),
         exclude_capture: false,
         drop_into: if view.desktop_locked {

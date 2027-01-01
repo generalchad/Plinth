@@ -20,10 +20,10 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_0, VK_1, VK_2, VK_3, VK_4, VK_5, VK_6, VK_7, VK_8, VK_A, VK_ADD, VK_APPS,
-    VK_BACK, VK_C, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F, VK_F2, VK_F5, VK_F10, VK_HOME,
-    VK_INSERT, VK_LEFT, VK_LMENU, VK_LWIN, VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS,
-    VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SPACE, VK_SUBTRACT, VK_UP, VK_V, VK_X,
-    VK_Y, VK_Z,
+    VK_BACK, VK_C, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F, VK_F2, VK_F5, VK_F6, VK_F10,
+    VK_HOME, VK_INSERT, VK_LEFT, VK_LMENU, VK_LWIN, VK_NEXT, VK_NUMPAD0, VK_OEM_MINUS, VK_OEM_PLUS,
+    VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SPACE, VK_SUBTRACT, VK_TAB, VK_UP, VK_V,
+    VK_X, VK_Y, VK_Z,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GA_ROOT, GetAncestor, GetForegroundWindow, KBDLLHOOKSTRUCT, PostMessageW,
@@ -291,7 +291,7 @@ fn watched_key(vk: u32, mods: Mods, watch: Watch) -> Option<(u32, usize)> {
     if mods.ctrl {
         return watched_ctrl_key(vk, mods, watch);
     }
-    if watch.selection && is_key(vk, VK_RETURN) {
+    if is_key(vk, VK_RETURN) {
         return Some((messages::SELECTION_KEY, SEL_OPEN));
     }
     if is_key(vk, VK_F2) {
@@ -314,10 +314,20 @@ fn watched_key(vk: u32, mods: Mods, watch: Watch) -> Option<(u32, usize)> {
     if is_key(vk, VK_APPS) || (mods.shift && is_key(vk, VK_F10)) {
         return Some((messages::SELECTION_KEY, SEL_MENU));
     }
-    // Scrolling and arrows need a current space, not just a selection (the
-    // paste watch tracks that).
+    // Scrolling, cross-space navigation, and arrows need a current space, not
+    // just a selection (the paste watch tracks that).
     if !watch.paste {
         return None;
+    }
+    if !mods.alt && !mods.win && is_key(vk, VK_F6) {
+        return Some((
+            messages::SELECTION_KEY,
+            if mods.shift {
+                SEL_CYCLE_SURFACE_PREV
+            } else {
+                SEL_CYCLE_SURFACE_NEXT
+            },
+        ));
     }
     // Backspace, Alt+Left, and Alt+Up show a browsed lens's parent (D18).
     // Elsewhere they pass through: Backspace as it always has, and the Alt
@@ -369,13 +379,39 @@ fn watched_ctrl_key(vk: u32, mods: Mods, watch: Watch) -> Option<(u32, usize)> {
     if watch.paste && is_key(vk, VK_Y) {
         return Some((messages::SELECTION_KEY, SEL_REDO));
     }
-    // Ctrl+arrow moves the focus only, leaving the selection.
+    if watch.paste && !mods.alt && !mods.win && is_key(vk, VK_TAB) {
+        return Some((
+            messages::SELECTION_KEY,
+            if mods.shift {
+                SEL_CYCLE_TAB_PREV
+            } else {
+                SEL_CYCLE_TAB_NEXT
+            },
+        ));
+    }
+    // Ctrl+Shift+arrow jumps spatially across spaces (D66); Ctrl+arrow moves
+    // the item focus only, leaving the selection. Leave Ctrl+Win+arrows alone
+    // for Windows virtual desktops.
     if watch.paste
+        && !mods.alt
+        && !mods.win
         && let Some(dir) = arrow_dir(vk)
     {
+        if mods.shift {
+            return Some((messages::SELECTION_KEY, jump_surface_key(dir)));
+        }
         return Some((messages::NAV_KEY, dir | NAV_FOCUS));
     }
     zoom_key(vk).map(|zoom| (messages::SELECTION_KEY, zoom))
+}
+
+fn jump_surface_key(dir: usize) -> usize {
+    match dir {
+        NAV_LEFT => SEL_JUMP_LEFT,
+        NAV_RIGHT => SEL_JUMP_RIGHT,
+        NAV_UP => SEL_JUMP_UP,
+        _ => SEL_JUMP_DOWN,
+    }
 }
 
 /// The `SEL_*` scroll code for Home, End, PageUp, and PageDown.
@@ -698,6 +734,38 @@ mod tests {
         assert_eq!(selection_key(SEL_VIEW_5), Some(SelectionKey::View(5)));
         assert_eq!(selection_key(SEL_VIEW_8), Some(SelectionKey::View(8)));
         assert_eq!(selection_key(SEL_BACK), Some(SelectionKey::Back));
+        assert_eq!(
+            selection_key(SEL_CYCLE_SURFACE_NEXT),
+            Some(SelectionKey::CycleSurfaceNext)
+        );
+        assert_eq!(
+            selection_key(SEL_CYCLE_SURFACE_PREV),
+            Some(SelectionKey::CycleSurfacePrev)
+        );
+        assert_eq!(
+            selection_key(SEL_CYCLE_TAB_NEXT),
+            Some(SelectionKey::CycleTabNext)
+        );
+        assert_eq!(
+            selection_key(SEL_CYCLE_TAB_PREV),
+            Some(SelectionKey::CycleTabPrev)
+        );
+        assert_eq!(
+            selection_key(SEL_JUMP_LEFT),
+            Some(SelectionKey::JumpSurface(NavDir::Left))
+        );
+        assert_eq!(
+            selection_key(SEL_JUMP_RIGHT),
+            Some(SelectionKey::JumpSurface(NavDir::Right))
+        );
+        assert_eq!(
+            selection_key(SEL_JUMP_UP),
+            Some(SelectionKey::JumpSurface(NavDir::Up))
+        );
+        assert_eq!(
+            selection_key(SEL_JUMP_DOWN),
+            Some(SelectionKey::JumpSurface(NavDir::Down))
+        );
         assert_eq!(selection_key(99), None);
     }
 
@@ -842,6 +910,7 @@ mod tests {
         let sel = |code| (messages::SELECTION_KEY, code);
         assert_routes(
             &[
+                (VK_RETURN, PLAIN, sel(SEL_OPEN)),
                 (VK_F2, PLAIN, (messages::RENAME_KEY, 0)),
                 (VK_RETURN, ALT, (messages::PROPERTIES_KEY, 0)),
                 (VK_A, CTRL, (messages::SELECT_ALL_KEY, 0)),
@@ -865,7 +934,6 @@ mod tests {
     fn keys_for_the_selection_watch() {
         assert_routes(
             &[
-                (VK_RETURN, PLAIN, (messages::SELECTION_KEY, SEL_OPEN)),
                 (VK_DELETE, PLAIN, (messages::DELETE_KEY, 0)),
                 (
                     VK_DELETE,
@@ -894,6 +962,14 @@ mod tests {
                 (VK_UP, PLAIN, nav(NAV_UP)),
                 (VK_DOWN, SHIFT, nav(NAV_DOWN | NAV_EXTEND)),
                 (VK_UP, CTRL, nav(NAV_UP | NAV_FOCUS)),
+                (VK_F6, PLAIN, sel(SEL_CYCLE_SURFACE_NEXT)),
+                (VK_F6, SHIFT, sel(SEL_CYCLE_SURFACE_PREV)),
+                (VK_TAB, CTRL, sel(SEL_CYCLE_TAB_NEXT)),
+                (VK_TAB, CTRL_SHIFT, sel(SEL_CYCLE_TAB_PREV)),
+                (VK_LEFT, CTRL_SHIFT, sel(SEL_JUMP_LEFT)),
+                (VK_RIGHT, CTRL_SHIFT, sel(SEL_JUMP_RIGHT)),
+                (VK_UP, CTRL_SHIFT, sel(SEL_JUMP_UP)),
+                (VK_DOWN, CTRL_SHIFT, sel(SEL_JUMP_DOWN)),
                 (VK_HOME, PLAIN, sel(SEL_HOME)),
                 (VK_END, PLAIN, sel(SEL_END)),
                 (VK_PRIOR, PLAIN, sel(SEL_PAGE_UP)),
@@ -951,6 +1027,28 @@ mod tests {
             assert_eq!(watched_key(VK_F10.0 as u32, PLAIN, watch), None);
             // The view keys need Shift as well as Ctrl.
             assert_eq!(watched_key(VK_2.0 as u32, CTRL, watch), None);
+            // Plain Tab, Shift+Tab, and Alt+Tab are never stolen from Windows.
+            assert_eq!(watched_key(VK_TAB.0 as u32, PLAIN, watch), None);
+            assert_eq!(watched_key(VK_TAB.0 as u32, SHIFT, watch), None);
+            assert_eq!(watched_key(VK_TAB.0 as u32, ALT, watch), None);
+            // Alt/Win combinations of F6 and Ctrl+Win+arrows belong to Windows.
+            assert_eq!(watched_key(VK_F6.0 as u32, ALT, watch), None);
+            assert_eq!(watched_key(VK_F6.0 as u32, WIN, watch), None);
+            assert_eq!(
+                watched_key(VK_RIGHT.0 as u32, Mods { win: true, ..CTRL }, watch),
+                None
+            );
+            assert_eq!(
+                watched_key(
+                    VK_RIGHT.0 as u32,
+                    Mods {
+                        win: true,
+                        ..CTRL_SHIFT
+                    },
+                    watch
+                ),
+                None
+            );
         }
         assert_eq!(
             watched_key(VK_2.0 as u32, CTRL_SHIFT, NO_WATCH),

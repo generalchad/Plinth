@@ -197,9 +197,9 @@ pub enum ClipboardAction {
 /// low-level keyboard hook (see `Ui::watch_selection_keys`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SelectionKey {
-    /// Enter: open the focused item.
+    /// Enter: open the focused item, or unfold a folded focused space.
     Open,
-    /// Escape: clear the selection.
+    /// Escape: clear the selection, or release space focus.
     Clear,
     /// Shift+Delete: delete the focused items without the Recycle Bin.
     PermanentDelete,
@@ -237,6 +237,16 @@ pub enum SelectionKey {
     Find,
     /// Opt-in Win+Space: toggle Peek globally (ROADMAP F-13, D32).
     Peek,
+    /// F6: move keyboard focus to the next surface in reading order (D66).
+    CycleSurfaceNext,
+    /// Shift+F6: move keyboard focus to the previous surface in reading order (D66).
+    CycleSurfacePrev,
+    /// Ctrl+Tab: switch to the next tab in the current space, or next surface (D66).
+    CycleTabNext,
+    /// Ctrl+Shift+Tab: switch to the previous tab in the current space, or previous surface (D66).
+    CycleTabPrev,
+    /// Ctrl+Shift+Arrow: jump keyboard focus spatially to the nearest space in `dir` (D66).
+    JumpSurface(NavDir),
 }
 
 /// A button on the zoom pop-up (ROADMAP F-57), which changes the icon size

@@ -144,10 +144,6 @@ const PLACEHOLDER_INSET: f32 = 12.0;
 const DRAGGED_ALPHA: u8 = 90;
 /// Opacity of a cut item, shown ghosted until it is pasted, as Explorer does.
 const CUT_ALPHA: u8 = 110;
-/// The outline marking the space selected in the settings window: its gap
-/// inside the frame and its width.
-const HIGHLIGHT_GAP: f32 = 1.5;
-const HIGHLIGHT_WIDTH: f32 = 2.0;
 
 /// D2DERR_RECREATE_TARGET: the device was lost and every device-dependent
 /// resource must be recreated.
@@ -702,31 +698,16 @@ impl Painter {
                 scene.border,
             );
 
-            // Drawn last, so the selection or settings highlight sits over the
-            // border. Multi-space selection is a steady accent outline (D42);
-            // the settings highlight level comes from the window, which fades it (D26).
-            if scene.selected {
-                frame::stroke_frame_shape(
-                    target,
-                    brush,
-                    inset(whole, HIGHLIGHT_GAP),
-                    (frame.outline_radius - HIGHLIGHT_GAP).max(0.0),
-                    scene.style.corner_rounding,
-                    HIGHLIGHT_WIDTH,
-                    scene.check_fill.with_alpha(255),
-                );
-            } else if frame.highlight > 0.0 {
-                let alpha = (255.0 * frame.highlight.clamp(0.0, 1.0)).round() as u8;
-                frame::stroke_frame_shape(
-                    target,
-                    brush,
-                    inset(whole, HIGHLIGHT_GAP),
-                    (frame.outline_radius - HIGHLIGHT_GAP).max(0.0),
-                    scene.style.corner_rounding,
-                    HIGHLIGHT_WIDTH,
-                    scene.selected_fill.with_alpha(alpha),
-                );
-            }
+            // Drawn last, so selection, settings highlight, or keyboard focus
+            // sits over the border (D26, D42, D66).
+            frame::draw_frame_outlines(
+                target,
+                brush,
+                whole,
+                frame.outline_radius,
+                frame.highlight,
+                scene,
+            );
         }
     }
 
@@ -856,6 +837,7 @@ pub(crate) mod tests {
             highlight: false,
             highlight_fades: false,
             selected: false,
+            keyboard_focused: false,
             masked: Masking::default(),
             exclude_capture: false,
             drop_into: DropInto::Space,

@@ -426,6 +426,11 @@ impl App {
                     self.browse_up(ui, id);
                 }
             }
+            SelectionKey::CycleSurfaceNext
+            | SelectionKey::CycleSurfacePrev
+            | SelectionKey::CycleTabNext
+            | SelectionKey::CycleTabPrev
+            | SelectionKey::JumpSurface(_) => {}
         }
     }
 
