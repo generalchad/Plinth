@@ -167,6 +167,7 @@ impl App {
 
     pub(super) fn open_find_popup(&mut self, ui: &mut Ui) {
         self.unfocus_filter_bar(ui);
+        self.close_overview(ui);
         if self.edit.is_active() {
             self.finish_rename(ui, true);
         }

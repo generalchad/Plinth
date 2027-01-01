@@ -46,6 +46,7 @@ mod menus;
 mod monitors;
 mod nav;
 mod organize;
+mod overview;
 mod page_gestures;
 mod pages;
 mod persist;
@@ -207,6 +208,7 @@ pub struct App {
     /// Session-only per-space inline filter bars (`app/filter.rs`, D33).
     filter: filter::FilterBarState,
     find: find::FindState,
+    overview: overview::OverviewState,
     /// Session-only fold runtime state (`app/fold.rs`, D36).
     fold: fold::FoldRuntime,
     /// Session-only Privacy mode state (`app/privacy.rs`, D34).
@@ -299,7 +301,10 @@ impl App {
     }
 
     fn captures_text_input(&self) -> bool {
-        self.edit.is_active() || self.filter.is_focused() || self.find.is_open()
+        self.edit.is_active()
+            || self.filter.is_focused()
+            || self.find.is_open()
+            || self.overview.is_open()
     }
 
     pub fn new(config: Config, store: ConfigStore, hidden: bool) -> Self {
@@ -327,6 +332,7 @@ impl App {
             edit: EditState::default(),
             filter: filter::FilterBarState::default(),
             find: find::FindState::default(),
+            overview: overview::OverviewState::default(),
             fold: fold::FoldRuntime::default(),
             privacy: privacy::PrivacyRuntime::default(),
             desktop_lock: desktop_lock::DesktopLockRuntime::default(),
@@ -557,6 +563,7 @@ impl App {
             HotkeyAction::NextPage => self.step_page_at(ui, cursor_pos(), 1),
             HotkeyAction::PrevPage => self.step_page_at(ui, cursor_pos(), -1),
             HotkeyAction::FocusSpaces => self.focus_desktop_spaces(ui),
+            HotkeyAction::Overview => self.toggle_overview(ui),
         }
     }
 }
@@ -571,7 +578,7 @@ impl EventHandler for App {
             Event::Started => self.on_started(ui),
             Event::Space { id, event } => self.on_space_event(ui, SpaceId(id), event),
             Event::EditKey(key) => {
-                if self.on_find_edit_key(ui, key) {
+                if self.on_overview_edit_key(ui, key) || self.on_find_edit_key(ui, key) {
                     return;
                 }
                 self.on_space_keys(ui);
@@ -604,6 +611,7 @@ impl EventHandler for App {
                 self.on_navigate(ui, key);
             }
             Event::PointerDownOutside { on_desktop } => {
+                self.close_overview(ui);
                 if self.find.is_open() {
                     self.close_find_popup(ui);
                 }
@@ -708,6 +716,7 @@ impl EventHandler for App {
             Event::FindPopup(plinth_platform::FindPopupEvent::Click { index, shift }) => {
                 self.on_find_click(ui, index, shift);
             }
+            Event::Overview(event) => self.on_overview_event(ui, event),
             Event::RecentColors(colors) => {
                 self.config.recent_colors = colors;
                 self.schedule_save(ui);

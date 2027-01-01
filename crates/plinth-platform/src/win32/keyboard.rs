@@ -616,6 +616,8 @@ fn classify(vk: u32, shift: bool) -> Option<usize> {
         v if v == VK_DOWN.0 as u32 => KIND_DOWN,
         v if v == VK_RETURN.0 as u32 && shift => KIND_COMMIT_SHIFT,
         v if v == VK_RETURN.0 as u32 => KIND_COMMIT,
+        v if v == VK_TAB.0 as u32 && shift => KIND_SHIFT_TAB,
+        v if v == VK_TAB.0 as u32 => KIND_TAB,
         v if v == VK_ESCAPE.0 as u32 => KIND_CANCEL,
         _ => return None,
     })
@@ -666,6 +668,11 @@ mod tests {
         assert_eq!(decode(KIND_DELETE, 0), Some(EditKey::Delete));
         assert_eq!(decode(KIND_COMMIT, 0), Some(EditKey::Commit));
         assert_eq!(decode(KIND_CANCEL, 0), Some(EditKey::Cancel));
+        assert_eq!(decode(KIND_TAB, 0), Some(EditKey::Tab { reverse: false }));
+        assert_eq!(
+            decode(KIND_SHIFT_TAB, 0),
+            Some(EditKey::Tab { reverse: true })
+        );
         assert_eq!(decode(KIND_SELECT_ALL, 0), Some(EditKey::SelectAll));
         assert_eq!(decode(KIND_COPY, 0), Some(EditKey::Copy));
         assert_eq!(decode(KIND_CUT, 0), Some(EditKey::Cut));
@@ -1153,6 +1160,8 @@ mod tests {
         assert_eq!(classify(VK_LEFT.0 as u32, true), Some(KIND_SELECT_LEFT));
         assert_eq!(classify(VK_RETURN.0 as u32, false), Some(KIND_COMMIT));
         assert_eq!(classify(VK_RETURN.0 as u32, true), Some(KIND_COMMIT_SHIFT));
+        assert_eq!(classify(VK_TAB.0 as u32, false), Some(KIND_TAB));
+        assert_eq!(classify(VK_TAB.0 as u32, true), Some(KIND_SHIFT_TAB));
         assert_eq!(classify(VK_UP.0 as u32, false), Some(KIND_UP));
         assert_eq!(classify(VK_DOWN.0 as u32, false), Some(KIND_DOWN));
         assert_eq!(classify(VK_ESCAPE.0 as u32, false), Some(KIND_CANCEL));

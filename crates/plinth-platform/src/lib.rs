@@ -19,19 +19,19 @@ pub use error::PlatformError;
 pub use fact_jobs::FactBatch;
 pub use input::{
     ClipboardAction, DebugEvent, DropAction, Event, FindPopupEvent, FolderListing, MouseButton,
-    NavDir, NavKey, PageBarAction, SelectionKey, SettingsEvent, ShellItem, SpaceEvent, TrayEvent,
-    VERBS, Verb, VerbError, VerbSpec, WatchKey, ZoomAction,
+    NavDir, NavKey, OverviewEvent, PageBarAction, SelectionKey, SettingsEvent, ShellItem,
+    SpaceEvent, TrayEvent, VERBS, Verb, VerbError, VerbSpec, WatchKey, ZoomAction,
 };
 pub use plinth_core::Glyph;
 pub use render::{
     BreadcrumbSegment, CheckBoxAnchor, ColumnAlign, Content, DetailsColumnKind,
     DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual, FindPopup, FindPopupRow,
     FoldButton, Geometry, GroupHeaderVisual, GuidesVisual, ITEM_ICON_SIZE, Icon, ItemLayout,
-    ItemMetrics, ItemState, ItemVisual, Mask, Masking, PageBar, PageBarItem, Play, ScrollBarVisual,
-    ScrollThumbStyle, ShadowStyle, Side, SpaceScene, SpaceStyle, StatusBar, StatusButtonVisual,
-    TabStripVisual, TabVisual, TitleEdit, TitleIcon, TitlePicture, TitleTab, TitleTabs, Transition,
-    TransitionFrame, Way, ZoomBar, item_check_box, item_check_box_hit, measure_breadcrumb_segments,
-    title_text_rect,
+    ItemMetrics, ItemState, ItemVisual, Mask, Masking, OverviewPopup, PageBar, PageBarItem, Play,
+    ScrollBarVisual, ScrollThumbStyle, ShadowStyle, Side, SpaceScene, SpaceStyle, StatusBar,
+    StatusButtonVisual, TabStripVisual, TabVisual, TitleEdit, TitleIcon, TitlePicture, TitleTab,
+    TitleTabs, Transition, TransitionFrame, Way, ZoomBar, item_check_box, item_check_box_hit,
+    measure_breadcrumb_segments, title_text_rect,
 };
 pub use startup::{millis as startup_millis, start as start_startup_clock};
 pub use ui::{

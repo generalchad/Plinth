@@ -368,7 +368,7 @@ cargo test --workspace --locked
 
 `Ctrl+Alt+D` shows or hides every space from anywhere, and `Win+Alt+L` locks or
 unlocks the desktop. In **Settings → Plinth → Hotkeys** you can change both and
-bind keys for a new space, Settings, Peek spaces, Privacy mode, Quick-hide, Find anything, desktop pages, and **Focus desktop spaces**,
+bind keys for a new space, Settings, Peek spaces, Privacy mode, Quick-hide, Find anything, desktop pages, **Focus desktop spaces**, and **Desktop overview**,
 which start unbound (or opt in to `Win+Space` for Peek). Other keys act on the space or lens you last clicked or focused.
 
 While the desktop is locked, you can open, select, copy, scroll, and fold as
@@ -379,7 +379,8 @@ blocks, a lock appears briefly beside the title.
 | Control | Action |
 | --- | --- |
 | Click the tray icon | Open Settings. |
-| Right-click the tray icon | Open the tray menu: new spaces and lenses, New collection, Organize desktop, Arrange (snap/auto-arrange/fold/unfold all), Snapshots, Pages, Lock desktop, Pause desktop takeover, Privacy mode, Quick-hide, and Peek. |
+| Right-click the tray icon | Open the tray menu: new spaces and lenses, New collection, Organize desktop, Arrange (snap/auto-arrange/fold/unfold all), Snapshots, Pages, **Desktop overview…**, Lock desktop, Pause desktop takeover, Privacy mode, Quick-hide, and Peek. |
+| **Desktop overview…** (tray, `Plinth` submenu, or hotkey) | See all monitors and spaces at a glance, switch monitor pages via header pills, click or press `Arrows`/`Tab` + `Enter` to jump to and focus a space, or drag an unlocked miniature space (including across monitors) in one **Undo**. |
 | Drag a title bar / an edge | Move / resize a space. Hold `Alt` to skip snapping. Shake a title bar side to side to tidy its items. When a space's title bar is set to **Hidden**, drag its top interior margin or hold `Alt` and drag empty space to move it. `Ctrl`+click multiple title bars (or marquee whole spaces on the taken-over desktop) to move, lock, fold, or delete them together. |
 | Drag a scroll bar | Scroll vertically or horizontally. Click along its track on either side of the bar to move one page. |
 | Double-click empty desktop | Toggle Quick-hide for spaces and loose desktop icons (or enable auto-hide after idle in **Settings → Plinth → General**). |

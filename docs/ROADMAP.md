@@ -558,12 +558,13 @@ and section 6).
 `M2` (desktop items, takeover, stored-file watch), `M4` (lenses), and `M10`
 (workplace; on-screen checks pending in `TASKS.md` section V).
 
-**Active tracks:** `M3` (remaining tray/Send-to items), `M5` (hover opacity,
-title bar style, remaining animations, corner blur beyond 8 px), `M6`
-(overview map; virtual desktops deferred per D40), `M7` (normal-space rules,
-cross-space keyboard nav, accessibility, perf, verb expansion), `M8`
-(signing, Win11 menu, docs, winget, clean-VM & ARM64 checks), and `M9`
-(translation, IME).
+**Active tracks:** `M3` (Send-to deferred behind `R16`/`R11`), `M5` (corner
+blur beyond 8 px; hover opacity, title bar visibility, GPU flames/heat haze,
+Smoke, and item glide built with checks pending), `M6` (overview map built with
+check pending; virtual desktops deferred per D40), `M7` (accessibility, perf,
+verb expansion; normal-space filters and cross-space keyboard nav built with
+checks pending), `M8` (signing, Win11 menu, docs, winget, clean-VM & ARM64
+checks), and `M9` (translation, IME).
 
 **Next priorities:**
 1. On-screen verification in `TASKS.md` section V and clean-VM checks (`O12`,
@@ -676,7 +677,7 @@ measuring guides (`F-35`, `F-66`, `D21`), multi-space selection (`F-74`,
 `D42`), and tabs/tab groups/filter tabs (`F-49`, `F-102`, `D45`).
 
 Remaining:
-1. Desktop overview map (`F-47`) showing scaled monitors and miniature spaces.
+1. Desktop overview map (`F-47`) is built (D67; check pending).
 2. Spaces per Windows Virtual Desktop (`F-94`): deferred per D40 (`IVirtualDesktopManager`
    ignores `WS_EX_TOOLWINDOW` and any taskbar-hidden window).
 
@@ -823,7 +824,7 @@ section V.
 | F-44 | Title bar style (duplicate) | - | Merged into F-28 |
 | F-45 | Auto-update from GitHub Releases | M8 | Done (D6; clean-VM update check pending) |
 | F-46 | Per-space looks in Settings | M3 | Done (check pending) |
-| F-47 | Desktop overview map | M6 | Open (after F-19, F-12; D67) |
+| F-47 | Desktop overview map | M6 | Built (D67; check pending) |
 | F-48 | Item display presets | M3, M6 | Built (D47; check pending) |
 | F-49 | Tabs in spaces & tab groups | M6 | Built (D45; checks pending) |
 | F-50 | Non-file shell drags as shortcuts | M2 | Done (L1/L2 checks pending) |

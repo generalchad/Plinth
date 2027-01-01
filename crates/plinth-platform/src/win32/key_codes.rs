@@ -79,6 +79,8 @@ pub(crate) const KIND_PASTE: usize = 23;
 pub(crate) const KIND_UP: usize = 24;
 pub(crate) const KIND_DOWN: usize = 25;
 pub(crate) const KIND_COMMIT_SHIFT: usize = 26;
+pub(crate) const KIND_TAB: usize = 27;
+pub(crate) const KIND_SHIFT_TAB: usize = 28;
 
 /// Decodes a posted `NAV_KEY` wParam into a `NavKey`.
 pub(crate) fn nav_key(action: usize) -> Option<NavKey> {
@@ -162,6 +164,8 @@ pub(crate) fn decode(kind: usize, character: isize) -> Option<EditKey> {
         KIND_UP => EditKey::MoveUp,
         KIND_DOWN => EditKey::MoveDown,
         KIND_COMMIT_SHIFT => EditKey::CommitShift,
+        KIND_TAB => EditKey::Tab { reverse: false },
+        KIND_SHIFT_TAB => EditKey::Tab { reverse: true },
         _ => return None,
     })
 }

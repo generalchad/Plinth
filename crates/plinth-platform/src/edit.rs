@@ -36,6 +36,10 @@ pub enum EditKey {
     /// Arrow up/down inside list-backed pop-ups (such as Find anything).
     MoveUp,
     MoveDown,
+    /// Tab / Shift+Tab inside keyboard-navigable pop-ups (such as the Desktop overview map).
+    Tab {
+        reverse: bool,
+    },
     /// Shift+Enter (reveal/select item in Find anything; commits in renames).
     CommitShift,
     Commit,
@@ -200,7 +204,8 @@ impl TextEdit {
             | EditKey::Paste
             | EditKey::Blur
             | EditKey::MoveUp
-            | EditKey::MoveDown => EditOutcome::Ignored,
+            | EditKey::MoveDown
+            | EditKey::Tab { .. } => EditOutcome::Ignored,
         }
     }
 

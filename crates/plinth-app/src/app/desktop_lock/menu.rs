@@ -128,7 +128,8 @@ fn arranges(id: MenuId) -> bool {
         MenuId::NextDesktopPage
         | MenuId::PrevDesktopPage
         | MenuId::ManagePages
-        | MenuId::ShowPageBar => false,
+        | MenuId::ShowPageBar
+        | MenuId::Overview => false,
         MenuId::PrivacyMode | MenuId::HideFromCapture | MenuId::GlobalPrivacy => false,
     }
 }
@@ -469,6 +470,7 @@ mod tests {
             FoldAllSpaces,
             UnfoldAllSpaces,
             PauseTakeover,
+            Overview,
             Settings,
             SpaceSettings,
             ToggleVisible,

@@ -429,4 +429,8 @@ pub mod field {
     // Focus desktop spaces hotkey on the Hotkeys page (ROADMAP F-23, D66).
     pub const HOTKEY_FOCUS_SPACES: u32 = 411;
     pub const HOTKEY_FOCUS_SPACES_NOTE: u32 = 412;
+
+    // Desktop overview map hotkey on the Hotkeys page (ROADMAP F-47, D67).
+    pub const HOTKEY_OVERVIEW: u32 = 413;
+    pub const HOTKEY_OVERVIEW_NOTE: u32 = 414;
 }

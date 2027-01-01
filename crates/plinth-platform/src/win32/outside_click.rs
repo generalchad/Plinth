@@ -436,6 +436,8 @@ pub(crate) fn is_outside(point: POINT) -> bool {
             || runtime::is_surface_window(root)
             || runtime::is_find_popup_window(window)
             || runtime::is_find_popup_window(root)
+            || runtime::is_overview_popup_window(window)
+            || runtime::is_overview_popup_window(root)
             || runtime::is_page_bar_window(window)
             || runtime::is_page_bar_window(root)
         {

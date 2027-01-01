@@ -257,10 +257,10 @@ says why; the diff already shows what. Run the gates (section 1) first.
   handling goes there, not in a window procedure. This table is the one list
   of which key needs which flag (`fn watched_key` is the source of truth, and
   its `keys_for_*` tests check every row). The
-  hook's flags: `EDITING` (inline rename, focused filter bar, or open Find
-  anything pop-up; consumes every editing key including `Up`, `Down`, and
-  `Shift+Enter`, and an Alt or Win combination cancels rename or blurs the
-  filter bar and passes through), `FILTERING` (combined with `EDITING` while
+  hook's flags: `EDITING` (inline rename, focused filter bar, open Find
+  anything pop-up, or open Desktop overview map; consumes every editing key
+  including `Up`, `Down`, `Tab`/`Shift+Tab`, and `Shift+Enter`, and an Alt or
+  Win combination cancels rename or blurs the filter bar and passes through), `FILTERING` (combined with `EDITING` while
   an inline filter bar has focus so Down/Up navigate matches, Ctrl+F selects
   all, and Alt/Win emit `EditKey::Blur`), `WATCH_SELECTION` (an item is
   selected), `WATCH_PASTE` (a space is current; the name is historical),
@@ -277,7 +277,7 @@ says why; the diff already shows what. Run the gates (section 1) first.
 
   | Flag | Keys |
   |------|------|
-  | `EDITING` | typed keys (AltGr included), Backspace, Delete, Ctrl+Backspace/Delete, Home, End, Left, Right, Ctrl+Left/Right (Shift extends selection), Ctrl+A, Ctrl+C/X/V and Ctrl/Shift+Insert (the text), Ctrl+Z/Y (kept from the desktop, do nothing), Enter, Esc; Alt and Windows cancel (or emit `EditKey::Blur` when `FILTERING` is set) and pass through |
+  | `EDITING` | typed keys (AltGr included), Backspace, Delete, Ctrl+Backspace/Delete, Home, End, Left, Right, Up, Down, Tab / Shift+Tab, Ctrl+Left/Right (Shift extends selection), Ctrl+A, Ctrl+C/X/V and Ctrl/Shift+Insert (the text), Ctrl+Z/Y (kept from the desktop, do nothing), Enter, Esc; Alt and Windows cancel (or emit `EditKey::Blur` when `FILTERING` is set) and pass through |
   | `FILTERING` | paired with `EDITING` when the inline filter bar is focused: Down/Up (`NavKey` into matches), Ctrl+F (select all), Alt/Win (`EditKey::Blur`, passes through) |
   | either watch flag | Enter (open item or unfold folded space), F2, Alt+Enter, Ctrl+A, Esc, F5, the Menu key, Shift+F10, Ctrl+Plus, Ctrl+Minus, Ctrl+0 (zoom; main and keypad) |
   | `WATCH_SELECTION` | Delete, Shift+Delete, Ctrl+C, Ctrl+X |

@@ -11,8 +11,6 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** `C74a`–`C74b` (Cross-space keyboard nav, F-23),
-  `C75a`–`C75c` (Desktop overview map, F-47) in section C.
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
 - **Reserved (do not start without maintainer design):** section D (`R7`,
@@ -95,6 +93,8 @@ Paths are under `crates/`.
 | Clickable lens breadcrumbs | `plinth-platform/src/render/d2d/breadcrumbs.rs`, `plinth-app/src/app/lens_breadcrumbs.rs` |
 | Light and dark theme pairs | `plinth-app/src/app/view/theme_pair.rs` |
 | Find anything global search pop-up | `plinth-core/src/search.rs`, `plinth-app/src/app/find.rs`, `plinth-platform/src/render/find_popup.rs`, `plinth-platform/src/render/d2d/find_popup.rs`, `plinth-platform/src/win32/find_popup.rs`, `plinth-platform/src/win32/runtime/ui_find.rs` |
+| Desktop overview map | `plinth-core/src/overview.rs`, `plinth-app/src/app/overview.rs`, `plinth-platform/src/render/overview.rs`, `plinth-platform/src/render/d2d/overview.rs`, `plinth-platform/src/win32/overview.rs`, `plinth-platform/src/win32/runtime/ui_overview.rs` |
+| Cross-space keyboard navigation | `plinth-core/src/nav.rs`, `plinth-app/src/app/nav.rs`, `plinth-platform/src/win32/keyboard.rs` |
 | Dragging Details header or dividers | `plinth-app/src/app/columns.rs` |
 | Selection, arrow keys, type-to-select | `plinth-app/src/app/selection.rs` |
 | Group names and membership (pure) | `plinth-app/src/grouping.rs` |
@@ -349,21 +349,6 @@ with `ShortcutSource { Shell, File, Custom }`); drops go through
     and update `CONTEXT.md`, `README.md`, `ROADMAP.md` section 7, and
     `CHANGELOG.md`. **[needs human]** check side-by-side with Explorer at
     100 % and 150 %, light and dark.
-
-### Desktop overview map (ROADMAP M6, F-47, D67)
-
-- [ ] **C75b (platform). Native D2D desktop overview overlay window.**
-  Add `render/d2d/overview.rs` and `win32/overview.rs` (topmost
-  never-activated D2D popup following Plinth's dark/light/accent theme,
-  pointer click/drag/hover, page pills, keyboard hook routing, and `Event::Overview`
-  / `Ui` overview methods).
-- [ ] **C75c (app, config, settings). Wire Desktop overview map & hotkey.** After:
-  C75b. Add `app/overview.rs` session state, tray **Desktop overview…** and
-  `Plinth ▸` entries, configurable global hotkey (**Desktop overview**), click
-  to switch page & focus/reveal space, live drag to reposition spaces across
-  monitors in one Undo (respecting desktop/space lock), page-pill switching,
-  and `Esc`/outside-click dismissal. Update `CONTEXT.md`, `ROADMAP.md`,
-  `README.md`, and `CHANGELOG.md`. **[needs human]** verify section V row.
 
 ## T. Animations (ROADMAP D12, D13, F-33)
 
@@ -702,6 +687,7 @@ sorting, and double-click folding cleanly.
 | C26 (F-19, D38) | Mixed-DPI unplug/replug, primary change, rearrange, sleep/wake (takeover on/off): spaces park ("Disconnected monitor") and restore cleanly with no drift/undo; `Position ▸ Monitor` & Settings Monitor; Debug simulator & expanded Monitors table. |
 | C27c (F-20, D39) | Tray/Settings snapshot & full backup (`snapshots\` folder), restore diff + missing-item report (never deletes/overwrites), single Undo, Desktop lock greys Restore, automatic `auto-*` snapshots capped at 10. |
 | C28 (F-12, D40) | Multi-monitor named pages (`Work`/`Gaming`), move space between pages + `Pin to all pages`, floating switcher bar (arrows/pills/wheel), tray/hotkeys, optional swipe/tilt gesture, `Instant`/`Fade`/`Fly` transitions, Undo page delete, restart persistence. |
+| C75c (Desktop overview, F-47) | Open **Desktop overview…** from the tray, space `Plinth ▸` submenu, and a bound **Desktop overview** hotkey (over another app, light/dark, 100 %/150 %, single and multi-monitor including negative coordinates): verify monitors render proportionally with clear names, page pills switch pages live without closing, parked spaces appear in the bottom Parked tray when a monitor is disconnected, clicking (or `Arrows`/`Tab` + `Enter`) a space reveals/unfolds/focuses it and closes the map, dragging an unlocked miniature within or across monitors (or from Parked onto a monitor) previews a live ghost and commits in one **Undo**, locked spaces and desktop lock refuse drags, and `Esc` or clicking outside dismisses cleanly. |
 | C29c, C29d (F-21, D41) | Rules Settings page (add/reorder/edit/delete/missing target/Cancel). Disposable desktop (takeover on/off): existing files untouched; new files route by ext/glob/age (moves into lens, shortcuts into space), skip partial/locked downloads, manual review + snapshot + Undo/Redo. |
 | C61e, C61f (D54, F-103) | `Organize desktop…` review (light/dark, 100 %/150 %, negative monitor coords, live layout previews, clash leaves file loose, Cancel leaves no folder, one Undo/Redo, cross-drive cancel leaves original). First-run offer once only for >10 eligible files (No default; never repeats). |
 | C62a, C62b, C62d, C65, C66, C68, C69 (D58, D62) | `New collection…` three-pane window: themes/broad-first/installed-only, Steam/Epic/GOG games once with icons (on a PC with Epic Games Launcher `.item` manifests and GOG / GOG Galaxy titles installed, verify Epic `.url` shortcuts launch via Epic, GOG `.lnk` shortcuts launch with arguments/working dir and show `goggame-<id>.ico` or `.exe` icon, DLC/Unreal Engine are excluded, and Start menu twins are not duplicated), per-collection checked persistence + live preview (scaling large sets, icon tint), default views (`Games`=List, others=icons), Shelf/Sidebar/Grid fit vs Spotlight large, `Folders` theme (real-file lens preview, no OneDrive hydration, existing-lens note, moved Downloads). |

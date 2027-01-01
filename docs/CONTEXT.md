@@ -530,6 +530,14 @@ visible pages per scope.
   the desktop layer).
 - `ZoomBar` (`win32/zoom_bar.rs`, `render/zoom_bar.rs`) is a topmost
   non-activating pop-up using the active space's theme.
+- **Desktop overview map (`plinth-core/src/overview.rs`, `render/overview.rs`,
+  `render/d2d/overview.rs`, `win32/overview.rs`, `app/overview.rs`, F-47,
+  D67):** topmost never-activated Direct2D overlay projecting all connected
+  monitors proportionally (plus a Parked tray for disconnected-monitor spaces)
+  with clickable per-monitor page pills, scaled miniature spaces (fold, lock,
+  lens, and tab-group indicators), live drag-to-move across monitors committed
+  in one Undo entry (respecting desktop, space, and template locks), keyboard
+  navigation (`Arrows`/`Tab`/`Enter`/`Esc`), and outside-click dismissal.
 
 ### Native UI (`ui.rs`, `win32/settings_window/`, `win32/debug_window/`)
 

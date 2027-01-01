@@ -23,6 +23,7 @@ pub(crate) mod lamp_spans;
 pub(crate) mod math;
 pub mod noise;
 pub(crate) mod opacity;
+pub mod overview;
 pub mod page_bar;
 pub(crate) mod privacy;
 pub mod scene;
@@ -42,6 +43,7 @@ pub use d2d::{
 };
 pub use find_popup::{FindPopup, FindPopupRow};
 pub use guides::GuidesVisual;
+pub use overview::OverviewPopup;
 pub use page_bar::{PageBar, PageBarItem};
 pub use scene::{
     ColumnAlign, DetailsColumnKind, DetailsColumnVisual, DetailsView, DropInto, FilterBarVisual,

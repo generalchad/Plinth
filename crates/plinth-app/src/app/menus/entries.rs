@@ -606,6 +606,7 @@ pub(super) fn plinth_menu(visibility: MenuEntry, arrange: MenuEntry) -> MenuEntr
     entries.extend([
         MenuEntry::Separator,
         arrange,
+        menu_item(MenuId::Overview, "Desktop overview\u{2026}"),
         menu_item(MenuId::Settings, "Settings\u{2026}"),
         visibility,
         menu_item(MenuId::Exit, "Exit Plinth"),
@@ -740,6 +741,7 @@ pub(super) fn tray_menu_entries(
     entries.push(arrange);
     entries.push(snapshots_menu());
     entries.push(pages);
+    entries.push(menu_item(MenuId::Overview, "Desktop overview\u{2026}"));
     entries.extend([
         MenuEntry::Separator,
         update_menu_entry(ready_version),

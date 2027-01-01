@@ -34,6 +34,7 @@ mod item;
 mod label_lines;
 mod label_widths;
 mod new_dot;
+mod overview;
 mod page_bar;
 #[cfg(test)]
 pub(crate) mod png;
@@ -61,6 +62,7 @@ pub(crate) use glyph::rasterize;
 pub(crate) use guides::render_guides;
 pub(crate) use item::ItemText;
 pub(crate) use label_widths::{measure_label_widths, measure_title_width};
+pub(crate) use overview::{OverviewDrawState, OverviewPainter};
 pub(crate) use page_bar::PageBarPainter;
 pub use prepared::PreparedScene;
 pub(crate) use snapshot::{Snapshot, render_snapshot};

@@ -696,6 +696,7 @@ impl App {
             MenuId::AutoArrangeAll => self.auto_arrange_all_spaces(ui),
             MenuId::FoldAllSpaces => self.fold_all_spaces(ui, true),
             MenuId::UnfoldAllSpaces => self.fold_all_spaces(ui, false),
+            MenuId::Overview => self.toggle_overview(ui),
             MenuId::Exit => self.exit(ui),
             _ => return false,
         }

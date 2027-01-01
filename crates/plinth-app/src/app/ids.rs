@@ -302,10 +302,12 @@ pub(crate) enum MenuId {
     UnfoldAllSpaces = 133,
     /// Space Sort by submenu: arrange items onto the space's grid.
     ArrangeSpace = 134,
+    /// Tray and `Plinth` submenu: toggle the interactive Desktop overview map (F-47, D67).
+    Overview = 135,
 }
 
 impl MenuId {
-    pub(crate) const ALL: [Self; 115] = [
+    pub(crate) const ALL: [Self; 116] = [
         Self::Fold,
         Self::Lock,
         Self::NewSpace,
@@ -421,6 +423,7 @@ impl MenuId {
         Self::FoldAllSpaces,
         Self::UnfoldAllSpaces,
         Self::ArrangeSpace,
+        Self::Overview,
     ];
 
     pub(crate) fn from_id(id: u32) -> Option<Self> {

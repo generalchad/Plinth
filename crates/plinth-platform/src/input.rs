@@ -352,6 +352,21 @@ pub enum FindPopupEvent {
     Click { index: usize, shift: bool },
 }
 
+/// Input from the interactive Desktop overview map overlay (ROADMAP F-47, D67).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OverviewEvent {
+    /// Clicked a miniature space card to jump to and focus it.
+    ClickSpace(SpaceId),
+    /// Clicked a monitor header page pill to switch desktop pages live.
+    ClickPage(plinth_core::PageId),
+    /// Dragged an unlocked miniature space to a desktop rectangle and monitor.
+    DragSpace {
+        id: SpaceId,
+        rect: plinth_core::Rect,
+        monitor: Option<plinth_core::MonitorId>,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event {
     /// The runtime is ready; create space windows now.
@@ -491,6 +506,8 @@ pub enum Event {
     },
     /// A click on a match row in the Find anything pop-up (ROADMAP F-87).
     FindPopup(FindPopupEvent),
+    /// A click or miniature drag in the Desktop overview map (ROADMAP F-47, D67).
+    Overview(OverviewEvent),
     /// The color picker's recent colors changed after a pick, most recent
     /// first (see `Ui::set_recent_colors`). Save them.
     RecentColors(Vec<plinth_core::theme::Color>),
