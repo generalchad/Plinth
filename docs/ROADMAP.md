@@ -144,7 +144,12 @@ A native, lightweight, offline Windows desktop organizer that:
   declarative `Recipe` rows, and `.plinth-effect.toml` effect packs load from
   `effects/` (stored by file name, falling back to `Fade`/`Roll` with a
   warning if missing, excluded from Fold unless Roll-compatible; examples in
-  `assets/effects/`). Planned: GPU flames spike (`T32`).
+  `assets/effects/`). On Windows 11 composition spaces, Burn renders flames on
+  the GPU onto a click-through `WS_EX_LAYERED | WS_EX_TRANSPARENT |
+  WS_EX_NOREDIRECTIONBITMAP` composition overlay (verified click-through via
+  `WindowFromPoint` on Win11) in smoke → flames (+ sparks + 6×scale 60%
+  Gaussian bloom) → ash order, keeping the CPU `LayeredOverlay` fallback on
+  Windows 10 and accent spaces.
 
 - **D13. Graceful startup and exit.** Startup plays Startup's In staggered;
   exit plays Startup's Out in reverse reading order, capped at `EXIT_LIMIT`
@@ -595,8 +600,8 @@ what's new dots (`F-88`), step aside while presenting (`F-89`), theme pairs
 Remaining:
 1. Hover opacity (`F-32`).
 2. Title bar style (`F-28`: hidden/hover-only/always, alignment, size).
-3. Remaining animation work: GPU flames & heat haze (`T32`, `T33`) and
-   item glide (`T49`). Smoke (debug-only) is built (check pending).
+3. Remaining animation work: heat haze (`T33`) and item glide (`T49`). GPU
+   flames (Win11) and Smoke (debug-only) are built (check pending).
 4. Blurred spaces beyond DWM's 8 px corners (evaluating `T1` composition and
    `T22` own-blur spikes).
 

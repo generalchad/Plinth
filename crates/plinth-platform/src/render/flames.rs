@@ -59,17 +59,17 @@ const TAPER: f32 = 0.6;
 const NECK: f32 = 0.45;
 /// The sway: waves along a flame's height, radians per second, and the
 /// swing at the tip as a share of its width.
-const SWAY_WAVES: f32 = 4.5;
-const SWAY_RATE: f32 = 7.0;
-const SWAY_SHARE: f32 = 0.3;
+pub(crate) const SWAY_WAVES: f32 = 4.5;
+pub(crate) const SWAY_RATE: f32 = 7.0;
+pub(crate) const SWAY_SHARE: f32 = 0.3;
 /// The heat across a flame falls off toward its tip as `(1 - up)^TIP_FALLOFF`,
 /// and a flame's own heat brightens it by up to `HEAT_BRIGHTNESS`.
 const TIP_FALLOFF: f32 = 0.8;
 const HEAT_BRIGHTNESS: f32 = 0.4;
 /// Below this heat a pixel stays clear.
-const HEAT_CUTOFF: f32 = 0.02;
+pub(crate) const HEAT_CUTOFF: f32 = 0.02;
 /// How fast turbulence scrolls upward through a tongue, in 96-DPI pixels/s.
-const RISE_PX_PER_S: f32 = 120.0;
+pub(crate) const RISE_PX_PER_S: f32 = 120.0;
 /// Maximum factor turbulence (`0.45 + 1.1 * n`) can multiply heat by.
 const MAX_TURBULENCE: f32 = 1.55;
 
@@ -87,7 +87,7 @@ const SPARK_ORDER_SHARE: f32 = 0.23;
 const SPARK_DRIFT_RATE: f32 = 3.0;
 const SPARK_DRIFT_SHARE: f32 = 0.6;
 /// Streak integration step in seconds (`1 / 60` s, scaled for crisp visibility).
-const SPARK_STREAK_SECONDS: f32 = 1.0 / 60.0;
+pub(crate) const SPARK_STREAK_SECONDS: f32 = 1.0 / 60.0;
 /// Share of sparks that flare brightly once along their climb, and flare span.
 const FLARE_SALT: u32 = 0xF1A2_E5A1;
 const FLARE_SHARE: f32 = 0.15;
@@ -103,7 +103,7 @@ const FIRE_RAMP: [(f32, (f32, f32, f32)); 4] = [
     (1.0, (255.0, 250.0, 190.0)),
 ];
 /// Fire's opacity per unit of heat: fully opaque from 1 / `FIRE_ALPHA_GAIN`.
-const FIRE_ALPHA_GAIN: f32 = 1.6;
+pub(crate) const FIRE_ALPHA_GAIN: f32 = 1.6;
 /// Quarter-resolution glow around flames: downsample block, separable box-blur
 /// radius in quarter cells (2 passes), and additive brightness gain.
 const GLOW_STEP: u32 = 4;
@@ -622,7 +622,7 @@ fn mix_swar(a: u32, b: u32, w: u32) -> u32 {
 }
 
 /// Returns how many sparks (0..=2) `tongue` throws from `noise::random(seed, col)`.
-fn spark_count(tongue: &Tongue) -> u32 {
+pub(crate) fn spark_count(tongue: &Tongue) -> u32 {
     let pick = noise::random(tongue.seed, tongue.col);
     (pick * f32::from(SPARK_MAX_PER_TONGUE as u16 + 1))
         .floor()
@@ -631,15 +631,15 @@ fn spark_count(tongue: &Tongue) -> u32 {
 
 /// Evaluates one spark's `(along, x, y, vx, vy, heat, flare)` state at `time`.
 #[derive(Clone, Copy)]
-struct SparkState {
-    x: f32,
-    y: f32,
-    vx: f32,
-    vy: f32,
-    color: u32,
+pub(crate) struct SparkState {
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) vx: f32,
+    pub(crate) vy: f32,
+    pub(crate) color: u32,
 }
 
-fn spark_state(tongue: &Tongue, slot: u32, time: f32) -> SparkState {
+pub(crate) fn spark_state(tongue: &Tongue, slot: u32, time: f32) -> SparkState {
     let spark_id = tongue
         .col
         .wrapping_mul(SPARK_MAX_PER_TONGUE + 1)
@@ -739,7 +739,7 @@ pub(crate) fn fire(heat: f32) -> u32 {
 }
 
 /// `FIRE_RAMP`'s color at `heat` (0 to 1), straight color.
-fn fire_color(heat: f32) -> (f32, f32, f32) {
+pub(crate) fn fire_color(heat: f32) -> (f32, f32, f32) {
     let upper = FIRE_RAMP
         .iter()
         .position(|(at, _)| heat < *at)

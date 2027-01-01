@@ -11,7 +11,7 @@ checks still awaiting a person.
 - **With a screen / clean VMs:** section V's human test compendium, `O12`
   (fresh desktop on clean Windows 10/11 VMs), `B49` (picker timings), `O11`
   (idle wake-ups), and `L1` (logged drag formats).
-- **Ready features:** section T's `T32`–`T33` (GPU flames/heat haze) and `T49`
+- **Ready features:** section T's `T33` (Burn heat haze) and `T49`
   (item glide).
 - **Bugs & debt (section P):** `P12a`/`P26a` (on-screen checks first), `P18`
   (harness capture), `P38` (off-thread save standby).
@@ -387,22 +387,8 @@ with zero paint-path allocations; window orchestration is
     lag/seams, and idle CPU/GPU. Record findings and update D12 (delete example
     if keeping Windows' blur).
 
-- [ ] **T32. Flames on the GPU on Windows 11 (platform).** **[needs human]**
-  Paired with a senior reviewer. Keep the overlay draw order: smoke, flames,
-  ash.
-  - **Step 1 (spike):** build overlay with `WS_EX_LAYERED | WS_EX_TRANSPARENT |
-    WS_EX_NOREDIRECTIONBITMAP` and a composition target (`win32/composition.rs`);
-    verify clicks pass through with `scripts/zorder.ps1`. If not, record in D12
-    and delete `T32`/`T33`.
-  - **Step 2:** draw teardrop tongues via Direct2D into a composition surface
-    with seeded 256×256 scrolling noise, `CLSID_D2D1TableTransfer` heat ramp,
-    and `D2D1_PRIMITIVE_BLEND_ADD`.
-  - **Step 3:** add bloom pass (`CLSID_D2D1GaussianBlur`, std dev 6×scale, 60%
-    opacity).
-  - **Step 4:** keep CPU overlay fallback on Win10/accent, sharing `flames::tongues`.
-
-- [ ] **T33. Heat haze (platform).** **[needs human]** After `T32`, on
-  composition spaces only (`ID2D1DeviceContext`). Displace space contents via
+- [ ] **T33. Heat haze (platform).** **[needs human]** On composition spaces
+  only (`ID2D1DeviceContext`). Displace space contents via
   `CLSID_D2D1DisplacementMap` using scrolling noise, strongest `HAZE_PX` (20)
   above the burning edge and gone past 60 px (scale 4×scale px).
 
@@ -679,6 +665,7 @@ sorting, and double-click folding cleanly.
 | T17–T48, B54 (Burn) | Burn on Startup/Delete (all backdrops, 100 %/150 %/200 %): uneven Dijkstra spread + holes, turbulent flames (under other apps unless `--on-top`), glowing curling char edge, flickering paper light, flaring sparks, tumbling ash, leaning smoke plume, soft halo, Detail/seed variation, reversible edge, 0.5 s pace at 250 ms, no leftover window/pixels, multi-space burn stays synchronized. |
 | T40 (Effect packs) | Copy `assets/effects/pixel-sweep.plinth-effect.toml` and `assets/effects/bouncy-roll.plinth-effect.toml` into the profile's `effects` folder: both appear in Startup/Delete (and Debug), only `Bouncy roll` appears in Fold, Detail/Direction enable as used, each plays in, plays out, and reverses mid-play cleanly at 100 %/150 % and ¼× speed; deleting a selected file logs a warning and falls back to Fade (or Roll on Fold). |
 | T45 (Smoke, debug-only) | Choose Smoke from `--debug`'s Animation settings box (verify Settings leaves it out unless already chosen) and play Startup/Delete across backdrops at 100 %/150 % and ¼× speed: the space sublimates into tinted plumes rising past its frame under other apps (above `--on-top` spaces), title and items fly on the current and land in place with no blink or doubling on show handoff, Detail varies the plumes, mid-play reversal retraces the same wisps, no overlay window lingers after completion/delete/quit, and desktop-hosted spaces smoke without the overlay. |
+| T32 (GPU flames) | On Windows 11 with composition active (100 %/150 % and ¼× speed, all backdrops, multi-space burn): Burn flames render smoothly with soft bloom halo, exact smoke → flames → ash order, live drag/retarget tracking, proper z-order below other apps (and above `--on-top` spaces), and click-through verified by `scripts/zorder.ps1`; verify CPU fallback still renders identically on Windows 10 or with Transparency effects off. |
 
 ### Settings window & packs
 
@@ -740,7 +727,6 @@ sorting, and double-click folding cleanly.
 One line per issue noticed but not fixed: file, symptom, suggested task.
 
 - Explorer measurement helper (P14b, 2026-11-11): UI Automation + `ShellFolderView` + `SetWindowPos` could script Explorer cell/width comparisons in `OnScreen.psm1`.
-- Burn flame shading (2026-11-15): ~0.6 ms/frame CPU shading on a 1200×900 space (multiplies across spaces). Move to GPU (`T32`) or worker thread.
 - `app/files.rs` `prune_missing` and `drag_item_out` (2026-12-16): read items / `Path::exists` on the UI thread, stalling on disconnected shares (P52's family). Route through `App::request_item_facts` once delayed removal is accepted.
 - `Command::SetSpaceView` (2026-12-20): previewing **Keep sorted** or another sort immediately reorders normal-space items; Cancel restores only the choice, and an unrelated save writes the new order. Decide whether to snapshot order or defer sort until Apply.
 - Offline items (`D3`, 2026-11-16): unreachable drive/share items render identically to live ones with a generic icon. Decide whether to dim/badge them and note offline status in info tips.

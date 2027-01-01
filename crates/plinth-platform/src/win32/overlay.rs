@@ -11,8 +11,10 @@ use windows::Win32::Foundation::HWND;
 use crate::render::{Mask, Play, TransitionFrame, Way};
 use crate::win32::black_hole_overlay::BlackHoleOverlay;
 use crate::win32::flame_overlay::FlameOverlay;
+use crate::win32::gpu_flame_overlay::GpuFlameOverlay;
 use crate::win32::lamp_overlay::LampOverlay;
 use crate::win32::smoke_overlay::SmokeOverlay;
+use crate::win32::space_window;
 
 /// Which overlay an effect draws on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +54,7 @@ fn kind_for(effect: Effect) -> Option<OverlayKind> {
 /// all, when it ends.
 pub(crate) enum Overlay {
     Flames(Box<FlameOverlay>),
+    GpuFlames(Box<GpuFlameOverlay>),
     Smoke(Box<SmokeOverlay>),
     Lamp(LampOverlay),
     BlackHole(BlackHoleOverlay),
@@ -69,9 +72,17 @@ impl Overlay {
         folded: Option<Rect>,
     ) -> Option<Self> {
         match play.effect.builtin().and_then(kind_for)? {
-            OverlayKind::Flames => FlameOverlay::create(owner, rect, dpi, play.detail, play.seed)
-                .map(Box::new)
-                .map(Self::Flames),
+            OverlayKind::Flames => {
+                if space_window::uses_composition(owner)
+                    && let Some(gpu) =
+                        GpuFlameOverlay::create(owner, rect, dpi, play.detail, play.seed)
+                {
+                    return Some(Self::GpuFlames(Box::new(gpu)));
+                }
+                FlameOverlay::create(owner, rect, dpi, play.detail, play.seed)
+                    .map(Box::new)
+                    .map(Self::Flames)
+            }
             OverlayKind::Smoke => SmokeOverlay::create(owner, rect, play.detail, play.seed)
                 .map(Box::new)
                 .map(Self::Smoke),
@@ -120,7 +131,7 @@ impl Overlay {
                 smoke.refresh_snapshot(owner);
                 true
             }
-            Self::Flames(_) | Self::BlackHole(_) => false,
+            Self::Flames(_) | Self::GpuFlames(_) | Self::BlackHole(_) => false,
         };
         if refreshed && let Some((frame, time)) = redraw {
             self.draw(frame, time);
@@ -132,6 +143,11 @@ impl Overlay {
     pub(crate) fn draw(&mut self, frame: &TransitionFrame, time: f32) -> bool {
         match self {
             Self::Flames(flames) => {
+                if let Mask::Burn { gone, .. } = frame.mask {
+                    flames.draw(gone, time);
+                }
+            }
+            Self::GpuFlames(flames) => {
                 if let Mask::Burn { gone, .. } = frame.mask {
                     flames.draw(gone, time);
                 }
@@ -148,6 +164,7 @@ impl Overlay {
     pub(crate) fn follow(&mut self, rect: Rect) -> bool {
         match self {
             Self::Flames(flames) => flames.follow(rect),
+            Self::GpuFlames(flames) => flames.follow(rect),
             Self::Smoke(smoke) => smoke.follow(rect),
             Self::Lamp(lamp) => lamp.follow(rect),
             Self::BlackHole(hole) => hole.follow(rect),

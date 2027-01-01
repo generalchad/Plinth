@@ -28,14 +28,20 @@ use windows::UI::Composition::{
     CompositionEffectFactory, CompositionGraphicsDevice, CompositionRoundedRectangleGeometry,
     CompositionStretch, CompositionSurfaceBrush, Compositor, ContainerVisual, SpriteVisual,
 };
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::System::WinRT::Composition::{ICompositorDesktopInterop, ICompositorInterop};
+use windows::Win32::Foundation::{HWND, POINT, RECT, SIZE};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, ID2D1Device, ID2D1DeviceContext,
+};
+use windows::Win32::System::WinRT::Composition::{
+    ICompositionDrawingSurfaceInterop, ICompositionGraphicsDeviceInterop,
+    ICompositorDesktopInterop, ICompositorInterop,
+};
 use windows::Win32::System::WinRT::{
     CreateDispatcherQueueController, DQTAT_COM_STA, DQTYPE_THREAD_CURRENT, DispatcherQueueOptions,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetClientRect;
 use windows::core::{HSTRING, Interface};
-use windows_numerics::{Vector2, Vector3};
+use windows_numerics::{Matrix3x2, Vector2, Vector3};
 
 use plinth_core::theme::Backdrop;
 
@@ -354,6 +360,112 @@ impl SpaceVisuals {
             }
         }
         Ok(())
+    }
+}
+
+/// A click-through composition overlay window's visual tree: one root
+/// `SpriteVisual` backed by a `CompositionDrawingSurface` on the UI thread's
+/// `Compositor` (ROADMAP D12, GPU flames).
+pub(crate) struct OverlayVisuals {
+    surface: ICompositionDrawingSurfaceInterop,
+    graphics: ICompositionGraphicsDeviceInterop,
+    drawing: Option<ID2D1DeviceContext>,
+    size: (u32, u32),
+    _sprite: SpriteVisual,
+    _surface: CompositionDrawingSurface,
+    _target: DesktopWindowTarget,
+}
+
+impl OverlayVisuals {
+    /// Attaches a composition visual tree to `window` at `size` physical pixels.
+    ///
+    /// # Safety
+    /// `window` is a live popup window on this thread created with
+    /// `WS_EX_NOREDIRECTIONBITMAP`.
+    pub(crate) unsafe fn create(window: HWND, size: (u32, u32)) -> Result<Self, PlatformError> {
+        let size = (size.0.max(1), size.1.max(1));
+        let (compositor, graphics) = COMPOSITION
+            .with(|cell| {
+                cell.borrow()
+                    .as_ref()
+                    .map(|c| (c.compositor.clone(), c.graphics.clone()))
+            })
+            .ok_or(PlatformError::NotRunning)?;
+        let interop: ICompositorDesktopInterop = compositor.cast()?;
+        // SAFETY: caller's contract — live `WS_EX_NOREDIRECTIONBITMAP` window.
+        let target = unsafe { interop.CreateDesktopWindowTarget(window, false)? };
+        let surface = drawing_surface(&graphics)?;
+        let surface_interop: ICompositionDrawingSurfaceInterop = surface.cast()?;
+        // SAFETY: resizing a freshly created surface outside any draw.
+        unsafe {
+            surface_interop.Resize(SIZE {
+                cx: size.0 as i32,
+                cy: size.1 as i32,
+            })?;
+        }
+        let sprite = compositor.CreateSpriteVisual()?;
+        sprite.SetSize(Vector2::new(size.0 as f32, size.1 as f32))?;
+        sprite.SetBrush(&surface_brush(&compositor, &surface)?)?;
+        target.SetRoot(&sprite)?;
+        let graphics_interop: ICompositionGraphicsDeviceInterop = graphics.cast()?;
+        Ok(Self {
+            surface: surface_interop,
+            graphics: graphics_interop,
+            drawing: None,
+            size,
+            _sprite: sprite,
+            _surface: surface,
+            _target: target,
+        })
+    }
+
+    /// Returns the shared Direct2D device backing this composition surface.
+    pub(crate) fn device(&self) -> Result<ID2D1Device, PlatformError> {
+        // SAFETY: live composition graphics device.
+        Ok(unsafe { self.graphics.GetRenderingDevice()? }.cast()?)
+    }
+
+    /// Begins a draw on the overlay's surface, clipping to its sub-rect in the
+    /// composition atlas and returning `(context, origin)`.
+    pub(crate) fn begin_draw(&mut self) -> windows::core::Result<(ID2D1DeviceContext, Vector2)> {
+        let mut offset = POINT::default();
+        // SAFETY: `offset` is a valid out-pointer; `end_draw` closes the draw.
+        let context: ID2D1DeviceContext = unsafe { self.surface.BeginDraw(None, &mut offset)? };
+        let origin = Vector2::new(offset.x as f32, offset.y as f32);
+        // SAFETY: active draw on `context`; clip keeps `Clear` inside our atlas slot.
+        unsafe {
+            context.SetDpi(96.0, 96.0);
+            context.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            context.SetTransform(&Matrix3x2::identity());
+            context.PushAxisAlignedClip(
+                &windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F {
+                    left: origin.X,
+                    top: origin.Y,
+                    right: origin.X + self.size.0 as f32,
+                    bottom: origin.Y + self.size.1 as f32,
+                },
+                D2D1_ANTIALIAS_MODE_ALIASED,
+            );
+        }
+        self.drawing = Some(context.clone());
+        Ok((context, origin))
+    }
+
+    /// Flushes and closes the active surface draw.
+    pub(crate) fn end_draw(&mut self) -> windows::core::Result<()> {
+        // SAFETY: closes the draw `begin_draw` opened.
+        unsafe {
+            let flushed = match self.drawing.take() {
+                Some(context) => {
+                    context.SetTransform(&Matrix3x2::identity());
+                    context.PopAxisAlignedClip();
+                    context.Flush(None, None)
+                }
+                None => Ok(()),
+            };
+            let ended = self.surface.EndDraw();
+            flushed.and(ended)
+        }
     }
 }
 

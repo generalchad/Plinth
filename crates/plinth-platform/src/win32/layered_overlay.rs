@@ -504,7 +504,7 @@ impl Drop for LayeredOverlay {
 /// drew over every application (seen 2026-10-22). A topmost owner (`--on-top`,
 /// Peek, Win+D shield) needs a topmost overlay, or it would land below the
 /// space it belongs to.
-fn position_above_owner(window: HWND, owner: HWND, show: bool) {
+pub(crate) fn position_above_owner(window: HWND, owner: HWND, show: bool) {
     // SAFETY: both are live windows, `owner` from `create` and `window` made
     // on this thread with `DefWindowProcW`, so SetWindowPos does not re-enter
     // the app.
@@ -549,7 +549,7 @@ fn position_above_owner(window: HWND, owner: HWND, show: bool) {
 ///
 /// # Safety
 /// `window` is a live window.
-fn is_topmost(window: HWND) -> bool {
+pub(crate) fn is_topmost(window: HWND) -> bool {
     // SAFETY: a plain style query on a live window.
     let style = unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
     WINDOW_EX_STYLE(style).contains(WS_EX_TOPMOST)

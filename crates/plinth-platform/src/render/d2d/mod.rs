@@ -25,6 +25,7 @@ mod frame;
 mod frame_spec;
 mod geometry;
 mod glyph;
+pub(crate) mod gpu_flames;
 mod graphics;
 mod guides;
 mod item;

@@ -40,6 +40,7 @@ mod frame_clock;
 pub(crate) mod game_stores;
 pub(crate) mod glyphs;
 pub(crate) mod gog;
+mod gpu_flame_overlay;
 mod guide_overlay;
 mod hook_thread;
 pub(crate) mod hotkey;

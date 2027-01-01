@@ -496,8 +496,13 @@ visible pages per scope.
   via `draw_name`.
 - Animations compute pure frame math in `render/`, apply dirty-band updates
   (Burn cells/margins/flames scale with DPI), and use `win32/overlay.rs` for
-  beyond-window art. Magic lamp starts its clock after snapshot prep and keeps
-  the space/overlay handoff overlap-free. Experimental effects marked
+  beyond-window art. On Windows 11 composition spaces, Burn renders flames on
+  the GPU (`win32/gpu_flame_overlay.rs`, `render/d2d/gpu_flames.rs`) onto a
+  click-through `OverlayVisuals` surface (smoke → additive Direct2D teardrop
+  tongues with seeded 256×256 scrolling noise, `CLSID_D2D1TableTransfer` fire ramp, and
+  Gaussian bloom → ash), falling back to CPU `win32/flame_overlay.rs` on
+  Windows 10 and accent spaces. Magic lamp starts its clock after snapshot prep
+  and keeps the space/overlay handoff overlap-free. Experimental effects marked
   `debug_only` (Smoke) stay out of Settings unless already chosen while
   remaining selectable in `--debug`, and hand their flying title/item sprites
   back to the window without a gap on show completion.
