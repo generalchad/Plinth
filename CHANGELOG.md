@@ -9,6 +9,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Previewing **Keep sorted** or another sort rule in Settings no longer overwrites a normal space's saved item order on Cancel or during an unrelated save; Cancel restores the original order and positions (including after toggling **Keep sorted** on and back off), while committed reorders outside Settings survive Cancel.
 - Post-drag, post-lens-drop, clipboard-cut, shell-menu, and debug missing-item checks now verify files on the background worker instead of calling `Path::exists` / `file_is_gone` on the UI thread, preventing stalls when a network share drops.
 - Measuring guides now wait 80 ms before appearing on a drag or resize so quickly double-clicking a title bar to fold never flashes them.
 

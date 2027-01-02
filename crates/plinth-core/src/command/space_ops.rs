@@ -471,6 +471,20 @@ impl Desktop {
         })
     }
 
+    pub(super) fn apply_restore_item_order(
+        &mut self,
+        id: SpaceId,
+        order: &[(crate::id::ItemId, Point)],
+    ) -> CommandOutcome {
+        self.with_space(id, |space| {
+            if space.is_lens() {
+                return CommandOutcome::Rejected;
+            }
+            space.apply_item_order(order);
+            CommandOutcome::Applied
+        })
+    }
+
     pub(super) fn apply_toggle_lock(&mut self, id: SpaceId) -> CommandOutcome {
         self.with_space(id, |space| {
             space.locked = !space.locked;

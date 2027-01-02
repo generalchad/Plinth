@@ -252,6 +252,13 @@ pub enum Command {
         id: SpaceId,
         settings: Box<SpaceSettings>,
     },
+    /// Restores a normal space's item order and positions without re-sorting,
+    /// used when cancelling a Settings sort preview or temporarily swapping
+    /// committed state for a save. Rejected on lenses.
+    RestoreItemOrder {
+        id: SpaceId,
+        order: Vec<(ItemId, Point)>,
+    },
     ToggleLock {
         id: SpaceId,
     },
@@ -568,6 +575,7 @@ impl Desktop {
             Command::SetSpaceSettings { id, settings } => {
                 self.apply_set_space_settings(id, *settings)
             }
+            Command::RestoreItemOrder { id, order } => self.apply_restore_item_order(id, &order),
             Command::RestoreSpaces { spaces } => self.apply_restore_spaces(spaces, layout),
             Command::ToggleLock { id } => self.apply_toggle_lock(id),
             Command::ToggleFold { id } => self.apply_toggle_fold(id),
@@ -4466,6 +4474,86 @@ mod tests {
                 bounds,
             ),
             CommandOutcome::NotFound
+        );
+    }
+
+    #[test]
+    fn restore_item_order_restores_positions_and_bypasses_locks() {
+        let mut desktop = Desktop::new();
+        let bounds = Rect::new(0, 0, 1920, 1080);
+        let id = desktop.add_space("Work", Rect::new(0, 0, 320, 240));
+        assert!(
+            desktop
+                .apply(
+                    Command::AddItem {
+                        space: id,
+                        path: "C:/a.txt".into(),
+                        facts: ItemFacts::default(),
+                    },
+                    bounds,
+                )
+                .is_applied()
+        );
+        assert!(
+            desktop
+                .apply(
+                    Command::AddItem {
+                        space: id,
+                        path: "C:/b.txt".into(),
+                        facts: ItemFacts::default(),
+                    },
+                    bounds,
+                )
+                .is_applied()
+        );
+        let original = desktop.space(id).unwrap().item_order();
+        let reversed: Vec<_> = original.iter().copied().rev().collect();
+        let rev_before = desktop.space(id).unwrap().items_revision();
+
+        let lens = desktop.next_space_id();
+        assert!(
+            desktop
+                .apply(
+                    Command::CreateLens {
+                        title: "Downloads".into(),
+                        at: Point::new(400, 0),
+                        size: Size::new(240, 180),
+                        folder: FolderView {
+                            path: "C:/Downloads".into(),
+                            ..FolderView::default()
+                        },
+                        locked: false,
+                        view: SpaceView::default(),
+                    },
+                    bounds,
+                )
+                .is_applied()
+        );
+
+        desktop.set_lock(true);
+        desktop.set_policy_locked(true);
+        assert_eq!(
+            desktop.apply(
+                Command::RestoreItemOrder {
+                    id,
+                    order: reversed.clone(),
+                },
+                bounds,
+            ),
+            CommandOutcome::Applied
+        );
+        assert_eq!(desktop.space(id).unwrap().item_order(), reversed);
+        assert!(desktop.space(id).unwrap().items_revision() > rev_before);
+
+        assert_eq!(
+            desktop.apply(
+                Command::RestoreItemOrder {
+                    id: lens,
+                    order: original,
+                },
+                bounds,
+            ),
+            CommandOutcome::Rejected
         );
     }
 }

@@ -61,8 +61,10 @@ impl<'a> Committed<'a> {
         let state = space.undo_snapshot();
         Some((
             index,
-            match self.session.and_then(|session| session.saved(id)) {
-                Some(saved) => state.with_settings(saved.clone()),
+            match self.session.and_then(|session| session.saved_snapshot(id)) {
+                Some(saved) => state
+                    .with_settings(saved.settings.clone())
+                    .with_item_order(&saved.item_order),
                 None => state,
             },
         ))
@@ -75,6 +77,13 @@ impl<'a> From<&'a Desktop> for Committed<'a> {
     fn from(desktop: &'a Desktop) -> Self {
         Self::new(desktop, None)
     }
+}
+
+/// A space's settings and item order immediately before a command runs.
+pub(super) struct SpaceBefore {
+    id: SpaceId,
+    settings: SpaceSettings,
+    item_order: Vec<(plinth_core::ItemId, Point)>,
 }
 
 impl App {
@@ -102,30 +111,46 @@ impl App {
         }
     }
 
-    /// The settings `ids` show now, to tell `settle` what a command changed.
-    /// Nothing to tell while no settings window is open.
-    pub(super) fn shown_settings(&self, ids: &[SpaceId]) -> Vec<(SpaceId, SpaceSettings)> {
+    /// The settings and item order `ids` show now, to tell `settle` what a
+    /// command changed. Nothing to tell while no settings window is open.
+    pub(super) fn shown_settings(&self, ids: &[SpaceId]) -> Vec<SpaceBefore> {
         if !self.settings_ui.is_open() {
             return Vec::new();
         }
         ids.iter()
-            .filter_map(|&id| Some((id, self.config.desktop.space(id)?.settings())))
+            .filter_map(|&id| {
+                let space = self.config.desktop.space(id)?;
+                Some(SpaceBefore {
+                    id,
+                    settings: space.settings(),
+                    item_order: space.item_order(),
+                })
+            })
             .collect()
     }
 
     /// Brings the settings window's baseline in line with a `change` that
     /// applied. `before` is what `shown_settings` gave just before it.
-    pub(super) fn settle(&mut self, before: Vec<(SpaceId, SpaceSettings)>, change: Change) {
+    pub(super) fn settle(&mut self, before: Vec<SpaceBefore>, change: Change, commits_order: bool) {
         let Some(session) = self.settings_ui.session_mut() else {
             return;
         };
-        for (id, before) in before {
+        for before in before {
+            let id = before.id;
             match (self.config.desktop.space(id), &change) {
                 (None, _) => session.forget_space(id),
-                (Some(_), Change::Preview) => session.note_saved(id, before),
-                (Some(space), Change::Restored) => session.replace_saved(id, space.settings()),
+                (Some(_), Change::Preview) => {
+                    session.note_saved(id, before.settings, before.item_order);
+                }
+                (Some(space), Change::Restored) => {
+                    session.replace_saved(id, space.settings());
+                    session.replace_item_order(id, space.item_order());
+                }
                 (Some(space), Change::Committed | Change::Choice(..)) => {
-                    session.commit_changes(id, &before, &space.settings());
+                    session.commit_changes(id, &before.settings, &space.settings());
+                    if commits_order {
+                        session.replace_item_order(id, space.item_order());
+                    }
                 }
             }
         }
@@ -510,5 +535,142 @@ mod tests {
         write_config_to(&app.store, &app.config).unwrap();
         assert_eq!(space(&app).view().mode, ViewMode::Details);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    fn previewing_items() -> (App, SpaceId, Vec<(plinth_core::ItemId, Point)>) {
+        let store = ConfigStore::with_path("C:/nowhere/plinth.toml");
+        let mut app = App::new(Config::new(), store, false);
+        let id = fixtures::create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 320, 240));
+        fixtures::add_item(&mut app.config.desktop, id, "C:/items/zeta.txt");
+        fixtures::add_item(&mut app.config.desktop, id, "C:/items/alpha.txt");
+        fixtures::add_item(&mut app.config.desktop, id, "C:/items/mid.txt");
+        let original = app.config.desktop.space(id).unwrap().item_order();
+        open_settings(&mut app);
+        (app, id, original)
+    }
+
+    #[test]
+    fn previewing_keep_sorted_and_cancelling_restores_original_order_and_positions() {
+        let (mut app, id, original) = previewing_items();
+        preview_view(&mut app, id, |view| SpaceView {
+            keep_sorted: true,
+            sort: SortRule {
+                key: SortKey::Name,
+                descending: false,
+                folders_first: true,
+            },
+            ..view.clone()
+        });
+        let sorted = app.config.desktop.space(id).unwrap().item_order();
+        assert_ne!(sorted, original);
+
+        // Toggling Keep sorted back off leaves settings equal while item order differs.
+        preview_view(&mut app, id, |view| SpaceView {
+            keep_sorted: false,
+            ..view.clone()
+        });
+        assert_eq!(app.config.desktop.space(id).unwrap().item_order(), sorted);
+
+        cancel(&mut app);
+        assert_eq!(app.config.desktop.space(id).unwrap().item_order(), original);
+        assert!(!shown(&app, id).view.keep_sorted);
+    }
+
+    #[test]
+    fn saving_during_keep_sorted_preview_writes_original_order_and_keeps_preview() {
+        let (mut app, id, original) = previewing_items();
+        preview_view(&mut app, id, |view| SpaceView {
+            keep_sorted: true,
+            sort: SortRule {
+                key: SortKey::Name,
+                descending: true,
+                folders_first: true,
+            },
+            ..view.clone()
+        });
+        let preview_order = app.config.desktop.space(id).unwrap().item_order();
+        assert_ne!(preview_order, original);
+
+        // An unrelated committed fact refresh must not overwrite the saved order.
+        let first_id = original[0].0;
+        assert!(
+            app.dispatch(
+                Command::RefreshItemFacts {
+                    space: id,
+                    facts: vec![(
+                        first_id,
+                        plinth_core::ItemFacts {
+                            size: Some(42),
+                            ..Default::default()
+                        },
+                    )],
+                },
+                AT,
+            )
+            .is_applied()
+        );
+
+        let on_disk = written(&mut app);
+        assert_eq!(on_disk.desktop.space(id).unwrap().item_order(), original);
+        assert!(!on_disk.desktop.space(id).unwrap().view().keep_sorted);
+        assert_eq!(
+            on_disk
+                .desktop
+                .space(id)
+                .unwrap()
+                .item(first_id)
+                .unwrap()
+                .size,
+            Some(42)
+        );
+        assert_eq!(
+            app.config.desktop.space(id).unwrap().item_order(),
+            preview_order
+        );
+        assert!(shown(&app, id).view.keep_sorted);
+
+        cancel(&mut app);
+        assert_eq!(app.config.desktop.space(id).unwrap().item_order(), original);
+    }
+
+    #[test]
+    fn applying_keep_sorted_preview_commits_the_new_order() {
+        let (mut app, id, original) = previewing_items();
+        preview_view(&mut app, id, |view| SpaceView {
+            keep_sorted: true,
+            sort: SortRule {
+                key: SortKey::Name,
+                descending: false,
+                folders_first: true,
+            },
+            ..view.clone()
+        });
+        let sorted = app.config.desktop.space(id).unwrap().item_order();
+        assert_ne!(sorted, original);
+
+        let config = app.config.clone();
+        app.settings_ui.session_mut().unwrap().commit(&config);
+        cancel(&mut app);
+        assert_eq!(app.config.desktop.space(id).unwrap().item_order(), sorted);
+    }
+
+    #[test]
+    fn committed_reorder_outside_settings_survives_cancel() {
+        let (mut app, id, original) = previewing_items();
+        preview(&mut app, Command::SetSpacePrivacy { id, on: true });
+        let last = original[2].0;
+        assert!(
+            app.dispatch(Command::ReorderItem { id: last, index: 0 }, AT)
+                .is_applied()
+        );
+        let reordered = app.config.desktop.space(id).unwrap().item_order();
+        assert_ne!(reordered, original);
+
+        cancel(&mut app);
+        assert!(!shown(&app, id).privacy);
+        assert_eq!(
+            app.config.desktop.space(id).unwrap().item_order(),
+            reordered
+        );
     }
 }

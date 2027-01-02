@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::Deserialize;
 
 use crate::animation::Animations;
@@ -605,6 +607,46 @@ impl Space {
         self.items.iter().find(|item| item.id == id)
     }
 
+    /// A normal space's current item order and positions; empty for a lens.
+    pub fn item_order(&self) -> Vec<(ItemId, Point)> {
+        if self.is_lens() {
+            return Vec::new();
+        }
+        self.items
+            .iter()
+            .map(|item| (item.id, item.position))
+            .collect()
+    }
+
+    /// Restores a normal space's item order and positions from `order` without
+    /// re-sorting. Items missing from `order` keep their relative order at the
+    /// end; ids no longer present are ignored. Returns whether anything changed.
+    pub(crate) fn apply_item_order(&mut self, order: &[(ItemId, Point)]) -> bool {
+        if self.is_lens() || order.is_empty() {
+            return false;
+        }
+        let mut ranks: HashMap<ItemId, (usize, Point)> = HashMap::with_capacity(order.len());
+        for (rank, &(id, pos)) in order.iter().enumerate() {
+            ranks.entry(id).or_insert((rank, pos));
+        }
+        let before = self.item_order();
+        for item in &mut self.items {
+            if let Some(&(_, pos)) = ranks.get(&item.id) {
+                item.position = pos;
+            }
+        }
+        self.items
+            .sort_by_key(|item| ranks.get(&item.id).map_or(usize::MAX, |(rank, _)| *rank));
+        self.item_order() != before
+    }
+
+    /// Returns a copy of this space with `order` applied when it is a normal
+    /// space.
+    pub fn with_item_order(mut self, order: &[(ItemId, Point)]) -> Self {
+        self.apply_item_order(order);
+        self
+    }
+
     pub fn item_mut(&mut self, id: ItemId) -> Option<&mut Item> {
         self.items.iter_mut().find(|item| item.id == id)
     }
@@ -934,5 +976,40 @@ mod tests {
             !space.same_ignoring_facts(&hides),
             "undo sees the flag change"
         );
+    }
+
+    #[test]
+    fn apply_item_order_restores_order_and_positions_and_skips_lenses() {
+        let mut space = Space::new(SpaceId(1), "Work", Rect::new(0, 0, 200, 200));
+        let mut a = Item::new(ItemId(1), "a.txt", crate::item::ItemFacts::default());
+        a.position = Point::new(10, 20);
+        let mut b = Item::new(ItemId(2), "b.txt", crate::item::ItemFacts::default());
+        b.position = Point::new(30, 40);
+        let mut c = Item::new(ItemId(3), "c.txt", crate::item::ItemFacts::default());
+        c.position = Point::new(50, 60);
+        space.push_item(a);
+        space.push_item(b);
+        space.push_item(c);
+
+        let saved = vec![
+            (ItemId(2), Point::new(5, 6)),
+            (ItemId(99), Point::new(7, 8)),
+            (ItemId(1), Point::new(1, 2)),
+        ];
+        assert!(space.apply_item_order(&saved));
+        assert_eq!(
+            space.item_order(),
+            vec![
+                (ItemId(2), Point::new(5, 6)),
+                (ItemId(1), Point::new(1, 2)),
+                (ItemId(3), Point::new(50, 60)),
+            ]
+        );
+        assert!(!space.apply_item_order(&saved));
+
+        let mut lens = space.clone();
+        lens.source = SpaceSource::Folder(crate::source::FolderView::default());
+        assert!(lens.item_order().is_empty());
+        assert!(!lens.apply_item_order(&[(ItemId(1), Point::new(99, 99))]));
     }
 }

@@ -75,6 +75,14 @@ impl App {
                 | Command::RenameItem { .. }
                 | Command::MoveItem { .. }
         );
+        let commits_order = matches!(
+            command,
+            Command::SortSpace { .. }
+                | Command::ReorderItem { .. }
+                | Command::ReorderItems { .. }
+                | Command::Reflow { .. }
+                | Command::AutoArrange { .. }
+        ) || matches!(&command, Command::SetSpaceView { view, .. } if view.keep_sorted);
         self.invalidate_command_icons(&command);
         let outcome = self
             .config
@@ -84,7 +92,7 @@ impl App {
             if bumps_fact_epoch {
                 self.facts.bump_epoch();
             }
-            self.settle(shown, change);
+            self.settle(shown, change, commits_order);
             self.note_resized(sizes);
         } else {
             tracing::debug!(?outcome, "command not applied");

@@ -724,7 +724,6 @@ sorting, and double-click folding cleanly.
 One line per issue noticed but not fixed: file, symptom, suggested task.
 
 - Explorer measurement helper (P14b, 2026-11-11): UI Automation + `ShellFolderView` + `SetWindowPos` could script Explorer cell/width comparisons in `OnScreen.psm1`.
-- `Command::SetSpaceView` (2026-12-20): previewing **Keep sorted** or another sort immediately reorders normal-space items; Cancel restores only the choice, and an unrelated save writes the new order. Decide whether to snapshot order or defer sort until Apply.
 - Offline items (`D3`, 2026-11-16): unreachable drive/share items render identically to live ones with a generic icon. Decide whether to dim/badge them and note offline status in info tips.
 - `win32/screen_capture.rs` (2026-12-12): `WDA_EXCLUDEFROMCAPTURE` covers space/shadow/overlays only; drag ghost, drag image, info tip, zoom pop-up, guides, and menus remain visible. Decide which follow their owner space.
 - Low line coverage (B57, 2026-12-06): 16 `Ui`-coupled `plinth-app` files reported 0%–27% coverage via `scripts/coverage.ps1`, waiting on `R20`.

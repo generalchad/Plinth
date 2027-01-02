@@ -18,11 +18,13 @@ pub struct Resized {
     pub after: Rect,
 }
 
-/// A space's committed settings, which Cancel restores.
+/// A space's committed settings and normal-space item order, which Cancel
+/// restores.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceSnapshot {
     pub id: SpaceId,
     pub settings: SpaceSettings,
+    pub item_order: Vec<(plinth_core::ItemId, plinth_core::Point)>,
 }
 
 impl SpaceSnapshot {
@@ -30,13 +32,16 @@ impl SpaceSnapshot {
         Self {
             id: space.id,
             settings: space.settings(),
+            item_order: space.item_order(),
         }
     }
 
-    /// The commands that put every one of the space's settings back.
+    /// The commands that put every one of the space's settings back, plus a
+    /// normal space's item order when it does not keep sorted.
     pub fn restore(&self) -> Vec<Command> {
         let id = self.id;
         let saved = self.settings.clone();
+        let restore_order = !saved.view.keep_sorted && !self.item_order.is_empty();
         let mut commands = vec![
             Command::SetSpaceLook {
                 id,
@@ -47,6 +52,14 @@ impl SpaceSnapshot {
                 id,
                 view: saved.view,
             },
+        ];
+        if restore_order {
+            commands.push(Command::RestoreItemOrder {
+                id,
+                order: self.item_order.clone(),
+            });
+        }
+        commands.extend([
             Command::SetSpaceTabs {
                 id,
                 tabs: saved.tabs,
@@ -59,7 +72,7 @@ impl SpaceSnapshot {
                 id,
                 fold: saved.fold,
             },
-        ];
+        ]);
         if let Some(view) = saved.folder {
             let title = view.title;
             commands.push(Command::SetLensView { id, view });
@@ -268,25 +281,41 @@ impl Session {
         }
     }
 
-    /// Swaps the global settings and each space's own between `config` (the
-    /// live preview) and `self` (the committed baseline) in place, without
-    /// copying `Desktop`'s items or moving anything. Calling it twice restores
-    /// both sides identically.
+    /// Swaps the global settings and each space's own settings and normal-space
+    /// item order between `config` (the live preview) and `self` (the committed
+    /// baseline) in place, without copying `Desktop`'s items. Calling it twice
+    /// restores both sides identically.
     pub fn swap_committed(&mut self, config: &mut Config) {
         for saved in &mut self.saved_spaces {
             let Some(space) = config.desktop.space(saved.id) else {
                 continue;
             };
             let live = space.settings();
-            if live == saved.settings {
-                continue;
+            if live != saved.settings {
+                let settings = Box::new(std::mem::replace(&mut saved.settings, live));
+                let swap = Command::SetSpaceSettings {
+                    id: saved.id,
+                    settings,
+                };
+                config.desktop.apply(swap, Rect::default());
             }
-            let settings = Box::new(std::mem::replace(&mut saved.settings, live));
-            let swap = Command::SetSpaceSettings {
-                id: saved.id,
-                settings,
-            };
-            config.desktop.apply(swap, Rect::default());
+            if !saved.item_order.is_empty() {
+                let live_order = config
+                    .desktop
+                    .space(saved.id)
+                    .map(Space::item_order)
+                    .unwrap_or_default();
+                if !live_order.is_empty() && live_order != saved.item_order {
+                    let order = std::mem::replace(&mut saved.item_order, live_order);
+                    config.desktop.apply(
+                        Command::RestoreItemOrder {
+                            id: saved.id,
+                            order,
+                        },
+                        Rect::default(),
+                    );
+                }
+            }
         }
         std::mem::swap(&mut self.saved_theme, &mut config.theme);
         std::mem::swap(&mut self.saved_window, &mut config.window);
@@ -297,13 +326,15 @@ impl Session {
         }
     }
 
+    /// Space `id`'s committed snapshot.
+    pub fn saved_snapshot(&self, id: SpaceId) -> Option<&SpaceSnapshot> {
+        self.saved_spaces.iter().find(|saved| saved.id == id)
+    }
+
     /// Space `id`'s committed settings. A space made since the window opened
     /// has none until it is previewed: what it shows is committed.
     pub fn saved(&self, id: SpaceId) -> Option<&SpaceSettings> {
-        self.saved_spaces
-            .iter()
-            .find(|saved| saved.id == id)
-            .map(|saved| &saved.settings)
+        self.saved_snapshot(id).map(|saved| &saved.settings)
     }
 
     fn saved_mut(&mut self, id: SpaceId) -> Option<&mut SpaceSettings> {
@@ -324,12 +355,21 @@ impl Session {
         }
     }
 
-    /// Keeps `settings` as space `id`'s committed ones unless it has some:
-    /// what a space made since the window opened held before its first
-    /// preview.
-    pub fn note_saved(&mut self, id: SpaceId, settings: SpaceSettings) {
+    /// Keeps `settings` and `item_order` as space `id`'s committed ones unless
+    /// it has some: what a space made since the window opened held before its
+    /// first preview.
+    pub fn note_saved(
+        &mut self,
+        id: SpaceId,
+        settings: SpaceSettings,
+        item_order: Vec<(plinth_core::ItemId, plinth_core::Point)>,
+    ) {
         if self.saved(id).is_none() {
-            self.saved_spaces.push(SpaceSnapshot { id, settings });
+            self.saved_spaces.push(SpaceSnapshot {
+                id,
+                settings,
+                item_order,
+            });
         }
     }
 
@@ -346,6 +386,18 @@ impl Session {
     pub fn replace_saved(&mut self, id: SpaceId, settings: SpaceSettings) {
         if let Some(saved) = self.saved_mut(id) {
             *saved = settings;
+        }
+    }
+
+    /// Makes `item_order` space `id`'s committed item order, if it has a
+    /// snapshot.
+    pub fn replace_item_order(
+        &mut self,
+        id: SpaceId,
+        item_order: Vec<(plinth_core::ItemId, plinth_core::Point)>,
+    ) {
+        if let Some(saved) = self.saved_spaces.iter_mut().find(|saved| saved.id == id) {
+            saved.item_order = item_order;
         }
     }
 

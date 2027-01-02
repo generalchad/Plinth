@@ -50,6 +50,7 @@ impl Command {
             | Self::DeleteSpace { .. }
             | Self::RenameSpace { .. }
             | Self::SetSpaceView { .. }
+            | Self::RestoreItemOrder { .. }
             | Self::SetSpaceFilter { .. }
             | Self::SetSpaceTabs { .. }
             | Self::SetSpacePage { .. }
@@ -107,6 +108,7 @@ impl Command {
             | Self::SetLensView { .. }
             | Self::SyncLens { .. }
             | Self::SetSpaceView { .. }
+            | Self::RestoreItemOrder { .. }
             | Self::SetSpaceFilter { .. }
             | Self::SetSpaceTabs { .. }
             | Self::SetSpacePage { .. }
@@ -168,6 +170,7 @@ impl Command {
             Self::CreateSpace { .. }
             | Self::CreateLens { .. }
             | Self::SetSpaceView { .. }
+            | Self::RestoreItemOrder { .. }
             | Self::SetSpaceFilter { .. }
             | Self::SortSpace { .. }
             | Self::RestoreSpaces { .. }
@@ -319,6 +322,7 @@ impl Desktop {
             | Command::CustomizeSpace { .. }
             | Command::SetSpaceLook { .. }
             | Command::SetSpaceSettings { .. }
+            | Command::RestoreItemOrder { .. }
             | Command::ToggleFold { .. }
             | Command::SetFolded { .. }
             | Command::SetSpaceFold { .. }
