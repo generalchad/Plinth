@@ -7,6 +7,18 @@ use plinth_platform::Ui;
 use super::{App, Surface, Timer};
 
 impl App {
+    /// Whether `surface` is excluded from screen captures.
+    pub(super) fn surface_excludes_capture(&self, surface: Surface) -> bool {
+        match surface {
+            Surface::Space(id) => self
+                .config
+                .desktop
+                .space(id)
+                .is_some_and(plinth_core::Space::exclude_capture),
+            Surface::Desktop => false,
+        }
+    }
+
     /// Shows the info tip for the hovered item, once the pointer has rested on
     /// it, as Explorer does. A status-bar button shows its own tip instead,
     /// and a lens's title bar the folder it displays.
@@ -20,7 +32,12 @@ impl App {
             )
         {
             let origin = space.rect().origin();
-            ui.show_text_tip(&text, Point::new(origin.x + rect.x, origin.y + rect.y));
+            let excluded = space.exclude_capture();
+            ui.show_text_tip(
+                &text,
+                Point::new(origin.x + rect.x, origin.y + rect.y),
+                excluded,
+            );
             return;
         }
         // The tip was armed before the rename began, so it is held back again
@@ -34,7 +51,8 @@ impl App {
             && let Some(text) =
                 crate::scene::title_tip(space, &shown, self.unavailable_lenses.get(&id).copied())
         {
-            ui.show_text_tip(&text, space.rect().origin());
+            let excluded = space.exclude_capture();
+            ui.show_text_tip(&text, space.rect().origin(), excluded);
             return;
         }
         // A space hiding its names tips nothing about its items: their names
@@ -55,7 +73,12 @@ impl App {
                 .and_then(|entry| entry.cloud_status.label())
         {
             let origin = space.rect().origin();
-            ui.show_text_tip(text, Point::new(origin.x + anchor.x, origin.y + anchor.y));
+            let excluded = space.exclude_capture();
+            ui.show_text_tip(
+                text,
+                Point::new(origin.x + anchor.x, origin.y + anchor.y),
+                excluded,
+            );
             return;
         }
         let Some((surface, item)) = self.pointer.hovered() else {
@@ -70,6 +93,7 @@ impl App {
         let modified = entry.modified;
         let cell = self.surface_cell(surface, entry);
         let offline = self.facts.is_offline(item);
+        let excluded = self.surface_excludes_capture(surface);
         ui.show_info_tip(
             &path,
             is_folder,
@@ -77,6 +101,7 @@ impl App {
             modified,
             offline,
             Point::new(cell.x, cell.y),
+            excluded,
         );
     }
 

@@ -260,6 +260,7 @@ impl Ui {
     /// Shows Explorer's info tip for an item near `at` (desktop coordinates),
     /// using the already-known `is_folder`, `size`, `modified`, and `offline`
     /// facts so hovering never blocks on disk or a disconnected network share.
+    #[allow(clippy::too_many_arguments)]
     pub fn show_info_tip(
         &mut self,
         path: &Path,
@@ -268,14 +269,15 @@ impl Ui {
         modified: Option<u64>,
         offline: bool,
         at: Point,
+        excluded: bool,
     ) {
         let text = info_tip::describe_item(path, is_folder, size, modified, offline);
-        self.show_text_tip(&text, at);
+        self.show_text_tip(&text, at, excluded);
     }
 
     /// Shows `text` as an info tip near `at` (desktop coordinates), reusing
-    /// the one tip window.
-    pub fn show_text_tip(&mut self, text: &str, at: Point) {
+    /// the one tip window and mirroring `excluded`.
+    pub fn show_text_tip(&mut self, text: &str, at: Point, excluded: bool) {
         let Some((owner, dark)) = with_runtime(|runtime| (runtime.controller, runtime.ui_dark))
         else {
             return;
@@ -293,7 +295,7 @@ impl Ui {
         }
         let at = desktop_to_screen(at);
         let point = POINT { x: at.x, y: at.y };
-        self.with_info_tip(|tip| tip.show(text, point));
+        self.with_info_tip(|tip| tip.show(text, point, excluded));
     }
 
     /// Hides the info tip, if one is shown.

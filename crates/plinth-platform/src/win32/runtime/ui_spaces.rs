@@ -388,8 +388,8 @@ impl Ui {
     }
 
     /// Shows `image` floating with its hotspot at `at` (desktop coordinates)
-    /// while the app drags an item inside a space.
-    pub fn show_drag_ghost(&mut self, image: &DragImage, at: Point) {
+    /// while the app drags an item inside a space, mirroring `excluded`.
+    pub fn show_drag_ghost(&mut self, image: &DragImage, at: Point, excluded: bool) {
         // Checked out of the runtime: showing the window sends messages.
         let ghost = with_runtime(|runtime| runtime.drag_ghost.take()).flatten();
         let ghost = match ghost {
@@ -399,7 +399,7 @@ impl Ui {
                 .ok(),
         };
         if let Some(mut ghost) = ghost {
-            ghost.show(image, desktop_to_screen(at));
+            ghost.show(image, desktop_to_screen(at), excluded);
             with_runtime(|runtime| runtime.drag_ghost = Some(ghost));
         }
     }

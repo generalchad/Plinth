@@ -23,6 +23,7 @@ use windows::core::{PCWSTR, w};
 
 use crate::error::PlatformError;
 use crate::win32::drag_image::{self, DragImage};
+use crate::win32::screen_capture;
 use crate::win32::window_class::{self, WindowClass};
 
 const CLASS_NAME: PCWSTR = w!("PlinthDragGhost");
@@ -64,9 +65,16 @@ impl DragGhost {
         }
     }
 
-    /// Shows `image` with its hotspot at `at` (screen coordinates).
-    pub(crate) fn show(&mut self, image: &DragImage, at: Point) {
+    /// Mirrors the dragged space's screen-capture exclusion setting.
+    pub(crate) fn set_excluded(&self, excluded: bool) {
+        screen_capture::set_excluded(self.hwnd, excluded);
+    }
+
+    /// Shows `image` with its hotspot at `at` (screen coordinates), applying
+    /// `excluded` before showing so it never flashes in a capture.
+    pub(crate) fn show(&mut self, image: &DragImage, at: Point, excluded: bool) {
         self.hotspot = image.hotspot;
+        self.set_excluded(excluded);
         let Some(bitmap) = drag_image::dib(&image.icon, true) else {
             return;
         };
@@ -165,4 +173,20 @@ unsafe extern "system" fn wndproc(
 
 fn ensure_class() -> Result<(), PlatformError> {
     window_class::register(WindowClass::new(CLASS_NAME, Some(wndproc)))
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::UI::WindowsAndMessaging::{WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
+
+    use super::*;
+
+    #[test]
+    fn drag_ghost_toggles_capture_exclusion() {
+        let ghost = DragGhost::create().expect("drag ghost");
+        ghost.set_excluded(true);
+        assert_eq!(screen_capture::affinity(ghost.hwnd), WDA_EXCLUDEFROMCAPTURE);
+        ghost.set_excluded(false);
+        assert_eq!(screen_capture::affinity(ghost.hwnd), WDA_NONE);
+    }
 }

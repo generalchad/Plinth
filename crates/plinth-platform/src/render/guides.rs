@@ -14,6 +14,7 @@ pub struct GuidesVisual {
     pub dpi: u32,
     pub accent: Color,
     pub dark: bool,
+    pub exclude_capture: bool,
 }
 
 impl GuidesVisual {
@@ -213,6 +214,7 @@ mod tests {
             dpi: 96,
             accent: Color::rgb(0, 120, 212),
             dark: true,
+            exclude_capture: false,
         };
         assert_eq!(overlay_bounds(&empty), None);
 
@@ -230,6 +232,7 @@ mod tests {
             dpi: 96,
             accent: Color::rgb(0, 120, 212),
             dark: true,
+            exclude_capture: false,
         };
         let rect = overlay_bounds(&non_empty).unwrap();
         assert!(rect.width < 20);

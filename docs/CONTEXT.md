@@ -470,7 +470,10 @@ visible pages per scope.
   `Event::RestackPaused` balloon per session. `dwm::exclude_from_peek` and
   `dwm::disable_transitions` apply DWM flags; `screen_capture::set_excluded`
   / `follow` apply `WDA_EXCLUDEFROMCAPTURE` (D34; unavailable on child windows
-  and pre-2004 Win10).
+  and pre-2004 Win10) to space windows, shadows/overlays, and Plinth-owned
+  companion pop-ups (drag ghost, info tip, zoom pop-up, measuring guides).
+  OS-owned shell OLE drag images (`IDragSourceHelper`) and native `#32768`
+  popup menus (`TrackPopupMenuEx`) stay outside Plinth's ownership.
 - **Tab groups (D45):** each member keeps its window; `Ui::hide_tab` /
   `show_tab` exclude hidden tabs from show-all/Peek/hit-tests.
   `App::sync_groups` (`app/tab_groups.rs`) places the new tab in the old

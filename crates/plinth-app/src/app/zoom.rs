@@ -515,9 +515,15 @@ impl App {
         )
     }
 
+    /// Whether the zoom pop-up should stay out of screen captures.
+    fn zoom_bar_excludes_capture(&self) -> bool {
+        self.zoom_target
+            .is_some_and(|target| self.surface_excludes_capture(target))
+    }
+
     /// Shows the pop-up with the current size of `zoom_target` (or desktop).
     pub(super) fn show_zoom_bar(&self, ui: &mut Ui) {
-        ui.show_zoom_bar(self.build_zoom_bar());
+        ui.show_zoom_bar(self.build_zoom_bar(), self.zoom_bar_excludes_capture());
     }
 }
 
@@ -1111,5 +1117,27 @@ mod tests {
             app.config.desktop.space(id).unwrap().view().icon_size,
             Some(32 + DESKTOP_ICON_STEP as u16)
         );
+    }
+
+    #[test]
+    fn zoom_bar_excludes_capture_follows_zoom_target_space() {
+        let mut app = zoom_app(Preset::MatchExplorer, ICON_SIZE_DEFAULT, Some(48));
+        let excluded = space_in_app(&mut app, "Secret", ViewMode::Icons);
+        let normal = space_in_app(&mut app, "Public", ViewMode::Icons);
+        crate::fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceExcludeCapture {
+                id: excluded,
+                on: true,
+            },
+        );
+        app.zoom_target = None;
+        assert!(!app.zoom_bar_excludes_capture());
+        app.zoom_target = Some(Surface::Desktop);
+        assert!(!app.zoom_bar_excludes_capture());
+        app.zoom_target = Some(Surface::Space(normal));
+        assert!(!app.zoom_bar_excludes_capture());
+        app.zoom_target = Some(Surface::Space(excluded));
+        assert!(app.zoom_bar_excludes_capture());
     }
 }

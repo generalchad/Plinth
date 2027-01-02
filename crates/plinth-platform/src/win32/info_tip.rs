@@ -29,6 +29,7 @@ use windows::core::{PCWSTR, PWSTR};
 use crate::error::PlatformError;
 use crate::win32::dark_mode::{self, ControlTheme};
 use crate::win32::desktop_items;
+use crate::win32::screen_capture;
 use crate::win32::system::wide;
 
 /// A tooltip window reused for every info tip.
@@ -71,8 +72,15 @@ impl InfoTip {
         dark_mode::theme_control(self.tooltip, ControlTheme::Explorer, dark);
     }
 
-    /// Shows `text` with its top-left near `at` (screen coordinates).
-    pub(crate) fn show(&self, text: &str, at: windows::Win32::Foundation::POINT) {
+    /// Mirrors the owner space's screen-capture exclusion setting.
+    pub(crate) fn set_excluded(&self, excluded: bool) {
+        screen_capture::set_excluded(self.tooltip, excluded);
+    }
+
+    /// Shows `text` with its top-left near `at` (screen coordinates), applying
+    /// `excluded` before showing so it never flashes in a capture.
+    pub(crate) fn show(&self, text: &str, at: windows::Win32::Foundation::POINT, excluded: bool) {
+        self.set_excluded(excluded);
         let mut text = wide(text);
         // SAFETY: the tool window is live; `text` outlives each call, and the
         // tooltip copies it before returning.
@@ -291,5 +299,46 @@ mod tests {
             offline_lines.last().copied(),
             Some("Location not available (offline)")
         );
+    }
+
+    #[test]
+    fn info_tip_toggles_capture_exclusion() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WDA_EXCLUDEFROMCAPTURE, WDA_NONE, WINDOW_EX_STYLE,
+            WS_POPUP,
+        };
+        use windows::core::w;
+
+        // SAFETY: hidden owner window on this thread, destroyed below.
+        let owner = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("Static"),
+                w!("tip owner"),
+                WS_POPUP,
+                -30000,
+                -30000,
+                16,
+                16,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("owner window");
+        let tip = InfoTip::create(owner, true).expect("info tip");
+        tip.set_excluded(true);
+        assert_eq!(
+            screen_capture::affinity(tip.tooltip),
+            WDA_EXCLUDEFROMCAPTURE
+        );
+        tip.set_excluded(false);
+        assert_eq!(screen_capture::affinity(tip.tooltip), WDA_NONE);
+        drop(tip);
+        // SAFETY: owner created on this thread above.
+        unsafe {
+            let _ = DestroyWindow(owner);
+        }
     }
 }

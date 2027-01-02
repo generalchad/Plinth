@@ -804,6 +804,7 @@ mod tests {
             dpi,
             accent: plinth_core::Color::rgb(0, 120, 212),
             dark: true,
+            exclude_capture: false,
         }
     }
 

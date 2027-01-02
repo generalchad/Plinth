@@ -432,6 +432,19 @@ impl App {
         }
     }
 
+    /// Whether measuring guides for the active drag should stay out of captures.
+    pub(super) fn drag_excludes_capture(&self) -> bool {
+        match &self.pointer.drag {
+            Drag::Space { id, .. } | Drag::Tab { id, .. } | Drag::Resize { id, .. } => {
+                self.surface_excludes_capture(Surface::Space(*id))
+            }
+            Drag::Spaces { ids, .. } => ids
+                .iter()
+                .any(|id| self.surface_excludes_capture(Surface::Space(*id))),
+            _ => false,
+        }
+    }
+
     fn update_snap_guides(
         &mut self,
         ui: &mut Ui,
@@ -449,6 +462,7 @@ impl App {
                     dpi: snapped.dpi,
                     accent,
                     dark: self.ui_dark(),
+                    exclude_capture: self.drag_excludes_capture(),
                 }
             })
         };
@@ -583,7 +597,7 @@ impl App {
         self.pointer.dragged = Some((surface, ids));
         self.pointer.pending_click = None;
         if let Some(image) = &self.pointer.drag_image {
-            ui.show_drag_ghost(image, point);
+            ui.show_drag_ghost(image, point, self.surface_excludes_capture(surface));
         }
         self.refresh_surface(ui, surface);
     }
@@ -886,5 +900,50 @@ mod tests {
             "C:/Downloads",
         );
         assert!(!app.tidy_space(lens));
+    }
+
+    #[test]
+    fn drag_excludes_capture_mirrors_dragged_space_flags() {
+        let (mut app, a, _, _, _, _) = app_with_scattered_space();
+        let b = fixtures::create_space(&mut app.config.desktop, "B", Rect::new(360, 0, 240, 180));
+        assert!(!app.drag_excludes_capture());
+
+        fixtures::apply(
+            &mut app.config.desktop,
+            Command::SetSpaceExcludeCapture { id: a, on: true },
+        );
+        app.pointer.drag = Drag::Space {
+            id: a,
+            grab: Point::ZERO,
+        };
+        assert!(app.drag_excludes_capture());
+        app.pointer.drag = Drag::Space {
+            id: b,
+            grab: Point::ZERO,
+        };
+        assert!(!app.drag_excludes_capture());
+        app.pointer.drag = Drag::Resize {
+            id: a,
+            edges: ResizeEdges::default(),
+            origin: Point::ZERO,
+            start: Rect::new(0, 0, 200, 200),
+            active_x: false,
+            active_y: false,
+        };
+        assert!(app.drag_excludes_capture());
+        app.pointer.drag = Drag::Tab {
+            id: a,
+            origin: Point::ZERO,
+            grab: Point::ZERO,
+            start: 0,
+            active: true,
+        };
+        assert!(app.drag_excludes_capture());
+        app.pointer.drag = Drag::Spaces {
+            ids: vec![b, a],
+            starts: Vec::new(),
+            origin: Point::ZERO,
+        };
+        assert!(app.drag_excludes_capture());
     }
 }

@@ -18,6 +18,7 @@ use crate::win32::app_catalog::{self, InstalledApp};
 use crate::win32::debug_info::WindowRow;
 use crate::win32::guide_overlay;
 use crate::win32::message_dialog::{self, MessageDialogRequest};
+use crate::win32::screen_capture;
 use crate::win32::system::system_uses_dark_mode;
 
 /// Tells the user something went wrong when there is no `Ui` to ask, such as
@@ -540,8 +541,9 @@ impl Ui {
 
     /// Shows the zoom pop-up (ROADMAP F-57) with `bar`, or updates it in
     /// place, at the top center of the monitor under the pointer. Its buttons
-    /// raise `Event::Zoom`; it stays until `hide_zoom_bar`.
-    pub fn show_zoom_bar(&mut self, bar: ZoomBar) {
+    /// raise `Event::Zoom`; it stays until `hide_zoom_bar`. Mirrors `excluded`
+    /// before showing.
+    pub fn show_zoom_bar(&mut self, bar: ZoomBar, excluded: bool) {
         let existing = with_runtime(|runtime| runtime.zoom_bar).flatten();
         let hwnd = match existing {
             Some(hwnd) => hwnd,
@@ -556,6 +558,7 @@ impl Ui {
                 }
             },
         };
+        screen_capture::set_excluded(hwnd, excluded);
         zoom_bar::show(hwnd, bar);
     }
 
@@ -599,6 +602,7 @@ impl Ui {
                         }
                     },
                 };
+                screen_capture::set_excluded(hwnd, visual.exclude_capture);
                 let screen_origin = desktop_to_screen(overlay_rect.origin());
                 guide_overlay::show(hwnd, screen_origin, &icon);
                 with_runtime(|runtime| runtime.last_snap_guides = Some(visual));

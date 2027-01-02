@@ -1,8 +1,13 @@
 //! Keeping a space out of screenshots and screen shares (ROADMAP D34, F-98):
 //! Windows still shows an excluded window on screen, but leaves it out of
 //! what a capture sees. A space window follows its scene's
-//! `exclude_capture`, and the windows drawn beside it (its shadow, an
-//! animation's overlay) copy the space window's setting when they are made.
+//! `exclude_capture`, the windows drawn beside it (its shadow, an
+//! animation's overlay) copy the space window's setting when they are made,
+//! and Plinth-owned companion pop-ups (drag ghost, info tip, zoom pop-up,
+//! measuring guides) mirror their owner space's setting before showing.
+//! OS-owned shell OLE drag images (`IDragSourceHelper`) and native `#32768`
+//! popup menus (`TrackPopupMenuEx`) remain outside Plinth's ownership and
+//! keep Windows' default capture behavior.
 //! https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowdisplayaffinity
 
 use windows::Win32::Foundation::HWND;
@@ -31,6 +36,18 @@ pub(crate) fn follow(hwnd: HWND, owner: HWND) {
 }
 
 /// `hwnd`'s setting, or `WDA_NONE` when Windows cannot say.
+#[cfg(test)]
+pub(crate) fn affinity(hwnd: HWND) -> WINDOW_DISPLAY_AFFINITY {
+    let mut affinity = WDA_NONE.0;
+    // SAFETY: a query on a window of this process; `affinity` outlives it.
+    match unsafe { GetWindowDisplayAffinity(hwnd, &mut affinity) } {
+        Ok(()) => WINDOW_DISPLAY_AFFINITY(affinity),
+        Err(_) => WDA_NONE,
+    }
+}
+
+/// `hwnd`'s setting, or `WDA_NONE` when Windows cannot say.
+#[cfg(not(test))]
 fn affinity(hwnd: HWND) -> WINDOW_DISPLAY_AFFINITY {
     let mut affinity = WDA_NONE.0;
     // SAFETY: a query on a window of this process; `affinity` outlives it.
