@@ -7,9 +7,65 @@ use plinth_core::{
     ResizeEdges, ResizeSnap, SnapGuides, SnapOptions, SpaceId, ViewMetrics, fit_resized_rect,
     measure_guides, resize_min_size, snap_move, snap_resize,
 };
-use plinth_platform::{monitor_dpi_at, scale_for, work_area_at};
+use plinth_platform::{GuidesVisual, monitor_dpi_at, scale_for, work_area_at};
 
 use super::App;
+
+/// Delay before showing snap measuring guides during a space drag or resize,
+/// so rapid double-clicks on a title bar never flash them.
+pub(super) const SNAP_GUIDES_DELAY_MS: u32 = 80;
+
+/// What `SnapGuidesState::update` asks the app to do with the overlay and timer.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum GuidesAction {
+    None,
+    Arm(u32),
+    Show(GuidesVisual),
+    Hide { clear_timer: bool },
+}
+
+/// Pure debounce state machine for measuring guides during one drag or resize.
+#[derive(Default)]
+pub(super) struct SnapGuidesState {
+    shown: bool,
+    armed: bool,
+    pending: Option<GuidesVisual>,
+}
+
+impl SnapGuidesState {
+    pub(super) fn update(&mut self, visual: Option<GuidesVisual>) -> GuidesAction {
+        match visual {
+            None => {
+                self.pending = None;
+                let clear_timer = std::mem::replace(&mut self.armed, false);
+                GuidesAction::Hide { clear_timer }
+            }
+            Some(visual) if self.shown => GuidesAction::Show(visual),
+            Some(visual) => {
+                self.pending = Some(visual);
+                if self.armed {
+                    GuidesAction::None
+                } else {
+                    self.armed = true;
+                    GuidesAction::Arm(SNAP_GUIDES_DELAY_MS)
+                }
+            }
+        }
+    }
+
+    pub(super) fn on_timer(&mut self) -> Option<GuidesVisual> {
+        self.armed = false;
+        let visual = self.pending.take()?;
+        self.shown = true;
+        Some(visual)
+    }
+
+    pub(super) fn reset(&mut self) -> bool {
+        self.shown = false;
+        self.pending = None;
+        std::mem::replace(&mut self.armed, false)
+    }
+}
 
 pub(super) struct SnappedPlacement {
     pub(super) rect: Rect,
@@ -739,5 +795,71 @@ mod tests {
             .unwrap();
         assert!(held_corner.held_edges.bottom);
         assert_eq!(held_corner.rect.bottom(), neighbor_bottom);
+    }
+
+    fn sample_guides(dpi: u32) -> GuidesVisual {
+        GuidesVisual {
+            bounds: BOUNDS,
+            guides: SnapGuides::default(),
+            dpi,
+            accent: plinth_core::Color::rgb(0, 120, 212),
+            dark: true,
+        }
+    }
+
+    #[test]
+    fn snap_guides_wait_before_first_show_then_update_immediately() {
+        let mut state = SnapGuidesState::default();
+        let first = sample_guides(96);
+        let second = sample_guides(120);
+        let third = sample_guides(144);
+
+        assert_eq!(
+            state.update(Some(first)),
+            GuidesAction::Arm(SNAP_GUIDES_DELAY_MS)
+        );
+        // Subsequent updates before the timer replace `pending` without re-arming.
+        assert_eq!(state.update(Some(second.clone())), GuidesAction::None);
+        assert_eq!(state.on_timer(), Some(second));
+
+        // Once shown in a drag, hiding mid-drag keeps `shown` so re-snapping is immediate.
+        assert_eq!(
+            state.update(None),
+            GuidesAction::Hide { clear_timer: false }
+        );
+        assert_eq!(state.update(Some(third.clone())), GuidesAction::Show(third));
+
+        // Reset at drag end requires a fresh delay on the next drag.
+        assert!(!state.reset());
+        assert_eq!(
+            state.update(Some(sample_guides(96))),
+            GuidesAction::Arm(SNAP_GUIDES_DELAY_MS)
+        );
+    }
+
+    #[test]
+    fn snap_guides_reset_before_timer_suppresses_flash() {
+        let mut state = SnapGuidesState::default();
+        assert_eq!(
+            state.update(Some(sample_guides(96))),
+            GuidesAction::Arm(SNAP_GUIDES_DELAY_MS)
+        );
+        assert!(state.reset());
+        assert_eq!(state.on_timer(), None);
+        assert_eq!(
+            state.update(None),
+            GuidesAction::Hide { clear_timer: false }
+        );
+    }
+
+    #[test]
+    fn snap_guides_hide_before_timer_clears_pending_timer() {
+        let mut state = SnapGuidesState::default();
+        assert_eq!(
+            state.update(Some(sample_guides(96))),
+            GuidesAction::Arm(SNAP_GUIDES_DELAY_MS)
+        );
+        assert_eq!(state.update(None), GuidesAction::Hide { clear_timer: true });
+        assert_eq!(state.on_timer(), None);
     }
 }

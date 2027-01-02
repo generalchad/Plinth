@@ -532,6 +532,7 @@ impl App {
             Timer::HoverSelect => self.on_hover_select_timer(ui),
             Timer::PageBar => self.on_page_bar_timer(ui),
             Timer::SharedCleanup => self.on_shared_cleanup_timer(ui),
+            Timer::SnapGuides => self.on_snap_guides_timer(ui),
             Timer::OrganizeOffer => self.offer_organizing(ui),
             Timer::AppSuggestions => self.suggest_apps(ui),
             Timer::AppList => Self::list_apps_again(ui),

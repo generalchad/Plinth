@@ -152,6 +152,8 @@ pub(super) struct PointerState {
     pub(super) rename_dismissed: bool,
     /// Tracks horizontal shakes during a title-bar drag (ROADMAP F-96).
     pub(super) shake: shake::ShakeDetector,
+    /// Debounces measuring guides so quick double-clicks never flash them.
+    pub(super) snap_guides: super::snap::SnapGuidesState,
 }
 
 impl PointerState {
@@ -666,6 +668,7 @@ impl App {
     /// the Back button it goes up again, as two clicks would, rather than fold
     /// the space.
     fn on_double_click(&mut self, ui: &mut Ui, surface: Surface, point: Point) {
+        self.clear_snap_guides(ui);
         // Windows sends the second press without mouse capture. It can
         // page again, but must not start a drag or open the row underneath.
         if let Surface::Space(id) = surface

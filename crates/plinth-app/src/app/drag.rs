@@ -21,7 +21,7 @@ use super::pointer::{
 };
 use super::snap::SnappedPlacement;
 use super::undo::move_items_label;
-use super::{App, Surface};
+use super::{App, Surface, Timer};
 
 /// The in-progress pointer gesture on a surface, if any.
 #[derive(Default)]
@@ -195,7 +195,7 @@ impl App {
                 if self.config.desktop.space(id).is_none() {
                     self.pointer.drag = Drag::None;
                     self.pointer.pending_fold_click = None;
-                    ui.set_snap_guides(None);
+                    self.clear_snap_guides(ui);
                     return false;
                 }
                 if let Some((pending_id, origin)) = self.pointer.pending_fold_click
@@ -236,7 +236,7 @@ impl App {
                 {
                     self.pointer.drag = Drag::None;
                     self.pointer.pending_fold_click = None;
-                    ui.set_snap_guides(None);
+                    self.clear_snap_guides(ui);
                     return false;
                 }
                 if self.pointer.pending_fold_click.is_some() {
@@ -412,23 +412,57 @@ impl App {
         self.dispatch(place, self.space_center(id)).is_applied()
     }
 
-    fn update_snap_guides(&self, ui: &mut Ui, snapped: Option<SnappedPlacement>, suppress: bool) {
-        if suppress || !self.committed_window().show_measuring_guides {
-            ui.set_snap_guides(None);
-            return;
+    pub(super) fn clear_snap_guides(&mut self, ui: &mut Ui) {
+        if self.pointer.snap_guides.reset() {
+            Self::clear_timer(ui, Timer::SnapGuides);
         }
-        let Some(snapped) = snapped.filter(|s| !s.guides.is_empty()) else {
-            ui.set_snap_guides(None);
-            return;
+        ui.set_snap_guides(None);
+    }
+
+    pub(super) fn on_snap_guides_timer(&mut self, ui: &mut Ui) {
+        Self::clear_timer(ui, Timer::SnapGuides);
+        if matches!(
+            self.pointer.drag,
+            Drag::Space { .. } | Drag::Spaces { .. } | Drag::Resize { .. }
+        ) && let Some(visual) = self.pointer.snap_guides.on_timer()
+        {
+            ui.set_snap_guides(Some(visual));
+        } else {
+            self.clear_snap_guides(ui);
+        }
+    }
+
+    fn update_snap_guides(
+        &mut self,
+        ui: &mut Ui,
+        snapped: Option<SnappedPlacement>,
+        suppress: bool,
+    ) {
+        let visual = if suppress || !self.committed_window().show_measuring_guides {
+            None
+        } else {
+            snapped.filter(|s| !s.guides.is_empty()).map(|snapped| {
+                let accent = system_accent_color().unwrap_or(Color::rgb(0, 120, 212));
+                GuidesVisual {
+                    bounds: snapped.bounds,
+                    guides: snapped.guides,
+                    dpi: snapped.dpi,
+                    accent,
+                    dark: self.ui_dark(),
+                }
+            })
         };
-        let accent = system_accent_color().unwrap_or(Color::rgb(0, 120, 212));
-        ui.set_snap_guides(Some(GuidesVisual {
-            bounds: snapped.bounds,
-            guides: snapped.guides,
-            dpi: snapped.dpi,
-            accent,
-            dark: self.ui_dark(),
-        }));
+        match self.pointer.snap_guides.update(visual) {
+            super::snap::GuidesAction::None => {}
+            super::snap::GuidesAction::Arm(ms) => Self::set_timer(ui, Timer::SnapGuides, ms),
+            super::snap::GuidesAction::Show(visual) => ui.set_snap_guides(Some(visual)),
+            super::snap::GuidesAction::Hide { clear_timer } => {
+                if clear_timer {
+                    Self::clear_timer(ui, Timer::SnapGuides);
+                }
+                ui.set_snap_guides(None);
+            }
+        }
     }
 
     /// Repositions a loose desktop item as it is dragged, so it follows the
@@ -496,7 +530,7 @@ impl App {
                 self.refresh_surface(ui, surface);
             }
             Drag::Space { id, .. } => {
-                ui.set_snap_guides(None);
+                self.clear_snap_guides(ui);
                 // The window moved without a new scene, and the wallpaper is
                 // another one on another monitor.
                 if self.theme_for(id).follows_wallpaper() {
@@ -507,7 +541,7 @@ impl App {
                 self.schedule_save(ui);
             }
             Drag::Spaces { ids, .. } => {
-                ui.set_snap_guides(None);
+                self.clear_snap_guides(ui);
                 for id in ids {
                     if self.theme_for(id).follows_wallpaper() {
                         self.refresh_space(ui, id);
@@ -518,7 +552,7 @@ impl App {
             }
             Drag::Tab { active: false, .. } => {}
             Drag::Tab { active: true, .. } | Drag::Resize { .. } => {
-                ui.set_snap_guides(None);
+                self.clear_snap_guides(ui);
                 self.finish_undo();
                 self.schedule_save(ui);
             }

@@ -77,10 +77,12 @@ pub(crate) enum Timer {
     PageBar = 31,
     /// Periodic age check for shared-device desktop cleanup (`app/shared_cleanup.rs`, F-85).
     SharedCleanup = 32,
+    /// Delay before showing snap measuring guides during a space drag/resize.
+    SnapGuides = 33,
 }
 
 impl Timer {
-    pub(crate) const ALL: [Self; 31] = [
+    pub(crate) const ALL: [Self; 32] = [
         Self::Autosave,
         Self::Caret,
         Self::InfoTip,
@@ -112,6 +114,7 @@ impl Timer {
         Self::HoverSelect,
         Self::PageBar,
         Self::SharedCleanup,
+        Self::SnapGuides,
     ];
 
     pub(crate) fn from_id(id: usize) -> Option<Self> {

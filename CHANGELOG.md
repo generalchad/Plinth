@@ -7,6 +7,10 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Measuring guides now wait 80 ms before appearing on a drag or resize so quickly double-clicking a title bar to fold never flashes them.
+
 ## [0.6.0-rc.1] - 2027-01-01
 
 ### Known issues
