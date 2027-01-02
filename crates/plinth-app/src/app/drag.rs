@@ -709,38 +709,37 @@ impl App {
         // Dragging an item that is part of the active set drags the whole set,
         // as Explorer does; otherwise just that one item.
         let ids = self.drag_items(item);
-        let (paths, positions): (Vec<PathBuf>, Vec<Point>) = self
-            .item_cells(surface, &ids)
-            .into_iter()
-            .filter(|(path, _)| path.exists())
-            .unzip();
-        // A stale item (its file moved or deleted since it was drawn) is
-        // dropped instead of repeatedly failing to start a drag.
+        let (paths, positions): (Vec<PathBuf>, Vec<Point>) =
+            self.item_cells(surface, &ids).into_iter().unzip();
         if paths.is_empty() {
             self.undo.cancel();
             match surface {
-                Surface::Space(id) => self.prune_missing(ui, id),
+                Surface::Space(id) => self.prune_missing(id),
                 Surface::Desktop => self.resync_desktop_layer(ui),
             }
             return;
         }
         let Some(result) = ui.drag_out(&paths, &positions, self.pointer.drag_image.as_ref()) else {
             self.undo.cancel();
+            match surface {
+                Surface::Space(id) => self.prune_missing(id),
+                Surface::Desktop => self.resync_desktop_layer(ui),
+            }
             return;
         };
         tracing::debug!(?result, files = paths.len(), "item drag ended");
-        for path in &paths {
-            if !path.exists() || result.effect != plinth_platform::DragEffect::None {
+        if result.effect != plinth_platform::DragEffect::None {
+            for path in &paths {
                 self.rules.remember_drag(path);
             }
         }
         // A drop on a space already finished the open undo entry; a drag out
         // to Explorer is owned by Explorer's undo (ROADMAP D11).
         self.undo.cancel();
-        // The drop target may have moved some dragged files out; check only
-        // matching items in normal spaces so lenses and unrelated paths never
-        // stall the UI thread, and reconcile the loose desktop layer.
-        self.prune_missing_paths(ui, &paths);
+        // The drop target may have moved some dragged files out; verify only
+        // matching items in normal spaces off the UI thread, and reconcile the
+        // loose desktop layer.
+        self.prune_missing_paths(&paths);
         self.resync_desktop_layer(ui);
         self.dismiss_peek(ui, super::visibility::PeekDismiss::DragOut);
     }

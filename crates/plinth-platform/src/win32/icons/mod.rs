@@ -451,14 +451,14 @@ impl IconCache {
     /// whether each file is still there. `Event::ItemFactsRead` says when
     /// `take_item_facts` has the batch. Without a running UI there is no
     /// worker, and nothing is read.
-    pub fn read_item_facts(&mut self, space: SpaceId, items: Vec<(ItemId, PathBuf)>) {
+    pub fn read_item_facts(&mut self, space: SpaceId, epoch: u64, items: Vec<(ItemId, PathBuf)>) {
         if items.is_empty() {
             return;
         }
         let Some(worker) = self.worker() else {
             return;
         };
-        worker.lock().facts.push(space, items);
+        worker.lock().facts.push(space, epoch, items);
         worker.ready.notify_one();
     }
 
@@ -1002,6 +1002,7 @@ mod tests {
         assert!(cache.take_item_facts().is_empty());
         cache.read_item_facts(
             SpaceId(7),
+            5,
             vec![
                 (ItemId(1), PathBuf::from("a")),
                 (ItemId(2), PathBuf::from("deleted")),
@@ -1022,6 +1023,7 @@ mod tests {
             cache.take_item_facts(),
             [FactBatch {
                 space: SpaceId(7),
+                epoch: 5,
                 facts: vec![(ItemId(1), PathBuf::from("a"), facts)],
                 gone: vec![(ItemId(2), PathBuf::from("deleted"))],
             }]

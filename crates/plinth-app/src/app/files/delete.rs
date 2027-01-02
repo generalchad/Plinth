@@ -1,6 +1,5 @@
 //! Deleting spaces and items, pruning missing files, and returning stored files.
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -11,7 +10,7 @@ use super::super::desktop_lock::LockedAt;
 use super::super::undo::{FileChange, delete_items_label};
 use super::super::{App, Surface};
 use super::{StoredFiles, desktop_directory};
-use crate::storage::{ItemStore, path_key};
+use crate::storage::ItemStore;
 
 /// Deleting an empty space loses nothing, so it happens without asking. A lens
 /// always asks, because it points at a folder the user may not expect to
@@ -274,10 +273,10 @@ impl App {
         self.pointer.clear_hover_for_item(item);
     }
 
-    /// Drops items whose files are gone in every normal space, for the debug
-    /// window's manual prune button. Skips lenses because their folder watch
-    /// reconciles them off the UI thread.
-    pub(in crate::app) fn prune_all_missing(&mut self, ui: &mut Ui) {
+    /// Queues missing-file verification on the icon worker for every normal
+    /// space, for the debug window's manual prune button. Skips lenses because
+    /// their folder watch reconciles them off the UI thread.
+    pub(in crate::app) fn prune_all_missing(&mut self) {
         let ids: Vec<SpaceId> = self
             .config
             .desktop
@@ -287,96 +286,50 @@ impl App {
             .map(|space| space.id)
             .collect();
         for id in ids {
-            self.prune_missing(ui, id);
+            self.prune_missing(id);
         }
     }
 
-    /// Drops items matching `paths` whose files are gone in normal spaces,
-    /// after a drag that may have moved those files out. Lenses are skipped
-    /// (their folder watch owns reconciliation off the UI thread) and
-    /// unrelated items are untouched so a dead network share never stalls a
-    /// drag. Startup's full check runs on the icon worker (`app/facts.rs`).
-    pub(in crate::app) fn prune_missing_paths(&mut self, ui: &mut Ui, paths: &[PathBuf]) {
-        for (id, items) in self.normal_space_items_matching(paths) {
-            self.prune_items_missing(ui, id, &items);
-        }
+    /// Queues off-thread missing-file verification for normal-space items
+    /// matching `paths`, after a drag that may have moved those files out.
+    /// Lenses are skipped (their folder watch owns reconciliation off the UI
+    /// thread) and unrelated items are untouched.
+    pub(in crate::app) fn prune_missing_paths(&mut self, paths: &[PathBuf]) {
+        self.request_item_facts_for_paths(paths);
     }
 
-    /// Normal-space `(space, items)` whose path matches one of `paths` under
-    /// Windows case-insensitive path folding. Never includes lenses.
-    fn normal_space_items_matching(&self, paths: &[PathBuf]) -> Vec<(SpaceId, Vec<ItemId>)> {
-        let targets: HashSet<_> = paths.iter().map(|path| path_key(path)).collect();
-        if targets.is_empty() {
-            return Vec::new();
-        }
-        self.config
-            .desktop
-            .spaces()
-            .iter()
-            .filter(|space| !space.is_lens())
-            .filter_map(|space| {
-                let items: Vec<ItemId> = space
-                    .items()
-                    .iter()
-                    .filter(|item| targets.contains(&path_key(&item.path)))
-                    .map(|item| item.id)
-                    .collect();
-                (!items.is_empty()).then_some((space.id, items))
-            })
-            .collect()
+    /// Queues off-thread missing-file verification for a normal space, for
+    /// example after a shell command deleted one or a drag moved it elsewhere.
+    /// Lenses are skipped because their folder watch reconciles them off-thread.
+    pub(in crate::app) fn prune_missing(&mut self, id: SpaceId) {
+        self.request_space_item_facts(id, None);
     }
 
-    /// Removes items whose files are gone from a normal space, for example
-    /// after a shell command deleted one or a drag moved it elsewhere. Lenses
-    /// are skipped because their folder watch reconciles them off-thread.
-    pub(in crate::app) fn prune_missing(&mut self, ui: &mut Ui, id: SpaceId) {
-        let items: Vec<ItemId> = self
-            .config
-            .desktop
-            .space(id)
-            .filter(|space| !space.is_lens())
-            .map(|space| space.items().iter().map(|item| item.id).collect())
-            .unwrap_or_default();
-        self.prune_items_missing(ui, id, &items);
-    }
-
-    fn prune_items_missing(&mut self, ui: &mut Ui, id: SpaceId, items: &[ItemId]) {
-        if items.is_empty() || self.remove_gone(id, items) == 0 {
-            return;
-        }
-        self.refresh_space(ui, id);
-        self.sync_watches(ui);
-        self.refresh_tray(ui);
-        self.save(ui);
-    }
-
-    /// Removes those of `items` in space `id` whose files are gone, and
-    /// returns how many went. The one place an item is dropped for its file:
-    /// each file is read here, at the path the item has now, so an item
-    /// renamed since someone found its file missing is kept, and so is one
-    /// whose drive or share does not answer (`file_is_gone`).
-    pub(in crate::app) fn remove_gone(&mut self, id: SpaceId, items: &[ItemId]) -> usize {
-        let gone: Vec<ItemId> = self
+    /// Removes `items` currently belonging to space `id` without touching the
+    /// filesystem on the UI thread, returning how many were removed. Callers
+    /// pass only ids whose backing files were already verified missing by the
+    /// background fact worker (`app/facts.rs`).
+    pub(in crate::app) fn remove_item_ids(&mut self, id: SpaceId, items: &[ItemId]) -> usize {
+        let present: Vec<ItemId> = self
             .config
             .desktop
             .space(id)
             .map(|space| {
                 items
                     .iter()
-                    .filter_map(|item| space.item(*item))
-                    .filter(|item| file_is_gone(&item.path))
-                    .map(|item| item.id)
+                    .copied()
+                    .filter(|item| space.item(*item).is_some())
                     .collect()
             })
             .unwrap_or_default();
         let near = self.space_center(id);
-        for item in &gone {
+        for item in &present {
             // Not `commit`: one of several commands, which the caller
             // repaints and saves once.
             self.dispatch(Command::RemoveItem { id: *item }, near);
             self.forget_item(*item);
         }
-        gone.len()
+        present.len()
     }
 
     pub(in crate::app) fn delete_space(&mut self, ui: &mut Ui, id: SpaceId) {
@@ -676,35 +629,6 @@ fn delete_item_question(label: &str, recycles: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn normal_space_items_matching_skips_lenses_and_unrelated_items() {
-        let (scratch, mut app, work, paths) = stored_pair("matching");
-        let lens = crate::fixtures::create_lens(
-            &mut app.config.desktop,
-            "Network",
-            plinth_core::Rect::new(400, 0, 300, 200),
-            r"\\offline-host\share",
-        );
-        crate::fixtures::sync_lens(
-            &mut app.config.desktop,
-            lens,
-            vec![plinth_core::source::FolderEntry {
-                path: paths[0].clone(),
-                label: "first".into(),
-                kind: plinth_core::ItemKind::Shortcut,
-                size: None,
-                modified: None,
-                created: None,
-                hidden: false,
-                cloud_status: plinth_core::CloudStatus::None,
-            }],
-        );
-        let first_id = app.config.desktop.space(work).unwrap().items()[0].id;
-        let matched = app.normal_space_items_matching(&[paths[0].clone()]);
-        assert_eq!(matched, vec![(work, vec![first_id])]);
-        drop(scratch);
-    }
 
     #[test]
     fn release_records_only_finished_steps_for_either_destination() {
@@ -1091,7 +1015,7 @@ mod tests {
             .iter()
             .map(|item| item.id)
             .collect();
-        assert_eq!(app.remove_gone(id, &items), 1);
+        assert_eq!(app.remove_item_ids(id, &[items[0]]), 1);
         let space = app.config.desktop.space(id).unwrap();
         assert_eq!(space.items().len(), 1);
         assert_eq!(space.items()[0].path, paths[1]);

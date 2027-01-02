@@ -5,8 +5,8 @@ use plinth_config::{Config, ConfigStore, Policy};
 use plinth_core::geometry::Point;
 use plinth_core::{AppIcon, Command, ItemId, SpaceId, UnavailableReason};
 use plinth_platform::{
-    ClipboardAction, Event, EventHandler, FactBatch, IconCache, IconUser, SelectionKey, TrayEvent,
-    Ui, Verb, WatchKey, ZoomAction, cursor_pos, profile_directory,
+    ClipboardAction, Event, EventHandler, IconCache, IconUser, SelectionKey, TrayEvent, Ui, Verb,
+    WatchKey, ZoomAction, cursor_pos, profile_directory,
 };
 
 use crate::settings::{self, HotkeyAction};
@@ -194,7 +194,7 @@ pub struct App {
     startup: Option<animation::StartupReveal>,
     /// Item facts the icon worker read again, waiting to be applied
     /// (`app/facts.rs`). Session-only.
-    held_facts: Vec<FactBatch>,
+    facts: facts::FactState,
     /// What Windows reports: dark mode, the accent, Explorer's display.
     system: SystemLook,
     /// The item selection: the current surface, its items, the Shift anchor,
@@ -323,7 +323,7 @@ impl App {
             storage: ItemStore::new(store.storage_dir()),
             store,
             icons: IconCache::new(),
-            held_facts: Vec::new(),
+            facts: facts::FactState::default(),
             startup: None,
             system: SystemLook::read(),
             // Read for real in `Started`, once OLE is initialized.

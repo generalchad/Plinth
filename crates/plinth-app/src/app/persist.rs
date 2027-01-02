@@ -68,12 +68,22 @@ impl App {
             .filter(|id| self.config.desktop.space(*id).is_some())
             .or_else(|| self.config.desktop.space_at(near));
         let layout = target.map_or_else(|| self.effective_layout(), |id| self.layout_for(id));
+        let bumps_fact_epoch = matches!(
+            command,
+            Command::RestoreSpaces { .. }
+                | Command::AddItem { .. }
+                | Command::RenameItem { .. }
+                | Command::MoveItem { .. }
+        );
         self.invalidate_command_icons(&command);
         let outcome = self
             .config
             .desktop
             .apply_with_layout(command, layout, bounds);
         if outcome.is_applied() {
+            if bumps_fact_epoch {
+                self.facts.bump_epoch();
+            }
             self.settle(shown, change);
             self.note_resized(sizes);
         } else {

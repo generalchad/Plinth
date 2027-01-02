@@ -9,6 +9,7 @@ Notable changes to Plinth, newest first. The format follows
 
 ### Fixed
 
+- Post-drag, post-lens-drop, clipboard-cut, shell-menu, and debug missing-item checks now verify files on the background worker instead of calling `Path::exists` / `file_is_gone` on the UI thread, preventing stalls when a network share drops.
 - Measuring guides now wait 80 ms before appearing on a drag or resize so quickly double-clicking a title bar to fold never flashes them.
 
 ## [0.6.0-rc.1] - 2027-01-01

@@ -448,7 +448,7 @@ impl App {
                 }
                 match surface {
                     Surface::Space(id) => {
-                        self.prune_missing(ui, id);
+                        self.prune_missing(id);
                         self.refresh_space(ui, id);
                     }
                     Surface::Desktop => self.resync_desktop_layer(ui),

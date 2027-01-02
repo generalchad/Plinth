@@ -320,6 +320,7 @@ mod tests {
         let fact = |name: &str| Some(Request::Facts(PathBuf::from(name)));
         state.facts.push(
             SpaceId(1),
+            0,
             vec![
                 (ItemId(1), PathBuf::from("a")),
                 (ItemId(2), PathBuf::from("b")),

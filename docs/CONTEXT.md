@@ -133,13 +133,15 @@ section 3.
   `modified`, `created`, `compressed`, `encrypted`, `cloud_status`).
   `ItemKind::classify(path, is_folder)` is pure (`Drive` comes from
   `with_kind`).
-- Facts refresh at startup (`app/facts.rs`) and on `WatchKey::Store` changes
-  via the icon worker (`FactBatch` per space). Stale entries (moved/removed
-  items) are dropped; batches apply outside undo via `RefreshItemFacts`, and
-  changed items invalidate cached icons.
-- `App::remove_gone` drops an item only when `file_is_gone` confirms "not
-  found" on a responsive drive/share; unplugged drives, offline shares, and
-  access denials keep the item listed (D3).
+- Facts refresh at startup (`app/facts.rs`), on `WatchKey::Store` changes, and
+  after drags/lens drops/menu actions via the icon worker (`FactBatch` per
+  space with a monotonic `epoch`). Stale entries (moved/removed items or
+  earlier-epoch `gone` verdicts after an undo/add/rename/move) are dropped;
+  batches apply outside undo via `RefreshItemFacts`, and changed items
+  invalidate cached icons.
+- `App::remove_item_ids` drops only items the worker's `file_state` confirmed
+  are gone on a responsive drive/share without re-statting on the UI thread;
+  unplugged drives, offline shares, and access denials keep the item listed (D3).
 
 ### Space
 

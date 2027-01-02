@@ -275,7 +275,7 @@ impl App {
                 tracing::info!("debug: refreshed every space");
             }
             DebugId::PruneNow => {
-                self.prune_all_missing(ui);
+                self.prune_all_missing();
                 tracing::info!("debug: pruned missing items");
             }
             DebugId::DeleteAllSpaces => self.delete_all_spaces(ui),

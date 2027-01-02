@@ -20,12 +20,15 @@ pub(crate) enum FileState {
 }
 
 /// What reading one space's items again found. Each entry carries the path
-/// that was read so the app can reject stale results after a rename, move, or
-/// undo before touching the model. An item whose file could not be reached is
-/// in neither list, so it keeps its place and the facts it has.
+/// that was read and the caller's `epoch` so the app can reject stale results
+/// after a rename, move, or undo before touching the model. An item whose file
+/// could not be reached is in neither list, so it keeps its place and the
+/// facts it has.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FactBatch {
     pub space: SpaceId,
+    /// The caller's monotonic epoch when the batch was queued.
+    pub epoch: u64,
     /// The facts of each file that was read, paired with the path read.
     pub facts: Vec<(ItemId, PathBuf, ItemFacts)>,
     /// The items whose files are gone for certain, paired with the path read.
@@ -49,8 +52,8 @@ pub(crate) struct FactJobs {
 }
 
 impl FactJobs {
-    /// Queues `space`'s `items`, each with the path to read.
-    pub(crate) fn push(&mut self, space: SpaceId, items: Vec<(ItemId, PathBuf)>) {
+    /// Queues `space`'s `items` at `epoch`, each with the path to read.
+    pub(crate) fn push(&mut self, space: SpaceId, epoch: u64, items: Vec<(ItemId, PathBuf)>) {
         if items.is_empty() {
             return;
         }
@@ -58,6 +61,7 @@ impl FactJobs {
             waiting: items.into(),
             found: FactBatch {
                 space,
+                epoch,
                 facts: Vec::new(),
                 gone: Vec::new(),
             },
@@ -127,9 +131,15 @@ mod tests {
         FileState::Present(sized(size))
     }
 
-    fn batch(space: SpaceId, facts: &[(u64, &str, u64)], gone: &[(u64, &str)]) -> FactBatch {
+    fn batch(
+        space: SpaceId,
+        epoch: u64,
+        facts: &[(u64, &str, u64)],
+        gone: &[(u64, &str)],
+    ) -> FactBatch {
         FactBatch {
             space,
+            epoch,
             facts: facts
                 .iter()
                 .map(|(id, path, size)| (ItemId(*id), PathBuf::from(path), sized(*size)))
@@ -144,7 +154,7 @@ mod tests {
     #[test]
     fn a_batch_is_handed_over_once_its_last_file_is_read() {
         let mut jobs = FactJobs::default();
-        jobs.push(WORK, items(&[(1, "a"), (2, "b")]));
+        jobs.push(WORK, 3, items(&[(1, "a"), (2, "b")]));
         assert_eq!(jobs.next(), Some(PathBuf::from("a")));
         assert!(!jobs.record(present(10)), "one file is still to read");
         assert!(jobs.take_done().is_empty());
@@ -152,7 +162,7 @@ mod tests {
         assert!(jobs.record(present(20)));
         assert_eq!(
             jobs.take_done(),
-            [batch(WORK, &[(1, "a", 10), (2, "b", 20)], &[])]
+            [batch(WORK, 3, &[(1, "a", 10), (2, "b", 20)], &[])]
         );
         assert_eq!(jobs.next(), None);
         assert!(jobs.take_done().is_empty(), "each batch is taken once");
@@ -161,20 +171,28 @@ mod tests {
     #[test]
     fn batches_are_read_in_the_order_they_were_asked_for() {
         let mut jobs = FactJobs::default();
-        jobs.push(WORK, items(&[(1, "a")]));
-        jobs.push(PLAY, items(&[(2, "b")]));
+        jobs.push(WORK, 1, items(&[(1, "a")]));
+        jobs.push(PLAY, 2, items(&[(2, "b")]));
         assert_eq!(jobs.next(), Some(PathBuf::from("a")));
         assert!(jobs.record(present(1)));
         assert_eq!(jobs.next(), Some(PathBuf::from("b")));
         assert!(jobs.record(present(2)));
-        let spaces: Vec<SpaceId> = jobs.take_done().iter().map(|batch| batch.space).collect();
-        assert_eq!(spaces, [WORK, PLAY]);
+        let summary: Vec<(SpaceId, u64)> = jobs
+            .take_done()
+            .iter()
+            .map(|batch| (batch.space, batch.epoch))
+            .collect();
+        assert_eq!(summary, [(WORK, 1), (PLAY, 2)]);
     }
 
     #[test]
     fn a_file_that_is_gone_is_named_and_one_out_of_reach_is_left_out() {
         let mut jobs = FactJobs::default();
-        jobs.push(WORK, items(&[(1, "deleted"), (2, "unplugged"), (3, "c")]));
+        jobs.push(
+            WORK,
+            0,
+            items(&[(1, "deleted"), (2, "unplugged"), (3, "c")]),
+        );
         jobs.next();
         assert!(!jobs.record(FileState::Gone));
         jobs.next();
@@ -183,24 +201,24 @@ mod tests {
         assert!(jobs.record(present(30)));
         assert_eq!(
             jobs.take_done(),
-            [batch(WORK, &[(3, "c", 30)], &[(1, "deleted")])]
+            [batch(WORK, 0, &[(3, "c", 30)], &[(1, "deleted")])]
         );
     }
 
     #[test]
     fn a_batch_of_gone_files_alone_is_handed_over() {
         let mut jobs = FactJobs::default();
-        jobs.push(WORK, items(&[(1, "deleted")]));
+        jobs.push(WORK, 0, items(&[(1, "deleted")]));
         jobs.next();
         assert!(jobs.record(FileState::Gone));
-        assert_eq!(jobs.take_done(), [batch(WORK, &[], &[(1, "deleted")])]);
+        assert_eq!(jobs.take_done(), [batch(WORK, 0, &[], &[(1, "deleted")])]);
     }
 
     #[test]
     fn a_batch_with_nothing_reached_is_not_handed_over() {
         let mut jobs = FactJobs::default();
-        jobs.push(WORK, items(&[(1, "unplugged")]));
-        jobs.push(PLAY, items(&[(2, "b")]));
+        jobs.push(WORK, 0, items(&[(1, "unplugged")]));
+        jobs.push(PLAY, 0, items(&[(2, "b")]));
         jobs.next();
         assert!(!jobs.record(FileState::Unreachable));
         assert!(jobs.take_done().is_empty());
@@ -210,7 +228,7 @@ mod tests {
     #[test]
     fn a_space_with_no_items_queues_nothing() {
         let mut jobs = FactJobs::default();
-        jobs.push(WORK, Vec::new());
+        jobs.push(WORK, 0, Vec::new());
         assert_eq!(jobs.next(), None);
     }
 
@@ -218,7 +236,7 @@ mod tests {
     fn an_answer_nothing_asked_for_is_ignored() {
         let mut jobs = FactJobs::default();
         assert!(!jobs.record(present(1)));
-        jobs.push(WORK, items(&[(1, "a")]));
+        jobs.push(WORK, 0, items(&[(1, "a")]));
         assert!(!jobs.record(present(1)), "no file was handed out yet");
         assert_eq!(jobs.next(), Some(PathBuf::from("a")));
     }

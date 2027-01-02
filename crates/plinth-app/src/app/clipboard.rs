@@ -145,7 +145,7 @@ impl App {
             .collect();
         self.selection.cut.clear();
         for id in touched {
-            self.prune_missing(ui, id);
+            self.prune_missing(id);
             self.refresh_space(ui, id);
         }
         // A cut loose item drawn ghosted on the layer needs its ghost cleared.

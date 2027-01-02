@@ -387,7 +387,7 @@ impl App {
         };
         ui.transfer_files(&paths, &folder, move_items, OnCollision::Ask);
         for id in listing_spaces {
-            self.prune_missing(ui, id);
+            self.prune_missing(id);
         }
     }
 
