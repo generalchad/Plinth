@@ -186,6 +186,10 @@ impl App {
                 && self.system.shell().show_compressed_color,
             is_onedrive: matches!(surface, Surface::Space(id) if self.is_onedrive_lens(id)),
             cut: self.selection.cut.iter().copied().collect(),
+            offline: match surface {
+                Surface::Space(_) => self.facts.offline_items().iter().copied().collect(),
+                Surface::Desktop => Vec::new(),
+            },
             marquee: self.pointer.marquee_on(surface).and_then(|rect| {
                 let origin = self.surface_window_rect(surface)?.origin();
                 Some(Rect::new(

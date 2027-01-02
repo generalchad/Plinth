@@ -69,7 +69,15 @@ impl App {
         let size = entry.size;
         let modified = entry.modified;
         let cell = self.surface_cell(surface, entry);
-        ui.show_info_tip(&path, is_folder, size, modified, Point::new(cell.x, cell.y));
+        let offline = self.facts.is_offline(item);
+        ui.show_info_tip(
+            &path,
+            is_folder,
+            size,
+            modified,
+            offline,
+            Point::new(cell.x, cell.y),
+        );
     }
 
     /// Hides any info tip and cancels its delay, for example when a click or

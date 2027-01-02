@@ -638,6 +638,9 @@ pub struct ItemVisual {
     /// Whether the item was cut; drawn ghosted until it is pasted, as Explorer
     /// dims the items awaiting a move.
     pub cut: bool,
+    /// Whether the item's drive or network share could not be reached on the
+    /// last check; drawn dimmed with an offline badge.
+    pub offline: bool,
     /// An override for the label color (Explorer's compressed/encrypted
     /// colors); `None` uses the scene's item text color.
     pub label_color: Option<Color>,

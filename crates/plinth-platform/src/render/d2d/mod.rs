@@ -34,6 +34,7 @@ mod item;
 mod label_lines;
 mod label_widths;
 mod new_dot;
+mod offline_badge;
 mod overview;
 mod page_bar;
 #[cfg(test)]
@@ -146,6 +147,8 @@ const PLACEHOLDER_INSET: f32 = 12.0;
 const DRAGGED_ALPHA: u8 = 90;
 /// Opacity of a cut item, shown ghosted until it is pasted, as Explorer does.
 const CUT_ALPHA: u8 = 110;
+/// Opacity of an offline/unreachable item, paired with the offline badge.
+const OFFLINE_ALPHA: u8 = 128;
 
 /// D2DERR_RECREATE_TARGET: the device was lost and every device-dependent
 /// resource must be recreated.
@@ -873,6 +876,7 @@ pub(crate) mod tests {
                 hovered: false,
                 checked: false,
                 cut: false,
+                offline: false,
                 label_color: None,
                 cloud_status: plinth_core::CloudStatus::None,
                 new_dot_alpha: 0,

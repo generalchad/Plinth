@@ -21,9 +21,9 @@ pub(crate) enum FileState {
 
 /// What reading one space's items again found. Each entry carries the path
 /// that was read and the caller's `epoch` so the app can reject stale results
-/// after a rename, move, or undo before touching the model. An item whose file
-/// could not be reached is in neither list, so it keeps its place and the
-/// facts it has.
+/// after a rename, move, or undo before touching the model. Items whose files
+/// could not be reached are reported in `unreachable` so they stay listed and
+/// can be dimmed/badged as offline.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FactBatch {
     pub space: SpaceId,
@@ -33,6 +33,9 @@ pub struct FactBatch {
     pub facts: Vec<(ItemId, PathBuf, ItemFacts)>,
     /// The items whose files are gone for certain, paired with the path read.
     pub gone: Vec<(ItemId, PathBuf)>,
+    /// The items whose drive or network share could not be reached, paired
+    /// with the path read.
+    pub unreachable: Vec<(ItemId, PathBuf)>,
 }
 
 struct Job {
@@ -64,6 +67,7 @@ impl FactJobs {
                 epoch,
                 facts: Vec::new(),
                 gone: Vec::new(),
+                unreachable: Vec::new(),
             },
         });
     }
@@ -85,7 +89,7 @@ impl FactJobs {
         match state {
             FileState::Present(facts) => job.found.facts.push((item, path, facts)),
             FileState::Gone => job.found.gone.push((item, path)),
-            FileState::Unreachable => {}
+            FileState::Unreachable => job.found.unreachable.push((item, path)),
         }
         if !job.waiting.is_empty() {
             return false;
@@ -93,7 +97,10 @@ impl FactJobs {
         let Some(job) = self.jobs.pop_front() else {
             return false;
         };
-        if job.found.facts.is_empty() && job.found.gone.is_empty() {
+        if job.found.facts.is_empty()
+            && job.found.gone.is_empty()
+            && job.found.unreachable.is_empty()
+        {
             return false;
         }
         self.done.push(job.found);
@@ -136,6 +143,7 @@ mod tests {
         epoch: u64,
         facts: &[(u64, &str, u64)],
         gone: &[(u64, &str)],
+        unreachable: &[(u64, &str)],
     ) -> FactBatch {
         FactBatch {
             space,
@@ -145,6 +153,10 @@ mod tests {
                 .map(|(id, path, size)| (ItemId(*id), PathBuf::from(path), sized(*size)))
                 .collect(),
             gone: gone
+                .iter()
+                .map(|(id, path)| (ItemId(*id), PathBuf::from(path)))
+                .collect(),
+            unreachable: unreachable
                 .iter()
                 .map(|(id, path)| (ItemId(*id), PathBuf::from(path)))
                 .collect(),
@@ -162,7 +174,7 @@ mod tests {
         assert!(jobs.record(present(20)));
         assert_eq!(
             jobs.take_done(),
-            [batch(WORK, 3, &[(1, "a", 10), (2, "b", 20)], &[])]
+            [batch(WORK, 3, &[(1, "a", 10), (2, "b", 20)], &[], &[])]
         );
         assert_eq!(jobs.next(), None);
         assert!(jobs.take_done().is_empty(), "each batch is taken once");
@@ -186,7 +198,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_is_gone_is_named_and_one_out_of_reach_is_left_out() {
+    fn a_file_that_is_gone_is_named_and_one_out_of_reach_is_reported() {
         let mut jobs = FactJobs::default();
         jobs.push(
             WORK,
@@ -201,7 +213,13 @@ mod tests {
         assert!(jobs.record(present(30)));
         assert_eq!(
             jobs.take_done(),
-            [batch(WORK, 0, &[(3, "c", 30)], &[(1, "deleted")])]
+            [batch(
+                WORK,
+                0,
+                &[(3, "c", 30)],
+                &[(1, "deleted")],
+                &[(2, "unplugged")]
+            )]
         );
     }
 
@@ -211,17 +229,23 @@ mod tests {
         jobs.push(WORK, 0, items(&[(1, "deleted")]));
         jobs.next();
         assert!(jobs.record(FileState::Gone));
-        assert_eq!(jobs.take_done(), [batch(WORK, 0, &[], &[(1, "deleted")])]);
+        assert_eq!(
+            jobs.take_done(),
+            [batch(WORK, 0, &[], &[(1, "deleted")], &[])]
+        );
     }
 
     #[test]
-    fn a_batch_with_nothing_reached_is_not_handed_over() {
+    fn a_batch_with_only_unreachable_files_is_handed_over() {
         let mut jobs = FactJobs::default();
-        jobs.push(WORK, 0, items(&[(1, "unplugged")]));
-        jobs.push(PLAY, 0, items(&[(2, "b")]));
+        jobs.push(WORK, 4, items(&[(1, "unplugged")]));
+        jobs.push(PLAY, 4, items(&[(2, "b")]));
         jobs.next();
-        assert!(!jobs.record(FileState::Unreachable));
-        assert!(jobs.take_done().is_empty());
+        assert!(jobs.record(FileState::Unreachable));
+        assert_eq!(
+            jobs.take_done(),
+            [batch(WORK, 4, &[], &[], &[(1, "unplugged")])]
+        );
         assert_eq!(jobs.next(), Some(PathBuf::from("b")), "the next batch");
     }
 

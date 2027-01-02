@@ -258,17 +258,18 @@ impl Ui {
     }
 
     /// Shows Explorer's info tip for an item near `at` (desktop coordinates),
-    /// using the already-known `is_folder`, `size`, and `modified` facts so
-    /// hovering never blocks on disk or a disconnected network share.
+    /// using the already-known `is_folder`, `size`, `modified`, and `offline`
+    /// facts so hovering never blocks on disk or a disconnected network share.
     pub fn show_info_tip(
         &mut self,
         path: &Path,
         is_folder: bool,
         size: Option<u64>,
         modified: Option<u64>,
+        offline: bool,
         at: Point,
     ) {
-        let text = info_tip::describe_item(path, is_folder, size, modified);
+        let text = info_tip::describe_item(path, is_folder, size, modified, offline);
         self.show_text_tip(&text, at);
     }
 

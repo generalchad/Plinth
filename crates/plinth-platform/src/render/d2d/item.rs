@@ -144,6 +144,8 @@ pub(super) unsafe fn draw_item(
         DRAGGED_ALPHA
     } else if item.cut {
         CUT_ALPHA
+    } else if item.offline {
+        OFFLINE_ALPHA
     } else {
         255
     };
@@ -226,6 +228,9 @@ pub(super) unsafe fn draw_item(
         if item.new_dot_alpha > 0 && item.state != ItemState::Dragged {
             let dot_alpha = ((u16::from(item.new_dot_alpha) * u16::from(alpha)) / 255) as u8;
             super::new_dot::draw_new_dot(ctx, scene, icon_rect, layout.frame, dot_alpha);
+        }
+        if item.offline && item.state != ItemState::Dragged {
+            super::offline_badge::draw_offline_badge(ctx, scene, icon_rect, layout.frame);
         }
         // Explorer shows a check box while pointing at the item, and keeps it
         // while the item stays selected (independent item check boxes are

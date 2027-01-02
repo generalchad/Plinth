@@ -110,6 +110,9 @@ pub struct ViewState {
     pub show_thumbnails: bool,
     /// Items that were cut; drawn ghosted until they are pasted.
     pub cut: Vec<ItemId>,
+    /// Items whose drive or share could not be reached; drawn dimmed with an
+    /// offline badge.
+    pub offline: Vec<ItemId>,
     /// Color compressed/encrypted labels, from Explorer's view options.
     pub show_compressed_color: bool,
     /// Whether this surface is a OneDrive lens, exposing the Status column and
@@ -400,6 +403,7 @@ pub fn space_scene_with_details(
                     view.selected.contains(&item.id)
                 },
                 cut: view.cut.contains(&item.id),
+                offline: view.offline.contains(&item.id),
                 label_color: compressed_label(item, view.show_compressed_color),
                 cloud_status: if show_cloud_status {
                     item.cloud_status
@@ -3326,5 +3330,26 @@ pub(crate) mod tests {
         );
         assert!(focused.keyboard_focused);
         assert!(!idle.keyboard_focused);
+    }
+
+    #[test]
+    fn offline_items_carry_the_offline_flag_on_their_visuals() {
+        let mut icons = IconCache::new();
+        let mut space = Space::new(SpaceId(1), "Work", Rect::new(0, 0, 320, 200));
+        space.push_item(Item::new(ItemId(1), "C:/alpha.txt", ItemFacts::default()));
+        space.push_item(Item::new(ItemId(2), "C:/beta.txt", ItemFacts::default()));
+        let offline_id = space.items()[1].id;
+        let theme = Theme::default();
+        let scene = space_scene(
+            &space,
+            surface_look(&theme, &theme.palette(true)),
+            ViewState {
+                offline: vec![offline_id],
+                ..ViewState::default()
+            },
+            &mut icons,
+        );
+        assert!(!scene.items[0].offline);
+        assert!(scene.items[1].offline);
     }
 }

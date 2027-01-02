@@ -7,6 +7,10 @@ Notable changes to Plinth, newest first. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Offline or unreachable normal-space items (on a disconnected drive or network share) now dim to ~50% opacity with a crisp lower-right offline badge across all views and note `"Location not available (offline)"` in hover info tips, recovering automatically and reloading their shell icon once reachable again.
+
 ### Fixed
 
 - Previewing **Keep sorted** or another sort rule in Settings no longer overwrites a normal space's saved item order on Cancel or during an unrelated save; Cancel restores the original order and positions (including after toggling **Keep sorted** on and back off), while committed reorders outside Settings survive Cancel.

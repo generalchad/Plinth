@@ -336,6 +336,7 @@ mod tests {
             hovered: false,
             checked: false,
             cut: false,
+            offline: false,
             label_color: None,
             cloud_status: plinth_core::CloudStatus::None,
             new_dot_alpha: 0,

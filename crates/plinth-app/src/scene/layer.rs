@@ -66,6 +66,7 @@ pub fn desktop_layer_scene(
             hovered: view.hovered == Some(item.id),
             checked: view.checked.contains(&item.id),
             cut: view.cut.contains(&item.id),
+            offline: false,
             label_color: compressed_label(item, view.show_compressed_color),
             cloud_status: CloudStatus::None,
             new_dot_alpha: 0,
@@ -201,6 +202,7 @@ pub fn desktop_layer_drag_scene(
                 hovered: false,
                 checked: false,
                 cut: false,
+                offline: false,
                 label_color: None,
                 cloud_status: CloudStatus::None,
                 new_dot_alpha: 0,
@@ -243,6 +245,7 @@ pub fn drag_scene(
         ViewMetrics::for_view(space.view(), look.layout),
     )
     .with_horizontal_scroll_reserve(look.theme.horizontal_scroll_bar_inset());
+    let offline = view.offline.clone();
     let mut scene = space_scene(space, look, view, icons);
     let origin = space.rect().origin();
     let (content_left, content_top) = (raw.x - origin.x, raw.y - origin.y);
@@ -267,6 +270,7 @@ pub fn drag_scene(
                 hovered: false,
                 checked: false,
                 cut: false,
+                offline: offline.contains(&item.id),
                 label_color: None,
                 cloud_status: if show_cloud_status {
                     item.cloud_status

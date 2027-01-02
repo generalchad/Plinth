@@ -716,6 +716,7 @@ sorting, and double-click folding cleanly.
 | C52 (F-93) | Empty `plinth.portable` beside `plinth.exe`: config/storage/icons/packs stay local, skips DeskSpace migration, zero Run-key or desktop-verb registry writes. |
 | P49, P50 | Multi-space composition clicks/folds/font Apply never show stale/other-space/blank frames. Cross-space Ctrl/Shift click & independent ticks delete only from the active space. |
 | P52 (network share drop) | With a lens pointing at a live UNC share (or mapped network drive) alongside local lenses and normal spaces, disconnect the share (unplug/disable adapter or stop the share): verify other spaces stay responsive (hover tips, drags, menus, local lens updates all remain smooth), opening items/folders never freezes the UI thread, Ctrl+C / tray Exit finishes immediately, and reconnecting the share recovers the lens automatically. |
+| Offline items (D3) | Disconnect a drive or UNC share referenced by normal-space items: verify affected items stay listed, dim to ~50% opacity, show a crisp lower-right offline badge across Grid/List/Details/Tiles/Content at 100 %/150 % in light/dark mode, display `"Location not available (offline)"` in hover info tips, and recover normal opacity, drop the badge, and reload their live shell icon when reconnected. |
 | P55 (taskbar right-click) | On Windows 11 dual monitors with takeover on: repeatedly right-click both primary and secondary taskbars after `Win+D`, exiting a fullscreen app/video, and closing space/desktop menus; verify the Windows taskbar menu always opens and Plinth's desktop menu never opens over a taskbar. |
 | O6, O7, O8, P18b (script) | Run from unsandboxed `pwsh`: `Send-PlinthKey`, `Invoke-PlinthClick`, `Get-PlinthTrayRect`, `Invoke-PlinthDrop`, and `Capture state:` cloak diagnostics in `smoke.ps1` / `shadows.ps1 -Pixels`. |
 
@@ -724,6 +725,5 @@ sorting, and double-click folding cleanly.
 One line per issue noticed but not fixed: file, symptom, suggested task.
 
 - Explorer measurement helper (P14b, 2026-11-11): UI Automation + `ShellFolderView` + `SetWindowPos` could script Explorer cell/width comparisons in `OnScreen.psm1`.
-- Offline items (`D3`, 2026-11-16): unreachable drive/share items render identically to live ones with a generic icon. Decide whether to dim/badge them and note offline status in info tips.
 - `win32/screen_capture.rs` (2026-12-12): `WDA_EXCLUDEFROMCAPTURE` covers space/shadow/overlays only; drag ghost, drag image, info tip, zoom pop-up, guides, and menus remain visible. Decide which follow their owner space.
 - Low line coverage (B57, 2026-12-06): 16 `Ui`-coupled `plinth-app` files reported 0%–27% coverage via `scripts/coverage.ps1`, waiting on `R20`.

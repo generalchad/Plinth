@@ -141,7 +141,11 @@ section 3.
   invalidate cached icons.
 - `App::remove_item_ids` drops only items the worker's `file_state` confirmed
   are gone on a responsive drive/share without re-statting on the UI thread;
-  unplugged drives, offline shares, and access denials keep the item listed (D3).
+  unplugged drives, offline shares, and access denials keep the item listed,
+  record it in `FactBatch::unreachable` (session-only `offline` set), render it
+  dimmed with a lower-right offline badge (`offline_badge.rs`), and note
+  `"Location not available (offline)"` in hover info tips (D3). Recovering as
+  `FileState::Present` clears the badge and invalidates the cached icon.
 
 ### Space
 

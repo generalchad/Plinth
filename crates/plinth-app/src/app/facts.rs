@@ -18,15 +18,25 @@ use crate::storage::{ItemStore, path_key};
 /// Session-only state for background item-fact refreshes. `epoch` advances
 /// whenever an undo, restore, add, rename, or move applies so a delayed `gone`
 /// verdict queued beforehand cannot delete an item restored at the same path.
+/// `offline` tracks items whose drive or network share could not be reached.
 #[derive(Debug, Default)]
 pub(super) struct FactState {
     pub(super) held: Vec<FactBatch>,
     pub(super) epoch: u64,
+    offline: HashSet<ItemId>,
 }
 
 impl FactState {
     pub(super) fn bump_epoch(&mut self) {
         self.epoch = self.epoch.wrapping_add(1);
+    }
+
+    pub(super) fn is_offline(&self, id: ItemId) -> bool {
+        self.offline.contains(&id)
+    }
+
+    pub(super) fn offline_items(&self) -> &HashSet<ItemId> {
+        &self.offline
     }
 }
 
@@ -108,17 +118,20 @@ impl App {
     }
 
     /// Drops the items of one batch whose files the worker confirmed are gone,
+    /// updates session-only offline markers from `unreachable`/`facts`/`gone`,
     /// then writes the facts read for the rest as one `RefreshItemFacts`,
-    /// invalidating cached icons for any item whose facts changed in place.
-    /// Any entry whose item moved, was removed, or now holds a different path
-    /// is dropped before `remove_item_ids` or `RefreshItemFacts` runs. Stale
-    /// `gone` verdicts from an earlier epoch are ignored without touching disk.
+    /// invalidating cached icons for any item whose facts changed in place or
+    /// recovered from offline. Any entry whose item moved, was removed, or now
+    /// holds a different path is dropped before `remove_item_ids` or
+    /// `RefreshItemFacts` runs. Stale `gone` verdicts from an earlier epoch are
+    /// ignored without touching disk.
     fn apply_fact_batch(&mut self, batch: FactBatch) -> Vec<Effect> {
         let FactBatch {
             space,
             epoch,
             facts,
             gone,
+            unreachable,
         } = batch;
         let gone = if epoch < self.facts.epoch {
             Vec::new()
@@ -129,10 +142,35 @@ impl App {
             facts: current_facts,
             changed_paths,
             gone: current_gone,
-        }) = filter_current_batch(&self.config.desktop, space, facts, gone)
+            unreachable: current_unreachable,
+            recovered_paths,
+        }) = filter_current_batch(
+            &self.config.desktop,
+            space,
+            facts,
+            gone,
+            unreachable,
+            &self.facts.offline,
+        )
         else {
             return Vec::new();
         };
+        let mut offline_changed = false;
+        for id in &current_gone {
+            if self.facts.offline.remove(id) {
+                offline_changed = true;
+            }
+        }
+        for (id, _) in &current_facts {
+            if self.facts.offline.remove(id) {
+                offline_changed = true;
+            }
+        }
+        for id in &current_unreachable {
+            if self.facts.offline.insert(*id) {
+                offline_changed = true;
+            }
+        }
         let had_stored = self.has_stored_items();
         let pruned = self.remove_item_ids(space, &current_gone);
         let read = current_facts.len();
@@ -151,9 +189,19 @@ impl App {
                 self.icons.invalidate(path);
             }
         }
-        tracing::debug!(%space, read, pruned, refreshed, "read a space's items again");
+        for path in &recovered_paths {
+            self.icons.invalidate(path);
+        }
+        tracing::debug!(
+            %space,
+            read,
+            pruned,
+            refreshed,
+            offline_changed,
+            "read a space's items again"
+        );
         let mut effects = Vec::new();
-        if pruned > 0 || refreshed {
+        if pruned > 0 || refreshed || offline_changed {
             effects.push(Effect::Refresh(Touched {
                 spaces: vec![space],
                 layer: false,
@@ -168,7 +216,7 @@ impl App {
                 effects.push(Effect::SyncWatches);
             }
         }
-        if !effects.is_empty() {
+        if pruned > 0 || refreshed {
             effects.push(Effect::ScheduleSave);
         }
         effects
@@ -179,6 +227,8 @@ struct CurrentBatch {
     facts: Vec<(ItemId, ItemFacts)>,
     changed_paths: Vec<PathBuf>,
     gone: Vec<ItemId>,
+    unreachable: Vec<ItemId>,
+    recovered_paths: Vec<PathBuf>,
 }
 
 /// Whether `facts` differs from the metadata `item` already holds, matching
@@ -194,12 +244,14 @@ fn item_facts_differ(item: &Item, facts: &ItemFacts) -> bool {
 
 /// Keeps only the entries of a worker batch whose item still lives in `space`
 /// at the exact path the worker read, rejecting stale results after a rename,
-/// move, or deletion before any removal or fact update runs.
+/// move, or deletion before any removal, offline update, or fact update runs.
 fn filter_current_batch(
     desktop: &Desktop,
     space_id: SpaceId,
     facts: Vec<(ItemId, PathBuf, ItemFacts)>,
     gone: Vec<(ItemId, PathBuf)>,
+    unreachable: Vec<(ItemId, PathBuf)>,
+    was_offline: &HashSet<ItemId>,
 ) -> Option<CurrentBatch> {
     let space = desktop.space(space_id)?;
     if space.is_lens() {
@@ -226,7 +278,18 @@ fn filter_current_batch(
         })
         .map(|item| item.path.clone())
         .collect();
+    let recovered_paths = space
+        .items()
+        .iter()
+        .filter(|item| was_offline.contains(&item.id) && latest.contains_key(&item.id))
+        .map(|item| item.path.clone())
+        .collect();
     let gone = gone
+        .into_iter()
+        .filter(|(id, path)| matches_now(*id, path))
+        .map(|(id, _)| id)
+        .collect();
+    let unreachable = unreachable
         .into_iter()
         .filter(|(id, path)| matches_now(*id, path))
         .map(|(id, _)| id)
@@ -235,6 +298,8 @@ fn filter_current_batch(
         facts,
         changed_paths,
         gone,
+        unreachable,
+        recovered_paths,
     })
 }
 
@@ -377,6 +442,7 @@ mod tests {
             epoch,
             facts,
             gone: Vec::new(),
+            unreachable: Vec::new(),
         }
     }
 
@@ -387,6 +453,7 @@ mod tests {
             epoch,
             facts: Vec::new(),
             gone,
+            unreachable: Vec::new(),
         }
     }
 
@@ -528,6 +595,7 @@ mod tests {
             epoch: app.facts.epoch,
             facts: vec![(kept, path_of(&app, kept), sized(42))],
             gone: vec![(deleted, path_of(&app, deleted))],
+            unreachable: Vec::new(),
         });
 
         let effects = app.apply_item_facts();
@@ -626,6 +694,7 @@ mod tests {
             epoch: app.facts.epoch,
             facts: vec![(renamed, PathBuf::from("C:/missing/old-name.lnk"), sized(99))],
             gone: vec![(renamed, PathBuf::from("C:/missing/old-name.lnk"))],
+            unreachable: Vec::new(),
         });
 
         assert_eq!(app.apply_item_facts(), vec![]);
@@ -824,6 +893,7 @@ mod tests {
             epoch: app.facts.epoch,
             facts: vec![(renamed, old_path.clone(), sized(99))],
             gone: vec![(renamed, old_path.clone())],
+            unreachable: Vec::new(),
         });
         assert_eq!(app.apply_item_facts(), vec![]);
         assert_eq!(path_of(&app, renamed), new_path);
@@ -841,6 +911,7 @@ mod tests {
             epoch: app.facts.epoch,
             facts: vec![(renamed, new_path.clone(), sized(88))],
             gone: vec![(renamed, new_path)],
+            unreachable: Vec::new(),
         });
         assert_eq!(app.apply_item_facts(), vec![]);
         assert_eq!(path_of(&app, renamed), old_path);
@@ -875,6 +946,7 @@ mod tests {
             epoch: app.facts.epoch,
             facts: vec![(moved, moved_path.clone(), sized(77))],
             gone: vec![(moved, moved_path)],
+            unreachable: Vec::new(),
         });
         assert_eq!(app.apply_item_facts(), vec![]);
         assert_eq!(app.config.desktop.space_containing(moved), Some(play));
@@ -1054,6 +1126,7 @@ mod tests {
             epoch: app.facts.epoch,
             facts: vec![(kept, kept_path, sized(128))],
             gone: vec![(missing, missing_path)],
+            unreachable: Vec::new(),
         });
         let effects = app.apply_item_facts();
 
@@ -1117,6 +1190,7 @@ mod tests {
             epoch: app.facts.epoch,
             facts: vec![(kept, kept_path.clone(), sized(64))],
             gone: vec![(missing, missing_path)],
+            unreachable: Vec::new(),
         });
         assert_eq!(app.apply_item_facts(), vec![]);
         assert!(app.config.desktop.item(missing).is_some());
@@ -1132,5 +1206,51 @@ mod tests {
         assert_eq!(size_of(&app, kept), Some(64));
         assert_eq!(icon_wanted_count(&mut app, work, &kept_path), 1);
         assert_eq!(app.undo.undo_label(), None);
+    }
+
+    #[test]
+    fn unreachable_items_mark_offline_without_saving_and_recover_on_present() {
+        let scratch = ScratchStore::new("offline-items");
+        let mut app = scratch.app();
+        let work = create_space(&mut app.config.desktop, "Work", Rect::new(0, 0, 320, 200));
+        let path = app.storage.root().join("remote.lnk");
+        std::fs::write(&path, "remote").unwrap();
+        let item = add_item(&mut app.config.desktop, work, &path.to_string_lossy());
+        let _ = app.icons.icon_now(&path, 32, 80);
+        assert_eq!(icon_wanted_count(&mut app, work, &path), 0);
+
+        // Stale path entry does not mark the item offline.
+        app.facts.held.push(FactBatch {
+            space: work,
+            epoch: app.facts.epoch,
+            facts: Vec::new(),
+            gone: Vec::new(),
+            unreachable: vec![(item, app.storage.root().join("old-remote.lnk"))],
+        });
+        assert_eq!(app.apply_item_facts(), vec![]);
+        assert!(!app.facts.is_offline(item));
+
+        // Matching unreachable entry dims/badges without scheduling a save.
+        app.facts.held.push(FactBatch {
+            space: work,
+            epoch: app.facts.epoch,
+            facts: Vec::new(),
+            gone: Vec::new(),
+            unreachable: vec![(item, path.clone())],
+        });
+        assert_eq!(app.apply_item_facts(), vec![repaint(work)]);
+        assert!(app.facts.is_offline(item));
+        assert!(app.config.desktop.item(item).is_some());
+
+        // Returning as Present clears offline state and invalidates the icon even
+        // when facts match.
+        app.facts.held.push(read(
+            work,
+            app.facts.epoch,
+            vec![(item, path.clone(), ItemFacts::default())],
+        ));
+        assert_eq!(app.apply_item_facts(), vec![repaint(work)]);
+        assert!(!app.facts.is_offline(item));
+        assert_eq!(icon_wanted_count(&mut app, work, &path), 1);
     }
 }

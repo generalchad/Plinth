@@ -1026,6 +1026,7 @@ mod tests {
                 epoch: 5,
                 facts: vec![(ItemId(1), PathBuf::from("a"), facts)],
                 gone: vec![(ItemId(2), PathBuf::from("deleted"))],
+                unreachable: Vec::new(),
             }]
         );
         assert!(cache.take_item_facts().is_empty(), "each is taken once");

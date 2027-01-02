@@ -165,13 +165,14 @@ fn pack_point(x: i32, y: i32) -> isize {
 
 /// Explorer's info-tip text for an item: its name, shell type name (from
 /// extension/attributes via `desktop_items::type_name`, never touching disk or
-/// the network), and the already-read `size` and `modified` timestamp from the
-/// model, each on its own line.
+/// the network), the already-read `size` and `modified` timestamp from the
+/// model, and offline availability when `offline` is set, each on its own line.
 pub(crate) fn describe_item(
     path: &Path,
     is_folder: bool,
     size: Option<u64>,
     modified: Option<u64>,
+    offline: bool,
 ) -> String {
     let mut lines = Vec::new();
     if let Some(name) = path.file_name().and_then(OsStr::to_str) {
@@ -187,6 +188,9 @@ pub(crate) fn describe_item(
         && let Some(when) = format_modified_unix(seconds)
     {
         lines.push(format!("Date modified: {when}"));
+    }
+    if offline {
+        lines.push("Location not available (offline)".to_string());
     }
     lines.join("\r\n")
 }
@@ -261,6 +265,7 @@ mod tests {
             false,
             Some(2048),
             Some(1_700_000_000),
+            false,
         );
         let lines: Vec<_> = text.split("\r\n").collect();
         assert_eq!(lines.first().copied(), Some("report.txt"));
@@ -268,6 +273,23 @@ mod tests {
         assert!(
             lines.iter().any(|line| line.starts_with("Date modified: ")),
             "{lines:?}"
+        );
+        assert!(
+            !lines.contains(&"Location not available (offline)"),
+            "{lines:?}"
+        );
+
+        let offline = describe_item(
+            Path::new(r"\\offline-host\share\report.txt"),
+            false,
+            Some(2048),
+            Some(1_700_000_000),
+            true,
+        );
+        let offline_lines: Vec<_> = offline.split("\r\n").collect();
+        assert_eq!(
+            offline_lines.last().copied(),
+            Some("Location not available (offline)")
         );
     }
 }
